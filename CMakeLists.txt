@@ -51,6 +51,7 @@ set(CRASHMOM_SOURCES
     src/fixed_step.cpp           # --fixed_step=N / console `clock`: every frame exactly 1/N s (exact replays)
     src/audio_trace.cpp          # --debug_audio_trace: logs every sound the game asks for, by name
     src/debug/sound_stop_trace.cpp  # --debug_sound_stop_trace: who starts / stops each sound
+    src/debug/damage_trace.cpp  # --debug_damage_trace: why a hit broke (or did not break) an object
     src/subtitles/voice_trace.cpp  # --debug_subtitle_trace: when each voice line really plays (findings/63)
     src/subtitles/subtitles.cpp  # --subtitles: the spoken lines as text over the picture (findings/63)
     src/audio/sound_out.cpp      # the game's mixed 5.1 sound played by our own SDL output (findings/54)
@@ -112,11 +113,14 @@ set(CRASHMOM_SOURCES
     src/game_bugs/speech_waits.cpp  # bugs of the original game: a hint line cut off by the next (findings/61 s.2)
     src/game_bugs/held_props.cpp  # bugs of the original game: a held prop swings out of the hand (findings/61 s.3)
     src/game_bugs/spike_jack_sound.cpp  # bugs of the original game: Spike's double jacking sound (findings/61)
+    src/game_bugs/breakable_protection.cpp  # bugs of the original game: "super Crash" (titan-only objects open after their area wakes up)
+    src/game_bugs/state_prop_bounds.cpp  # bugs of the original game: a frozen pool left invisible (stale bounds, findings/70 s.16)
     src/cheats/cheats.cpp        # F5 cheats for testing: level ups, mojo, god mode, speed, freeze, HUD
     src/cheats/spawn.cpp         # the cheat menu's Spawn section: titans (knocked out or not), enemies, pickups
     src/cheats/free_camera.cpp   # the cheat menu's free camera (fly the view with keys + mouse)
     src/cheats/cheat_menu.cpp    # F5: the Cheats menu
     src/players/coop_camera.cpp  # the co-op camera: frames every player (camera rework)
+    src/players/split_screen.cpp  # split screen (prototype): the world drawn once per player
     src/players/menu_input.cpp  # which player's controller a menu listens to (findings/26)
     src/players/outfits.cpp     # every player picks an outfit at the chest (findings/46)
     src/players/players_setup.cpp  # the Players screen's rules: who plays with which device

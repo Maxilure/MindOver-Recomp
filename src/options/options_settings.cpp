@@ -1214,6 +1214,12 @@ std::vector<Row> GameplayRows() {
     return rex::cvar::Query<bool>("simple_spinning") ? std::u16string()
                                                      : std::u16string(tr(u"Turn on Simple Spinning first."));
   };
+  // SPLIT SCREEN (players/split_screen.h, findings/70): one view per player,
+  // each with the game's own camera; drawn by the port's renderer only.
+  Row split_screen = OnOffRow(tr(u"Split Screen"), "split_screen", tr(u"On"), tr(u"Off"),
+                              tr(u"Every player gets their own part of the screen and their own camera."),
+                              tr(u"Everyone shares one screen."), true);
+  NeedsNative(split_screen);
   // Co-op first (the camera rows were a tab of their own until 2026-10-24:
   // both only matter with partners), then spinning.
   return {Heading(tr(u"Co-op")),
@@ -1222,6 +1228,7 @@ std::vector<Row> GameplayRows() {
           OnOffRow(tr(u"Co-op Camera"), "coop_camera", tr(u"Frame Everyone"), tr(u"Original"),
                    tr(u"The camera pulls back to keep every player on screen."),
                    tr(u"The camera of the original game.")),
+          split_screen,
           Heading(tr(u"Spinning")),
           simple_spinning,
           keep_spinning};

@@ -2,6 +2,7 @@
 // players/more_players.cpp -- see more_players.h (and findings/26)
 // =============================================================================
 #include "more_players.h"
+#include "split_screen.h"
 #include "outfit_picker.h"
 
 #include <algorithm>
@@ -874,6 +875,26 @@ uint32_t HolderOf(uint32_t character) {
 
 
 }  // namespace
+
+// The player whose Crash carries player p as a mask (main rider or an extra
+// one), -1 if p rides nobody. Split screen shows a mask the host's view
+// (players/split_screen.cpp).
+int HostPlayerOf(int p) {
+  const uint32_t mine = CharacterOf(p);
+  if (!mine) return -1;
+  for (int q = 0; q < kMaxPlayers; ++q) {
+    if (q == p) continue;
+    const uint32_t holder = HolderOf(CharacterOf(q));
+    if (!holder) continue;
+    if (Read32(holder + kHolderRider) == mine) return q;
+    if (const std::vector<uint32_t>* extras = ExtrasOf(holder)) {
+      for (uint32_t r : *extras) {
+        if (r == mine) return q;
+      }
+    }
+  }
+  return -1;
+}
 }  // namespace more_players
 
 // "The other player's" Crash (sub_82235B10, r4 = mine), asked when a player
@@ -1412,6 +1433,19 @@ bool HasMaskHost(int me) {
 // player-2 Crash at a level start).
 extern "C" REX_FUNC(sub_82235978) {
   const int player = PlayerOf(ctx.r4.u32);
+  // SPLIT SCREEN: every player sees themself in their own view, so nobody is
+  // "off screen" (this test asks the ONE game camera = the first view's
+  // player's). For EVERY caller: the catch-up (0x82234FF4: it would force a
+  // far player into a mask) and the death states of Crash's compiled tree
+  // (sub_821ABF28 -> sub_821ABF70 / sub_821ABFB8, branches 996 on screen /
+  // 997 off screen: off screen skipped the "Please Wait" countdown and put a
+  // far player who died straight back as a mask; findings/70 s.10).
+  // (On(), not Active(): at the moment of death the dying player has no view
+  // any more, so the view count is 1, yet it must still count as on screen.)
+  if (split_screen::On()) {
+    ctx.r3.u64 = 0;
+    return;
+  }
   if (BelongsToAMenu(player)) {
     ctx.r3.u64 = 0;
     return;
@@ -1427,6 +1461,7 @@ extern "C" REX_FUNC(sub_82235CB8) {
   const int n = LocalPlayers();
   const bool anywhere = REXCVAR_GET(coop_mask_from_anywhere);
   // The B that opened a menu / the outfit picker: no (see BelongsToAMenu).
+  // (Split screen: masks as in the original, by choice with B; 2026-11-22.)
   if (BelongsToAMenu(PlayerOf(Read32(ctx.r3.u32 + 32)))) {
     ctx.r3.u64 = 0;
     return;

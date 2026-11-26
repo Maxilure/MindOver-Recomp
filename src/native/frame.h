@@ -644,10 +644,22 @@ struct ResolveCommand {
   uint8_t sample_select = 0;
 };
 
+// SPLIT SCREEN (players/split_screen.h): the game drew the world once per
+// player in this frame. After each view but the last the finished picture
+// (the colour surface bound at that moment) is SAVED; after the last one the
+// saved views and the surface itself are put side by side (2 views) or in
+// quarters (3-4) on that surface, before the HUD is drawn over it.
+struct ViewCommand {
+  uint32_t surface = 0;  // the colour surface bound when the view ended
+  uint8_t view = 0;      // save: which view (0-based)
+  uint8_t count = 0;     // compose: how many views in all (2-4)
+  bool compose = false;  // false = save this view, true = compose all
+};
+
 struct Command {
-  enum class Type : uint8_t { kClear, kDraw, kResolve };
+  enum class Type : uint8_t { kClear, kDraw, kResolve, kView };
   Type type;
-  uint32_t index;  // into Frame::clears, Frame::draws or Frame::resolves
+  uint32_t index;  // into Frame::clears, Frame::draws, Frame::resolves or Frame::views
 };
 
 // A vector whose resize() leaves new elements UNINITIALISED (2026-11-09,
@@ -689,6 +701,7 @@ struct Frame {
   std::vector<DrawCommand> draws;
   std::vector<ClearCommand> clears;
   std::vector<ResolveCommand> resolves;
+  std::vector<ViewCommand> views;  // split screen (ViewCommand)
   std::vector<Command> commands;  // clears, draws and resolves, in the game's order
   std::vector<Surface> surfaces;  // every surface the commands use
 
@@ -708,6 +721,7 @@ struct Frame {
     draws.clear();
     clears.clear();
     resolves.clear();
+    views.clear();
     commands.clear();
     surfaces.clear();
   }

@@ -1939,6 +1939,16 @@ registers = ["r25", "r27", "f11", "f12", "f13"]
 address = 0x82198F6C
 name = "MorePlayersMojoFlightToHud"
 registers = ["r25", "r27", "f11", "f12", "f13"]
+# SPLIT SCREEN (2026-11-22, src/players/split_screen.cpp SplitScreenMojoFlightCamera; findings/70
+# s.14): 0x82198E04 (cmplwi r23,10: kind r23 + collector r25 known, r27 = the game camera, its
+# first read is at 0x82198E50) -> r27 = a copy of the game camera holding the COLLECTOR's view
+# camera: the mojo flies in their view, not player 1's. Why + how found: playtest ("mojo
+# collected by player 2 flies to player 1, then hangs in the air"); xexdis 0x82198D80-0x821991B0:
+# r27 is read only for the camera there (+16/+216/+228/+240), r22 = the collectable actor.
+[[entrypoint.midasm_hook]]
+address = 0x82198E04
+name = "SplitScreenMojoFlightCamera"
+registers = ["r22", "r23", "r25", "r27"]
 
 # =============================================================================
 # THE FRONT END'S PER-PLAYER OBJECTS FOR PLAYERS 3-4 (src/players/more_players_frontend.cpp,
@@ -2288,6 +2298,66 @@ registers = ["r7"]
 address = 0x82433BEC
 name = "D3DRingSecondarySize"
 registers = ["r5"]
+
+# SPLIT SCREEN: FAR PLAYERS DIED (2026-11-21, src/players/split_screen.cpp
+# "FAR PLAYERS DIED"). CPhysicsBehaviour's Update sub_8217D0A0: a body stepping
+# into a zone that isn't loaded is put back, then KILLED unless it is the
+# camera's focus player; 0x8217D404 = `cmplw cr6,r23,r3` (r23 = that body, r3 =
+# the focus player's body, from sub_8226FC88), checked with xexdis. True =
+# jump to 0x8217D46C (where the focus player's path goes: no death message).
+# Found with the debug console: `who` on the alive bytes (game +36..+39) named
+# sub_8217D0A0+0x3B4 as the sender.
+[[entrypoint.midasm_hook]]
+address = 0x8217D404
+name = "CrashMomSplitFarStep"
+registers = ["r23", "r3"]
+jump_address_on_true = 0x8217D46C
+
+# SPLIT SCREEN: THE STICK IS MEANT IN ITS OWN PLAYER'S CAMERA (2026-11-22,
+# src/players/split_screen.cpp, the block of that name). Three places where the
+# game turns a stick by THE game camera; in split screen each gets the camera
+# forward of the controller's / actor's player. The same three addresses carry
+# the online branch's OnlineStickFacing / OnlineHeldFacing / OnlineStickSector
+# (findings/68 s.6f): when main is merged into `multiplayer`, ONE hook per
+# address must call both. Checked with xexdis:
+#   0x82271F58 lis r11 after the forward's stores at r1+88/92/96 (r28 = the controller);
+#   0x8227192C bl 0x82424880 (normalise) after the direction copy to r1+88..96 (r31 = the controller);
+#   0x8221DE00 bl 0x822e7f30 with r5 = camera +228 (r31 +156 = the actor).
+[[entrypoint.midasm_hook]]
+address = 0x82271F58
+name = "CrashMomSplitStickFacing"
+registers = ["r1", "r28"]
+
+[[entrypoint.midasm_hook]]
+address = 0x8227192C
+name = "CrashMomSplitHeldFacing"
+registers = ["r1", "r31"]
+
+[[entrypoint.midasm_hook]]
+address = 0x8221DE00
+name = "CrashMomSplitStickSector"
+registers = ["r5", "r31"]
+
+# SPLIT SCREEN: THE SOUND PLAY GATE (2026-11-22, src/players/split_screen.cpp
+# "THE PLAY GATE"). sub_8218D028 (an actor's sound behaviour playing a sound)
+# skips it when f2 = squared distance from the behaviour's position (r9) to
+# the one listener is beyond the sound's maximum (f0). Checked with xexdis:
+# 0x8218D0D4 = `fcmpu cr6,f2,f0` (f2 from 0x8218D0D0, r9 = *(r29+200)). In
+# split screen f2 becomes the distance to the nearest player's listener.
+[[entrypoint.midasm_hook]]
+address = 0x8218D0D4
+name = "CrashMomSplitSoundGate"
+registers = ["f2", "r9"]
+
+# SPLIT SCREEN: THE SECOND SOUND PLAY GATE (2026-11-22, same file, "THE SECOND
+# PLAY GATE"). The sound manager's queue walk sub_822DCEE8 starts a queued
+# sound only when f2 = squared distance from its position (r30) to the
+# listener (r23) is within f5 (its maximum, r29 +76). Checked with xexdis:
+# 0x822DD044 = `fcmpu cr6,f5,f2` (f2 from 0x822DD040).
+[[entrypoint.midasm_hook]]
+address = 0x822DD044
+name = "CrashMomSplitSoundGate2"
+registers = ["f2", "r30"]
 
 # MEMORY STEP 2 (2026-11-21, docs/findings/71 s.4, src/system/game_memory.cpp): the game's `new`
 # (sub_8227E890) asserts (DbgBreakPoint = the game ends) on any PERMANENT-heap (id 3) allocation once

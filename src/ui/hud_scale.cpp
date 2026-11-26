@@ -3,6 +3,8 @@
 // =============================================================================
 #include "hud_scale.h"
 
+#include "../players/split_screen.h"
+
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -153,7 +155,36 @@ bool CornerMove(int where, float* s_out, float* sx_out, float* dx_out, float* dy
     *s_out = 1.0f, *sx_out = wide, *dx_out = 0.0f, *dy_out = 0.0f;
     return true;
   }
+  // SPLIT SCREEN, a whole-screen drawing into a player's view (kWholeView).
+  if (where >= kWholeView && where <= kWholeView + 3) {
+    float vx0, vy0, vx1, vy1;
+    if (!split_screen::ViewOfPlayer(where - kWholeView, vx0, vy0, vx1, vy1)) return false;
+    const float hh = ViewHalfHeight();
+    const float scale = split_screen::ViewCount() == 2 ? 1.0f : 0.5f;  // halves are crops
+    *s_out = scale, *sx_out = scale;
+    *dx_out = (vx0 + vx1) * 0.5f - 0.5f;
+    *dy_out = (0.5f - (vy0 + vy1) * 0.5f) * 2.0f * hh;
+    return true;
+  }
   const float s = Scale();
+  // SPLIT SCREEN (players/split_screen.h): a player's corner pieces go into
+  // THEIR OWN view: shrunk toward the screen corner (HUD Size x the view's
+  // share, split_screen::HudScaleFor), then moved to the same corner of the
+  // player's view. In the stack's output space: x' = S (x - a) + b, a = the
+  // screen corner, b = the view's corner.
+  float vx0, vy0, vx1, vy1;
+  if (where >= 0 && where <= 3 && split_screen::ViewOfPlayer(where, vx0, vy0, vx1, vy1)) {
+    const float hw = ViewHalfWidth(), hh = ViewHalfHeight();
+    const float ax = (where & 1) ? hw : -hw, ay = where >= 2 ? -hh : hh;
+    // View area (0..1, y down) -> output space (x -0.5 .. 0.5, y up).
+    const float bx = ((where & 1) ? vx1 : vx0) - 0.5f;
+    const float by = (0.5f - (where >= 2 ? vy1 : vy0)) * 2.0f * hh;
+    const float total = s * split_screen::HudScaleFor(split_screen::ViewCount());
+    *s_out = total, *sx_out = total;
+    *dx_out = bx - total * ax;
+    *dy_out = by - total * ay;
+    return true;
+  }
   // WIDESCREEN HUD "screen edges": the corner pieces (and the announcement,
   // on the left) move sideways by the room between the game's 16:9 edge and
   // the wide picture's edge; the top-centre ones stay.

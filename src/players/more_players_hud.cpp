@@ -861,7 +861,9 @@ void MorePlayersMojoFlightHeight(PPCRegister& r25, PPCRegister& f0) {
 void MorePlayersMojoFlightToHud(PPCRegister& r25, PPCRegister& r27, PPCRegister& f11,
                                 PPCRegister& f12, PPCRegister& f13) {
   const int32_t p = int32_t(r25.u32);
-  if (p < 0 || p >= 4 || r27.u32 < 0x40000000u) return;
+  // (0x30000000+: split screen's copy of the camera lives in the system heap,
+  // split_screen.cpp SplitScreenMojoFlightCamera.)
+  if (p < 0 || p >= 4 || r27.u32 < 0x30000000u) return;
   float s, sx, dx, dy;
   if (!hud_scale::CornerMove(p, &s, &sx, &dx, &dy)) return;
   const uint32_t camera = r27.u32;
@@ -885,8 +887,20 @@ void MorePlayersMojoFlightToHud(PPCRegister& r25, PPCRegister& r27, PPCRegister&
   // On screen (output space): which side by the player's corner (even = left).
   const float x = ((p & 1) ? 1.0f : -1.0f) * std::fabs(side) / (fwd * tan_x) * hud_scale::ViewHalfWidth();
   const float y = up / (fwd * tan_y) * hud_scale::ViewHalfHeight();
-  const float kx = std::fabs(x) > 1e-4f ? (sx * x + dx) / x : 1.0f;
-  const float ky = std::fabs(y) > 1e-4f ? (s * y + dy) / y : 1.0f;
+  // Where the portrait is drawn now, in the whole screen's output space.
+  float tx = sx * x + dx, ty = s * y + dy;
+  // SPLIT SCREEN (2026-11-22, playtest: other players' mojo flew to player
+  // 1): r27 is then the collector's OWN view camera (split_screen.cpp
+  // SplitScreenMojoFlightCamera), and the aim must be where the portrait
+  // sits IN THAT VIEW's picture: the whole-screen spot taken back through
+  // the view's placement (hud_scale kWholeView: picture x scale + move).
+  float vs, vsx, vdx, vdy;
+  if (hud_scale::CornerMove(hud_scale::kWholeView + p, &vs, &vsx, &vdx, &vdy) && vs > 0.0f && vsx > 0.0f) {
+    tx = (tx - vdx) / vsx;
+    ty = (ty - vdy) / vs;
+  }
+  const float kx = std::fabs(x) > 1e-4f ? tx / x : 1.0f;
+  const float ky = std::fabs(y) > 1e-4f ? ty / y : 1.0f;
   const float add_side = side * (kx - 1.0f), add_up = up * (ky - 1.0f);
   f11.f64 = d[0] + add_side * R[0] + add_up * U[0];
   f12.f64 = d[1] + add_side * R[1] + add_up * U[1];

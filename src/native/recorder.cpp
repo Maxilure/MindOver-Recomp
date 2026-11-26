@@ -1655,5 +1655,24 @@ void TakeFrame(Frame& out, bool record_next) {
 
 uint32_t CurrentMeshContext() { return g.mesh_context; }
 
+bool Recording() { return g.recording; }
+
+// SPLIT SCREEN (players/split_screen.cpp, frame.h ViewCommand): a view of the
+// world ended here. Held-back resolve clears go in first, so the command sits
+// after everything the view did.
+void MarkView(bool compose, int view, int count) {
+  if (!g.recording) {
+    return;
+  }
+  FlushResolveClears();
+  ViewCommand v;
+  v.surface = g.targets.colour;
+  v.view = uint8_t(view);
+  v.count = uint8_t(count);
+  v.compose = compose;
+  g.frame.commands.push_back({Command::Type::kView, uint32_t(g.frame.views.size())});
+  g.frame.views.push_back(v);
+}
+
 }  // namespace recorder
 }  // namespace native

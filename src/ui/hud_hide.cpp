@@ -18,6 +18,7 @@
 #include "../cheats/cheats.h"
 #include "../saves/save_screen_waits.h"
 #include "hud_scale.h"
+#include "../players/split_screen.h"
 #include "slide_fade.h"
 #include "scrooby.h"
 #include "../language/texts.h"
@@ -141,6 +142,10 @@ extern "C" REX_FUNC(sub_8225E658) {
 extern "C" REX_FUNC(__imp__sub_8226D358);
 extern "C" REX_FUNC(sub_8226D358) {
   if (cheats::HudHidden()) return;
+  // SPLIT SCREEN: these tags and arrows are placed for ONE full-screen view
+  // (they'd land in the wrong view or the black space); every player sees
+  // themself in their own view anyway.
+  if (split_screen::ViewCount() > 0) return;
   __imp__sub_8226D358(ctx, base);
 }
 // CStoredActorDisplay draw (slot 4, sub_8226E688): the POCKETED mutant's

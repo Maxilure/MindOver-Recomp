@@ -54,4 +54,12 @@ void TakeFrame(Frame& out, bool record_next);
 // isn't installed. Main thread.
 uint32_t CurrentMeshContext();
 
+// Is this frame being recorded for the port's renderer? Main thread.
+bool Recording();
+
+// SPLIT SCREEN (frame.h ViewCommand): the view `view` of the world just ended
+// (compose = false: save its picture), or the last of `count` views did
+// (compose = true: put them all on the bound colour surface). Main thread.
+void MarkView(bool compose, int view, int count);
+
 }  // namespace native::recorder

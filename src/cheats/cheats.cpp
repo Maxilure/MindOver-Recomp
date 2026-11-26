@@ -3,6 +3,7 @@
 // docs/findings/27-cheat-menu.md)
 // =============================================================================
 #include "cheats.h"
+#include "debug/damage_trace.h"
 
 #include <algorithm>
 #include <array>
@@ -1046,6 +1047,14 @@ extern "C" REX_FUNC(sub_821349E0) {
   // One-hit kills: an enemy's damage becomes more than any health.
   if (g_one_hit.load() && ctx.f1.f64 < 0.0 && !g_player_damageables.count(ctx.r3.u32)) {
     ctx.f1.f64 = -1.0e6;
+  }
+  if (damage_trace::On()) {  // --debug_damage_trace: who changed whose hitpoints
+    const uint32_t self = ctx.r3.u32, caller = uint32_t(ctx.lr);
+    const double change = ctx.f1.f64;
+    const float before = damage_trace::Health(self);
+    __imp__sub_821349E0(ctx, base);
+    damage_trace::NoteHealthChange(self, change, caller, before);
+    return;
   }
   __imp__sub_821349E0(ctx, base);
 }

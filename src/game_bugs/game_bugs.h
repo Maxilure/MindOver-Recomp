@@ -16,6 +16,18 @@
 //   fix_held_props         a prop a character holds (Coco's wrench) swung out
 //                          of the hand in animations made without it; now it
 //                          stays (held_props.cpp, findings/61 s.3).
+//   fix_breakable_protection  "super Crash": a player reset (death,
+//                          checkpoint) switched on the breakables of areas
+//                          away from the player without their protection;
+//                          back there, Crash could break titan-only objects.
+//                          Now the protection is applied again before their
+//                          next hit (breakable_protection.cpp).
+//   fix_state_prop_bounds  a prop that changed shape while off camera (an
+//                          ice pool frozen by the Ratcicle) kept its small
+//                          visibility bounds and stayed invisible though solid;
+//                          now it is held visible to the culling until it has
+//                          been drawn once in its new shape
+//                          (state_prop_bounds.cpp, findings/70 s.16).
 //
 // debug_sound_track_trace (off by default): one log line per sound a fight
 // tree starts ("Sound track: <cue> ..."), the tool that showed the double.

@@ -171,6 +171,17 @@ class RenderTargets {
   bool CopyToImage(const GuestTexture& resolved, VkImage dest, VkImageLayout dest_layout,
                    uint32_t width, uint32_t height, VkCommandBuffer cmd);
 
+  // SPLIT SCREEN (frame.h ViewCommand, players/split_screen.cpp).
+  // SaveView: copy the whole surface (the finished picture of view `view`)
+  // into our own image for that view.
+  // ComposeViews: the surface holds the LAST of `count` views; put all of
+  // them on it: 2 views = left / right halves, each the MIDDLE half of its
+  // 16:9 picture (cropped, not squeezed: same height, narrower view);
+  // 3-4 views = quarters, each its whole picture at half size (a 4th quarter
+  // without a player stays black).
+  void SaveView(uint32_t surface, int view, VkCommandBuffer cmd);
+  void ComposeViews(uint32_t surface, int count, VkCommandBuffer cmd);
+
  private:
   struct Image {
     VkImage image = VK_NULL_HANDLE;
@@ -268,6 +279,7 @@ class RenderTargets {
   PFN_vkCmdCopyImage cmd_copy_image_ = nullptr;
   PFN_vkCmdClearDepthStencilImage cmd_clear_depth_stencil_image_ = nullptr;
   PFN_vkCmdResolveImage cmd_resolve_image_ = nullptr;
+  PFN_vkCmdBlitImage cmd_blit_image_ = nullptr;  // split screen's quarters
   PFN_vkFreeDescriptorSets free_descriptor_sets_ = nullptr;
   // Sample counts surfaces may use on this GPU (bit set = VkSampleCountFlagBits).
   VkSampleCountFlags msaa_supported_ = VK_SAMPLE_COUNT_1_BIT;
@@ -297,6 +309,11 @@ class RenderTargets {
   Buffer staging_;
   std::vector<Buffer> buffer_graveyard_;
   Image scratch_depth_[4];  // by SampleIndex
+  // Split screen: views 0-2 saved (SaveView); the last view's copy while
+  // composing goes in the slot after the saved ones.
+  Image views_[4];
+  // Makes views_[i] match `like` (size, format, samples), new if not.
+  Image* EnsureView(int i, const Image& like, VkCommandBuffer cmd);
   std::vector<Framebuffer> framebuffers_;
   // Replaced images and framebuffers, destroyed once the GPU is done.
   std::vector<Image> image_graveyard_;

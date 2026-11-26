@@ -21,6 +21,7 @@
 
 #include "../input/keyboard_mouse.h"
 #include "../players/coop_camera.h"
+#include "../players/split_screen.h"
 #include "../players/victory_scenes.h"
 
 namespace free_camera {
@@ -250,6 +251,10 @@ extern "C" REX_FUNC(__imp__sub_82373D18);
 extern "C" REX_FUNC(sub_82373D18) {
   using namespace free_camera;
   const uint32_t camera = ctx.r3.u32;
+  if (split_screen::DrawingExtraView()) {  // another player's view: leave it as set
+    __imp__sub_82373D18(ctx, base);
+    return;
+  }
   if (!g_enabled.load()) {
     victory_scenes::BeforeCameraRebuild(camera);  // (players 3-4 in a victory shot)
     coop_camera::OnGameCameraRebuilt(camera);

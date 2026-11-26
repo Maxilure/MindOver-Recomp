@@ -2257,6 +2257,18 @@ void NativeRenderer::RecordPasses(VkCommandBuffer cmd) {
       bound = VK_NULL_HANDLE;
       continue;
     }
+    if (command.type == native::Command::Type::kView) {
+      // Split screen (frame.h ViewCommand): save a view / put them together.
+      const native::ViewCommand& v = frame.views[command.index];
+      if (v.compose) {
+        render_targets_->ComposeViews(v.surface, v.count, cmd);
+      } else {
+        render_targets_->SaveView(v.surface, v.view, cmd);
+      }
+      in_pass = false;
+      bound = VK_NULL_HANDLE;
+      continue;
+    }
     if (command.type == native::Command::Type::kClear) {
       const native::ClearCommand& c = frame.clears[command.index];
       if (!enter_pass(c.targets)) {

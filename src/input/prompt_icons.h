@@ -145,6 +145,10 @@ struct CoinGroup {
 // What WorldButtonSwap decided for the coin being set up now, until the
 // frame ends (the native renderer reads it at the draw: recorder.cpp).
 const CoinGroup& CurrentCoinGroup();
+// Split screen (players/split_screen.cpp): the floating buttons (CIconBehaviour)
+// shown now, and whether player p alone would see that one. Game main thread.
+std::vector<uint32_t> ShownIcons(uint8_t* base);
+bool IconShownFor(uint8_t* base, uint32_t icon, int p);
 // Is `material` (a mesh draw's xnSimpleShader) a floating button's coin? Then
 // the draw must run its set-up again (recorder.cpp, OnDrawPrimBuffer): see
 // FORGET THE LAST MATERIAL in prompt_icons.cpp. Any thread; cheap.

@@ -42,6 +42,7 @@
 #include "players.h"
 #include "../players/dummy_players.h"
 #include "../players/players_setup.h"
+#include "../players/split_screen.h"
 
 // stb_image (from the SDK's source tree), private to this file.
 #define STB_IMAGE_STATIC
@@ -3038,11 +3039,16 @@ bool WorldButtonSwap(uint8_t* base, uint32_t shader, uint32_t xn_context, uint32
   std::string seen[4];
   int count = 0;
   uint32_t players_near = 0;  // bit p: player p may use it (for the log)
+  // SPLIT SCREEN (players/split_screen.h, 2026-11-22 playtest: both players'
+  // coins showed in each half): a view shows only its own player's coin, as
+  // if they played alone.
+  const int view_player = split_screen::DrawingPlayer();
   for (int p = 0; p < 4 && count < 4; ++p) {
     float body[3];
     // (not "near": Windows' headers define near and far as empty macros)
     bool can_use = false;
-    if (!menu_input::PlayerPlays(p)) {
+    if (view_player >= 0 && p != view_player) {
+    } else if (!menu_input::PlayerPlays(p)) {
     } else if (interactable) {
       can_use = InInteractableList(base, interactable, p);
     } else if (jackable || jackers) {
@@ -3074,12 +3080,25 @@ bool WorldButtonSwap(uint8_t* base, uint32_t shader, uint32_t xn_context, uint32
       g_coins.xn[count++] = jack;
       g_coins.scale = kJackSymbolScale;
       g_coins.flat = true;
+    } else if (view_player >= 0 && copy[owner]) {
+      // Split screen, this view's player can't use it: no coin in their view
+      // (drawn at size 0 by the native renderer, recorder.cpp CommitCoins).
+      g_coins.xn[count++] = copy[owner];
+      g_coins.scale = 0.0f;
     }
     else if (copy[owner]) g_coins.xn[count++] = copy[owner];
   }
   g_coins.count = count;
   if (count > 0) to_xn = g_coins.xn[0];
-  {  // who may use it: logged when that changes
+  if (view_player >= 0) {  // (split screen: a short trace, the per-icon log below is skipped there)
+    static int told = 0;
+    if (told < 20) {
+      ++told;
+      REXLOG_INFO("Prompt pictures: split view of player {}: floating button {:08X}, {} coin(s){}", view_player + 1,
+                  icon_object, count, g_coins.scale == 0.0f ? " (hidden: not theirs to use)" : "");
+    }
+  }
+  if (view_player < 0) {  // who may use it: logged when that changes (not per split view: they differ)
     static std::map<uint32_t, uint32_t> last_near;  // per icon object (several can be up at once)
     if (last_near.size() > 64) last_near.clear();
     auto [it, fresh] = last_near.try_emplace(icon_object, players_near);
@@ -3106,6 +3125,46 @@ void WorldButtonRestore(uint8_t* base) {
   }
   g_coin_shader = 0;
 }
+// SPLIT SCREEN (players/split_screen.cpp, "FLOATING BUTTONS PER VIEW"): the
+// floating buttons shown now, and whether player p alone would see one: in
+// its interactable's list, in jack reach of a stunned titan (a titan's B or
+// "can be jacked" symbol shows from anywhere: yes), else within the range it
+// appeared at (+15%), the same rules as the coins above.
+std::vector<uint32_t> ShownIcons(uint8_t* base) {
+  std::vector<uint32_t> out;
+  std::lock_guard<std::mutex> lock(g_icons_mutex);
+  for (const IconOwner& o : g_icons) {
+    if (Load32(base, o.icon) == kIconVtable && *GuestPtr(base, o.icon + kIconShown)) out.push_back(o.icon);
+  }
+  return out;
+}
+bool IconShownFor(uint8_t* base, uint32_t icon, int p) {
+  float range = 0;
+  {
+    std::lock_guard<std::mutex> lock(g_icons_mutex);
+    for (const IconOwner& o : g_icons) {
+      if (o.icon == icon) range = o.range;
+    }
+  }
+  const uint32_t object = Load32(base, icon + kIconObject);
+  if (object < 0x40000000) return true;
+  if (const uint32_t interactable = InteractableOf(base, object)) return InInteractableList(base, interactable, p);
+  bool jackable = false;
+  if (JackersOf(base, object, &jackable) || jackable) return true;
+  const uint32_t m = Load32(base, object + 44);
+  float body[3];
+  if (m < 0x40000000 || !BodyAt(base, p, body)) return false;
+  float d2 = 0;
+  for (int i = 0; i < 3; ++i) {
+    const uint32_t w = Load32(base, m + 48 + 4 * i);
+    float c;
+    std::memcpy(&c, &w, 4);
+    d2 += (body[i] - c) * (body[i] - c);
+  }
+  const float r = range > 0 ? range * 1.15f : kCoinRange;
+  return d2 <= r * r;
+}
+
 bool KeysLookFor(int p) { return p >= 0 && p < 4 && LookOf(uint32_t(p)).keys; }
 int PadIconsSetting(int p) { return p >= 0 && p < 4 ? PadIconsSettingOf(uint32_t(p)) : 0; }
 

@@ -4,6 +4,8 @@
 
 #include "render_targets.h"
 
+#include "../players/split_screen.h"
+
 #include <algorithm>
 #include <atomic>
 #include <mutex>
@@ -155,6 +157,7 @@ RenderTargets::~RenderTargets() {
   if (staging_.buffer) vmaDestroyBuffer(allocator_, staging_.buffer, staging_.allocation);
   for (Buffer& b : buffer_graveyard_) vmaDestroyBuffer(allocator_, b.buffer, b.allocation);
   for (Image& image : scratch_depth_) DestroyImage(image);
+  for (Image& image : views_) DestroyImage(image);
   for (Image& image : image_graveyard_) DestroyImage(image);
   for (Framebuffer& fb : framebuffers_) dfn.vkDestroyFramebuffer(device, fb.framebuffer, nullptr);
   for (Framebuffer& fb : framebuffer_graveyard_) {
@@ -186,6 +189,8 @@ bool RenderTargets::Initialize() {
       ifn.vkGetDeviceProcAddr(device_->device(), "vkCmdClearDepthStencilImage"));
   cmd_resolve_image_ = reinterpret_cast<PFN_vkCmdResolveImage>(
       ifn.vkGetDeviceProcAddr(device_->device(), "vkCmdResolveImage"));
+  cmd_blit_image_ = reinterpret_cast<PFN_vkCmdBlitImage>(
+      ifn.vkGetDeviceProcAddr(device_->device(), "vkCmdBlitImage"));
   free_descriptor_sets_ = reinterpret_cast<PFN_vkFreeDescriptorSets>(
       ifn.vkGetDeviceProcAddr(device_->device(), "vkFreeDescriptorSets"));
   if (!cmd_copy_image_ || !cmd_clear_depth_stencil_image_ || !cmd_resolve_image_ ||
@@ -936,6 +941,141 @@ void RenderTargets::Resolve(const ResolveCommand& r, VkCommandBuffer cmd) {
                     VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
   }
   Transition(dst, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, cmd);
+}
+
+// -----------------------------------------------------------------------------
+// SPLIT SCREEN (players/split_screen.cpp drew the world once per player; the
+// recorder marked where each view ended: frame.h ViewCommand)
+// -----------------------------------------------------------------------------
+
+RenderTargets::Image* RenderTargets::EnsureView(int i, const Image& like, VkCommandBuffer cmd) {
+  Image& image = views_[i];
+  if (image.image && image.width == like.width && image.height == like.height &&
+      image.format == like.format && image.samples == like.samples) {
+    return &image;
+  }
+  if (image.image) {
+    // Retired like RETIRE does (that macro ends before this part of the file):
+    // its framebuffers and the image wait until the GPU is done with them.
+    for (auto it = framebuffers_.begin(); it != framebuffers_.end();) {
+      if (it->colour == image.image || it->depth == image.image) {
+        framebuffer_graveyard_.push_back(*it);
+        it = framebuffers_.erase(it);
+      } else {
+        ++it;
+      }
+    }
+    image_graveyard_.push_back(image);
+    image = Image{};
+  }
+  if (!CreateImage(image, like.width, like.height, false, like.format, like.samples)) {
+    return nullptr;
+  }
+  REXLOG_INFO("Split screen: view picture {} is {}x{} ({} samples)", i, like.width, like.height,
+              uint32_t(like.samples));
+  ClearNew(image, cmd);
+  return &image;
+}
+
+void RenderTargets::SaveView(uint32_t surface, int view, VkCommandBuffer cmd) {
+  EndPass(cmd);
+  auto it = surfaces_.find(surface);
+  if (view < 0 || view > 2 || it == surfaces_.end() || !it->second.image || it->second.depth) {
+    return;
+  }
+  Image& src = it->second;
+  Image* dst = EnsureView(view, src, cmd);
+  if (!dst) {
+    return;
+  }
+  Transition(src, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, cmd);
+  Transition(*dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, cmd);
+  VkImageCopy region{};
+  region.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+  region.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+  region.extent = {src.width, src.height, 1};
+  cmd_copy_image_(cmd, src.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, dst->image,
+                  VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+}
+
+void RenderTargets::ComposeViews(uint32_t surface, int count, VkCommandBuffer cmd) {
+  EndPass(cmd);
+  auto it = surfaces_.find(surface);
+  if (count < 2 || count > 4 || it == surfaces_.end() || !it->second.image ||
+      it->second.depth) {
+    return;
+  }
+  Image& out = it->second;
+  const int last = count - 1;
+  // Every saved view must be there, the same shape as the surface (a view
+  // that drew elsewhere: show the last view alone rather than garbage).
+  for (int v = 0; v < last; ++v) {
+    const Image& saved = views_[v];
+    if (!saved.image || saved.width != out.width || saved.height != out.height ||
+        saved.format != out.format || saved.samples != out.samples) {
+      return;
+    }
+  }
+  // The last view: copied out first (the surface becomes the canvas).
+  Image* copy = EnsureView(last, out, cmd);
+  if (!copy) {
+    return;
+  }
+  Transition(out, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, cmd);
+  Transition(*copy, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, cmd);
+  VkImageCopy whole{};
+  whole.srcSubresource = whole.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+  whole.extent = {out.width, out.height, 1};
+  cmd_copy_image_(cmd, out.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, copy->image,
+                  VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &whole);
+  for (int v = 0; v <= last; ++v) {
+    Transition(views_[v], VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, cmd);
+  }
+  Transition(out, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, cmd);
+  const int32_t w = int32_t(out.width), h = int32_t(out.height);
+  if (count == 2) {
+    // Halves: the middle half of each picture (x w/4 .. 3w/4), full height.
+    // A plain copy works for multisampled surfaces too (samples copied as
+    // they are; the game's own resolve averages them later).
+    for (int v = 0; v < 2; ++v) {
+      VkImageCopy half{};
+      half.srcSubresource = half.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+      half.srcOffset = {w / 4, 0, 0};
+      half.dstOffset = {v * (w / 2), 0, 0};
+      half.extent = {uint32_t(w / 2), uint32_t(h), 1};
+      cmd_copy_image_(cmd, views_[v].image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, out.image,
+                      VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &half);
+    }
+    return;
+  }
+  // Quarters: each whole picture at half size (blit = filtered shrink; a
+  // blit can't read a multisampled image).
+  if (out.samples != VK_SAMPLE_COUNT_1_BIT || !cmd_blit_image_) {
+    static bool told = false;
+    if (!told) {
+      told = true;
+      REXLOG_WARN("Split screen: quarters need a 1x surface; this one is multisampled");
+    }
+    return;
+  }
+  const VkClearColorValue black{{0.0f, 0.0f, 0.0f, 1.0f}};
+  const VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+  device_->functions().vkCmdClearColorImage(cmd, out.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                                            &black, 1, &range);
+  for (int v = 0; v <= last; ++v) {
+    // Where it goes (split_screen::ViewArea: with 3 views the 3rd sits
+    // centred at the bottom).
+    float x0, y0, x1, y1;
+    if (!split_screen::ViewArea(count, v, x0, y0, x1, y1)) continue;
+    const int32_t qx = int32_t(x0 * float(w) + 0.5f), qy = int32_t(y0 * float(h) + 0.5f);
+    VkImageBlit blit{};
+    blit.srcSubresource = blit.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+    blit.srcOffsets[1] = {w, h, 1};
+    blit.dstOffsets[0] = {qx, qy, 0};
+    blit.dstOffsets[1] = {qx + w / 2, qy + h / 2, 1};
+    cmd_blit_image_(cmd, views_[v].image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, out.image,
+                    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR);
+  }
 }
 
 bool RenderTargets::CopyToImage(const GuestTexture& resolved, VkImage dest,

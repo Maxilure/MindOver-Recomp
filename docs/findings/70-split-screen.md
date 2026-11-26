@@ -1,0 +1,719 @@
+# 70. Split screen: the world drawn once per player (prototype)
+
+**Question:** can local co-op give every player their own view of the world
+(halves for 2 players, quarters for 3-4) instead of one shared camera, with
+the HUD and the menus drawn once over the whole screen?
+
+**Answer so far: yes.** The game draws its world in one method, and calling
+that method once per player, with a camera per player, works. The native
+renderer saves each finished view and puts them side by side before the HUD
+is drawn. Prototype state: flag `split_screen` (off by default, native
+renderer only); each player has the game's own one-player camera (s.6).
+
+Code: `src/players/split_screen.*` (game side), `native/frame.h`
+`ViewCommand`, `native/recorder.cpp` `MarkView`, `native/render_targets.cpp`
+`SaveView` / `ComposeViews`.
+
+## 1. Where the world is drawn
+
+A PDDI frame trace (findings/08 tracer, an old hub frame) shows, after
+`xnContext::BeginFrame` (called from `0x8238AAB4`), the camera's set-up from
+`0x822B3A58` / `0x822B3F18` and then the whole scene. The function around
+those calls is **`sub_822B37D0` = `CRenderManager` vtable `0x8204195C`
+slot 10** (`tools/rtti_vtables.py`). Read with Ghidra:
+
+* `r3` = the render manager, `f1` = the frame's time step. `+0x230 += f1`;
+  nothing is drawn until it reaches 0.5 (a warm-up after a level starts).
+* The camera is `*(this + 0x1BC)`, a Pure3D `VectorCamera` (vtable
+  `0x8200BE84`; position / direction / up at +216 / +228 / +240, matrices
+  rebuilt when byte +208 is 0, see findings/27). Near 0.5, far 1000;
+  `sub_822B3ED8` sets it up.
+* Then the scene: reflection pass, shadows, world, characters, water,
+  particles, then `sub_82431600` = **the end of the scene**: resolve the
+  depth, **end tiling** (D3D `sub_82319860`, flags `0x300`), switch to the
+  post-effects surface (xnContext +0x4A4 colour / +0x4A8 depth, +0x4AD = 1),
+  clear it. Then the post effects (depth of field...).
+* `f1` also steps animated parts (`sub_822C2720(f1, ...)`,
+  `sub_822B4568(f1, ...)` and others): a second call with the same step would
+  animate them twice.
+* The HUD and the menus are drawn after this method returns, into the same
+  post surface; `EndFrame` resolves it to the frontbuffer.
+
+## 2. Drawing it twice
+
+`sub_822B37D0` is replaced by a wrapper that calls the original once per
+player:
+
+1. The camera's position is set for that player and byte +208 cleared (the
+   camera's getters rebuild its matrices from the new position). The free
+   camera's rebuild wrapper leaves extra views alone
+   (`split_screen::DrawingExtraView`).
+2. **Before every view but the first, the scene is started again.** The first
+   try crashed in the second view's end of scene (`sub_82319860` read
+   address 0x24: tiling ended twice, never started again). The scene start of
+   `BeginFrame` (`sub_82431470`) is now repeated between views: the scene
+   render target + depth (`sub_824334A8` on the display), the per-scene state
+   reset (`sub_8243E0D8`), **begin tiling** (`sub_823193D0`, 3 strips,
+   rectangles at xnContext +0x454), the viewport (+0x194), `sub_823131D0`
+   and `sub_8230C010` on the device, and BeginFrame's four flag bytes (+0x4AC,
+   +0x4AD, +0x4AE = 0, +0x4BC = 1). Left out: BeginFrame's swap / frame
+   counter part and its `+300 ^= 1` (once per frame). These calls go through
+   the `sub_X` symbols, so the PDDI intercepts and the recorder see them like
+   BeginFrame's own.
+3. Extra views get `f1 = 0` (nothing animates twice).
+4. After each view the recorder adds a **view command** (`frame.h`
+   `ViewCommand`): "save the bound colour surface" (the post surface with the
+   finished picture), and after the last view "compose them all on it".
+5. The game's camera is put back afterwards.
+
+## 3. Composing the views (native renderer)
+
+* `SaveView` copies the whole surface into an image of our own per view.
+* `ComposeViews`, 2 views: each half of the screen gets the **middle half of
+  its own 16:9 picture** (x from w/4 to 3w/4, full height): cropped, not
+  squeezed, so each player sees a narrower view at the same height.
+* 3-4 views: quarters, each whole picture shrunk to half size (a filtered
+  blit; needs a 1x surface: the post surface is 1x). With 3 views the third
+  sits CENTRED at the bottom (black on both sides) instead of leaving a
+  whole empty quarter. The layout is one function shared by the renderer
+  and the HUD (`split_screen::ViewArea`).
+* The HUD is then drawn by the game over the composed picture, as usual.
+
+## 3b. Each player's HUD in their own view
+
+The HUD Size setting (findings/53) already draws each player's corner pieces
+(portrait, health, mojo count, combo meter, counter prompt, their texts)
+through one extra matrix: shrunk toward that player's screen corner. In split
+screen `hud_scale::CornerMove` adds the view: shrink by HUD Size x the view's
+share (`split_screen::HudScaleFor`: 70 % in a half, which is still full
+height; 50 % in a quarter), then move the screen corner onto the same corner
+of the player's view (`x' = S (x - a) + b`, a = screen corner, b = view
+corner, in the 2D stack's output space). Player 3's corner (bottom left)
+lands at the bottom left of the centred bottom view. The views of this frame
+are set by the world draw (`split_screen::ViewOfPlayer`), which comes before
+the HUD in every frame. The collectable counter shares player 2's corner and
+moves with player 2's view; the message bar, hints and menus stay full
+screen.
+
+## 4. First results (Wumpa Island, fake controllers)
+
+* 2 players, co-op camera off (the game's camera follows player 1): left
+  half = player 1, right half = player 2, both followed while 28 units
+  apart; player 2's half shows the enemies near them. Characters far from
+  the game's real camera are still drawn: the draw lists are built inside the
+  render method, per view.
+* 3 players: quarters, player 3 bottom left with their HUD in that corner.
+* With the co-op camera ON the shifted cameras missed the players once they
+  spread (the co-op camera zooms out and the shift then aims past them): a
+  camera per player has to be the game's own camera logic, not a shift.
+* Cost: about 3-4 ms of the main thread per extra view (game time per frame
+  ~4 ms with one view, 12-13 ms with three), so 60 fps stays in reach.
+
+## 6. A real camera per player
+
+The gameplay camera is the volume camera, `CCameraVolumeBehaviour` (vtable
+`0x8202998C`, Update = slot 4 `sub_82106C38`), driven by
+`CCameraBehaviourController` (slot 4 `sub_82104B70`). A live dump (Wumpa
+Island, flag `debug_split_camera_probe` of the time) showed:
+
+* the object is 0x1FC bytes (heap chunk word `0x201` before it);
+* its matrix at +0x1C (rows right, up, forward, position) is EXACTLY the
+  render camera's up / direction / position (checked every 2 s for 6 s);
+* its only pointers are two lists, +0xC4..+0xCC (the interest records, 36
+  bytes each, in an allocation right after the object) and +0xD4..+0xDC, and
+  the focus list from +0x1EC. The rest is numbers: the target +0xE4, the
+  volume +0x108, the zoom +0x128, the camera and look-at points +0x5C /
+  +0x68, their smoothing, the volume blend at +0x17C, the shake at +0x1B4.
+
+So a player's camera = bytes +0x1C..+0xC4 and +0xE0..+0x1EC plus the
+contents of the interest records. The volume camera's Update is wrapped: in
+split screen it runs once per player per frame, each time with that player's
+saved state swapped in (a new camera starts from the shared one) and saved
+again after; the matrix gives the player's view. The first view's player
+runs LAST, so the live object, which the rest of the game reads (aiming,
+markers, what the stick's directions mean, the zones near the camera), is
+that player's camera, as in one-player play.
+
+During player P's run every PLAYER interest answers P's own point
+(`sub_82105538`, `coop_camera.cpp`): P's record keeps the original's answer
+(its jump hold), the other players' answer P's last point. The game then
+sees one player: target = P, spread 0 = the one-player zoom, the volume
+picked around P. The co-op camera's own work (centre, fit, field of view)
+stands aside while split screen is on (`split_screen::Active`).
+
+Checked with `debug_split_camera_trace` (every camera, every frame):
+player 1 standing, player 2 walking off and jumping, 435 frames each: no
+back-and-forth (0 reversals above 0.01 units), the largest steps = player
+2's camera following them down from the mask to the ground after joining.
+Photos: each half follows its player with the game's angle for that spot;
+save 10 (player 1 on a Ratcicle) with 3 players: the titan's farther camera
+for player 1, players 2 and 3 their own.
+
+## 7. Masks
+
+The first version kept everybody on foot (each player has a view of their
+own, so nobody has to ride a partner): B on foot was refused and a player who
+became a mask any other way was taken out of it after 0.4 s. Playtesting
+asked for the original's masks back, so split screen now leaves them alone: a
+join arrives as a mask, B on foot rides a partner, B on the mask comes out.
+The co-op state per player, for reference: `0x8259B11C` 0 not joined, 1 a
+mask, 2 on foot, 3 turning into a mask; sub-state `0x824F3C38` 9 nothing
+pending, 4 forced out of the mask.
+
+What stays different is **"off screen"** (s.10).
+
+## 8. Cutscenes, partner arrows, the Options row
+
+* **Cutscenes and camera shots are full screen**: split screen is off while
+  the front end is in one of its cinematic states (Frontend.bfig node 517
+  and everything under it, 518-729: the per-level nis_* / cam_* states).
+  Tested with N. Gin's lab cutscene (save 5, player 2 joined): split while
+  walking up, the cutscene's own shots full screen, split again after.
+* **Off when the port's renderer isn't recording** the frame
+  (`native::recorder::Recording`): the views are put together there.
+* **The partner tags and arrows** (`CPlayerIdentifierArrow`, draw
+  `sub_8226D358`) are not drawn while views are split: they are placed for
+  one full-screen view.
+* **Options -> Gameplay -> Co-op -> Split Screen** (Off / On), flag
+  `split_screen` (now on/off), greyed out unless the port's renderer draws the
+  picture.
+
+## 9. Far players died: the zone streaming
+
+**Seen:** a player who walked far enough from player 1 died on the spot (no
+fall, no hit, no hitpoints lost), a little past some distance.
+
+**Cause** (debug console `who` on the game object's alive bytes +36..+39 ->
+the death message came from `CPhysicsBehaviour`'s Update `sub_8217D0A0`
++0x3B4; read with Ghidra): every physics step looks up the zone at the
+body's new position (`sub_822E6AA0`). No zone, or a zone that is not loaded
+(zone +0x254 != 2): the body is put back and stopped, and, **unless it is the
+camera's focus player** (game +0x28), it gets a death message (kind 1, the
+same one kill volumes send, `CDeathTriggerVolumeBehaviour` slot 19). The
+focus player just waits for the zone (zone manager +0x34 = 1).
+
+The zone manager (`*(0x8259B190) + 100`) streams the level around ONE zone,
++0x28 = the focus player's: `sub_822E7298` (r3 manager, r4 that zone) builds
+the wanted set +0x6C = that zone + its neighbours (zone +0x198, sorted;
+`sub_822E57D0` = sorted union), then common = old (+0x68) AND wanted -> +0x58
+(`sub_822E5750`), unload = old - common -> +0x48, load = wanted - common ->
++0x38 (`sub_822E5688`, a - b). The idle state runs it every frame and starts
+loading when the load list is not empty; the writer of zone +0x254 is
+`sub_822F3078`, from the unload step `sub_822E7460` and the load step
+`sub_822EFB80` (`who` on a zone's +0x254 while player 1 walked away).
+
+With one shared camera a partner never gets past the focus player's
+neighbours. With a view each they do: player 1 walked into the next zone
+(Ratcicle Kingdom, from the save's start toward (323, 40, -201)), and one
+zone next to the start was unloaded; a partner standing in it dies on their
+next step.
+
+**Fix** (`split_screen.cpp`, "FAR PLAYERS DIED"), while split screen is on in
+a level (cutscenes included):
+
+1. `sub_822E7298` wrapped: after the original, every player's zone and its
+   neighbours (what the original keeps around the focus player, once per
+   player) are merged into the wanted set with the game's own sorted union,
+   and the three set operations run again. The five lists hold 10 zones;
+   they first get bigger arrays (the level's zone count) from the game's
+   `new`, in their own heap. That heap is the PERMANENT one, and `new`
+   asserts there once a level is running (byMemory.cpp: "( allocator !=
+   GAME_ALLOCATOR_PERMANENT ) || s_LevelHeapAllocated == false"; the assert
+   is a DbgBreakPoint = the game ended), so the flag byte 0x8259B182 is
+   lifted for those calls only (made once: the lists keep their size).
+   Logged: "zones kept loaded around every player: 7 wanted, 1 to load".
+2. Safety net, midasm `CrashMomSplitFarStep` at `0x8217D404` (the focus
+   comparison): a player's body stepping into a zone that is not loaded yet
+   is put back like the focus player, without the death message. A position
+   in no zone at all still kills (that path skips the comparison).
+
+**Tried and dropped: the whole level loaded.** Ratcicle Kingdom (16 zones)
+fit; Wumpa Island (26 zones) crashed while the last 8 loaded, in the texture
+loader (`sub_82305140` reading 0x20 after a failed allocation): the level is
+streamed because it does not fit at once.
+
+Checked (Ratcicle Kingdom, save 10): with player 1 walked into the next zone,
+the zone next to player 2 that unloaded before stays loaded; Wumpa Island
+with split screen, Quit -> Load Game into another level: 0 errors. Not yet
+seen in real play: the far edge where the death happened.
+
+**Not this:** the kill volume of the ice pit near the start of that save
+(around (255, 16, -115)). Falling in kills in one-player play too.
+
+## 10. One camera's questions, asked per player
+
+Some game code asks THE game camera a question that is really about one
+player. With a view per player the game camera is the first view's player's
+camera, so every other player got player 1's answer.
+
+**The stick.** Every "which way does the player push?" goes through the input
+controller's `sub_82271E38`, which turns the stick by the game camera's
+forward on the ground (the same three places the online branch found,
+findings/68 s.6f): the forward stored at r1+88/+96 (`0x82271F58`), the copy
+the "keep the stick steady through a camera cut" logic compares with
+(`sub_822718E8`, `0x8227192C`), and the direction sector the fight trees use
+for attacks (`sub_8221DD70`, `0x8221DE00`). Seen: with player 1's camera
+looking from the side, player 2 pushing up walked sideways in their own view.
+In split screen each of the three gets the forward of the camera of the
+controller's player (root controller = the front end's controller number of
+the player, `sub_82266130`, in the input manager's list; a child controller
+walks up its parents at +36). A controller holding an old forward (+520 bit
+0x80) keeps it. Checked: player 2's camera 13 degrees from player 1's, stick
+right = a move within 2 degrees of player 2's camera's right.
+
+**"Off screen".** `sub_82235978` (the co-op "is this player off screen") and
+the fight-tree condition `sub_821BA090` test a position against the game
+camera. In split screen both answer "on screen" for players' bodies. Besides
+the catch-up (B released off screen = forced into a mask), Crash's compiled
+death states ask it (`sub_821ABF28` -> `sub_821ABF70` / `sub_821ABFB8`:
+branch 996 on screen, 997 off screen): a player who died off screen skipped
+the "Please Wait" countdown and came straight back as a mask. In split screen
+everybody is in their own view, so a far death now counts down like a near
+one. These answers follow "split screen is on in this level"
+(`split_screen::On`), not "two views this frame": at the moment of death the
+dying player has no view any more, and the first try (tied to the view
+count) still skipped the countdown. Checked: player 2 killed 19 and 145
+units from player 1 = "Please Wait 5 ... 1", then "Join Game". Without split
+screen the original's rule stays.
+
+**Which zones are drawn.** Seen: player 1 at the courtyard gate, player 2
+out on the frozen lake: player 2's view showed a flat water lake, a floating
+piece of ice shelf and a big dark box where the castle stands; with player 1
+nearby the SAME camera (identical to the last digit in the trace) showed the
+real snow path and castle. The world draw (`sub_822B37D0` -> `sub_822B2B60`
+-> `sub_822B2E00`) clears bit 0x40 of zone byte +0x2A8 on every zone, then
+keeps the loaded zones (+0x254 == 2) visible from ONE zone, `sub_822B1EA0`
+(that zone itself or one in its visible list +0x1B8..+0x1BC), draws them with
+the view's frustum (`sub_822F2498`) and sets the bit (`sub_822F2A68`). That
+one zone is `sub_822E7A70` = the zone of the game's focus player's body
+(game object +40, players 1-2; else the zone manager's +0x28). From the
+courtyard, player 2's lake zone is not in the list, so player 2 saw only the
+level's simple stand-ins of that area. Found with the debug console: `snap`
+of player 2's zone, the zone manager and the render manager, then player 1
+died far away (the focus moved to player 2 and the picture turned right),
+`diff` (player 2's zone +0x2A8 gained the bit; render manager +0x204 and zone
++4 changed too, but swapping those around the draw changed nothing), `who` on
+the byte (the two writers above, both inside the draw), then Ghidra. In
+split screen `sub_822E7A70` answers the view's player's zone while that view
+is drawn.
+
+**The distance fades.** Once a frame, inside the world draw,
+`sub_822B4B08` walks the zones with one point, the render manager's camera
+position, and per zone fades objects in and out by their distance to it:
+`sub_822F4268` (zone +184 objects, pairs at zone +200; findings/60 s.15),
+`sub_822F4CE0` (lists +0x4C / +0x5C / +0x6C, pair at object +0x170; list
++0x7C, pair at +0x178) and `sub_822F4698` (point remembered at zone +0xAC;
+a move over 5 units snaps every fade to its end). Only the first view's
+camera moved the fades (the other views run with a time step of 0). In split
+screen the step runs once per view camera from the same starting pairs, with
+each view's own remembered point (a snap only when that camera jumps), and
+every pair keeps its most-shown result: an object near any player's camera is
+shown. Log line "distance fades run per view".
+
+**The lens.** Camera volumes carry their own field of view (volume record
++0x18C: 60 degrees in most, 50 or 55 in 7 of Ratcicle Kingdom's 115). The
+world draw sets the camera's field of view (+16/+20, `sub_82381E78` via
+`sub_82381B38`) from one settings object, `sub_822B3ED8(settings +4, +0xC)`
+inside Render, settings = `sub_822C8358()` + 16. Every view drew with the
+lens of the last camera run, so when one player walked into a volume with
+another lens, the other player's view zoomed in or out at once ("the camera
+changes when they cross areas"). Found with `who` on the VectorCamera's +16
+and +20 (rewritten every frame inside Render), then Ghidra of Render. The two
+words are now saved after each player's camera run and put in for that
+player's view. Checked: player 1 at the courtyard start (volume 8, 50
+degrees) and player 2 at the gate (volume 27, 55 degrees) draw with their own.
+Camera POSITIONS were never the cause: per-frame traces across zone
+crossings at 30 and 180 fps show no jumps and the fallback camera never used.
+
+## 11. Floating buttons and sounds per player
+
+**Floating buttons.** The coin over something usable (`CIconBehaviour`,
+vtable `0x8203248C`) is rebuilt every frame by its update (`sub_82178ED8`,
+f1 = time step): its matrix at icon +0x20 (the drawable +0x74 is tied to it,
+`sub_822B6AF0(drawable, icon + 0x20)`) FACES THE GAME CAMERA'S DIRECTION
+(`*(*(*(0x8259B190)+76)+444)+228`, read at 0x82178FF0..0x8217900C) with a
+wobble (+0x6C += 3 x step). So in other players' views it showed edge-on,
+both faces offset, and moved whenever player 1's camera moved. Which coins it
+shows is decided at each draw by the port (`input/prompt_icons.cpp`
+WorldButtonSwap: every player who may use it, side by side, findings/37 s.6),
+so every view also showed every player's coin. In split screen:
+* before each view is drawn, every shown icon's update runs again with a
+  time step of 0 while the game camera holds that view's camera (the coin
+  faces that viewer, no extra wobble);
+* where that view's player alone would not see the button
+  (`prompt_icons::IconShownFor`: not in the thing's interactable list, out of
+  the range it appeared at), the matrix's 3x3 is zeroed: the coin and its
+  green glow (drawn with the same matrix) vanish from that view;
+* the coins drawn in a view are only its player's.
+A stunned titan's "can be jacked" symbol stays in every view, as for a
+player alone. Checked: player 2 at a usable thing, player 1 turning their
+camera: player 2's coin stays facing them, player 1's view shows no coin or
+glow there.
+
+**A mask sees its host's view.** A player riding as a mask (co-op state 1)
+gets their host's camera, lens and zone for their view
+(`more_players::HostPlayerOf`); their own camera was a near copy that
+lagged beside the host's.
+
+**Interest records matched by interest.** The per-player camera swap copied
+the interest records back only when the list had as many as when saved; a
+change in the list left that frame's run with the previous player's records.
+They are now matched by interest (+4). Measured on Ratcicle Kingdom: the
+records are the players only (1-2) and changed only at joins, and camera
+positions cross zone borders without a jolt (30 and 180 fps); a jitter seen
+in play at area crossings is not explained yet.
+
+**Sounds.** The game has one sound listener, the object at `*0x82526324`
+(made by `sub_8232C870`: +0 position, +24 forward, +36 up), and works out
+every positional sound's mix against it in `sub_8232CFC0` (r3 the listener,
+r4 the sound): its cone (`sub_8232CA28`) x `sub_8232CB18` x distance
+(`sub_8232C970`: full within the sound's +0x3C, default 20 units, silent past
++0x40, default 120, a curve between), the pan from the listener's facing
+(`sub_8232CD88`), results at the sound's +0x58..+0x64. The listener follows
+the game camera, so a sound beside a far player was silent. In split screen
+the function runs once per view, with the listener placed relative to that
+view's camera as the real one sits relative to the game camera, each run
+from the same starting results; the loudest run is kept (with its pan), and
+the listener is put back. Log line "sounds mixed per view".
+
+That alone did not make a far player audible: their sounds were never
+STARTED. The listener (`sub_822D6798`, every frame in play) sits near the
+focus player, and four places measure against it:
+* `sub_8218D028`, an actor's sound behaviour playing a sound: skipped when
+  the squared distance from the behaviour's position (r9) to the listener
+  (f2) is beyond the sound's maximum (f0, sound +76), at `0x8218D0D4`;
+* `sub_8218D6D8`: the same distance kept at +0xB4;
+* `sub_8222A9A0` lists up to 30 sound sources with their squared distance
+  (+0x6C) and sorts them nearest first (`sub_8222B0D0`);
+* `sub_8222BB88` (a sound component: +0x24 and its voice +0x10) and
+  `sub_822CC978` (a dialogue's speaker).
+In split screen all of them use the distance to the NEAREST view's listener
+(the real listener's place relative to the game camera, carried to each
+view's camera). Measured with `--debug_audio_dump`: player 2's swings at the
+same far spot, player 1 far away: RMS 19 before (the background alone is
+~38), 455 after; with player 1 next to player 2: 414 / 530.
+
+**Cutscenes.** A cutscene is one full-screen view, drawn as seen from the
+focus player's zone (`sub_822E7A70`), so one started by a far player showed
+that player's area as stand-ins. With split screen on, a cutscene is drawn
+from the loaded zone holding its camera (`sub_822E6AA0`). Seen working on N.
+Gin's lab cutscene started by player 2 (player 1 ~45 units away).
+
+## 12. Round 6: the solo camera for every player, the second sound gate, the stars
+
+**Each run is that player's solo camera.** The volume camera follows its
+FOCUS: the first entry of its focus list (+492, end pointer +500) and the
+game object's +40 (`0x825B0008`). Both stayed player 1 in player 2's run. Now
+each player's run has the list holding only their body (their titan when
+riding one) and +40 = them; both are put back after. Other players' interest
+flags (+56, one shared byte per player) are put back after each run too: a
+run must not change another player's.
+
+**The jump hold.** Alone, the camera's height doesn't move through a jump
+(findings/28 s.1). Measured in split screen: player 1's camera target held
+at 31.0 through a 3-unit jump, player 2's rose 2.7 units. The hold starts
+from the interest's flag 0x80 ("in the air", set by Crash's script through
+`sub_821052F8`), handled per record by `sub_82105628` -> `sub_82105758`.
+For player 2 the script set the flag at take-off, but the hold the game
+started was reset inside the same run (trace: before the run flag set, blend
+1.00, held height = body height; after it flag clear, blend 1), by its
+focus-related record steps (`sub_82105910` copies another record's height).
+So for players who are not the game's focus (on foot), the height of their
+own interest's answer gets the documented behaviour from the port
+(`split_screen::HoldJumpHeight`, applied in `coop_camera.cpp`): take-off
+(IsOnGround `sub_82182B18` on their physics, actor +308, yes -> no) holds the
+height, dropping below it follows at once, landing higher eases up in 0.25 s
+(squared), landing lower follows at once. Measured: player 2 jumped 3 units,
+camera target 48.17 throughout. Events the game applies to the live interest
+records between camera updates are also copied into every player's saved
+records now (matched by interest).
+
+**The second sound gate.** Footsteps, breaking props and enemy sounds go
+through the sound manager's queue walk `sub_822DCEE8`, which starts a queued
+sound only when its squared distance (f2, from its position r30) to the
+listener is within its maximum (f5): `0x822DD044`, same hook as the first
+gate. Measured (audio dump): player 2 walking far from player 1 RMS 81,
+next to player 1 80 (background 42).
+
+**The jacking meters.** `sub_8214DEA0` builds AND DRAWS every jacking meter
+(the stars over a stunned mutant; list at `0x82506410`, quads facing the
+render camera +0x1BC: +0xD8 position, +0xE4 direction, +0xF0 up), called by
+the frame function right AFTER the world draw (`sub_8227C5D8`: Render at
+0x8227C72C, `sub_822B3D60` -> `sub_822B29B8` -> it at 0x8227C75C). In split
+screen that drew one set of stars over the side-by-side picture with the
+last view's camera: turned and away from the mutants in both halves. Each
+view now draws them right after its own world draw (its camera in place,
+before its picture is saved), and the frame function's call is skipped while
+views are split. Found among the functions that read the game camera
+(`lwz rX,444(..)`), it sits in `CJackingBehaviour`'s code.
+
+## 13. Round 7: one record per camera, the mask's reticle, frozen zones
+
+**One primary record per run.** The volume camera's per-record step
+`sub_82107000` counts the primary interest records it walks (+0x1E4); when
+the count isn't 1 it takes its multi-player path (+0x1C0 = 1, +0x1C4 = 1.85,
+flag +0x1F8 0x80 cleared, the players' spread +0x1E8). Every run walked every
+player's record (and the hidden players 3-4's), so no camera was ever the
+one-player camera. During a player's run the list (+0xC4 / +0xC8) now holds
+only their record; afterwards the list comes back with their record as the
+run left it.
+
+**Jump hold, round 3.** For players who are not the game's focus the game's
+own hold still doesn't hold: Crash's script sets "in the air" only for the
+focus player, and when the port sets it the same run's "landed lower" step
+(`sub_82105538` from `sub_82107290`) clears it again (`who` on player 2's
+interest flags; the record's blend went 0 then back to 1 in one run). The
+port's hold (s.12) stays for them; player 1 has the game's.
+
+**The mask's reticle.** It is a whole-screen 2D drawing: `sub_822AD4D0`
+(`this` = the aim object + 28; reached directly from `sub_822ACB88` and
+through a function table, the way taken in play), drawing `sub_822AD518` (22
+vertices) and `sub_822AE410` (4); found with a one-frame renderer trace
+(draws at the reticle's spot called from `0x822ADA84` / `0x822AE578`). In
+split screen the draw runs inside a 2D transform that puts the whole screen
+into the player's view like the world (`hud_scale::kWholeView`: halves shift
+by a quarter screen, the middle half of their picture; quarters halve), the
+reticle is kept inside the canvas x range a half shows (107 .. 533,
+`mouse_reticle.cpp`), and the aim update (`sub_822AC668`) runs with the game
+camera holding the player's view camera (their host's for a mask). The
+player: the aim object's controller (reticle_idle.cpp's lookup).
+
+**Zones near any view's camera run.** A loaded zone updates its contents only
+while active: holding a player, or near THE game camera (`sub_822F4AA0`).
+Zones player 2 looked at without standing in froze (mojo stuck mid-air). In
+split screen a zone the original calls "not near" is asked again with the
+camera's position set to each view's camera. Correction (2026-11-26): this was not in the code; it is now, in `CoopCameraZoneActive` (section 16).
+
+**The spawn cheat** places "in front of the player" by that player's own
+view camera (`split_screen::CameraDirectionOf`).
+
+## 14. Round 8: the mojo flight, a wider lens in halves
+
+**Collected mojo flies in its collector's view.** A collected mojo (the
+collectable's update `sub_82198738`, state 5) is placed every frame 4 units
+in front of THE game camera, toward its collector's portrait corner (r27 =
+the camera, read for +16 field of view, +216 position, +228 forward, +240 up
+between `0x82198E50` and `0x82198F9C`; not read again afterwards). In split
+screen that camera is one player's, so another player's mojo flew to that
+player's portrait and seemed to hang in the air in the collector's view. A
+mid-function hook at `0x82198E04` (kind r23, collector r25 known) points r27
+at a copy of the game camera carrying the collector's own view camera (their
+host's for a mask); the portrait aim (`0x82198ED8` / `0x82198F6C`,
+more_players_hud.cpp) takes the portrait's whole-screen spot back through the
+view's placement (`hud_scale::kWholeView`) so it aims at the portrait inside
+that view. Every other view's draw sees the flying mojo shrunk to nothing
+(its matrix, actor +44, 3x3 zeroed around that view's `Render` and put back,
+like the floating buttons). Kinds placed from a point on the stack (3, 4, 7,
+8) keep the game's camera. Log line "player N's mojo flies in their own view".
+
+**A wider lens in halves.** A half shows the middle half of a 16:9 picture:
+the same height, half the width, which feels close. Each half's draw widens
+its lens (camera settings +4 = the field of view in radians, the one
+`sub_822B3ED8` converts with tan/atan): tan(fov/2) x `split_screen_wider_view`
+(default 1.15; 1 = the game's lens). Quarters show the whole picture and keep
+the game's lens.
+
+Checked (save 10, player 2 on a fake controller, lake spot 296.2 31 -170.2):
+with `--debug_split_camera_trace` each flying mojo is projected into its
+collector's view every frame ("player N's mojo ... in their view at x y");
+player 2's small mojo now rises from Coco to x 0.32 right, y 0.85 up of
+their half (the half shows x -0.5 .. 0.5), the top right where their
+portrait is; slow-motion photos (`cheat speed 0.3`) show it there and
+nothing in player 1's half. A first build aimed nowhere: the copy of the
+camera lives in the system heap (0x300DC000) and the portrait aim ignored
+cameras below 0x40000000. The copy also carries the halves' wider lens, so
+the aim matches the drawn picture. The large mojo (c_mojoXL) takes another
+path (floats back into its collector, kinds 3/4/7/8 or none): unchanged.
+Lens photos at 1.0 and 1.15: a little more of the scene on each side.
+
+**Zones seen but not loaded: not found yet.** Player 1 at the gate (323, 40,
+-201), player 2 on the lake: every zone in each player's visible list
+(zone +0x1B8..+0x1BC) is loaded (+0x254 == 2) and is also a neighbour
+(+0x198). A playtest showed flat stand-in shapes in player 2's view
+elsewhere; its spot is still unknown.
+
+## 15. Round 9: zones stuck "unloading", each view's own sky
+
+**Seen:** a player walked far from player 1; player 1's sky turned black,
+areas stopped loading, particles were missing, and the other player was
+held back at an area border.
+
+**Zones stuck in state 4.** The debug console showed one zone of the wanted
+set with state 4 (+0x254, "being unloaded") and empty load and unload lists.
+The streamer (`sub_822E64E8`, state +0x2C) runs the planner `sub_822E7358`
+when idle (state 1): it builds the lists (`sub_822E7298`), and only when
+the load list is not empty (or the focus zone changed) does it swap the
+wanted set into the old one and go to state 3 (unload, `sub_822E7460`)
+then 2 (load). In both cases it marks every zone of the unload list with
+state 4 (`sub_822EF9C8`). Around one zone, "something to unload, nothing to
+load" never happens. The merged sets of section 9 make it happen: a player
+walks off, their old neighbours drop out with nothing new to load, they are
+marked 4 and no unload step ever runs. The next frame they are back in the
+common part and stay at 4 for good. A state-4 zone is not drawn and not
+loaded for the physics, and it is never loaded again.
+
+Fix (`NoUnloadWithoutLoad`, after every planner run): same zone and nothing
+to load -> the unload list is emptied (the zones stay loaded until the next
+real load, whose swap and unload step take them out the game's way); a
+wanted zone still at 4 there is set back to 2 (the planner never runs during
+a real unload, and the mark is a plain write of 4: the zone's objects were
+checked still in place).
+
+**The sky.** The render manager keeps a current zone at +0x204, switched by
+`sub_822B4568` (it asks `sub_822E7A70`). Render (`sub_822B37D0`) reads that
+zone early (its +0x2A8 bit 0x02 picks the zone's fog object +468 or the
+default +464) and calls `sub_822B4568` only near its end. Alone that is a
+one-frame lag. With a view per player, every view was drawn with the previous
+view's zone: player 1's with player 2's, which had no sky drawable yet
+(zone +0x204, made by `sub_822F1C00` when the world manager's update
+`sub_822F9620` sees the focus zone change). Found with `who` on the render
+manager's +0x204 (71 writes in 0.4 s, all from Render).
+
+Fix (`SwitchRenderZone`): before each view, the zone gets its sky drawable if
+it has none (`sub_822F1C00`) and the render manager is switched to it by
+`sub_822B4568`, with its listener list (+0xC..+0x10, steps Render runs once
+itself) emptied for the call. After the views the focus zone is put back.
+
+Checked by console (Ratcicle Kingdom, player 1 at the courtyard, player 2 on
+the lake path, then back and forth): every wanted zone at state 2, a sky in
+both halves, player 2's half showing the castle, no errors.
+
+## 16. Research: zones, the titan special, mojo left in the air
+
+Read from the code and data; **not reproduced in a running game yet**.
+
+**Loaded and active are two different things.** A zone is *loaded* when the
+streamer keeps it (s.9, s.15: every player's zone + neighbours in split
+screen). A loaded zone only *updates* its contents while it holds a player or
+while the camera is near it: `sub_822F4AA0` takes the largest signed distance
+from the camera to the zone's planes (list at `*(zone +0x178)`, 16-byte
+planes) and calls it near when that is under 50 units. It caches a safe sphere
+(centre +0x1E8, radius² +0x1F4, valid bit +0x2A9 0x40), written for one camera
+at a time; s.13 asks again per view camera.
+
+**The titan special (Ratcicle freeze).** Button = input event (6, 10),
+`EInputMapEvent_ATTACK_SPECIAL`. The compiled tree takes the special branch
+only if the event fired AND `IsChargedUp` (`sub_821303D0`) says the bar is
+full (e.g. `sub_82199D08`, exit 0x51). Otherwise the press does nothing at
+all: no animation, no sound. `CChargeUpBehaviour` (vtable `0x8202C6E4`,
+Update `sub_82130100`): +0x28 charge, starts at **0**; +0x2C usable threshold,
+default 1.0; +0x30 rate, default 0.0357/s (**28 s** to fill unless the
+template's `charge_up_time_number` changes it); +0x38 drain rate (negative =
+not draining). Message 0x3B: 0 start draining, 1 stop, 2 fill, 3 add points
+(x 0.01), 4 report. The charge advances in the behaviour's Update, so only
+while the titan's zone is active. Nothing in this path reads player 1 or the
+camera. Not read yet: `CCarryOverChargeBehaviour`, and how the attack's hits
+pick targets.
+
+**What a freezable spot accepts.** Water pools, geysers and blast vents are
+state props whose freezing states list `attackType_to_hit` =
+`RatcicleSpecialAttack` and `RatcicleSneezeAttack` only. The hit record's ids
+(+0x24 / +0x28) are these names' hashes (h*31+c): `0x34F2F1D0` and
+`0x39A1333F`, so `--debug_damage_trace` shows directly whether a freeze
+reached anything. The same trace shows `RatcicleLightAttackA` as `380589B4`.
+
+**The sneeze (guard + attack), tested.** With a fake controller (RT held, X
+350 ms later) player 2's Ratcicle froze a spawned `sp_icePool` both 19-23 and
+192 units from player 1 (hit id `39A1333F`, pool state 0 -> 1 -> 2). Distance
+from player 1 does not stop it. Some presses came out as other moves or missed
+(two came out as `RatcicleHeavyAttack`, which the pool refuses), near and far.
+
+A geyser (`sp_Ice_geyser`) has the states idle 0, activating 1, active 2,
+deactivating 3, freezing 4, frozen 5, breaking 6. Only activating and active
+list the freeze attacks; idle waits for the level script's ENABLE message
+(`L2_R2_Geyzers1`). The four geysers around (138, -12, 90) can load already
+in state 5, frozen, and then have nothing left to freeze.
+
+**A titan "dying suddenly" far away: most likely deep water.** A test titan
+walked to y = -5.7 went from full health to 0 in one script call
+(`sub_823268D8`), with no hit, and its rider became a mask; a playtest death
+had the same call at y = -6.6. Not yet confirmed to be the water's kill rule.
+
+**Frozen pool with collision but no picture: stale bounds (one player too).**
+Ratcicle Kingdom's pool at (98.8, -7.3, 89.7), frozen from the floe at
+(109.6, -6.4, 88.1) with its centre off camera. The prop's bounds (StateProp
++0x14: box, +0x2C: sphere) stay those of the small idle pool, sphere radius
+1.86, after the state reaches frozen. The ice is about 18 units wide, so with
+the small box out of view the whole sheet is culled while its collision works:
+the titan stands at y = -6.708 on visibly open water (unfrozen, the same spot
+sinks it). Once the centre comes into view the bounds become the real ones
+(radius 13.02) and the ice stays drawn. Measured in order: 1.86 off camera,
+1.86 at (105.3, 88) with no ice drawn, 13.02 on the centre, 13.02 back at
+(105.3, 88) with the ice drawn. It is a culling dead end, not loading and not
+the renderer:
+
+* the frozen sheet is a skinned mesh (`PolySkin@pure3d`, the second piece of
+  the prop's `CompositeDrawable` +0x54); its box comes only from its CPU
+  skinning, which runs only when it is drawn. The game's own bounds function
+  (StateProp slot 12 `sub_8237FC78`), called off screen, gives 1.86 again,
+  also after putting the animation on the skeleton the way the draw does;
+* the zone draw's per-object test (`sub_822F2AF8`: frustum `sub_822ED0C8` on
+  the box from `sub_822B7A08`; a failed object gets +0x194 bit 0x40) reads the
+  `CRenderObject3D`'s cached world box (+0xA8 min, +0xB4 max), rebuilt by
+  `sub_822B7658` when the prop's "bounds changed" byte (+0x3D) is set, after
+  it lets the game work the bounds out again (+0x194 bit 0x20). Numbers
+  written into the prop itself are therefore lost.
+
+Fix (`game_bugs/state_prop_bounds.cpp`, flag `fix_state_prop_bounds`, on):
+after a prop's state changes, its update (`sub_8218C820`, wrapped) works the
+bounds out every frame; while they don't move (the new shape was never drawn)
+the prop counts as waiting, its +0x3D is set, and the wrapped `sub_822B7658`
+holds the rebuilt world box at least 48 units across. The cull test then lets
+it be drawn once, the skinning runs, the bounds move and the game's own stay.
+Never drawn within 60 s = back to the game's own. Checked: one player and
+split screen (player 2, 291 units from player 1), the frozen sheet drawn at
+(105.3, 88) at once; a minute of Wumpa Island split play, 0 errors, 60 fps.
+Log: "Game bugs: prop X (state N) drawn in its new shape".
+
+![Player 2's half, titan standing on the frozen pool off its centre: before, open water; after, the ice](../images/frozen-pool-stale-bounds.jpg)
+
+**That pool did not appear for a far player 2: zones near a view camera.**
+The pool is spawned by the level script's objective `L2_R2_IcePoolSpawn`
+(`DO_SpawnProp`, `CActionSpawnActor` `sub_8229AC08`) once the trigger
+`L2_CombatVolume2` sees a player. Traced: the trigger and its requirement
+answer yes for player 2 too, and the pool IS spawned (same template
+`0xFB3BF741`), but into the zone next to player 2's (`0x428DAE00`). That zone
+updates its contents only while it holds a player or is within 50 units of
+THE camera (`sub_822EFFD8` / `sub_822F4AA0`). Section 13 describes a split
+screen version that asks every view's camera, but the code was not there. So
+the pool never switched on: no damageable, no collision, nothing to freeze.
+Player 1 at the same spot: switched on, frozen.
+
+Fix (`players/coop_camera.cpp`, `CoopCameraZoneActive`, the hook in
+`sub_822EFFD8` that already counts zones holding any player): in split screen a
+loaded zone is also active when any view's camera
+(`split_screen::CameraPositions`) is within 50 units of all its planes
+(`*(*(zone +0x178))`, 16-byte a b c d), the game's own rule without its
+one-camera cache. Checked: player 2 alone at the ledge, pool created; a
+sneeze from the floe freezes it.
+
+**One pocket slot.** The pocketed titan's display and charge live once per
+game: game +0x20 (the actor), front end +0x6F8..+0x710 (`sub_8216D1D0`,
+`sub_8216D6B0`). Whether two players' pockets collide is untested.
+
+**Mojo in the air.** The collectable's update `sub_82198738` is a state
+machine (+200, timer +0xC4): 1 spawned, 2 falling, 3 resting, 4 pulled in,
+5 flying to the HUD, 6 blinking out. Leaving state 2:
+* on the ground (`sub_8217FFD8`): rests when speed < 5 or after 2 s;
+* **not on the ground: rests anyway after 3 s.**
+
+Entering state 3 (`sub_821991B0`) calls `sub_8217FE60(body, 0)`, the same
+switch state 1 turns on with 1, so a mojo still airborne at 3 s stays at that
+height. That is the original's rule. Two things could make it more visible
+here, neither measured: a zone that stops updating (no player, no camera
+within 50 units) freezes a falling mojo where it is, and short ground contacts
+at high frame rates (findings/22) could let a bounce reach the 3 s limit. The
+far-step hook (s.9) is not involved: it only applies to player bodies. In split screen the first cause is the missing zone rule below (fixed 2026-11-26); a mojo seen hanging since then would point at the 3 s rule.
+
+## 5. What is left
+
+* World code that reads THE camera (findings/68 s.6f list: an enemy task
+  circling the player, the off-screen catch-up, a Collectable method, the
+  sound listener) sees the first view's player's camera only.
+* Each view's projection: halves are a crop today (narrower view); a
+  half-width field of view or the camera's aspect per view is cleaner.
+* The pocketed mutant's portrait (`CStoredActorDisplay`, top centre) sits on
+  the seam between the halves: it should go into its player's view.
+* Zones and streaming when players are far apart (zones near every player
+  already run: findings/28 s.6).
+* The emulated renderer (split screen is off there).

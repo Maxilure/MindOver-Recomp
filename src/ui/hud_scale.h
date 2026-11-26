@@ -65,6 +65,11 @@ constexpr int kAnnouncement = 11;  // the left edge, at the announcement's heigh
 // bars, laid out for 16:9 only). At 16:9: untouched.
 constexpr int kStretchWide = 12;
 constexpr int kNone = -1;
+// SPLIT SCREEN: a whole-screen 2D drawing (a mask's aiming reticle) placed
+// into player (where - kWholeView)'s view, the way the world is: halves show
+// the middle half of their picture (shifted by a quarter screen), thirds /
+// quarters the whole picture halved. kWholeView + 0..3.
+constexpr int kWholeView = 100;
 
 // The scale in use now (1 = untouched).
 float Scale();
