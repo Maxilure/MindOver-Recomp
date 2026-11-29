@@ -2,6 +2,7 @@
 // players/more_players.cpp -- see more_players.h (and findings/26)
 // =============================================================================
 #include "more_players.h"
+#include "../guest_memory.h"
 #include "split_screen.h"
 #include "outfit_picker.h"
 
@@ -963,6 +964,16 @@ void MorePlayersMaskMessage(PPCRegister& message, PPCRegister& crash) {
 // original first lets go of it (one rider per Crash); here the newcomer
 // becomes an extra rider instead (up to three in all): the original attaches
 // it with the main slot briefly empty, then the main rider goes back.
+// The holder's host skeleton (holder +48 -> pose; +0 = its joint data, read
+// at +12 / +28 by the attach sub_822392A0 and by the riders' placement in
+// sub_82238F18 at 0x822391E4). Missing right after a far teleport / a
+// non-focus player's death in an unloaded zone (see both wrappers).
+static bool HolderHasPose(uint32_t holder) {
+  const uint32_t pose_holder = guest_memory::Readable(holder + 48, 4) ? Read32(holder + 48) : 0;
+  const uint32_t pose = guest_memory::Readable(pose_holder, 4) ? Read32(pose_holder) : 0;
+  return pose && guest_memory::Readable(pose + 12, 20);
+}
+
 extern "C" REX_FUNC(sub_822392A0) {
   uint32_t holder = ctx.r3.u32;
   const uint32_t mask = ctx.r4.u32, lr = uint32_t(ctx.lr);
@@ -980,6 +991,24 @@ extern "C" REX_FUNC(sub_822392A0) {
       }
       holder = wanted;
       ctx.r3.u64 = holder;
+    }
+  }
+  // A HOST WITHOUT A POSE (2026-11-29, crash on an online guest): the attach
+  // reads the host's skeleton, holder +48 -> pose +0 -> its joint data (+12,
+  // +28; 0x82239330..). Right after a far teleport (console goto) the hidden
+  // player 3's Crash was re-parked (ReparkHiddenCrashes) onto a host whose
+  // pose word was still 0 -> read of guest 0x0000000C in sub_822392A0. A mask
+  // can't sit on a skeleton that isn't there: refused (r3 = 0, the game's own
+  // "no"); the re-park tries again next frame.
+  {
+    if (!HolderHasPose(holder)) {
+      static int told = 0;
+      if (told++ < 5) {
+        REXLOG_WARN("Co-op: mask {:08X} not attached to holder {:08X}: its host has no pose yet (from {:08X})", mask,
+                    holder, lr);
+      }
+      ctx.r3.u64 = 0;
+      return;
     }
   }
   const uint32_t main_rider = Read32(holder + kHolderRider);
@@ -1313,6 +1342,17 @@ extern "C" REX_FUNC(sub_82239250) {
 // its main rider; send the same to each extra rider.
 extern "C" REX_FUNC(sub_82238F18) {
   const PPCContext call = ctx;
+  // RIDERS' PLACEMENT WITHOUT A POSE (2026-11-29, 2nd crash on an online
+  // guest): its player 2 teleported into an area the guest hadn't loaded (its
+  // focus = player 1, whose copy came a moment later) -> killed as a non-focus
+  // body in an unloaded zone -> the respawn (sub_82297928) sent player 2's
+  // holder a placement message; the original checks the pose on its type-4
+  // road (0x822390C0) but not on this one: read of guest 0x1C at 0x822391E4.
+  // No skeleton = no spot to put a rider on: the message is skipped.
+  if (const uint32_t t = Read32(ctx.r5.u32 + 4); (t == 39 || t == 25) && Read32(ctx.r3.u32 + kHolderRider) &&
+                                                  !HolderHasPose(ctx.r3.u32)) {
+    return;
+  }
   __imp__sub_82238F18(ctx, base);
   const uint32_t holder = call.r3.u32, type = Read32(call.r5.u32 + 4);
   if (type != 39 && type != 25) return;
