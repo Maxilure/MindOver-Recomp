@@ -20,7 +20,7 @@ the game's own upgrade screen, started by its level script.*
 |---|---|
 | Character (player 1-4) | Shows what the player is (on foot, in a titan with its name, or a mask riding another player), the level, the mojo collected toward the next upgrade and its price, health. Buttons: **Level up**, **Max level**, **+100 / +1,000 / +10,000 mojo**, **Refill health**, **Kill**, **Free jack** |
 | Spawn | A titan or an enemy from a list (or any template by name, experimental), 1-5 of them, beyond the chosen player as the camera sees it, loaded first if the level doesn't have it; titans optionally **knocked out** (one hit puts them down, ready to jack) |
-| Everyone | **God mode**: no player's Crash or titan loses health; **No AI**: enemies stop thinking |
+| Everyone | **God mode**: no player's Crash or titan loses health; **No AI**: enemies freeze (no thinking, no moving) |
 | Unlocks | One button per list (**Outfits**, **Concept art**, **Enemy info**, **Tutorials**, each showing unlocked / all) and **Unlock everything** (section 10) |
 | Time | **Game speed** 0.1x to 4x, **Freeze**, **Step one frame** |
 | Camera | **Free camera**: fly the view with W A S D, E / Q (up / down), Shift (fast), Ctrl (slow), right mouse button held or arrow keys to look; "Keys move the camera" off leaves the view in place and gives the keys back to the game |
@@ -189,6 +189,30 @@ Tested on Wumpa Island with an enemy Ratcicle spawned next to Crash, who
 stood still: AI on, Crash's health 90 -> 80 -> 57 -> 16 in 16 s; No AI, 90
 the whole time and the titan idle in place; No AI switched off again, the
 titan attacked (90 -> 60). Not a progress cheat: achievements stay on.
+
+**Not enough: a level's own titans still walked after Crash (2026-11-29).**
+The Ratcicle Kingdom's dark titans on the ledge by the frozen pool (save 10)
+followed Crash with No AI on and stopped about 5 units from him, never
+attacking. Measured with the console: still while Crash stood still, followed
+12 units when he walked away. `who` on a titan's position named the walk
+animation's "move by" (`sub_8217E850`, from the controller's message handler
+`sub_821B8430`); its physics velocity was written only by gravity and the
+sweep; a probe on both ways an input object is fed (stick samples
+`sub_82273328`, presses `sub_82273E48`) heard only the player's pad. So the
+approach is the enemy's own fight tree, run by its controller's update. A
+titan spawned by the cheat menu had no target yet, which is why the first test
+looked complete.
+
+Now No AI also skips that update, `CScriptBehaviourController`'s
+`sub_82103680` (this = the controller, embedded in the actor at `+0x40`; it
+runs vtable slots 20/21 then 22 between heap switches), for the `NPCBase`
+family (Fodder, Strong, Bear, Captain, Projectile, Phantom, Tutorial, the Coco /
+Cortex / Crunch bosses): enemies freeze in place, pose and all; damage still
+counts. Left running: a titan a player rides, and a knocked-out titan with a
+jack opportunity open (table `0x825A5418`), so spawning one knocked out and
+jacking it still works. Tested: the ledge titans stayed put while Crash walked
+away; Wumpa Island, `spawn Ratcicle 1 1 ko`, one hit, B next to it = riding it,
+and it walks.
 
 ## 4. Time: speed, freeze, one step
 

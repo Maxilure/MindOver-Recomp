@@ -1006,6 +1006,100 @@ extern "C" REX_FUNC(sub_820B8688) {
   __imp__sub_820B8688(ctx, base);
 }
 
+// NO AI = NO BRAIN AT ALL (2026-11-29, a player's report). Skipping the AI
+// manager above was not enough: the Ratcicle Kingdom's own titans (the dark
+// ones on the ledge by the frozen pool, save 10) still walked after Crash and
+// stopped ~5 units from him, only never attacked. Checked with the console:
+// stood still while Crash stood still, followed 12 units when he walked away;
+// `who` on the body = moved by its walk animation (sub_8217E850 "move by"
+// from the controller's message handler sub_821B8430), its physics velocity
+// only by gravity / the sweep; a probe on both ways an input object is fed
+// (stick samples sub_82273328, presses sub_82273E48) heard only the player's
+// pad. So the approach is decided by the enemy's own fight tree, which runs in
+// its controller's update. (A titan spawned by the cheat menu has no target
+// yet and just stands: that is why spawned ones looked fine.)
+// Now, while No AI is on, the controller update itself is skipped for enemy
+// characters = they FREEZE (pose, place, animation; damage still counts):
+// CScriptBehaviourController's update sub_82103680 (this = the controller,
+// embedded in the actor at +0x40; f1 dt, r6 phase; runs vtable slots 20/21
+// then 22 between heap switches), skipped when the vtable is one of the
+// NPCBase family below. Not frozen: a titan a player rides (its controller
+// takes the rider's input) and a knocked-out titan with a jack opportunity
+// open (so "spawn knocked out" + jacking still works with No AI on).
+namespace cheats {
+namespace {
+constexpr uint32_t kNpcControllerVtables[] = {
+    0x8203584C,  // NPCBase
+    0x820358C4,  // NPCBaseJackable
+    0x82035A2C,  // Fodder (Ratnicians, Znus, ...)
+    0x82035B1C,  // Strong (Ratcicle, ...)
+    0x8203593C,  // Bear
+    0x820359B4,  // Captain
+    0x82035AA4,  // Projectile
+    0x82035B94,  // Phantom
+    0x82035C0C,  // Tutorial
+    0x82034D44,  // CocoBoss
+    0x82034EDC,  // CortexBoss
+    0x820353AC,  // CrunchBoss
+};
+constexpr uint32_t kControllerInActor = 0x40;
+// The open jack opportunities (prompt_icons.cpp "JACK REACH" has the layout):
+// a tree at 0x825A5418 keyed by name hash (h*31+c), node +0x10 key, +0x14
+// list; entry +0 next, +8 opportunity, opportunity +0xC = the offering actor.
+constexpr uint32_t kOpportunityTable = 0x825A5418;
+constexpr uint32_t Hash(std::string_view name) {
+  uint32_t h = 0;
+  for (const char c : name) h = h * 31 + uint8_t(c);
+  return h;
+}
+constexpr uint32_t kJackableNames[] = {Hash("BossJackable"), Hash("CaptainJackable"), Hash("BearJackable"),
+                                       Hash("StrongJackable"), Hash("ProjectileJackable")};
+
+bool Mapped(uint32_t a, uint32_t n = 4) { return a >= 0x40000000u && guest_memory::Readable(a, n); }
+
+bool OffersJack(uint32_t actor) {
+  const uint32_t sentinel = kOpportunityTable + 4;
+  for (const uint32_t key : kJackableNames) {
+    uint32_t node = Read32(kOpportunityTable);
+    uint32_t list = 0;
+    for (int depth = 0; depth < 64 && node != sentinel && Mapped(node, 0x18); ++depth) {
+      const uint32_t at = Read32(node + 0x10);
+      if (key == at) {
+        list = Read32(node + 0x14);
+        break;
+      }
+      node = Read32(node + (key < at ? 0 : 4));
+    }
+    for (int n = 0; n < 64 && Mapped(list, 12); ++n, list = Read32(list)) {
+      const uint32_t opportunity = Read32(list + 8);
+      if (Mapped(opportunity + 0xC) && Read32(opportunity + 0xC) == actor) return true;
+    }
+  }
+  return false;
+}
+
+bool FrozenByNoAi(uint32_t controller) {
+  if (!Mapped(controller)) return false;
+  const uint32_t vtable = Read32(controller);
+  if (std::find(std::begin(kNpcControllerVtables), std::end(kNpcControllerVtables), vtable) ==
+      std::end(kNpcControllerVtables)) {
+    return false;
+  }
+  const uint32_t actor = controller - kControllerInActor;
+  for (int p = 0; p < kPlayers; ++p) {
+    if (more_players::TitanOfPlayer(p) == actor) return false;  // ridden
+  }
+  return !OffersJack(actor);
+}
+}  // namespace
+}  // namespace cheats
+
+extern "C" REX_FUNC(__imp__sub_82103680);
+extern "C" REX_FUNC(sub_82103680) {
+  if (cheats::g_no_ai.load(std::memory_order_relaxed) && cheats::FrozenByNoAi(ctx.r3.u32)) return;
+  __imp__sub_82103680(ctx, base);
+}
+
 // CTimeManager::GetScale (r3 = time manager, returns f1): times our speed.
 // Called by the frame function once per frame (and by five others, which then
 // see the same scale, as with the game's own slow motion); that call also
