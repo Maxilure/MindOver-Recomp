@@ -38,17 +38,31 @@
 // again, so numbers written into the prop itself are lost.
 //
 // THE FIX: (1) the behaviour's Update (vtable 0x82033BAC slot 4, sub_8218C820)
-// is wrapped: after a state change, every update works the bounds out with the
-// game's slot 12 and compares them with the previous update's; while they
-// don't move (the new shape was never drawn), the prop is "widening" and its
-// +0x3D is set. (2) sub_822B7658 is wrapped: for a widening prop the rebuilt
-// world box is held at least 2 x 24 units across (around its centre), so the
-// cull test lets it be drawn and skinned once. The first update whose bounds
-// move (the skinning ran) ends it; never drawn within 60 s = back to the game's
-// own. Props whose state never changes cost one map lookup per update. Log:
+// is wrapped: after a state change the prop is "widening" until it has been
+// DRAWN (cull bit +0x194 0x40 clear) on two updates with the same bounds (the
+// game works a drawn prop's bounds out itself), see "DRAWN, NOT GUESSED". (2) the
+// zone draw's cull test (midasm hook CrashMomStatePropCullBox at 0x822F2B98,
+// right after sub_822F2AF8 copied the cached world box to its stack) sees, for
+// a widening prop, a box at least 2 x 24 units across (around its centre), so
+// the prop is drawn and skinned. Never settled within 60 s = back to the game's own.
+// Props whose state never changes cost one map lookup per update. Log:
 // "Game bugs: prop X (state N) drawn in its new shape". --fix_state_prop_bounds
 // =false = the original. Checked: one player and split screen (player 2, 291
 // units from player 1), the frozen sheet drawn at (105.3, 88) at once.
+//
+// ONLY THE CULL'S COPY IS WIDENED (2026-11-29, a player's report: Wumpa Island's
+// springs VANISHED for up to a minute after any attack, still working). The
+// first version widened the cached world box ITSELF (+0xA8, in a wrapper of
+// sub_822B7658). Other code reads that box too: a spring's
+// CFadeWhenCloseToCameraBehaviour (vtable 0x820333B4, Update sub_82186F90)
+// takes it through an actor variable (0x82186FC8) and fades the object OUT
+// when the camera is within its distance of the box (sub_82186D80): with a
+// 48-unit box the camera always was. An attack puts a spring in state 1 (hit),
+// then back to 0; that step was never seen "drawn" (faded = not drawn) -> 60 s
+// widening = 60 s invisible. A bounce (1 -> 2 -> 0) ended it at once, so
+// jumping on a spring never showed it. Reproduced on save 2: goto 1 -615.8 -79
+// 320.8, lsright 500, x. Now the cached box stays the game's own; the zone
+// draw's stack copy alone is widened.
 // =============================================================================
 
 #include <algorithm>
@@ -60,6 +74,8 @@
 #include <rex/logging.h>
 #include <rex/ppc/context.h>
 #include <rex/ppc/func.h>
+#include <rex/system/kernel_state.h>
+#include <rex/system/xmemory.h>
 
 #include "guest_memory.h"
 
@@ -68,27 +84,26 @@ REXCVAR_DEFINE_BOOL(fix_state_prop_bounds, true, "CrashMoM",
                     "worked out again, so it isn't left invisible; off = the original");
 
 extern "C" REX_FUNC(__imp__sub_8218C820);  // CStatePropBehaviour::Update (slot 4)
-extern "C" REX_FUNC(sub_8237FC78);         // StateProp slot 12: bounds from the current state's pieces
-extern "C" REX_FUNC(__imp__sub_822B7658);  // CRenderObject3D: rebuild the cached world box (+0xA8)
 
 namespace {
 
 constexpr uint32_t kStatePropVtable = 0x8200C38C;
 constexpr uint32_t kBehaviourDrawable = 0x50;  // CStatePropBehaviour -> drawable
 constexpr uint32_t kDrawableProp = 0x1C;       // drawable -> StateProp (sub_8218D878)
-constexpr uint32_t kRenderBox = 0xA8;          // CRenderObject3D cached world box: min xyz, max xyz
 constexpr uint32_t kPropState = 0x5C;          // top byte = current state (-1 = none)
 constexpr uint32_t kPropSphere = 0x2C;         // centre xyz + radius (floats)
 constexpr uint32_t kPropBoundsChanged = 0x3D;  // byte: "bounds changed" -> CRenderObject3D (sub_822B7658)
                                                // rebuilds its cached world box (+0xA8) from them
+constexpr uint32_t kRenderCullFlags = 0x194;   // CRenderObject3D byte: bit 0x40 = culled by the last zone draw
+constexpr uint8_t kRenderCulled = 0x40;
 constexpr uint32_t kPropBox = 0x14;            // min xyz, max xyz (floats, the prop's own space)
 constexpr auto kWidenFor = std::chrono::seconds(60);  // give up if never drawn by then
 constexpr float kWideRadius = 24.0f;           // wide enough for the biggest shape change seen (ice: 13)
 
 struct Seen {
   uint8_t state = 0xFF;
-  bool widening = false;                    // bounds held wide until the game's own are new
-  float last[10] = {};                      // the game's own bounds at the previous update
+  bool widening = false;                    // cull box held wide until drawn and settled
+  float last[10] = {};                      // the game's own bounds at the last DRAWN update
   bool have_last = false;
   std::chrono::steady_clock::time_point until{};
 };
@@ -149,65 +164,76 @@ extern "C" REX_FUNC(sub_8218C820) {
     return;
   }
   if (state != seen.state) {
-    // A new state: hold its bounds (box + sphere, +0x14..+0x38) wide until
-    // the game's own numbers move, i.e. the new shape was drawn once.
+    // A new state: the cull test sees a wide box for it until it was drawn
+    // and its shape settled (below).
     seen.state = state;
     seen.widening = state != 0xFF;
     seen.have_last = false;
     seen.until = now + kWidenFor;
   }
   if (!seen.widening) return;
-  // The game's own bounds from the pieces as they are now (its slot 12, which
-  // it otherwise runs only for a shown prop). Moved since the previous update
-  // = the pieces were posed (drawn) in their new shape: keep the game's. (A
-  // skinned piece, PolySkin, gets its box only from its skinning, done only
-  // when drawn: that is the dead end.)
-  PPCContext c = ctx;
-  c.r3.u64 = prop;
-  sub_8237FC78(c, base);
-  float now_bounds[10];
-  for (int i = 0; i < 10; ++i) now_bounds[i] = LoadF(base, prop + kPropBox + 4 * i);
-  bool changed = false;
-  for (int i = 0; i < 10 && seen.have_last && !changed; ++i) {
-    changed = !(now_bounds[i] == seen.last[i]);  // NaN-safe: a NaN counts as changed
+  // DRAWN, NOT GUESSED (2026-11-29): the zone draw's cull test marks a skipped
+  // object with +0x194 bit 0x40 (sub_822F2AF8) and clears it when it draws it;
+  // a drawn prop gets its bounds (+0x14..+0x38) worked out again by the game
+  // itself (CRenderBehaviour's update sub_82189D38, skinning included). So:
+  // the prop counts as settled once it was DRAWN on two updates in a row with
+  // the SAME bounds. The first version instead called slot 12 off the draw and
+  // stopped at any change of its numbers: the freeze's first step (state 1,
+  // the ice GROWING for ~2 s) moved them a hair without a draw, the help ended,
+  // and the growing sheet stayed invisible until the frozen step (state 2)
+  // popped it in (a player's report, same spot as this file's header). A
+  // growing shape keeps changing while drawn, so it keeps the help for the
+  // whole growing step; a settled one hands back to the game at once.
+  const bool drawn = guest_memory::Readable(drawable + kRenderCullFlags, 1) &&
+                     (*GuestPtr(base, drawable + kRenderCullFlags) & kRenderCulled) == 0;
+  bool settled = false;
+  if (drawn) {
+    float now_bounds[10];
+    for (int i = 0; i < 10; ++i) now_bounds[i] = LoadF(base, prop + kPropBox + 4 * i);
+    settled = seen.have_last;
+    for (int i = 0; i < 10 && settled; ++i) {
+      settled = now_bounds[i] == seen.last[i];  // NaN-safe: a NaN never counts as the same
+    }
+    for (int i = 0; i < 10; ++i) seen.last[i] = now_bounds[i];
+    seen.have_last = true;
   }
-  for (int i = 0; i < 10; ++i) seen.last[i] = now_bounds[i];
-  seen.have_last = true;
-  if (changed || now >= seen.until) {
+  if (settled || now >= seen.until) {
     seen.widening = false;
     *GuestPtr(base, prop + kPropBoundsChanged) = 1;  // the game's own numbers into the cached world box
     static int told = 0;
     if (told < 30) {
       ++told;
       REXLOG_INFO("Game bugs: prop {:08X} (state {}) {}: visibility radius {:.2f} (fix_state_prop_bounds)", prop,
-                  state, changed ? "drawn in its new shape" : "never drawn within 60 s, back to its own bounds",
+                  state, settled ? "drawn in its new shape" : "never settled within 60 s, back to its own bounds",
                   LoadF(base, prop + kPropSphere + 12));
     }
     return;
   }
-  // Still the old shape's bounds: the render object's cached world box is
-  // held wide (sub_822B7658 wrapper below); ask it to rebuild every update.
-  *GuestPtr(base, prop + kPropBoundsChanged) = 1;
+  // Still the old shape's bounds: the zone draw's cull test sees a wide box
+  // for it (CrashMomStatePropCullBox below) until it has been drawn once.
 }
 
-// CRenderObject3D's cached world box (+0xA8 min xyz, +0xB4 max xyz), the one
-// the zone draw's cull test reads (sub_822F2AF8 -> sub_822B7A08). Rebuilt here
-// from the prop's bounds (and, with +0x194 bit 0x20, after the game works the
-// bounds out again itself: any number written into the prop is lost, so the
-// widening happens HERE, after the rebuild). A prop still waiting to be drawn
-// in its new shape gets a box at least 2 x kWideRadius across.
-extern "C" REX_FUNC(sub_822B7658) {
-  const uint32_t render = ctx.r3.u32;
-  __imp__sub_822B7658(ctx, base);
+// Midasm hook at 0x822F2B98 in the zone draw's per-object loop sub_822F2AF8,
+// right after it copied the object's cached world box (sub_822B7A08 ->
+// +0xA8 min xyz, +0xB4 max xyz) to its stack at r1+80..r1+100 (0x822F2B68-
+// 0x822F2B94) and before the frustum test sub_822ED0C8 reads that copy
+// (0x822F2BA8 addi r4,r1,80). r31 = the CRenderObject3D (its +0x1C = the
+// StateProp, as in the cached box's rebuild sub_822B7658). A prop still
+// waiting to be drawn in its new shape gets a copy at least 2 x kWideRadius
+// across; the object's own box (read by the fade, see the header) is untouched.
+void CrashMomStatePropCullBox(PPCRegister& r31, PPCRegister& r1) {
   if (!REXCVAR_GET(fix_state_prop_bounds) || g_seen.empty()) return;
-  const uint32_t prop = Load32(base, render + kDrawableProp);
-  const auto it = g_seen.find(prop);
+  uint8_t* base = rex::system::kernel_memory()->TranslateVirtual<uint8_t*>(0);
+  const uint32_t render = r31.u32;
+  if (!guest_memory::Readable(render + kDrawableProp, 4)) return;
+  const auto it = g_seen.find(Load32(base, render + kDrawableProp));
   if (it == g_seen.end() || !it->second.widening) return;
+  const uint32_t box = r1.u32 + 80;  // min xyz, max xyz (the stack copy)
   for (int i = 0; i < 3; ++i) {
-    const float lo = LoadF(base, render + kRenderBox + 4 * i), hi = LoadF(base, render + kRenderBox + 12 + 4 * i);
+    const float lo = LoadF(base, box + 4 * i), hi = LoadF(base, box + 12 + 4 * i);
     if (!(lo <= hi)) return;  // empty / NaN box: leave the game's
     const float mid = 0.5f * (lo + hi), half = std::max(0.5f * (hi - lo), kWideRadius);
-    StoreF(base, render + kRenderBox + 4 * i, mid - half);
-    StoreF(base, render + kRenderBox + 12 + 4 * i, mid + half);
+    StoreF(base, box + 4 * i, mid - half);
+    StoreF(base, box + 12 + 4 * i, mid + half);
   }
 }

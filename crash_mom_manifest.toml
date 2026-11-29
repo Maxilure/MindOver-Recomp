@@ -2369,3 +2369,16 @@ registers = ["f2", "r30"]
 address = 0x8227E92C
 name = "CrashMomPermanentAfterLevel"
 registers = ["r10"]
+
+# A PROP THAT CHANGES SHAPE OFF CAMERA (src/game_bugs/state_prop_bounds.cpp,
+# flag fix_state_prop_bounds; findings/70 s.16). Zone draw's per-object loop
+# sub_822F2AF8: 0x822F2B68-0x822F2B94 copy the object's cached world box
+# (sub_822B7A08 -> +0xA8) to r1+80..r1+100; 0x822F2B98 `lwz r10,16(r31)` comes
+# before the frustum test reads that copy (0x822F2BA8 addi r4,r1,80,
+# 0x822F2BB0 bl sub_822ED0C8); r31 = the CRenderObject3D. Checked with xexdis.
+# Widening only this copy (2026-11-29): widening the cached box itself made
+# springs fade out (their CFadeWhenCloseToCameraBehaviour reads that box).
+[[entrypoint.midasm_hook]]
+address = 0x822F2B98
+name = "CrashMomStatePropCullBox"
+registers = ["r31", "r1"]

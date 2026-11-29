@@ -655,15 +655,44 @@ the renderer:
   written into the prop itself are therefore lost.
 
 Fix (`game_bugs/state_prop_bounds.cpp`, flag `fix_state_prop_bounds`, on):
-after a prop's state changes, its update (`sub_8218C820`, wrapped) works the
-bounds out every frame; while they don't move (the new shape was never drawn)
-the prop counts as waiting, its +0x3D is set, and the wrapped `sub_822B7658`
-holds the rebuilt world box at least 48 units across. The cull test then lets
+after a prop's state changes, its update (`sub_8218C820`, wrapped) counts it as
+waiting until it has been drawn (cull bit +0x194 0x40 clear) on two updates
+with the same bounds (a drawn prop's bounds are worked out by the game itself),
+and the zone draw's cull test sees a box at least
+48 units across for it (midasm hook `CrashMomStatePropCullBox` at 0x822F2B98
+widens the copy `sub_822F2AF8` just put on its stack). The cull test then lets
 it be drawn once, the skinning runs, the bounds move and the game's own stay.
 Never drawn within 60 s = back to the game's own. Checked: one player and
 split screen (player 2, 291 units from player 1), the frozen sheet drawn at
 (105.3, 88) at once; a minute of Wumpa Island split play, 0 errors, 60 fps.
 Log: "Game bugs: prop X (state N) drawn in its new shape".
+
+**First version: springs faded out after an attack.** It widened the cached
+world box itself (+0xA8, in a wrapper of `sub_822B7658`). That box is not only
+the cull's: Wumpa Island's springs carry a `CFadeWhenCloseToCameraBehaviour`
+(vtable 0x820333B4, Update `sub_82186F90`), which reads it through an actor
+variable (0x82186FC8) and fades the object out while the camera is within its
+distance of the box (`sub_82186D80`, point-to-box distance). Within 48 units of
+a waiting prop, the camera always was. Any attack puts a spring in state 1 (hit)
+and then back in 0; that step back was never seen drawn (a faded prop is not
+drawn), so the spring stayed waiting, and invisible, for the full 60 s while
+still bouncing Crash. A bounce (1, 2, then 0) changes the shape on screen and
+ended the wait at once, which is why jumping on springs never showed it.
+Reproduced on save 2 (`goto 1 -615.8 -79 320.8`, `lsright 500`, `x`): spring
+gone 3 s later; with only the cull's copy widened it stays, and the frozen pool
+above is still drawn at once (radius 1.86 -> 13.02 from the off-centre spot).
+
+**First version: the ice popped in about 2 s late.** It ended the wait at the
+first change of the bounds that slot 12 (`sub_8237FC78`, called off the draw)
+gave. The freeze has a growing step first (state 1, ~1-2 s), then the frozen
+one (state 2). In state 1 those numbers moved a hair without any draw (radius
+still 1.86), the wait ended, and the growing sheet was culled on its old small
+box until state 2 started a new wait and the sheet popped in. Seen from the
+floe the sneeze comes from: no ice for ~2 s, then the ice. Now the wait ends
+only on what was really drawn, and a shape that keeps growing while drawn keeps
+the wide cull box for its whole step. Same spot, pictures every 0.5 s: the ice
+is there 0.5 s after the sneeze (state 1 drawn at radius 13.02), the original
+shows none; Wumpa Island's springs stay after attacks.
 
 ![Player 2's half, titan standing on the frozen pool off its centre: before, open water; after, the ice](../images/frozen-pool-stale-bounds.jpg)
 
