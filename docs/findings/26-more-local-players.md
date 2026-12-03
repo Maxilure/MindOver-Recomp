@@ -2829,3 +2829,77 @@ after a "camera's player" trigger) switch for a partner too, while the
 camera may still be following someone else: the camera rework
 ([findings/28](28-coop-camera.md) section 13) has to keep its target inside
 the enabled volumes whoever switched them.
+
+## 70. Players 3-4 exist only with a controller
+
+**Why the original keeps an invisible player 2.** Every level runs one
+`CActionSpawnPlayer` per player when it loads (slot 2, `sub_8229C6F8`,
+section 4), so player 2's Crash exists from the start and rides player 1 as
+an invisible mask. The whole drop-in co-op leans on that actor being there:
+
+* the join (`sub_82264988`) sends "may I join?" (message 9, `0x82265120`)
+  and the join messages straight to player 2's Crash, which then pops off
+  player 1's shoulder (why a joining player appears on top of a partner);
+* a death ends in the drop-out countdown and a return as a mask; a Drop Out
+  turns the Crash back into the invisible mask; cutscene teleports move "the
+  other player" with no join check (section 68).
+
+Players 3-4 copied this, so a solo or two-player session with four slots
+(the default) carried two invisible Crashes that nobody played, and most of
+the hidden-player trouble came from them: sections 42 (left in a sleeping
+zone, GitHub issue #2), 45 (left where a player died), 47-48 (falls at a
+level start / door), 51, 63 (dig spots), 64 (the underground's two slots), 68
+(cutscene teleports), and a crash with a host that had no pose yet.
+
+**Could players 1-2 also exist only while playing?** Not without rewriting
+the original's join, death and rejoin. A scan of the 93 places that read the
+game object's player Crashes (`+16` / `+20`, or indexed, right after
+`sub_82270608`): 68 test the pointer, 6 use it unchecked (`0x82230D84`,
+`0x82234EC8`, `0x82294578`, `0x822B270C`, `0x822B2728`, `0x822E7AE4`), about
+10 hand it on, 7 of them to the message sender `sub_820B0B70`, whose first
+instruction reads the actor (`lbz r11,52(r3)`): the join itself among them.
+The masks' holders, "the other player" (`sub_82235B10`), objectives and
+scripts keep their own pointers on top of that. The game's own tools for the
+other way round exist: `sub_820B0C58(actor, 0)` removes an actor
+(`CActionKillJackedActor`), and `sub_8227C5A0` rebuilds every player mid-level
+(the chest's Crash/Coco swap).
+
+**The change** (`more_players.cpp`, block "PLAYERS 3-4 EXIST ONLY WITH A
+CONTROLLER"): `sub_8229C6F8` is wrapped. For players 3-4 it runs only for a
+player who starts the level in the game (start state, `sub_82235C18`) or has
+a controller (`PlayerAssignment::HasDeviceFor`: the Players screen, automatic
+pads, fake test pads). Otherwise the event is kept with the level's `r4` /
+`f1`, and the HUD's per-frame update (`SpawnHeldPlayers`) runs it the moment a
+controller is assigned to that player: the same spawn, so the Crash starts
+"not joined" as an invisible mask on player 1 and the join is the original's.
+A player who loses the controller keeps the Crash until the level ends
+(nothing is removed mid-level). Players 1-2 are unchanged.
+`--coop_spawn_players_without_controller` brings back the old behaviour.
+
+**Tested** with fake controllers (`--debug_fake_pads`, `p4.unplug` /
+`p4.plug`): solo with none, players 3-4 get no Crash on Wumpa Island and
+after a level change (save by an exit), no errors; player 4 unplugged before
+the load = held, plugged in mid-level = spawned at once on player 1's
+shoulder; then join (mask), on foot, walk, mask, unmask, killed (countdown,
+back to a hidden mask), rejoin, Drop Out with Back; a level change with player
+4 unplugged = held again, plugged = spawned and joined; a level change with
+player 4 in the game = spawned on the next level and still in the game.
+Not covered here: online sessions (another PC's player has no controller on
+this PC, so the online build must count a connected remote player as one).
+
+**Player 4 without player 3 (a crash, fixed).** Crash's constructor
+(`sub_821AC378`, loop at `0x821AC47C`) numbers a new Crash as the first
+player whose slot is empty (section 12). With every player spawned in order
+at the level load that was always the spawn's own player; with spawns held,
+player 4 can spawn while player 3's slot is empty. Seen in play: a controller
+moved straight to player 4 on the Players screen, player 4's Crash took
+player 3's number ("player 3's character ... wired" in the log), player 4's
+slot stayed empty, and player 4's START sent the join message to a null
+character: a crash in the message sender `sub_820B0B70` reading guest `0x34`.
+The read in that loop (`0x821AC4A0`) now has its own hook
+(`MorePlayersCrashNumberRead`): while a player 3-4 spawn runs, the empty
+slots of the players below it answer "taken" to this loop only, so the
+Crash gets the spawn's own number. Tested with fake controllers: player 3
+unplugged and player 4 plugged in mid-level (spawned as player 4, joined,
+then player 3 plugged in = its own slot); player 3 unplugged at the level
+load (player 4 spawned at once as player 4, joined, killed, rejoined).

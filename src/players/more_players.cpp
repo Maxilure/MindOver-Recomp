@@ -5,6 +5,7 @@
 #include "../guest_memory.h"
 #include "split_screen.h"
 #include "outfit_picker.h"
+#include "../input/players.h"
 
 #include <algorithm>
 #include <atomic>
@@ -31,6 +32,12 @@
 REXCVAR_DEFINE_INT32(local_players, 4, "CrashMoM",
                      "How many local players a level makes room for: 2 (the original) to 4 (the default). "
                      "Players 3-4 join like player 2 (the Players screen, or START)");
+
+// PLAYERS 3-4 EXIST ONLY WITH A CONTROLLER (2026-11-29, notes/plans.md "HIDDEN
+// PLAYERS: RESEARCH"): see the block above sub_8229C6F8's wrapper below.
+REXCVAR_DEFINE_BOOL(coop_spawn_players_without_controller, false, "CrashMoM",
+                    "Co-op (debug): players 3-4 get a hidden Crash at every level load even without a "
+                    "controller, as before 2026-11-29 (false = only players with a controller or in the game)");
 
 // The originals of the functions rewritten or wrapped below.
 extern "C" REX_FUNC(__imp__sub_82266130);  // front end: controller of player r4
@@ -127,6 +134,8 @@ constexpr uint32_t kBlockSize = kBlockListB + 2 * kListBytes;
 uint32_t g_block = 0;           // guest address of our block (0 = not installed)
 int32_t g_controllers[kMaxPlayers - 2] = {-1, -1};  // players 3-4's controllers
 int g_building_spawn_for = -1;  // while players 3-4's spawn event is built as player 2: which player
+int g_spawning_player = -1;     // while players 3-4's spawn event RUNS (sub_8229C6F8): which player
+                                // (Crash's constructor numbers the new Crash by it: MorePlayersCrashNumberRead)
 
 // THE HOST OF EACH PLAYER'S MASK, by PLAYER NUMBER (not by object: a level
 // change creates new Crashes): g_host_player[rider] = the player it rides, -1 =
@@ -327,6 +336,26 @@ bool MorePlayersActorGuardAlways(PPCRegister& player) {
 void MorePlayersActorRead(PPCRegister& index, PPCRegister& value) {
   if (index.u32 >= kActorIndexBase + 8 && index.u32 < kActorIndexBase + 16) {
     value.u64 = Read32(g_block + kBlockActors + index.u32 - kActorIndexBase - 8);
+  }
+}
+// ... the same read inside Crash's constructor (sub_821AC378, 0x821AC4A0), whose
+// loop numbers a new Crash as the FIRST player whose slot is empty. That was
+// right while every player got a Crash in order at the level load. Since
+// players 3-4 spawn only with a controller (block "PLAYERS 3-4 EXIST ONLY WITH
+// A CONTROLLER"), player 4 may spawn while player 3's slot is EMPTY: the new
+// Crash took player 3's number, player 4's slot stayed empty and player 4's
+// START sent the join message to a null character = crash at guest 0x34 in
+// sub_820B0B70 (found 2026-12-03 in a playtest: the controller moved straight
+// to player 4 on the Players screen, crash report + "player 3's character ...
+// wired" in the log). Now, while a player 3-4 spawn runs, the empty slots of
+// players 3 .. (that player - 1) answer "taken" to THIS loop only (r9 is only
+// compared here), so the Crash gets the spawn's own number.
+void MorePlayersCrashNumberRead(PPCRegister& index, PPCRegister& value) {
+  MorePlayersActorRead(index, value);
+  const uint32_t slot_player = (index.u32 - kActorIndexBase) / 4;  // (index = (p + 4) * 4)
+  if (g_spawning_player >= 2 && value.u32 == 0 && index.u32 >= kActorIndexBase + 8 &&
+      int(slot_player) >= 2 && int(slot_player) < g_spawning_player) {
+    value.u64 = 1;  // "taken": the loop moves on to the next player number
   }
 }
 // ... the writer's slot address (object + (p + 4) * 4): players 3-4 store in ours.
@@ -787,6 +816,95 @@ extern "C" REX_FUNC(sub_82283670) {
     REXLOG_INFO("More players: player {} spawn event added ({:08X})", p + 1, event);
   }
   ctx = after;
+}
+
+// =============================================================================
+// PLAYERS 3-4 EXIST ONLY WITH A CONTROLLER (2026-11-29; research in the private
+// notes/plans.md "HIDDEN PLAYERS: RESEARCH").
+//
+// The original spawns player 2's Crash at every level load (its
+// CActionSpawnPlayer, slot 2 = sub_8229C6F8) and keeps it as an invisible mask
+// on player 1 until player 2 joins: the join asks THAT actor "may I join?"
+// (message 9, 0x82265120) and pops it off player 1's shoulder; death and drop
+// out turn it back into the invisible mask. Players 3-4 copied that, so a solo
+// or two-player session with four slots carried two invisible Crashes nobody
+// played, and they were behind a long line of bugs (findings/26 s.42 left in a
+// sleeping zone = GitHub #2, s.45 left where a player died, s.47/48 falls at a
+// level start / door, s.51, s.63 dig spots, s.64 the underground's 2 slots,
+// s.68 cutscene teleports, the 2026-11-29 pose crash).
+//
+// Now players 3-4's spawn runs only for a player who STARTS THE LEVEL IN THE
+// GAME (start state, sub_82235C18) or HAS A CONTROLLER (the Players screen /
+// automatic pads: PlayerAssignment::HasDeviceFor). Otherwise its event is kept
+// (with the level's r4 and f1) and run later, from the HUD's per-frame update,
+// once a controller is assigned to that player: the same spawn, so the Crash
+// starts "not joined" as an invisible mask like player 2's, and the join stays
+// the original's. A player who loses the controller keeps the Crash until the
+// level ends (removing an actor mid-level is not attempted). Players 1-2 are
+// untouched: the original's join / death / rejoin assume their Crashes exist
+// (a scan of its 93 reads: the join's message sender reads the actor at once).
+// --coop_spawn_players_without_controller = the old behaviour (A/B tests).
+// =============================================================================
+namespace more_players {
+namespace {
+struct HeldSpawn {
+  uint32_t event = 0;        // the player's CActionSpawnPlayer (0 = none held)
+  uint64_t r4 = 0;           // what the level passed it
+  double f1 = 0.0;
+  uint32_t level_sets = 0;   // PlayerSetsMade() when held: a newer level = stale
+};
+HeldSpawn g_held_spawn[kMaxPlayers];
+
+bool WantsCharacter(int p) {
+  if (p < 2 || REXCVAR_GET(coop_spawn_players_without_controller)) return true;
+  if (Read32(g_block + kBlockStartState + 4 * p) != 0 || Read32(kState + 4 * p) != 0) return true;
+  const kbm::PlayerAssignment* assignment = kbm::PlayerAssignment::Get();
+  return !assignment || assignment->HasDeviceFor(p);
+}
+}  // namespace
+}  // namespace more_players
+
+constexpr uint32_t kEventActor = 16;  // spawn event: the actor it spawned (0 = none yet)
+extern "C" REX_FUNC(__imp__sub_8229C6F8);
+extern "C" REX_FUNC(sub_8229C6F8) {
+  using namespace more_players;
+  const uint32_t event = ctx.r3.u32;
+  const int p = int(int32_t(Read32(event + kEventPlayer)));
+  if (p >= 2 && p < kMaxPlayers && LocalPlayers() > p && g_block && Read32(event + kEventActor) == 0 &&
+      !WantsCharacter(p)) {
+    g_held_spawn[p] = {event, ctx.r4.u64, ctx.f1.f64, PlayerSetsMade()};
+    REXLOG_INFO("More players: player {} has no controller: no Crash for now (spawn event {:08X} held)", p + 1,
+                event);
+    return;
+  }
+  if (p >= 0 && p < kMaxPlayers) g_held_spawn[p] = {};
+  g_spawning_player = p;  // (Crash's constructor numbers it p even if a lower slot is empty)
+  __imp__sub_8229C6F8(ctx, base);
+  g_spawning_player = -1;
+}
+
+void more_players::SpawnHeldPlayers(PPCContext& ctx, uint8_t* base) {
+  if (!InPlay() || Loading()) return;
+  for (int p = 2; p < kMaxPlayers; ++p) {
+    HeldSpawn& h = g_held_spawn[p];
+    if (!h.event) continue;
+    if (h.level_sets != PlayerSetsMade() || p >= LocalPlayers()) {
+      h = {};  // a newer level made its own players
+      continue;
+    }
+    if (!WantsCharacter(p) || CharacterOfPlayer(p) != 0) continue;
+    const uint32_t event = h.event;
+    const PPCContext saved = ctx;
+    ctx.r3.u64 = event;
+    ctx.r4.u64 = h.r4;
+    ctx.f1.f64 = h.f1;
+    h = {};
+    g_spawning_player = p;  // (numbered p, not "the first empty slot": MorePlayersCrashNumberRead)
+    __imp__sub_8229C6F8(ctx, base);
+    g_spawning_player = -1;
+    ctx = saved;
+    REXLOG_INFO("More players: player {} got a controller: Crash spawned now ({:08X})", p + 1, CharacterOfPlayer(p));
+  }
 }
 
 // =============================================================================

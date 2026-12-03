@@ -936,7 +936,9 @@ registers = ["r30"]
 jump_address_on_true = 0x821AC494
 [[entrypoint.midasm_hook]]
 address = 0x821AC4A0
-name = "MorePlayersActorRead"
+# (its own hook: the same read + "slots below the spawning player are taken",
+# since players 3-4 spawn only with a controller; more_players.cpp, 2026-12-03)
+name = "MorePlayersCrashNumberRead"
 registers = ["r10", "r9"]
 # sub_821AC768
 [[entrypoint.midasm_hook]]

@@ -94,6 +94,11 @@ bool FourPlayerLayout();
 // nearest player on foot again (findings/26 s.45). 3-4 local players only.
 void ReparkHiddenCrashes(PPCContext& ctx, uint8_t* base);
 
+// Every frame (the HUD update): players 3-4 whose spawn was held at the level
+// load (no controller, not in the game) get their Crash once a controller is
+// assigned to them (more_players.cpp "PLAYERS 3-4 EXIST ONLY WITH A CONTROLLER").
+void SpawnHeldPlayers(PPCContext& ctx, uint8_t* base);
+
 // Moves every mask riding player `from` (except `to` itself) onto player
 // `to`, who must be on foot: detach from `from` + attach to `to`, the game's
 // own mask messages (the disconnect box's stepping in, lost_controller.cpp;
