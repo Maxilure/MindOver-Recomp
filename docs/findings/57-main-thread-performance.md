@@ -324,9 +324,15 @@ multiplicands hold floats, since a recompiled register can hold a full
 double) would cover the whole game; that is SDK code. The zone fade and the
 frustum test (findings/60) work on doubles and keep `std::fma`.
 
-Not measured: the game on a CPU without FMA. To do: the issue's reporter
-(or anyone with a pre-Haswell Intel / pre-Piledriver AMD CPU) runs
-`--debug_native_skin_check=true --debug_native_matrix_check=true` (0
-differences expected) and compares the frame rate on Wumpa Island with the
-previous build.
+**Checked in the game** (Windows 11, Ryzen 7 5700X, a CPU with FMA made to
+take the plain path with `debug_native_skin_no_fma` and
+`debug_native_matrix_no_fma`, both `*_check` flags on, a save loaded on
+Wumpa Island, ~1.5 min): skinning 82,564 calls / 80,454,356 vertices, 0
+calls differed; the matrix helpers 30.7 million calls (Mul, Normalise3,
+MulAffine, Invert, InvertRigid, UpdateTransforms, Orthonormalise), 0
+differed.
+
+Not measured: the frame rate on a CPU without FMA. To do: the issue's
+reporter (or anyone with a pre-Haswell Intel / pre-Piledriver AMD CPU)
+compares the frame rate on Wumpa Island with the previous build.
 
