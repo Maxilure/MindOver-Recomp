@@ -47,8 +47,11 @@
 //       recompiled code does (one fused double operation, then rounded to float)
 //   and inputs are re-read after each output store, like the original, in case
 //   an input and an output ever share memory. The CPU's own FMA instruction is
-//   used when it has one (same correctly rounded result as the library call),
-//   else std::fma. The flush-to-zero mode is set like the original's
+//   used when it has one (same correctly rounded result as the library call).
+//   Without it, decomp::FmaOfFloats: every input here is a float, so the
+//   product is exact in double and a * b + c rounds once, like fma, at the
+//   cost of a multiply and an add instead of the library's software fma
+//   (cpu_features.h; findings/57 s.12). The flush-to-zero mode is set like the original's
 //   (fpscr.disableFlushMode()).
 //   CHECKED by --debug_native_skin_check: every call runs the original first,
 //   keeps its outputs, runs this one, compares every byte (log "Skinning
@@ -92,7 +95,8 @@ REXCVAR_DEFINE_BOOL(debug_native_skin_no_fma, false, "CrashMoM",
 
 
 // No silent fusing: every a * b + c the compiler might turn into one fma would
-// round differently from the original. Only Madd() fuses.
+// round differently from the original. Only Madd() fuses (FmaOfFloats: on
+// float inputs fused and unfused round the same, see cpu_features.h).
 #if defined(__clang__)
 #pragma clang fp contract(off)
 #elif defined(__GNUC__)
@@ -140,7 +144,9 @@ inline void StoreF(uint8_t* p, float f) {
 #define SKIN_INLINE __forceinline
 #endif
 SKIN_INLINE float Madd(float a, float b, float c) {
-  return float(std::fma(double(a), double(b), double(c)));
+  // = float(std::fma(double(a), double(b), double(c))), bit for bit: the FMA
+  // instruction in the FMA copy, a multiply and an add in the plain one.
+  return float(decomp::FmaOfFloats(double(a), double(b), double(c)));
 }
 
 // A bone matrix: m[k] = the float at +4k (row r, column c = m[4r + c]).
@@ -325,7 +331,8 @@ SKIN_INLINE void StoreBox(uint8_t* base, uint32_t box_out, const float* min, con
 }
 
 // The whole loop. Inlined into two wrappers below: one compiled for CPUs with
-// the FMA instruction (std::fma becomes that instruction), one without.
+// the FMA instruction (Madd becomes that instruction), one without (Madd =
+// an exact multiply and add, cpu_features.h FmaOfFloats).
 SKIN_INLINE void Skin(uint8_t* base, uint32_t record, uint32_t matrices_object, uint32_t palette_object,
                       uint32_t box_out) {
   float min[3], max[3];
@@ -552,7 +559,7 @@ using SkinFn = void (*)(uint8_t*, uint32_t, uint32_t, uint32_t, uint32_t);
 // version is used per call while native_skinning_simd is on (live switch).
 SkinFn PickSkin() {
   const bool fma = decomp::CpuHasFma() && !REXCVAR_GET(debug_native_skin_no_fma);
-  REXLOG_INFO("Skinning: native C++ ({}{})", fma ? "the CPU's FMA instruction" : "no FMA instruction: std::fma",
+  REXLOG_INFO("Skinning: native C++ ({}{})", fma ? "the CPU's FMA instruction" : "no FMA instruction: exact float multiply-add",
               SKIN_HAVE_SIMD && fma ? "; four vertices at once while native_skinning_simd is on" : "");
   return fma ? &SkinWithFma : &SkinPlain;
 }
