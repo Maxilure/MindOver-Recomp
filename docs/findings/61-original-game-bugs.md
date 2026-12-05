@@ -223,3 +223,70 @@ Tested from the same spots with the fix on and off: near Crash,
 `Prop_Root` keeps the idle value and the wrench stays upright in her hand,
 from both sides; talking to her still starts the story scene; no errors.
 `fix_held_props = false` brings back the original swing.
+
+## 4. Buried mojo orbs blink when another one appears
+
+At a dig spot (Ratcicle Kingdom, 257.55 30.2 -179.9; save on a Ratcicle,
+off the titan, spin on the spot), the buried orbs show around the digger.
+Right after a pickup, every orb in view turns pale in one frame and eases
+back to full colour over about a third of a second. The Xbox 360 game does
+it too: the emulated renderer shows the same, so does the 0.2.2 build with
+every port fix off.
+
+![A normal frame, the blink, and the same moment with the fix](../images/buried-orbs-blink-fixed.jpg)
+
+### How buried objects are drawn
+
+* Each zone keeps a list of buried objects at +0x7C. Each object has a fade
+  at +0x178 and a fade speed at +0x17C (+3 or -3 per second). The step
+  `sub_822F4908` fades an object in when a digger is within 5 units of it,
+  and out otherwise.
+* `sub_822F4D78` draws the list. For each object that is in view,
+  `sub_822B7550` stores the object's fade in the context
+  (`pddiBaseContext` v98 writes +364), draws the object (object +36, slot
+  32), then puts the old fade back. An object with fade 0 is not drawn.
+* The fade only reaches the GPU in the material's SET-UP (the pixel
+  shader's fade constant; blending is switched on below 1).
+  `xnContext::DrawPrimBuffer` skips that set-up when the same material is
+  applied twice in a row (its key +12 against the global `0x824EE830`, in
+  `0x8243C0D0` / `0x8243C198`). The floating buttons hit the same rule
+  (findings/37 s.6).
+
+### Why they blink
+
+All the buried orbs share one material. A pickup dash brings the next orb
+within the digger's reach: it starts fading in (0.05 a frame at 60 fps)
+and is drawn before the others, so it sets the shared material up with its
+own low fade. The orbs drawn after it skip the set-up and keep that fade.
+All of them go pale at once and come back as the new orb fades in.
+
+The draw list of a blink frame (the game slowed to a tenth with the
+console's `cheat speed 0.1` right at the pickup) shows it: every orb draw
+blended at a fade of 0.345, the fading-in one first. In a normal frame,
+the same draws are unblended at a fade of 1. Freezing the game at the
+pickup (`cheat freeze`) shows no blink, because the next orb never starts
+to fade in.
+
+### The fix
+
+`src/game_bugs/mojo_glow.cpp` (setting `fix_buried_fade`, on by default).
+`sub_822B7550` is wrapped. Before each buried object's draw (fade above 0),
+the last-material key is set to -1, as the game's own reset does
+(`0x8243C250`). Each orb then gets its own set-up and its own fade. This
+costs a few dozen extra set-ups in a frame at most.
+
+Tested with three pickups in a row at normal speed. A capture of every
+frame counted the pink pixels: the blink (a dip below half, back within
+about 13 frames) showed 3 times with the fix off and 0 times in two runs
+with the fix on. The only short dips left are an orb passing behind Crash
+during its pickup hop.
+
+Still open: in about half of the runs, one orb near the bottom of the
+picture vanishes completely for 5-6 frames and comes back, with the fix on
+or off. It is not a faded buried draw (none is logged then). The culling at
+the picture's edge is a suspect.
+
+`--debug_mojo_glow_trace` logs what this hunt used: every faded buried
+draw (object, fade, speed, position), the buried fade steps, the
+underground slots, and the orbs' palette animation (ruled out: its time
+only loops).

@@ -115,6 +115,7 @@ set(CRASHMOM_SOURCES
     src/game_bugs/spike_jack_sound.cpp  # bugs of the original game: Spike's double jacking sound (findings/61)
     src/game_bugs/breakable_protection.cpp  # bugs of the original game: "super Crash" (titan-only objects open after their area wakes up)
     src/game_bugs/state_prop_bounds.cpp  # bugs of the original game: a frozen pool left invisible (stale bounds, findings/70 s.16)
+    src/game_bugs/mojo_glow.cpp  # bugs of the original game: buried mojo orbs blinked pale (shared material set-up skipped, findings/61 s.4)
     src/cheats/cheats.cpp        # F5 cheats for testing: level ups, mojo, god mode, speed, freeze, HUD
     src/cheats/spawn.cpp         # the cheat menu's Spawn section: titans (knocked out or not), enemies, pickups
     src/cheats/free_camera.cpp   # the cheat menu's free camera (fly the view with keys + mouse)

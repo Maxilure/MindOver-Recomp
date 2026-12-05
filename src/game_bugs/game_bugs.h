@@ -28,6 +28,11 @@
 //                          now it is held visible to the culling until it has
 //                          been drawn once in its new shape
 //                          (state_prop_bounds.cpp, findings/70 s.16).
+//   fix_buried_fade        at a dig spot, every buried mojo orb went pale for
+//                          a moment when another one started fading in (they
+//                          share one material, whose set-up the game skips for
+//                          a repeat); now each gets its own set-up
+//                          (mojo_glow.cpp, findings/61 s.4).
 //
 // debug_sound_track_trace (off by default): one log line per sound a fight
 // tree starts ("Sound track: <cue> ..."), the tool that showed the double.
