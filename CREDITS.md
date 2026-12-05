@@ -55,6 +55,11 @@ engineering, testing, bug reports, corrections, art. See
   (OpenAI)
   ([#15](https://github.com/Maxilure/MindOver-Recomp/pull/15),
   [finding 38, section 8](docs/findings/38-keyboard-mouse-real-keybinds.md#8-port-owned-sdl-controller-backend)).
+- Faster skinning and matrix maths on CPUs without the FMA instruction (an
+  exact float multiply-add instead of the library's software `fma`), with
+  the help of Claude (Anthropic)
+  ([#42](https://github.com/Maxilure/MindOver-Recomp/issues/42),
+  [finding 57, section 12](docs/findings/57-main-thread-performance.md)).
 - Subtitles (in progress), with the help of Claude (Anthropic): the research
   into what the game says and how a subtitle can follow it, the voice
   inventory tool (`tools/subtitles.py`), the voice trace
