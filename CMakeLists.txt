@@ -121,6 +121,8 @@ set(CRASHMOM_SOURCES
     src/players/menu_input.cpp  # which player's controller a menu listens to (findings/26)
     src/net/udp_transport.cpp   # online co-op: pluggable IPv4 UDP transport with reliable ACKs
     src/net/state_sync.cpp      # online co-op: host-authoritative state synchronization (Phase 1)
+    src/net/online_menu.cpp     # online S2: main menu Play Online (Host / Join / Start), status line
+    src/net/session_start.cpp   # online S2: the host starts the game, its save goes to every guest
     src/net/leave_session.cpp   # online: a guest whose host is gone goes back to the main menu (S1)
     src/net/action_sync.cpp   # online players by actions (fight-tree states), not buttons
     src/net/aim_sync.cpp      # online mask aiming: the owner's world aim segment

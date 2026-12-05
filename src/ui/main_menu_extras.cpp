@@ -14,8 +14,10 @@
 #include <cstring>
 
 #include "../guest_memory.h"
+#include "../net/online_menu.h"
 #include "../options/options_page.h"
 #include "scrooby.h"
+#include "../data/fight_tree.h"
 #include "../language/texts.h"
 
 namespace main_menu_extras {
@@ -28,6 +30,7 @@ constexpr uint32_t kResultFlags = 8593;       // front end: menu result flags
 constexpr uint8_t kFlagCancel = 0x04, kFlagAccept = 0x08;
 constexpr uint32_t kItemLook = 140, kTextString = 152;  // menu item: its text; text: its string
 constexpr uint32_t kElementX = 92;            // an element's x (canvas units x the constant below)
+constexpr uint32_t kElementY = 96;            // ... and its y
 constexpr uint32_t kUnitToPosition = 0x8204701C;
 // The main menu screen (CMainMenuScreenAction, ui/quit_game.cpp): +36 state,
 // 3 open, 4 closing after B, 5 closing after A.
@@ -41,6 +44,7 @@ constexpr uint32_t kStateOpen = 3, kStateBack = 4, kStatePicked = 5;
 constexpr uint32_t kBackSoundReturn = 0x820CEED8;
 
 constexpr std::string_view kMainMenuPage = "GameStart_Start_Xenon";
+constexpr int32_t kMainMenuState = 68;  // MainMenuScreen (Frontend.bfig)
 constexpr std::string_view kMainMenuMenu = "StartMenu";
 constexpr std::u16string_view kExtrasWords = trn(u"Extras");  // shown as tr()
 
@@ -52,13 +56,15 @@ using Clock = std::chrono::steady_clock;
 constexpr float kSlideUnits = 60.0f;
 constexpr auto kSwapTime = std::chrono::milliseconds(220);
 
-bool g_extras = false;  // the Extras set shows
+// The set shown: 0 the first items, 1 Extras, 2 Online (options_page.h).
+int g_set = 0;
 // The Extras item last picked (Players / Credits): back from its screen the
 // cursor is there again (the game's menu comes back on its first item).
 int g_last_pick = options_page::kMainMenuPlayersItem;
 Clock::time_point g_swap_start{};  // {} = no transition running
 float g_swap_from = 0;             // +1 = in from the right, -1 = from the left
 std::unordered_map<uint32_t, float> g_home_x;  // a text element -> its own x (+92), as the page has it
+std::unordered_map<uint32_t, float> g_home_y;  // ... and its own y (+96)
 
 float ReadF(const uint8_t* base, uint32_t address) {
   const uint8_t* p = GuestPtr(base, address);
@@ -86,7 +92,7 @@ uint32_t FrontEnd(const uint8_t* base) {
   return game ? Read32(base, game + 52) : 0;
 }
 // The main menu's list (0 when that page isn't loaded: in game, boot), and
-// only with all seven items (our page).
+// only with all ten items (our page).
 uint32_t MainMenu(PPCContext& ctx, uint8_t* base) {
   if (!options_page::MainMenuAvailable()) return 0;
   const uint32_t page = scrooby::FindPage(ctx, base, kMainMenuPage);
@@ -110,8 +116,11 @@ void Word(PPCContext& ctx, uint8_t* base, uint32_t menu, int index, std::u16stri
   // Written once per page load (the page keeps our string until it's freed).
   if (text && !Says(base, text, words)) scrooby::SetText(ctx, base, text, words);
 }
+// An item shows when it's in the set shown (and, in the Online set, when
+// the session's state has it: net/online_menu.h).
 bool InShownSet(int index) {
-  return g_extras ? index >= options_page::kMainMenuTopItems : index < options_page::kMainMenuTopItems;
+  if (options_page::MainMenuSetOf(index) != g_set) return false;
+  return g_set != 2 || net::online_menu::ItemShown(index);
 }
 // The shown set's items on, the other set's off; the selection inside the
 // set; the transition's step (slide + fade) on the shown set.
@@ -128,6 +137,26 @@ void ShowSet(PPCContext& ctx, uint8_t* base, uint32_t menu) {
   }
   const float ease = 1.0f - (1.0f - t) * (1.0f - t) * (1.0f - t);  // fast in, settles gently
   const float unit = ReadF(base, kUnitToPosition);
+  // The ONLINE set shows 1-3 of its items (net/online_menu.h): the shown ones
+  // are spread evenly around the set's middle (the page places the three for
+  // three: its middle item's y is the middle, the first's the step above).
+  int online_shown = 0;
+  for (int i = options_page::kMainMenuHostItem; i < options_page::kMainMenuItemCount; ++i) {
+    online_shown += InShownSet(i) ? 1 : 0;
+  }
+  int online_row = 0;
+  float online_middle = 0, online_step = 0;
+  {
+    const uint32_t first = scrooby::Item(base, menu, options_page::kMainMenuHostItem);
+    const uint32_t second = scrooby::Item(base, menu, options_page::kMainMenuJoinItem);
+    const uint32_t t1 = first ? Read32(base, first + kItemLook) : 0;
+    const uint32_t t2 = second ? Read32(base, second + kItemLook) : 0;
+    if (t1 && t2) {
+      const float y1 = g_home_y.try_emplace(t1, ReadF(base, t1 + kElementY)).first->second;
+      online_middle = g_home_y.try_emplace(t2, ReadF(base, t2 + kElementY)).first->second;
+      online_step = y1 - online_middle;
+    }
+  }
   for (int i = 0; i < options_page::kMainMenuItemCount; ++i) {
     const uint32_t item = scrooby::Item(base, menu, i);
     if (!item) continue;
@@ -138,19 +167,26 @@ void ShowSet(PPCContext& ctx, uint8_t* base, uint32_t menu) {
       const auto home = g_home_x.try_emplace(text, ReadF(base, text + kElementX)).first->second;
       const float dx = shown ? g_swap_from * kSlideUnits * (1.0f - ease) : 0.0f;
       if (unit > 0 && std::isfinite(home)) WriteF(base, text + kElementX, home + dx * unit);
+      if (shown && options_page::MainMenuSetOf(i) == 2 && online_step != 0 && std::isfinite(online_step)) {
+        g_home_y.try_emplace(text, ReadF(base, text + kElementY));
+        WriteF(base, text + kElementY,
+               online_middle + online_step * (float(online_shown - 1) * 0.5f - float(online_row)));
+        ++online_row;
+      }
       if (shown) scrooby::SetAlpha(ctx, base, text, uint8_t(std::lround(255.0f * ease)));
     }
     scrooby::SetSelectable(base, item, shown);
   }
   if (!InShownSet(scrooby::Selection(base, menu))) {
-    scrooby::Select(ctx, base, menu, g_extras ? g_last_pick : 0);
+    scrooby::Select(ctx, base, menu,
+                    g_set == 1 ? g_last_pick : options_page::kMainMenuSetFirst[g_set]);
   }
 }
 // Swap to the other set, the cursor on `select`; the screen open again, the
 // transition started (input back at its end).
-void Swap(PPCContext& ctx, uint8_t* base, uint32_t screen, uint32_t menu, bool extras, int select) {
-  g_extras = extras;
-  g_swap_from = extras ? 1.0f : -1.0f;
+void Swap(PPCContext& ctx, uint8_t* base, uint32_t screen, uint32_t menu, int set, int select) {
+  g_set = set;
+  g_swap_from = set != 0 ? 1.0f : -1.0f;
   g_swap_start = Clock::now();
   scrooby::Select(ctx, base, menu, select);
   ShowSet(ctx, base, menu);
@@ -161,27 +197,55 @@ void Swap(PPCContext& ctx, uint8_t* base, uint32_t screen, uint32_t menu, bool e
     *GuestPtr(base, fe + kMenuFlags) &= uint8_t(~kMenusTakeInput);
     *GuestPtr(base, fe + kResultFlags) &= uint8_t(~(kFlagAccept | kFlagCancel));
   }
-  REXLOG_INFO("Main menu: {}", extras ? "Extras (Players, Credits)" : "back to the first items");
+  REXLOG_INFO("Main menu: {}", set == 1   ? "Extras (Players, Credits)"
+                               : set == 2 ? "Play Online (Host Game, Join Game)"
+                                          : "back to the first items");
 }
 
 }  // namespace
 
 void FrontEndFrame(PPCContext& ctx, uint8_t* base) {
   const uint32_t menu = MainMenu(ctx, base);
+  // The status line under the list while it's on screen (the main menu
+  // state; its page lives on behind other menu screens).
+  net::online_menu::FrontEndFrame(menu != 0 && fight_tree::CurrentFrontEnd().state == kMainMenuState);
   if (!menu) {
     if (!g_home_x.empty()) g_home_x.clear();  // (the page is gone: its elements too)
+    if (!g_home_y.empty()) g_home_y.clear();
     return;
   }
   Word(ctx, base, menu, options_page::kMainMenuExtrasItem, tr(kExtrasWords));
+  for (const int i : {options_page::kMainMenuOnlineItem, options_page::kMainMenuHostItem,
+                      options_page::kMainMenuJoinItem, options_page::kMainMenuOnlineThirdItem}) {
+    Word(ctx, base, menu, i, net::online_menu::ItemWords(i));
+  }
+  // An open session keeps the menu on the Online set (net/online_menu.h).
+  if (net::online_menu::StayInOnlineSet() && g_set != 2) {
+    g_set = 2;
+    REXLOG_INFO("Main menu: a session is open: the Play Online items");
+  }
   ShowSet(ctx, base, menu);
+  if (g_set == 2 && net::online_menu::TakeSelectJoin()) {
+    scrooby::Select(ctx, base, menu, options_page::kMainMenuJoinItem);
+  }
 }
 
 bool Swapping() { return g_swap_start != Clock::time_point{}; }
 
 bool DropSound(uint32_t return_address) {
-  if (!g_extras || return_address != kBackSoundReturn) return false;
-  REXLOG_INFO("Main menu: B's closing sound dropped (Extras: B only goes back)");
+  if (g_set == 0 || return_address != kBackSoundReturn) return false;
+  REXLOG_INFO("Main menu: B's closing sound dropped (a second set: B only goes back)");
   return true;
+}
+
+// A pick handled here (the menu stays): the screen open again, the result
+// flags cleared, the menus' input back on.
+void TakeBack(uint8_t* base, uint32_t screen) {
+  Write32(base, screen + kScreenState, kStateOpen);
+  if (const uint32_t fe = FrontEnd(base)) {
+    *GuestPtr(base, fe + kResultFlags) &= uint8_t(~(kFlagAccept | kFlagCancel));
+    *GuestPtr(base, fe + kMenuFlags) |= kMenusTakeInput;
+  }
 }
 
 void AfterScreenUpdate(PPCContext& ctx, uint8_t* base, uint32_t screen, uint32_t before) {
@@ -196,12 +260,25 @@ void AfterScreenUpdate(PPCContext& ctx, uint8_t* base, uint32_t screen, uint32_t
     g_last_pick = picked;  // (leaves the menu as before)
   }
   if (after == kStatePicked && picked == options_page::kMainMenuExtrasItem) {
-    Swap(ctx, base, screen, menu, true, options_page::kMainMenuPlayersItem);
-  } else if (g_extras && after == kStateBack) {
-    // B in the Extras set: the first set again, on Extras (its closing sound
-    // was dropped: DropSound; the menu's move sound instead).
+    Swap(ctx, base, screen, menu, 1, options_page::kMainMenuPlayersItem);
+  } else if (after == kStatePicked && picked == options_page::kMainMenuOnlineItem) {
+    Swap(ctx, base, screen, menu, 2, options_page::kMainMenuHostItem);
+  } else if (after == kStatePicked && options_page::MainMenuSetOf(picked) == 2) {
+    // Host / Join and their session words (net/online_menu.h): most picks are
+    // done right here; Start Game / Join Game leave (the decision's exit).
+    if (!net::online_menu::OnPick(ctx, base, picked)) TakeBack(base, screen);
+  } else if (g_set != 0 && after == kStateBack) {
+    if (g_set == 2 && net::online_menu::StayInOnlineSet()) {
+      // A session is open: B stays (the other items would start a game of
+      // this PC's own). Its closing sound was dropped (DropSound).
+      TakeBack(base, screen);
+      return;
+    }
+    // B in a second set: the first set again, on the item that opened it
+    // (its closing sound was dropped: DropSound; the menu's move sound instead).
     scrooby::PlayMenuSound(ctx, base, scrooby::Sound::kMove);
-    Swap(ctx, base, screen, menu, false, options_page::kMainMenuExtrasItem);
+    Swap(ctx, base, screen, menu, 0,
+         g_set == 2 ? options_page::kMainMenuOnlineItem : options_page::kMainMenuExtrasItem);
   }
 }
 

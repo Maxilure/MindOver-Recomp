@@ -168,8 +168,15 @@ fs::path SavesFolder() {
   return game_folder::SavesFolder();
 }
 
-fs::path FileOf(std::string_view game_name) {
+fs::path OnlineFolder() {
   const fs::path folder = SavesFolder();
+  return folder.empty() ? folder : folder / "Online";
+}
+
+fs::path FileOf(std::string_view game_name) {
+  // The online session save lives one folder down (header: kOnlineSessionNumber):
+  // the game, the PC save drive and the save list all ask by this name.
+  const fs::path folder = NumberOf(game_name) == kOnlineSessionNumber ? OnlineFolder() : SavesFolder();
   return folder.empty() ? folder : folder / (std::string(game_name) + std::string(kExtension));
 }
 

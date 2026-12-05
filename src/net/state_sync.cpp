@@ -41,6 +41,7 @@
 #include "../input/players.h"
 #include "../players/coop_camera.h"
 #include "../players/more_players.h"
+#include "session_start.h"
 #include "session_sync.h"
 #include "transport.h"
 #include "enemy_input.h"
@@ -816,6 +817,12 @@ void HandlePacketLocked(const PeerEvent& ev, Clock::time_point now) {
       break;
     }
 
+    case session_start::kMsgStartGame: {  // the host starts the game: its save (session_start.h)
+      if (g_net.is_host) break;
+      session_start::OnReceive(ev.data, ev.size);
+      break;
+    }
+
     case kMsgWorldSnapshot:
     case kMsgDamageReq:
     case kMsgEntityHp:
@@ -1207,6 +1214,7 @@ uint16_t GetBeButtons(const uint8_t* gamepad_be12) {
 }  // namespace
 
 void Install() {
+  session_start::Install();
   const uint16_t port = uint16_t(std::clamp(REXCVAR_GET(online_port), 1024, 65535));
   if (REXCVAR_GET(online_host)) {
     StartHost(port);
@@ -1244,6 +1252,7 @@ bool StartHost(uint16_t port) {
     world_sync::Reset();
     enemy_input::Reset();
     session_sync::Reset();
+    session_start::Reset();
     mask_sync::Reset();
     titan_sync::Reset();
   }
@@ -1281,6 +1290,7 @@ bool StartJoin(std::string_view address, uint16_t port) {
     world_sync::Reset();
     enemy_input::Reset();
     session_sync::Reset();
+    session_start::Reset();
     mask_sync::Reset();
     titan_sync::Reset();
   }
@@ -1307,6 +1317,7 @@ void Leave() {
     titan_sync::Reset();
     enemy_input::Reset();
     session_sync::Reset();
+    session_start::Reset();
   }
   // Immediately restore normal local multi-controller routing (P1..P4) on leave!
   if (auto* pa = kbm::PlayerAssignment::Get()) pa->AnnounceIfChanged();

@@ -64,6 +64,8 @@ namespace tree_probe { std::string Command(const std::vector<std::string_view>& 
 #include "input/prompt_icons.h"
 #include "native/ab_capture.h"
 #include "players/more_players.h"
+#include "net/session_start.h"
+#include "saves/save_files.h"
 #include "net/state_sync.h"
 
 REXCVAR_DEFINE_STRING(debug_console, "", "CrashMoM",
@@ -1166,12 +1168,26 @@ std::string Run(std::string_view line) {
                                           : uint16_t(REXCVAR_GET(online_port));
       return net::StartJoin(w[2], port) ? fmt::format("joining {}:{}\n", w[2], port) : "join failed\n";
     }
+    if (w.size() >= 3 && w[1] == "start") {
+      // `online start <n|last>` (host): start the game in that save; every PC
+      // loads it from the main menu (net/session_start.h).
+      int number = 0;
+      if (w[2] == "last") {
+        const auto saves = save_files::ListSaves();
+        number = saves.empty() ? 0 : saves.front().number;
+      } else {
+        number = int(Number(w[2], "save number"));
+      }
+      std::string why;
+      return net::session_start::HostStart(number, &why) ? fmt::format("starting in save {}\n", number)
+                                                         : "start refused: " + why + "\n";
+    }
     if (w.size() >= 2 && w[1] == "leave") {
       net::Leave();
       return "left online session\n";
     }
     auto* mem = rex::system::kernel_memory();
-    return net::DebugStatus(mem ? mem->virtual_membase() : nullptr);
+    return net::DebugStatus(mem ? mem->virtual_membase() : nullptr) + net::session_start::DebugStatus();
   }
   if (verb == "profile") {
     // `profile <seconds> [file] [thread name...]`: where the main thread's (or

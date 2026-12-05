@@ -36,6 +36,8 @@
 // =============================================================================
 #pragma once
 
+#include <string>
+
 #include <cstdint>
 
 #include <rex/cvar.h>
@@ -56,5 +58,10 @@ void Install();
 // The drawing (CrashMomApp::OnCreateDialogs, UI thread): `immediate` makes
 // the font's textures.
 void Create(rex::ui::ImGuiDrawer* drawer, rex::ui::ImmediateDrawer* immediate);
+
+// A STATUS LINE (2026-12-05, net/online_menu.h: the main menu's online status):
+// one line of text in the game's font, centred near the bottom of the game's
+// 16:9 picture, above the prompt bar. Empty = none. Any thread.
+void SetStatusLine(std::u16string text);
 
 }  // namespace fps_overlay

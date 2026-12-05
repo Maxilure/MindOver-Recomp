@@ -54,7 +54,7 @@ msgstr "WISSEL {0}"
 msgid "Achievement Unlocked"
 msgstr "Prestatie ontgrendeld"
 
-#: src/achievements/achievements_screen.cpp:34 src/options/options_menu.cpp:1091 src/options/options_menu.cpp:2438 src/options/options_settings.cpp:1598
+#: src/achievements/achievements_screen.cpp:34 src/options/options_menu.cpp:1093 src/options/options_menu.cpp:2440 src/options/options_settings.cpp:1598
 #, fuzzy
 msgid "Achievements"
 msgstr "Prestaties"
@@ -76,7 +76,7 @@ msgstr "HUD verborgen"
 msgid "Press {0} to show it again"
 msgstr "Druk op {0} om hem weer te tonen"
 
-#: src/ui/main_menu_extras.cpp:45
+#: src/ui/main_menu_extras.cpp:49
 #, fuzzy
 msgid "Extras"
 msgstr "Extra's"
@@ -126,27 +126,27 @@ msgstr ""
 msgid "This is how the subtitles look."
 msgstr "Zo zien de ondertitels eruit."
 
-#: src/saves/save_library.cpp:766
+#: src/saves/save_library.cpp:774
 #, fuzzy
 msgid "Create New Save"
 msgstr "Nieuw opgeslagen spel"
 
-#: src/saves/save_library.cpp:850
+#: src/saves/save_library.cpp:858
 #, fuzzy
 msgid "Delete"
 msgstr "Verwijderen"
 
-#: src/saves/save_library.cpp:852
+#: src/saves/save_library.cpp:860
 #, fuzzy
 msgid "Rename"
 msgstr "Hernoemen"
 
-#: src/saves/save_library.cpp:1092
+#: src/saves/save_library.cpp:1100
 #, fuzzy
 msgid "Are you sure you wish to delete this save file? It will be moved to the Deleted saves folder."
 msgstr "Weet je zeker dat je dit opgeslagen spel wilt verwijderen? Het wordt verplaatst naar de map Deleted saves."
 
-#: src/saves/save_library.cpp:1937
+#: src/saves/save_library.cpp:1950
 #, fuzzy
 msgid "Backspace"
 msgstr "Wissen"
@@ -169,40 +169,124 @@ msgstr "Laden..."
 msgid "Saving..."
 msgstr "Opslaan..."
 
-#: src/net/session_sync.cpp:1106
+#. Main menu, Play Online, under the list while hosting. {0} = port number, {1} = players connected (host included).
+#: src/net/online_menu.cpp:76
+msgid "Hosting on port {0}: {1} of 4 players here."
+msgstr ""
+
+#. Main menu, Play Online, under the list while connecting. {0} = the host's address.
+#: src/net/online_menu.cpp:81
+msgid "Connecting to {0}..."
+msgstr ""
+
+#. Main menu, Play Online, under the list once connected. {0} = this player's number (2-4).
+#: src/net/online_menu.cpp:85
+msgid "Connected as player {0}. Waiting for the host to start the game."
+msgstr ""
+
+#: src/net/online_menu.cpp:177
+msgid "Couldn't join: {0}"
+msgstr ""
+
+#. Main menu, Play Online: no answer from the host.
+#: src/net/online_menu.cpp:180
+msgid "The host isn't responding."
+msgstr ""
+
+#. Main menu, Play Online: the host closed the session.
+#: src/net/online_menu.cpp:183
+msgid "The host ended the session."
+msgstr ""
+
+#. Main menu item: opens the online play choices (host / join).
+#: src/net/online_menu.cpp:198
+msgid "Play Online"
+msgstr ""
+
+#. Main menu, Play Online: start hosting a game others can join.
+#: src/net/online_menu.cpp:201
+msgid "Host Game"
+msgstr ""
+
+#. Main menu, Play Online, while hosting: start a new game for everyone (the game's own New Game).
+#: src/net/online_menu.cpp:203
+msgid "New Game"
+msgstr ""
+
+#. Main menu, Play Online, while joined or joining: leave the host's session.
+#: src/net/online_menu.cpp:205
+msgid "Leave Session"
+msgstr ""
+
+#. Main menu, Play Online, while hosting: pick one of the host's saves for everyone (the game's own Load Game).
+#: src/net/online_menu.cpp:208
+msgid "Load Game"
+msgstr ""
+
+#. Main menu, Play Online: type a host's address and join their game.
+#: src/net/online_menu.cpp:210
+msgid "Join Game"
+msgstr ""
+
+#. Main menu, Play Online, while hosting: close the session.
+#: src/net/online_menu.cpp:213
+msgid "Stop Hosting"
+msgstr ""
+
+#. Main menu, Play Online: hosting failed (the port is taken, ...). {0} = port number.
+#: src/net/online_menu.cpp:238
+msgid "Couldn't host on port {0}."
+msgstr ""
+
+#. Main menu, Play Online: this player left the session.
+#: src/net/online_menu.cpp:247
+msgid "You left the session."
+msgstr ""
+
+#. Main menu, Play Online: the host closed their session.
+#: src/net/online_menu.cpp:258
+msgid "The session is closed."
+msgstr ""
+
+#. Main menu, Play Online: the typed address can't be used. {0} = the address.
+#: src/net/online_menu.cpp:323
+msgid "Couldn't reach {0}."
+msgstr ""
+
+#: src/net/session_sync.cpp:1118
 msgid "Exit on Hold"
 msgstr ""
 
-#: src/net/state_sync.cpp:401
+#: src/net/state_sync.cpp:420
 msgid "Player {0}"
 msgstr ""
 
-#: src/net/state_sync.cpp:408 src/cheats/cheats.cpp:255
+#: src/net/state_sync.cpp:427 src/cheats/cheats.cpp:255
 #, fuzzy
 msgid "Cheats Enabled"
 msgstr "Cheats aan"
 
-#: src/net/state_sync.cpp:408
+#: src/net/state_sync.cpp:427
 msgid "A player used a cheat: no achievements this session"
 msgstr ""
 
-#: src/net/state_sync.cpp:460
+#: src/net/state_sync.cpp:479
 msgid "The session is full."
 msgstr ""
 
-#: src/net/state_sync.cpp:462
+#: src/net/state_sync.cpp:481
 msgid "The host plays version {0}, you have {1}. Both need the same version."
 msgstr ""
 
-#: src/net/state_sync.cpp:463
+#: src/net/state_sync.cpp:482
 msgid "The host's build talks differently. Update both games to the same build."
 msgstr ""
 
-#: src/net/state_sync.cpp:464
+#: src/net/state_sync.cpp:483
 msgid "The host's game disc is different from yours (another region or revision)."
 msgstr ""
 
-#: src/net/state_sync.cpp:466
+#: src/net/state_sync.cpp:485
 msgid "The host turned the connection down."
 msgstr ""
 
@@ -413,7 +497,7 @@ msgstr "Oranje"
 msgid "Crash"
 msgstr "Crash"
 
-#: src/players/outfit_picker.cpp:1106 src/options/options_menu.cpp:1390 src/options/options_menu.cpp:1404 launcher/installer.cpp:806 launcher/installer.cpp:913 launcher/installer.cpp:977
+#: src/players/outfit_picker.cpp:1106 src/options/options_menu.cpp:1392 src/options/options_menu.cpp:1406 launcher/installer.cpp:806 launcher/installer.cpp:913 launcher/installer.cpp:977
 #, fuzzy
 msgid "Back"
 msgstr "Terug"
@@ -523,122 +607,122 @@ msgstr "{0}-{1}"
 msgid "Drop Out"
 msgstr "Spel verlaten"
 
-#: src/options/options_menu.cpp:865 src/options/options_menu.cpp:916
+#: src/options/options_menu.cpp:867 src/options/options_menu.cpp:918
 #, fuzzy
 msgid "Press a Key"
 msgstr "Druk op een toets"
 
 #. {0} = the move's name ("Jump"), {1} = the Esc key's picture, {2} = the B button's picture.
-#: src/options/options_menu.cpp:926
+#: src/options/options_menu.cpp:928
 #, fuzzy
 msgid "Press the new second key or mouse button for {0}. {1} or {2}: cancel."
 msgstr "Druk op de nieuwe tweede toets of muisknop voor {0}. {1} of {2}: annuleren."
 
-#: src/options/options_menu.cpp:927
+#: src/options/options_menu.cpp:929
 #, fuzzy
 msgid "Press the new key or mouse button for {0}. {1} or {2}: cancel."
 msgstr "Druk op de nieuwe toets of muisknop voor {0}. {1} of {2}: annuleren."
 
-#: src/options/options_menu.cpp:944
+#: src/options/options_menu.cpp:946
 #, fuzzy
 msgid "Second Key"
 msgstr "Tweede toets"
 
-#: src/options/options_menu.cpp:950
+#: src/options/options_menu.cpp:952
 #, fuzzy
 msgid "Remove Key"
 msgstr "Toets wissen"
 
-#: src/options/options_menu.cpp:1124
+#: src/options/options_menu.cpp:1126
 #, fuzzy
 msgid "Locked"
 msgstr "Niet beschikbaar"
 
-#: src/options/options_menu.cpp:1389
+#: src/options/options_menu.cpp:1391
 #, fuzzy
 msgid "Confirm"
 msgstr "Bevestigen"
 
-#: src/options/options_menu.cpp:1393
+#: src/options/options_menu.cpp:1395
 #, fuzzy
 msgid "Swap"
 msgstr "Wisselen"
 
-#: src/options/options_menu.cpp:1393
+#: src/options/options_menu.cpp:1395
 #, fuzzy
 msgid "Move Here"
 msgstr "Hierheen"
 
-#: src/options/options_menu.cpp:1395 launcher/installer.cpp:1681 launcher/setup.cpp:2145
+#: src/options/options_menu.cpp:1397 launcher/installer.cpp:1681 launcher/setup.cpp:2145
 #, fuzzy
 msgid "Cancel"
 msgstr "Annuleren"
 
-#: src/options/options_menu.cpp:1398
+#: src/options/options_menu.cpp:1400
 #, fuzzy
 msgid "Buttons"
 msgstr "Knoppen"
 
-#: src/options/options_menu.cpp:1401
+#: src/options/options_menu.cpp:1403
 #, fuzzy
 msgid "Move"
 msgstr "Verplaatsen"
 
-#: src/options/options_menu.cpp:1402
+#: src/options/options_menu.cpp:1404
 #, fuzzy
 msgid "Remove"
 msgstr "Verwijderen"
 
-#: src/options/options_menu.cpp:1530
+#: src/options/options_menu.cpp:1532
 #, fuzzy
 msgid "No room for this player"
 msgstr "Geen plek voor deze speler"
 
-#: src/options/options_menu.cpp:1534 src/options/options_menu.cpp:1542
+#: src/options/options_menu.cpp:1536 src/options/options_menu.cpp:1544
 #, fuzzy
 msgid "Keyboard and Mouse"
 msgstr "Toetsenbord en muis"
 
 #. {0} = a player's number (1-4).
-#: src/options/options_menu.cpp:1539
+#: src/options/options_menu.cpp:1541
 #, fuzzy
 msgid "Moving to Player {0}"
 msgstr "Naar speler {0}"
 
 #. {0} = a player's number (1-4).
-#: src/options/options_menu.cpp:1539
+#: src/options/options_menu.cpp:1541
 #, fuzzy
 msgid "Pick a player"
 msgstr "Kies een speler"
 
-#: src/options/options_menu.cpp:1544
+#: src/options/options_menu.cpp:1546
 #, fuzzy
 msgid "Press any button to join"
 msgstr "Druk op een knop om mee te doen"
 
-#: src/options/options_menu.cpp:2024
+#: src/options/options_menu.cpp:2026
 #, fuzzy
 msgid "Not changed."
 msgstr "Niet veranderd."
 
 #. {0} = a key's name ("Enter"), {1} = a menu move's name ("Menu: Confirm").
-#: src/options/options_menu.cpp:2031
+#: src/options/options_menu.cpp:2033
 #, fuzzy
 msgid "{0} is the menus' {1}: pick another key."
 msgstr "{0} is voor de menu's ({1}): kies een andere toets."
 
-#: src/options/options_menu.cpp:2043
+#: src/options/options_menu.cpp:2045
 #, fuzzy
 msgid "{0} was {1}'s key: it's {2}'s now."
 msgstr "{0} was de toets van {1}: nu is hij van {2}."
 
-#: src/options/options_menu.cpp:2064
+#: src/options/options_menu.cpp:2066
 #, fuzzy
 msgid "No key to remove."
 msgstr "Geen toets om te wissen."
 
 #. {0} = a key's name.
-#: src/options/options_menu.cpp:2072
+#: src/options/options_menu.cpp:2074
 #, fuzzy
 msgid "{0} removed."
 msgstr "{0} gewist."

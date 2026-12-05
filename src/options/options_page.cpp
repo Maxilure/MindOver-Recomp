@@ -903,8 +903,10 @@ constexpr std::string_view kInGamePackage = "package\\7a8185b0.p3d";  // any in-
 // achievements are earned in play.)
 // Six items since "Players" (2026-10-29), 40 apart; since EXTRAS (2026-10-30,
 // ui/main_menu_extras.h) two sets of at most five, shown one at a time: 45
-// apart again, each set from the top.
-constexpr int kMainItemTopY = 295, kMainItemStep = 45;
+// apart again, each set from the top. Six in the first set since PLAY ONLINE
+// (2026-12-05): 40 apart, the set centred where the five were.
+constexpr int kMainItemStep = 40;
+constexpr int kMainItemMiddleY = 205;  // every set centred on it (the five's middle)
 constexpr std::string_view kCalibrationItem = "CalibrationItem";
 
 std::atomic<bool> g_main_menu_patched{false};
@@ -991,42 +993,54 @@ bool PatchMainMenu(const Bytes& original, Bytes* patched) {
           });
           if (calibration == items.end()) return false;
           items.erase(calibration);
-          items.insert(items.begin() + kMainMenuOptionsItem, ps2_item);
-          // The order (options_page.h): New Game, Load Game, Options, EXTRAS,
-          // QUIT GAME | PLAYERS, Credits. The new items are copies of
-          // Options' (Extras, Players) or Credits' (Quit) item, renamed
-          // (siblings keep unique names); their words go in at run time
-          // (achievements_screen.cpp, quit_game.cpp, main_menu_extras.cpp:
-          // the menus' text bank has none of these strings).
+          items.insert(items.begin() + 2, ps2_item);  // New, Load, Options, Credits (Online goes in below)
+          // The order (options_page.h): New Game, Load Game, PLAY ONLINE,
+          // Options, EXTRAS, QUIT GAME | PLAYERS, Credits | HOST GAME, JOIN
+          // GAME, (third online item). The new items are copies of Options' (Play Online, Extras,
+          // Players, Host, Join) or Credits' (Quit) item, renamed (siblings
+          // keep unique names); their words go in at run time
+          // (achievements_screen.cpp, quit_game.cpp, main_menu_extras.cpp,
+          // net/online_menu.cpp: the menus' text bank has none of these).
           if (items.size() != 4) return false;  // New, Load, Options, Credits
           const Node credits = items[3];
           items.pop_back();
-          auto copy = [&](const Node& from, const char* item_name, const char* text_name) {
-            Node n = from;
-            pure3d::SetNodeName(n, item_name);
-            if (n.children.empty() || n.children[0].children.empty()) return false;
-            pure3d::SetNodeName(n.children[0].children[0], text_name);
-            items.push_back(std::move(n));
+          auto make = [&](const Node& from, const char* item_name, const char* text_name, Node* out) {
+            *out = from;
+            pure3d::SetNodeName(*out, item_name);
+            if (out->children.empty() || out->children[0].children.empty()) return false;
+            pure3d::SetNodeName(out->children[0].children[0], text_name);
             return true;
           };
-          if (!copy(ps2_item, "ExtrasItem", "ExtrasItemText") || !copy(credits, "QuitItem", "QuitItemText") ||
-              !copy(ps2_item, "PlayersItem", "PlayersItemText")) {
+          Node online, extras, quit, players, host, join, third;
+          if (!make(ps2_item, "OnlineItem", "OnlineItemText", &online) ||
+              !make(ps2_item, "ExtrasItem", "ExtrasItemText", &extras) ||
+              !make(credits, "QuitItem", "QuitItemText", &quit) ||
+              !make(ps2_item, "PlayersItem", "PlayersItemText", &players) ||
+              !make(ps2_item, "HostItem", "HostItemText", &host) ||
+              !make(ps2_item, "JoinItem", "JoinItemText", &join) ||
+              !make(ps2_item, "OnlineThirdItem", "OnlineThirdItemText", &third)) {
             return false;
           }
+          items.insert(items.begin() + kMainMenuOnlineItem, online);  // New, Load, Online, Options
+          items.push_back(extras);
+          items.push_back(quit);
+          items.push_back(players);
           items.push_back(credits);
+          items.push_back(host);
+          items.push_back(join);
+          items.push_back(third);
           if (int(items.size()) != kMainMenuItemCount) return false;
           // Evenly apart (each item's text: look -> text), each set CENTRED on
-          // the same middle (the first set's: its third item, y 205).
+          // the same middle (y 205).
           for (size_t i = 0; i < menu->children.size(); ++i) {
             Node& item = menu->children[i];
             if (item.children.empty() || item.children[0].children.empty()) return false;
             Node& text = item.children[0].children[0];
             const size_t e = pure3d::NameEnd(text);
-            const bool top = int(i) < kMainMenuTopItems;
-            const int row = top ? int(i) : int(i) - kMainMenuTopItems;
-            const int count = top ? kMainMenuTopItems : kMainMenuItemCount - kMainMenuTopItems;
-            const int middle = kMainItemTopY - kMainItemStep * (kMainMenuTopItems - 1) / 2;
-            const int y = middle + kMainItemStep * (count - 1) / 2 - kMainItemStep * row;
+            const int set = MainMenuSetOf(int(i));
+            const int row = int(i) - kMainMenuSetFirst[set];
+            const int count = kMainMenuSetSize[set];
+            const int y = kMainItemMiddleY + kMainItemStep * (count - 1) / 2 - kMainItemStep * row;
             SetBox(text, int(pure3d::NodeLe32(text, e + 4)), y,
                    int(pure3d::NodeLe32(text, e + 12)), int(pure3d::NodeLe32(text, e + 16)));
           }

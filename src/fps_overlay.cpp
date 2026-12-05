@@ -173,6 +173,15 @@ std::u16string Line(const Numbers& n, int style) {
 constexpr float kCapHeight = 15.0f;  // a capital's height at 720p (the HUD's small text x 0.7)
 constexpr float kMargin = 10.0f;     // from the picture's edges, at 720p
 constexpr ImU32 kOutlineColour = IM_COL32(0, 0, 0, 210);
+// The status line (SetStatusLine): bigger than the counter, white, its middle
+// at kStatusY of the game's 720p picture (between the main menu's list and
+// its prompt bar).
+constexpr float kStatusCapHeight = 18.0f;
+constexpr float kStatusY = 600.0f;
+constexpr ImU32 kStatusColour = IM_COL32(0xFF, 0xFF, 0xFF, 0xFF);
+
+std::mutex g_status_mutex;
+std::u16string g_status;
 
 class CounterDialog : public rex::ui::ImGuiDialog {
  public:
@@ -184,6 +193,12 @@ class CounterDialog : public rex::ui::ImGuiDialog {
 
  protected:
   void OnDraw(ImGuiIO& io) override {
+    std::u16string status;
+    {
+      std::lock_guard lock(g_status_mutex);
+      status = g_status;
+    }
+    if (!status.empty() && FontReady()) DrawStatus(io, status);
     const int style = REXCVAR_GET(fps_overlay);
     if (style <= 0 || !FontReady()) return;
     // New numbers 4 times a second (every frame would be unreadable).
@@ -244,6 +259,42 @@ class CounterDialog : public rex::ui::ImGuiDialog {
   }
 
  private:
+  // One line in the game's font at (x, y) (top left), `scale` x the font's
+  // pixels: the outline layer first (dark), then the letters, each at whole
+  // pixels so it stays sharp.
+  void DrawText(const std::u16string& text, float x, float y, float scale, ImU32 colour) {
+    ImDrawList* list = ImGui::GetForegroundDrawList();
+    for (int layer = 0; layer < 2; ++layer) {
+      float pen = std::round(x);
+      for (char16_t c : text) {
+        const game_font::Glyph* g = font_.Find(c);
+        if (!g) continue;
+        if (g->width > 0) {
+          if (rex::ui::ImmediateTexture* texture = Texture(g->page, layer == 1)) {
+            const ImVec2 a(std::round(pen + g->left * scale), std::round(y + g->top * scale));
+            const ImVec2 b(a.x + g->width * scale, a.y + g->height * scale);
+            list->AddImage(ImTextureID(reinterpret_cast<uintptr_t>(texture)), a, b,
+                           ImVec2(g->u0, g->v0), ImVec2(g->u1, g->v1),
+                           layer == 0 ? kOutlineColour : colour);
+          }
+        }
+        pen += g->advance * scale;
+      }
+    }
+  }
+
+  // The status line, centred in the game's 16:9 picture.
+  void DrawStatus(ImGuiIO& io, const std::u16string& text) {
+    const float window_w = io.DisplaySize.x, window_h = io.DisplaySize.y;
+    if (window_w <= 0 || window_h <= 0) return;
+    const widescreen::Rect pic = widescreen::Game(window_w, window_h);
+    const float unit = pic.h / 720.0f;
+    const float scale = kStatusCapHeight * unit / font_.cap_height();
+    const float width = font_.Measure(text) * scale, height = font_.cell_height() * scale;
+    DrawText(text, pic.x + (pic.w - width) * 0.5f, pic.y + kStatusY * unit - height * 0.5f, scale,
+             kStatusColour);
+  }
+
   // The font, read once the first time the counter is on (from the game's
   // archive: the runtime must exist). A failure is final (logged once).
   bool FontReady() {
@@ -288,6 +339,11 @@ CounterDialog* g_dialog = nullptr;
 }  // namespace
 
 void Install() { pddi::AddFrameEndListener(&OnFrameEnd, nullptr); }
+
+void SetStatusLine(std::u16string text) {
+  std::lock_guard lock(g_status_mutex);
+  if (g_status != text) g_status = std::move(text);
+}
 
 void Create(rex::ui::ImGuiDrawer* drawer, rex::ui::ImmediateDrawer* immediate) {
   if (drawer && !g_dialog) {

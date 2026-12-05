@@ -53,6 +53,7 @@
 #include "../cheats/cheats.h"
 #include "../players/outfits.h"
 #include "quick_load.h"
+#include "../net/session_start.h"
 #include "rename_screen.h"
 #include "save_files.h"
 #include "../language/texts.h"
@@ -462,6 +463,13 @@ void BuildList(bool save_mode, bool keep_top) {
   g.items.clear();
   if (save_mode) {
     g.items.push_back(kCreateNew);
+  }
+  // An online guest loading the host's game (net/session_start.h): its session
+  // save is in no list (save_files.h kOnlineSessionNumber), but the scan must
+  // see it to be loaded: first in the list for that load only.
+  if (!save_mode && quick_load::LoadingNumber() == save_files::kOnlineSessionNumber &&
+      save_files::Exists(save_files::kOnlineSessionNumber)) {
+    g.items.push_back(save_files::kOnlineSessionNumber);
   }
   for (const save_files::SaveInfo& save : save_files::ListSaves()) {
     g.items.push_back(save.number);
@@ -1323,6 +1331,8 @@ bool OnGameRenameFinished(uint8_t* base, bool done) {
 // --load_save (saves/quick_load.h): save `number` stands picked in slot 0,
 // as if chosen on the list, so the LoadGame(0) that comes next reads it
 // (the LoadGame hook below takes a pick whose slot matches).
+int GameInProgress() { return g.game_number; }
+
 bool PickForQuickLoad(int number) {
   if (!REXCVAR_GET(save_library)) {
     return false;
@@ -1373,6 +1383,9 @@ extern "C" REX_FUNC(sub_82259858) {
     g.op_number = g.picked && g.picked_slot == slot ? g.picked_number : PanelFile(slot);
     g.game_number = g.op_number;
     g.picked = false;
+    // An online host's load in the menus: its guests get this save first
+    // (net/session_start.h: everyone plays the same game).
+    net::session_start::OnLoadGame(g.op_number);
     save_files::MarkPlayed(g.op_number);
     outfits::OnSaveLoaded(g.op_number);  // before the spawn asks who wears what
     // Cheats: a load clears the session's cheats; a save made with cheats

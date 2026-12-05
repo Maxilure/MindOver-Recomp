@@ -29,6 +29,8 @@
 #include "../players/more_players.h"
 #include "../players/players_setup.h"
 #include "../ui/quit_game.h"
+#include "../saves/quick_load.h"
+#include "../net/online_menu.h"
 #include "../ui/marquee.h"
 #include "../native/render_targets.h"
 #include "../native/widescreen.h"
@@ -2877,6 +2879,12 @@ constexpr int32_t kExitOptions = 77;  // the PS2 main menu's ExitOptions -> Opti
 }  // namespace
 
 extern "C" REX_FUNC(sub_8211B6C8) {
+  // An online start (net/session_start.h) or another "load save N from the main
+  // menu" request: the main menu's own "Load Game" exit (saves/quick_load.h).
+  if (const int32_t exit = quick_load::MainMenuExit(); exit >= 0) {
+    ctx.r3.s64 = exit;
+    return;
+  }
   // "Quit Game"'s question up (or just answered No): stay, no pick counts
   // (ui/quit_game.h).
   if (quit_game::HoldDecision(ctx, base)) {
@@ -2896,18 +2904,24 @@ extern "C" REX_FUNC(sub_8211B6C8) {
   const int index = int(ctx.r3.s32);
   ctx = saved;
   // (Calibration, 89, is no longer in the list: options_page.cpp.)
-  // The seven items (options_page.h; two sets, ui/main_menu_extras.h):
+  // The eleven items (options_page.h; three sets, ui/main_menu_extras.h):
   // "Players" (players/players_setup.h) = the Options screen in its third
   // mode: Options' exit, plus the request. Extras and Quit Game have
   // no exit: their picks never close the screen (main_menu_extras.cpp /
   // quit_game.cpp take them back); should one get here, stay.
   constexpr int32_t kStay = -1;
-  constexpr int32_t kExits[] = {kExitNewGame, kExitLoadGame, kExitOptions, kStay,
-                                kStay,        kExitOptions,  kExitCredits};
+  // (Play Online opens the Online set; Host / Join: net/online_menu.h below.)
+  constexpr int32_t kExits[] = {kExitNewGame, kExitLoadGame, kStay, kExitOptions, kStay, kStay,
+                                kExitOptions, kExitCredits,  kStay, kStay,        kStay};
   static_assert(std::size(kExits) == options_page::kMainMenuItemCount);
   static_assert(kExits[options_page::kMainMenuOptionsItem] == kExitOptions);
   static_assert(kExits[options_page::kMainMenuPlayersItem] == kExitOptions);
   static_assert(kExits[options_page::kMainMenuCreditsItem] == kExitCredits);
+  if (options_page::MainMenuSetOf(index) == 2 && index < int(std::size(kExits))) {
+    // Start Game (the Load Game list) / Join Game (the address screen), or stay.
+    ctx.r3.s64 = net::online_menu::MainMenuExit(ctx, base, index);
+    return;
+  }
   if (index >= 0 && index < int(std::size(kExits)) && kExits[index] == kStay) {
     ctx.r3.s64 = -1;
     return;

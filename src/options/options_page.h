@@ -87,18 +87,31 @@ bool Available();
 // Whether the main menu got its "Options" item and our page (as its third
 // item, the page in place of the unused PS2 Options page: options_page.cpp).
 bool MainMenuAvailable();
-// The main menu's items with it, in TWO SETS (2026-10-30, ui/main_menu_extras.h:
-// the list had grown to six). Shown first: New Game, Load Game, OPTIONS,
-// EXTRAS, QUIT GAME (ui/quit_game.h). Extras swaps the list for the second
-// set: PLAYERS, Credits (B goes back). One menu holds all seven (the hidden
-// set is hidden and not selectable). (Achievements: the pause menu only.)
-constexpr int kMainMenuOptionsItem = 2;
-constexpr int kMainMenuExtrasItem = 3;
-constexpr int kMainMenuQuitItem = 4;
-constexpr int kMainMenuPlayersItem = 5;
-constexpr int kMainMenuCreditsItem = 6;
-constexpr int kMainMenuTopItems = 5;    // items 0-4: the first set
-constexpr int kMainMenuItemCount = 7;   // + 5-6: the Extras set
+// The main menu's items with it, in THREE SETS (2026-10-30, ui/main_menu_extras.h:
+// the list had grown to six; 2026-12-05 the Online set, online stage S2). Shown
+// first: New Game, Load Game, PLAY ONLINE, OPTIONS, EXTRAS, QUIT GAME
+// (ui/quit_game.h). Extras swaps the list for the second set: PLAYERS,
+// Credits; Play Online for the third: HOST GAME, JOIN GAME and a third item
+// (net/online_menu.h: their words and how many show change with the session:
+// hosting = New Game / Load Game / Stop Hosting, a guest = Leave Session). B
+// goes back. One menu holds all eleven (a hidden set is hidden and not
+// selectable). (Achievements: the pause menu only.)
+constexpr int kMainMenuOnlineItem = 2;
+constexpr int kMainMenuOptionsItem = 3;
+constexpr int kMainMenuExtrasItem = 4;
+constexpr int kMainMenuQuitItem = 5;
+constexpr int kMainMenuPlayersItem = 6;
+constexpr int kMainMenuCreditsItem = 7;
+constexpr int kMainMenuHostItem = 8;
+constexpr int kMainMenuJoinItem = 9;
+constexpr int kMainMenuOnlineThirdItem = 10;  // shown while hosting (Stop Hosting)
+constexpr int kMainMenuTopItems = 6;    // items 0-5: the first set
+constexpr int kMainMenuItemCount = 11;  // + 6-7: the Extras set, 8-10: the Online set
+// Which set item `i` belongs to (0 first, 1 Extras, 2 Online), its first item
+// and its size.
+constexpr int kMainMenuSetFirst[3] = {0, kMainMenuPlayersItem, kMainMenuHostItem};
+constexpr int kMainMenuSetSize[3] = {kMainMenuTopItems, 2, 3};
+constexpr int MainMenuSetOf(int i) { return i >= kMainMenuHostItem ? 2 : i >= kMainMenuPlayersItem ? 1 : 0; }
 // Whether the pause pages got their "Players" and "Achievements" items
 // (right after Options, in that order; options_page.cpp AddPauseItems).
 bool PauseAchievementsAvailable();

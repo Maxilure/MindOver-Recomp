@@ -90,6 +90,16 @@ std::filesystem::path SavesFolder();
 std::filesystem::path FileOf(std::string_view game_name);
 std::filesystem::path FileOf(int number);
 
+// ONLINE SESSION SAVE (2026-12-05, notes/online-coop.md s.16.13, stage S2): an
+// online GUEST plays the HOST's save. When the host starts the game it sends
+// its whole save file (net/session_start.h); the guest keeps it as save number
+// kOnlineSessionNumber in its own folder user/saves/Online/ (FileOf maps that
+// one number there), so the game loads it the usual way while the guest's own
+// save list never shows it (ListSaves reads only user/saves itself). The file
+// is replaced at every start: it is a copy, never the guest's progress.
+inline constexpr int kOnlineSessionNumber = 9999;
+std::filesystem::path OnlineFolder();
+
 // Held by everything that reads or changes save files (two threads use them).
 std::recursive_mutex& Lock();
 
