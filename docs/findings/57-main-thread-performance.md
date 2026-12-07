@@ -404,3 +404,38 @@ configure result still said it exists, so the SDK's rebuild failed in
 `SDL_posixprocess.c`. `cmake -U HAVE_POSIX_SPAWN_FILE_ACTIONS_ADDCHDIR
 out/build/linux-amd64` (inside the SDK) re-runs the check.
 
+
+## 14. The texture cache at high frame rates
+
+After section 13, the texture cache was ~6% of the main thread uncapped on
+Wumpa Island (`TextureCache::Get` inclusive), in a scene where it hashes ~2
+textures and uploads ~0.9 per frame. A temporary census of every upload and
+hash (address, size, palette copy or not) found two costs that grew with the
+frame rate:
+
+- **Palette copies made new images.** Every upload in a still scene was a
+  PALETTE COPY (findings/09 s.10): a 256x1 colour table from the game's ring
+  of 16 text palettes (`FB05C000`..`FB06B000`), which the game refills with new
+  colours about once a frame. Each set of colours is its own cache entry (keyed
+  by content), unused entries leave every 64 frames in batches of ~50, and the
+  spare-image pool (section 6) kept only 48 images of all shapes: most of a
+  batch was destroyed, and the next uploads created new images, each with its
+  own memory allocation (`CreateDedicatedAllocationImage`, 1.3%). Now small
+  images (one level, at most 1024 pixels) have their own spare cap of 256
+  (256 KB of VRAM): 0 new images after the start (log: "uploaded (N into
+  recycled images, 0 new)").
+- **The write watch's safety net ran per frame.** Each watched texture is
+  re-hashed every 32 rounds anyway (findings/20), which at 260 fps is ~4x
+  more hashing per second than at 60 fps, for a net that has never caught a
+  missed write. It now counts VERIFY TICKS (at most one per 1/60 s,
+  `TextureCache::BeginFrame`): the same once-per-~0.5 s per texture as at
+  60 fps, at any frame rate. Hashed textures per frame: 2.0 -> 0.5.
+- The cleanup's "unused for a while" (10 s, 2 s for palette copies) is
+  counted in the same ticks, so at high frame rates colour sets aren't
+  dropped after half a second and uploaded again.
+
+Result (shares of the main thread, same spot): `TextureCache::Get` 6.1% ->
+2.8%, `XXH3_hashLong` 2.1% -> 0.8%, image creation 1.3% -> 0. The frame
+rate of that run isn't comparable (another program was loading the CPU and
+GPU at the time). Nothing changes in what is drawn: the same uploads, into
+reused images instead of new ones.

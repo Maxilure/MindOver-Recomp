@@ -53,6 +53,8 @@
 
 #pragma once
 
+#include <chrono>
+
 #include <array>
 #include <cstdint>
 #include <memory>
@@ -154,6 +156,7 @@ class TextureCache {
     uint64_t content_hash = 0;
     bool snapshot = false;       // made from a draw-time copy (keyed by content)
     uint64_t checked_round = 0;  // BeginFrame round when the hash was last compared
+    uint64_t used_tick = 0;      // verify_tick_ when last used (the cleanup's clock: real time)
     // Write watch (write_watch.h): armed at the last hash, with this
     // ticket; `cooldown` = checks to go before it may be armed again (set
     // when the watched memory got written: likely a texture that changes).
@@ -195,6 +198,11 @@ class TextureCache {
   // textures) made a NEW image + memory allocation per change, a slow driver
   // call on the game's main thread. Oldest first; at most kSpareImages.
   std::vector<Image> spare_;
+  // The write watch's safety net clock (BeginFrame / Get): at most one tick
+  // per 1/60 s; verify_this_round_ = this round got one.
+  uint64_t verify_tick_ = 0;
+  bool verify_this_round_ = false;
+  std::chrono::steady_clock::time_point last_verify_tick_{};
   WriteWatch watch_;
   bool use_write_watch_ = true;
   CheckStats stats_;

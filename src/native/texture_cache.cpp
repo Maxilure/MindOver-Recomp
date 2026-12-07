@@ -4,6 +4,8 @@
 
 #include "texture_cache.h"
 
+#include <chrono>
+
 #include <algorithm>
 #include <cstring>
 #include <mutex>
@@ -387,10 +389,29 @@ void TextureCache::DestroyImage(Image& image) {
 void TextureCache::BeginFrame(uint64_t completed) {
   completed_ = completed;
   ++round_;
+  // The safety net's clock (Get, "verify"): one tick per round, but never
+  // more than one per 1/60 s.
+  {
+    const auto now = std::chrono::steady_clock::now();
+    verify_this_round_ = now - last_verify_tick_ >= std::chrono::microseconds(16667);
+    if (verify_this_round_) {
+      ++verify_tick_;
+      last_verify_tick_ = now;
+    }
+  }
   upload_pool_->Reclaim(completed);
   // Replaced images the GPU finished with: kept as spares for the next upload
   // of the same shape (Upload), the oldest freed past kSpareImages.
   constexpr size_t kSpareImages = 48;
+  // SMALL images (palette copies: 256x1, 1 KB) are kept up to
+  // kSmallSpareImages on top: the game rewrites its text palette ring with
+  // new colours ~once a frame, each set of colours is its own entry (keyed by
+  // content), and they leave in batches of ~50 every 64 frames (unused for
+  // 128). With one shared cap of 48 most of a batch was destroyed and the
+  // next uploads made new images, each its own memory allocation (~1.3% of
+  // the main thread uncapped). 256 of them = 256 KB of VRAM.
+  constexpr size_t kSmallSpareImages = 256;
+  constexpr uint32_t kSmallPixels = 1024;
   auto done = std::remove_if(graveyard_.begin(), graveyard_.end(), [&](Image& image) {
     if (image.last_submission > completed) {
       return false;
@@ -400,21 +421,33 @@ void TextureCache::BeginFrame(uint64_t completed) {
   });
   graveyard_.erase(done, graveyard_.end());
   if (spare_.size() > kSpareImages) {
-    const size_t extra = spare_.size() - kSpareImages;
-    for (size_t i = 0; i < extra; ++i) {
-      DestroyImage(spare_[i]);
+    // Count from the NEWEST: the newest kSpareImages big and kSmallSpareImages
+    // small ones stay, older ones beyond those caps are freed (order kept).
+    size_t big = 0, small = 0;
+    std::vector<Image> kept;
+    kept.reserve(spare_.size());
+    for (size_t i = spare_.size(); i-- > 0;) {
+      Image& image = spare_[i];
+      const bool is_small = image.levels == 1 && image.width * image.height <= kSmallPixels;
+      if (is_small ? small++ < kSmallSpareImages : big++ < kSpareImages) {
+        kept.push_back(image);
+      } else {
+        DestroyImage(image);
+      }
     }
-    spare_.erase(spare_.begin(), spare_.begin() + ptrdiff_t(extra));
+    spare_.assign(kept.rbegin(), kept.rend());
   }
   // Forget textures unused for a while (the game frees and reuses memory;
   // a stale entry would only waste VRAM). Checked every 64 frames.
-  constexpr uint64_t kUnusedRounds = 600;  // ~10 s at 60 fps
+  // Counted in verify ticks (at most 60 a second), so "a while" is the same
+  // time at any frame rate (in frames it was 2.3 s at 260 fps).
+  constexpr uint64_t kUnusedRounds = 600;  // ~10 s
   if ((round_ & 63) == 0) {
     // Palette copies (one entry per set of colours: fading texts make many)
     // go sooner, ~2 s.
     constexpr uint64_t kUnusedSnapshotRounds = 128;
     for (auto it = entries_.begin(); it != entries_.end();) {
-      if (round_ - it->second.checked_round >
+      if (verify_tick_ - it->second.used_tick >
           (it->second.snapshot ? kUnusedSnapshotRounds : kUnusedRounds)) {
         if (it->second.image.image) {
           graveyard_.push_back(it->second.image);
@@ -780,6 +813,7 @@ TextureCache::View TextureCache::Get(const GuestTexture& texture, VkCommandBuffe
     const uint64_t hash = XXH3_64bits(snapshot, size);
     Entry& entry = entries_[LayoutKey(texture) ^ (hash * 0x9E3779B97F4A7C15ull)];
     entry.checked_round = round_;
+    entry.used_tick = verify_tick_;
     if (!entry.snapshot || entry.content_hash != hash) {
       entry.snapshot = true;
       entry.content_hash = hash;
@@ -799,6 +833,7 @@ TextureCache::View TextureCache::Get(const GuestTexture& texture, VkCommandBuffe
   if (entry.checked_round != round_) {
     // First use this frame: have the pixels changed?
     entry.checked_round = round_;
+    entry.used_tick = verify_tick_;
     uint32_t address = 0, size = 0;
     const bool has_base = SourceExtent(texture, address, size);
     uint32_t mip_address = 0, mip_size = 0;
@@ -809,10 +844,14 @@ TextureCache::View TextureCache::Get(const GuestTexture& texture, VkCommandBuffe
     const bool written =
         watched && (watch_.Written(address, size, entry.ticket) ||
                     (has_mips && watch_.Written(mip_address, mip_size, entry.ticket)));
-    // Safety net: every kVerifyRounds frames each watched texture is hashed
-    // anyway (spread over frames by its key, so not all at once).
+    // Safety net: every kVerifyRounds VERIFY TICKS each watched texture is
+    // hashed anyway (spread by its key, so not all at once). A tick is at
+    // most one per 1/60 s (BeginFrame), so the net costs the same per second
+    // at any frame rate: each texture about every half second, as at 60 fps.
+    // (It was per FRAME: at 260 fps it hashed ~4x more per second, and it
+    // has never caught a change the watch missed. findings/57 s.14.)
     constexpr uint64_t kVerifyRounds = 32;
-    const bool verify = ((round_ + key) % kVerifyRounds) == 0;
+    const bool verify = verify_this_round_ && ((verify_tick_ + key) % kVerifyRounds) == 0;
     if (watched && !written && !verify) {
       ++stats_.unchanged;  // nothing wrote there: same pixels, no hash needed
     } else {
