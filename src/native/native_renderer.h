@@ -315,6 +315,18 @@ class NativeRenderer {
     VkDeviceSize vertex_base = 0, index_base = 0;
     VkDescriptorPool descriptor_pool = VK_NULL_HANDLE;  // the slot's (draw sets)
     bool submitted = false;  // RecordAndSubmit (or SubmitPrepared) ran
+    // The frame's immediate vertices and indices: space in the upload pool
+    // reserved by PrepareScene (game thread), COPIED by SubmitCommands right
+    // before the flush (normally the record thread). ~770 KB a frame on
+    // Wumpa Island: the copy was ~3% of the game thread uncapped
+    // (findings/57 s.15). The sources live in pass_frame_ (frame_ before the
+    // swap: the vectors' storage moves with it) until the next frame's hand-over.
+    struct PendingCopy {
+      uint8_t* to;
+      const void* from;
+      size_t bytes;
+    };
+    std::vector<PendingCopy> copies;
   } scene_;
   // The record thread and its one job (a frame for `job_target_`).
   std::thread record_thread_;

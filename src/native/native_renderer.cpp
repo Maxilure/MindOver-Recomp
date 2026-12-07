@@ -1844,12 +1844,13 @@ void NativeRenderer::PrepareScene(VkCommandBuffer cmd, uint64_t submission,
   //    point it there.
   VkBuffer vertex_buffer = VK_NULL_HANDLE, index_buffer = VK_NULL_HANDLE;
   VkDeviceSize vertex_base = 0, index_base = 0;
+  scene_.copies.clear();
   auto upload = [&](const void* data, size_t bytes, VkBuffer& buffer, VkDeviceSize& offset) {
     if (!bytes) {
       return;
     }
     if (uint8_t* mapping = vertex_pool_->Request(submission, bytes, 16, buffer, offset)) {
-      std::memcpy(mapping, data, bytes);
+      scene_.copies.push_back({mapping, data, bytes});  // copied at submit (SceneState)
     } else {
       REXLOG_WARN("NativeRenderer: frame {} has too much immediate geometry ({} bytes)",
                   frame_.number, bytes);
@@ -2640,6 +2641,9 @@ bool NativeRenderer::SubmitCommands(FrameSlot& slot, uint64_t submission) {
   if (dfn.vkEndCommandBuffer(slot.cmd) != VK_SUCCESS) {
     return false;
   }
+  // The frame's immediate geometry, reserved by PrepareScene (SceneState).
+  for (const SceneState::PendingCopy& c : scene_.copies) std::memcpy(c.to, c.from, c.bytes);
+  scene_.copies.clear();
   // Upload data (vertices, texture pixels) must be visible before the GPU runs.
   vertex_pool_->FlushWrites();
   uniform_pool_->FlushWrites();

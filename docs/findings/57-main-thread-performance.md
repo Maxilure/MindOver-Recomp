@@ -439,3 +439,31 @@ Result (shares of the main thread, same spot): `TextureCache::Get` 6.1% ->
 rate of that run isn't comparable (another program was loading the CPU and
 GPU at the time). Nothing changes in what is drawn: the same uploads, into
 reused images instead of new ones.
+
+## 15. "The draw code" was mostly our recorder; one copy moved off the game thread
+
+The profile listed the game's draw functions near the top (`sub_82443BD0`
+xnPrimBuffer::Draw 3.2%, `sub_82430870` EndPrims 2.4%, the vertex writer
+2.1%), but those are SELF counts, which include our handlers running inside
+them. The game's own instructions in them: 31 and 6 samples of ~14,000
+(0.2% and 0.04%). Translating them to C++ would gain nothing. What costs is
+the recorder (`OnDrawPrimBuffer` 6.6% inclusive, `OnPrimBufferDraw` 3.7%,
+`BeginImmediate` 3.6%, `OnEndPrims` 2.4%) and the first half of our frame end.
+
+- `OnEndPrims` copies each immediate draw's vertices out of guest memory,
+  byte-swapping every word. The loop already compiles to `pshufb` (16 bytes a
+  step); what remains is reading ~770 KB a frame.
+- `PrepareScene` (game thread) then copied that whole frame of vertices and
+  indices AGAIN into the GPU's upload pool: ~3% of the game thread
+  (`__memcpy_avx_unaligned_erms`). That copy needs nothing from the game,
+  so PrepareScene now only RESERVES the pool space and notes the copy; the
+  copy happens in `SubmitCommands` right before the pool is flushed, which
+  is the record thread (findings/57 s.10) unless a photo wants the frame at
+  once. The sources stay valid: the frame's vectors move into `pass_frame_`
+  at the hand-over and live until the next frame end waits for the record
+  thread.
+
+Result, Wumpa Island, uncapped, V-sync off, same spot (with section 14's
+texture cache): **~260 -> ~283 fps**, game work per frame 3.31 -> 3.17 ms,
+our frame end on the game thread 0.55 -> 0.34 ms; 0 errors, the picture
+(HUD, skinned characters, particles) checked in a photo.
