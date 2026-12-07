@@ -336,3 +336,71 @@ Not measured: the frame rate on a CPU without FMA. To do: the issue's
 reporter (or anyone with a pre-Haswell Intel / pre-Piledriver AMD CPU)
 compares the frame rate on Wumpa Island with the previous build.
 
+## 13. One quarter of the frame in a pointer check; multiply-adds inline
+
+**What the profile showed.** Wumpa Island, Native Only, uncapped, V-sync
+off (save in the hub, standing still, 15 s of console `profile`): 203 fps,
+4.38 ms of game work per frame, and **24.7% of the main thread inside
+`BaseHeap::QueryRegionInfo`**, every sample of it called from
+`guest_memory::Readable()`. The two game functions at the top of the list,
+`sub_8218C820` (12.9%) and `sub_822F2AF8` (6.3%), were that cost: they are
+the two places the frozen-pool fix (`game_bugs/state_prop_bounds.cpp`)
+hooks, and it asks `Readable()` several times per state prop per frame.
+
+**Why so slow.** `Readable()` asked `QueryRegionInfo` for each page whether
+it is committed. That SDK call also measures the REGION the page belongs to,
+walking the page table from that page to the region's end under the heap's
+lock. Since the game's main heap became one 135 MB allocation
+(`system/game_memory.cpp`, findings/71), the region of nearly every game
+object is about 33,000 pages long. So each check walked tens of thousands of
+page entries.
+
+**Fix.** SDK patch 0024 adds `BaseHeap::QueryRangeCommittedReadable(low,
+high)`, which looks only at the asked pages (committed + readable, one
+locked pass). `Readable()` uses it and gives the same answers as before
+(the old protection test and commit test in one). Its whole cost now: 0.3%
+of the main thread.
+
+**Multiply-adds in the whole recompiled game.** The same patch makes the
+recompiler emit `rex::ppc::FusedMulAdd(a, b, c)` (in `rex/ppc/intrinsics.h`)
+instead of `std::fma(a, b, c)` for every `fmadd(s)`, `fmsub(s)`,
+`fnmadd(s)` and `fnmsub(s)`: 3,375 sites. This is section 12's idea applied
+to the recompiled code, with the check section 12 asked for, because a
+recompiled register CAN hold a full double:
+
+- if `a` and `b` both hold float values (`double(float(x)) == x`), their
+  product is exact in double, so `a * b + c` rounds once, at the add,
+  exactly as `fma` does (any `c`, any rounding mode; the recompiled code
+  turns flush-to-zero off before these instructions);
+- otherwise, or when the result is a NaN, `std::fma` as before.
+
+Checked outside the game against `std::fma` on 100 million cases (random
+floats, real doubles in `a`, cancellations, denormals, and every
+combination of zeros, infinities, NaNs and the extreme floats). Run once
+with the library's FMA path and once with it turned off
+(`GLIBC_TUNABLES=glibc.cpu.hwcaps=-FMA,-AVX2_Usable,-FMA4`): 0 results
+differ, before and after the round to float. Per call in a dependent chain:
+2.9 ns, against 3.4 ns (library with the instruction) and 11.3 ns (library
+without it). On a CPU with FMA the library call was only ~0.4% of the main
+thread. The gain is for CPUs without the instruction (issue #42), where
+every multiply-add of the game used to go through the library's software
+path.
+
+**Result** (same spot, same settings):
+
+| | fps | game work per frame |
+|---|---|---|
+| before | 203 | 4.38 ms |
+| after (0024 + section 12) | 258-265 | 3.31 ms |
+
+Then the section 12 checks again, on the new build with the no-FMA paths
+forced (`debug_native_skin_no_fma`, `debug_native_matrix_no_fma`, both
+`*_check` flags): 23 million vertices and ~6 million matrix calls, 0
+differed, 0 errors.
+
+**Build note.** This machine's glibc 2.44 no longer declares
+`posix_spawn_file_actions_addchdir` (only the `_np` name), but SDL3's cached
+configure result still said it exists, so the SDK's rebuild failed in
+`SDL_posixprocess.c`. `cmake -U HAVE_POSIX_SPAWN_FILE_ACTIONS_ADDCHDIR
+out/build/linux-amd64` (inside the SDK) re-runs the check.
+

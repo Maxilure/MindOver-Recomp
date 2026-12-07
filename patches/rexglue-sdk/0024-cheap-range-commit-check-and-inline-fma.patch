@@ -1,0 +1,204 @@
+Speed: a cheap "range committed + readable" query, and multiply-adds without the maths library
+
+Applies to: rexglue-sdk nightly-20260921-923c1a59 (thirdparty/rexglue-sdk), after 0001-0023
+Apply with: git -C thirdparty/rexglue-sdk apply ../../patches/rexglue-sdk/0024-cheap-range-commit-check-and-inline-fma.patch
+Status:     port-side speed changes; the fma part is worth offering upstream
+
+1. BaseHeap::QueryRangeCommittedReadable(low, high)
+
+WHAT BROKE
+  25% of the game's main thread (Wumpa Island, uncapped) went to
+  BaseHeap::QueryRegionInfo, called by the port's guest_memory::Readable().
+
+WHY
+  QueryRegionInfo also MEASURES the region a page belongs to: it walks the
+  page table from that page to the region's end. The port allocates the
+  game's main heap as ONE 135 MB region (~33,000 pages), so every "is this
+  object readable?" check on a heap object walked tens of thousands of page
+  entries, under the heap's lock. The frozen-pool fix asks it for every
+  state prop every frame.
+
+FIX
+  A new query that looks only at the pages of the asked range, in one locked
+  pass: committed (kMemoryAllocationCommit) and readable (kMemoryProtectRead).
+
+2. rex::ppc::FusedMulAdd (include/rex/ppc/intrinsics.h), used by the codegen
+   for fmadd(s) / fmsub(s) / fnmadd(s) / fnmsub(s)
+
+WHAT BROKE
+  Every PowerPC multiply-add was emitted as std::fma. The recompiled code is
+  built for plain x86-64 (no FMA instruction), so each one is a call into the
+  maths library; on CPUs WITHOUT the FMA instruction (Intel before Haswell,
+  AMD before Piledriver) the library computes it in software, ~10-150 ns a
+  call. Port issue #42: an i5-2400 ran the game's frame in 40+ ms (20 fps).
+
+FIX
+  When a and b both hold float values (nearly always: single-precision code),
+  a * b is exact in double, so a * b + c rounds once = exactly fma. Otherwise,
+  or for a NaN result, std::fma as before. Same bits in every case.
+
+HOW FOUND / CHECKED
+  The port's console `profile` (findings/57 s.13). FusedMulAdd vs std::fma on
+  100 million cases (random floats, real doubles, cancellations, denormals,
+  zeros, infinities, NaNs), library with and without its FMA path: 0 bits
+  differ, before and after the round to float.
+
+diff --git a/include/rex/ppc/intrinsics.h b/include/rex/ppc/intrinsics.h
+index 3c2fe09..6b94527 100644
+--- a/include/rex/ppc/intrinsics.h
++++ b/include/rex/ppc/intrinsics.h
+@@ -30,6 +30,32 @@
+ 
+ namespace rex::ppc {
+ 
++//=============================================================================
++// Fused multiply-add (fmadd/fmadds/fmsub/fnmadd... in recompiled code)
++//=============================================================================
++// Crash MoM port (patch 0024). The recompiled code used std::fma(a, b, c)
++// directly. Built for plain x86-64 (no FMA instruction allowed) that is a
++// CALL into the maths library for every multiply-add, and on CPUs without
++// the FMA instruction (Intel before Haswell, AMD before Piledriver) the
++// library computes it in SOFTWARE: ~150 ns a call, thousands per frame.
++//
++// Same result, bit for bit: when a and b both hold FLOAT values (true for
++// nearly every PowerPC multiply-add: the registers were loaded with lfs or
++// written by single-precision ops), their product is EXACT in double (24 +
++// 24 significant bits fit in 53, and float's exponent range squared fits
++// double's). Then a * b + c rounds only once, at the add, which is exactly
++// what fma does (also under any rounding mode; the recompiled code turns
++// flush-to-zero OFF before these instructions). A NaN result, or an input
++// that is a real double, takes std::fma as before (NaN payloads unchanged).
++inline double FusedMulAdd(double a, double b, double c) noexcept {
++  if (static_cast<double>(static_cast<float>(a)) == a &&
++      static_cast<double>(static_cast<float>(b)) == b) {
++    const double r = a * b + c;  // the product is exact: one rounding
++    if (r == r) return r;
++  }
++  return std::fma(a, b, c);
++}
++
+ //=============================================================================
+ // Vector Load/Store Mask Tables
+ //=============================================================================
+diff --git a/include/rex/system/xmemory.h b/include/rex/system/xmemory.h
+index 0c39a42..8e52c46 100644
+--- a/include/rex/system/xmemory.h
++++ b/include/rex/system/xmemory.h
+@@ -218,6 +218,12 @@ class BaseHeap {
+   // address.
+   bool QueryProtect(uint32_t address, uint32_t* out_protect);
+ 
++  // Crash MoM port (patch 0024): true if every page of [low, high] is
++  // COMMITTED and readable. One locked pass over just those pages; unlike
++  // QueryRegionInfo it never walks the rest of the region (a 135 MB region =
++  // ~33,000 page entries per call).
++  bool QueryRangeCommittedReadable(uint32_t low_address, uint32_t high_address);
++
+   // Queries the currently strictest readability and writability for the entire
+   // range.
+   rex::memory::PageAccess QueryRangeAccess(uint32_t low_address, uint32_t high_address);
+diff --git a/src/codegen/builders/floating_point.cpp b/src/codegen/builders/floating_point.cpp
+index 1702241..39cde1e 100644
+--- a/src/codegen/builders/floating_point.cpp
++++ b/src/codegen/builders/floating_point.cpp
+@@ -199,7 +199,7 @@ bool build_fdivs(BuilderContext& ctx) {
+ 
+ bool build_fmadd(BuilderContext& ctx) {
+   ctx.emit_set_flush_mode(false);
+-  ctx.println("\t{}.f64 = std::fma({}.f64, {}.f64, {}.f64);", ctx.f(ctx.insn.operands[0]),
++  ctx.println("\t{}.f64 = rex::ppc::FusedMulAdd({}.f64, {}.f64, {}.f64);", ctx.f(ctx.insn.operands[0]),
+               ctx.f(ctx.insn.operands[1]), ctx.f(ctx.insn.operands[2]),
+               ctx.f(ctx.insn.operands[3]));
+   return true;
+@@ -207,7 +207,7 @@ bool build_fmadd(BuilderContext& ctx) {
+ 
+ bool build_fmadds(BuilderContext& ctx) {
+   ctx.emit_set_flush_mode(false);
+-  ctx.println("\t{}.f64 = double(float(std::fma({}.f64, {}.f64, {}.f64)));",
++  ctx.println("\t{}.f64 = double(float(rex::ppc::FusedMulAdd({}.f64, {}.f64, {}.f64)));",
+               ctx.f(ctx.insn.operands[0]), ctx.f(ctx.insn.operands[1]), ctx.f(ctx.insn.operands[2]),
+               ctx.f(ctx.insn.operands[3]));
+   return true;
+@@ -215,7 +215,7 @@ bool build_fmadds(BuilderContext& ctx) {
+ 
+ bool build_fmsub(BuilderContext& ctx) {
+   ctx.emit_set_flush_mode(false);
+-  ctx.println("\t{}.f64 = std::fma({}.f64, {}.f64, -{}.f64);", ctx.f(ctx.insn.operands[0]),
++  ctx.println("\t{}.f64 = rex::ppc::FusedMulAdd({}.f64, {}.f64, -{}.f64);", ctx.f(ctx.insn.operands[0]),
+               ctx.f(ctx.insn.operands[1]), ctx.f(ctx.insn.operands[2]),
+               ctx.f(ctx.insn.operands[3]));
+   return true;
+@@ -223,7 +223,7 @@ bool build_fmsub(BuilderContext& ctx) {
+ 
+ bool build_fmsubs(BuilderContext& ctx) {
+   ctx.emit_set_flush_mode(false);
+-  ctx.println("\t{}.f64 = double(float(std::fma({}.f64, {}.f64, -{}.f64)));",
++  ctx.println("\t{}.f64 = double(float(rex::ppc::FusedMulAdd({}.f64, {}.f64, -{}.f64)));",
+               ctx.f(ctx.insn.operands[0]), ctx.f(ctx.insn.operands[1]), ctx.f(ctx.insn.operands[2]),
+               ctx.f(ctx.insn.operands[3]));
+   return true;
+@@ -231,7 +231,7 @@ bool build_fmsubs(BuilderContext& ctx) {
+ 
+ bool build_fnmadd(BuilderContext& ctx) {
+   ctx.emit_set_flush_mode(false);
+-  ctx.println("\t{}.f64 = -std::fma({}.f64, {}.f64, {}.f64);", ctx.f(ctx.insn.operands[0]),
++  ctx.println("\t{}.f64 = -rex::ppc::FusedMulAdd({}.f64, {}.f64, {}.f64);", ctx.f(ctx.insn.operands[0]),
+               ctx.f(ctx.insn.operands[1]), ctx.f(ctx.insn.operands[2]),
+               ctx.f(ctx.insn.operands[3]));
+   return true;
+@@ -239,7 +239,7 @@ bool build_fnmadd(BuilderContext& ctx) {
+ 
+ bool build_fnmadds(BuilderContext& ctx) {
+   ctx.emit_set_flush_mode(false);
+-  ctx.println("\t{}.f64 = double(float(-std::fma({}.f64, {}.f64, {}.f64)));",
++  ctx.println("\t{}.f64 = double(float(-rex::ppc::FusedMulAdd({}.f64, {}.f64, {}.f64)));",
+               ctx.f(ctx.insn.operands[0]), ctx.f(ctx.insn.operands[1]), ctx.f(ctx.insn.operands[2]),
+               ctx.f(ctx.insn.operands[3]));
+   return true;
+@@ -247,7 +247,7 @@ bool build_fnmadds(BuilderContext& ctx) {
+ 
+ bool build_fnmsub(BuilderContext& ctx) {
+   ctx.emit_set_flush_mode(false);
+-  ctx.println("\t{}.f64 = -std::fma({}.f64, {}.f64, -{}.f64);", ctx.f(ctx.insn.operands[0]),
++  ctx.println("\t{}.f64 = -rex::ppc::FusedMulAdd({}.f64, {}.f64, -{}.f64);", ctx.f(ctx.insn.operands[0]),
+               ctx.f(ctx.insn.operands[1]), ctx.f(ctx.insn.operands[2]),
+               ctx.f(ctx.insn.operands[3]));
+   return true;
+@@ -255,7 +255,7 @@ bool build_fnmsub(BuilderContext& ctx) {
+ 
+ bool build_fnmsubs(BuilderContext& ctx) {
+   ctx.emit_set_flush_mode(false);
+-  ctx.println("\t{}.f64 = double(float(-std::fma({}.f64, {}.f64, -{}.f64)));",
++  ctx.println("\t{}.f64 = double(float(-rex::ppc::FusedMulAdd({}.f64, {}.f64, -{}.f64)));",
+               ctx.f(ctx.insn.operands[0]), ctx.f(ctx.insn.operands[1]), ctx.f(ctx.insn.operands[2]),
+               ctx.f(ctx.insn.operands[3]));
+   return true;
+diff --git a/src/system/xmemory.cpp b/src/system/xmemory.cpp
+index 6643479..6f4e6e3 100644
+--- a/src/system/xmemory.cpp
++++ b/src/system/xmemory.cpp
+@@ -1825,6 +1825,24 @@ bool BaseHeap::QueryProtect(uint32_t address, uint32_t* out_protect) {
+   return true;
+ }
+ 
++bool BaseHeap::QueryRangeCommittedReadable(uint32_t low_address, uint32_t high_address) {
++  if (low_address > high_address || low_address < heap_base_ ||
++      (high_address - heap_base_) >= heap_size_) {
++    return false;
++  }
++  uint32_t low_page_number = (low_address - heap_base_) >> page_size_shift_;
++  uint32_t high_page_number = (high_address - heap_base_) >> page_size_shift_;
++  std::lock_guard<std::recursive_mutex> heap_lock(heap_mutex_);
++  for (uint32_t i = low_page_number; i <= high_page_number; ++i) {
++    const auto& page = page_table_[i];
++    if (!(page.state & memory::kMemoryAllocationCommit) ||
++        !(page.current_protect & memory::kMemoryProtectRead)) {
++      return false;
++    }
++  }
++  return true;
++}
++
+ rex::memory::PageAccess BaseHeap::QueryRangeAccess(uint32_t low_address, uint32_t high_address) {
+   if (low_address > high_address || low_address < heap_base_ ||
+       (high_address - heap_base_) >= heap_size_) {
