@@ -263,3 +263,76 @@ Measured (two runs of two pairs, switch flipped live): one vertex at a time
 10.95%: about a fifth faster. Run-to-run noise is large here (270-307 fps
 for the same setting). What limits it is the round to float after every
 single operation, which staying bit-identical requires.
+
+## 12. CPUs without the FMA instruction (issue #42)
+
+**What was seen.** A log from an Intel Core i5-2400 (Sandy Bridge, 4
+threads: no FMA instruction, AVX without AVX2) with a GeForce GTX 750 on
+Wumpa Island, one player, 60 fps cap: 20-24 fps. Per frame, the game's own
+work on the main thread was 40-43 ms; our renderer 1.5-5 ms; SwapBuffers
+(waiting for the GPU or the screen) 0.0 ms. The GPU was waiting for the
+CPU. The log's `Skinning: native C++ (no FMA instruction: std::fma)` names
+the CPU's missing instruction.
+
+**Why that costs so much.** Section 3.1: the game is compiled for plain
+x86-64, so every `fmadds` is a call to the maths library's `fma`. With the
+FMA instruction the library uses it; without, it computes the exact fused
+result in software. Measured on a Linux PC with glibc forced onto its
+software path (`GLIBC_TUNABLES=glibc.cpu.hwcaps=-FMA,-AVX2_Usable,-FMA4`),
+one call through a non-inlined function: **147 ns** a multiply-add, against
+4.7 ns with the instruction. (The Windows runtime's software `fma` was not
+measured; the order of magnitude is the point.) Our rewrites (sections 4,
+11, findings/60) still called `std::fma` in their copy for CPUs without FMA.
+
+**The change: `decomp::FmaOfFloats` (decomp/cpu_features.h).** Every
+fused multiply-add in the skinning loop and in the matrix helpers has three
+FLOAT inputs. The product of two floats is exact in double (24 + 24
+significant bits fit in 53; float's exponent range squared fits double's),
+so `a * b + c` in double rounds once, at the add, which is exactly what
+`fma` does. Any nonzero result is a multiple of 2^-298, never one of
+double's denormals, so flush-to-zero and denormals-are-zero can't tell the
+two apart. The only thing that can differ is which NaN comes out when an
+input is a NaN: a NaN result calls `std::fma`, as before. In the FMA copy
+`a * b + c` is contracted to the instruction itself (`#pragma clang fp
+contract(on)` inside the helper): the generated code there is one
+`vfmadd231sd`, as before.
+
+**Checked**, a test program outside the repository (clang 18, `-O2
+-msse4.1 -ffp-contract=off`), 200 million triples of floats (random bits,
+game-like values, near-total cancellation, tiny and denormal values) plus
+every combination of zeros, infinities, NaNs (two payloads), the smallest
+and largest floats; with and without flush-to-zero + denormals-are-zero:
+
+| compared | differences |
+|---|---|
+| plain copy vs `float(std::fma(...))`, library with the instruction | 0 of 200,005,832 |
+| plain copy vs the library forced onto its software path | 0 of 20,005,832 |
+| FMA copy vs the old FMA copy (`std::fma` inlined) | 0 of 50,005,832 |
+
+Speed of the plain copy in the same loop: 4.0 ns a multiply-add against
+147 ns for the library's software path.
+
+**What it changes in the game.** Only the plain copies of the skinning loop
+and of the matrix helpers (Mul, MulAffine, Invert, InvertRigid,
+Orthonormalise, Normalise3, UpdateTransforms), i.e. CPUs without FMA (or
+`--debug_native_skin_no_fma` / `--debug_native_matrix_no_fma`). The log line
+now says `no FMA instruction: exact float multiply-add`.
+
+Not done here: every other `fmadds` of the recompiled game still calls the
+library. A recompiler-side version of the same idea (with a check that both
+multiplicands hold floats, since a recompiled register can hold a full
+double) would cover the whole game; that is SDK code. The zone fade and the
+frustum test (findings/60) work on doubles and keep `std::fma`.
+
+**Checked in the game** (Windows 11, Ryzen 7 5700X, a CPU with FMA made to
+take the plain path with `debug_native_skin_no_fma` and
+`debug_native_matrix_no_fma`, both `*_check` flags on, a save loaded on
+Wumpa Island, ~1.5 min): skinning 82,564 calls / 80,454,356 vertices, 0
+calls differed; the matrix helpers 30.7 million calls (Mul, Normalise3,
+MulAffine, Invert, InvertRigid, UpdateTransforms, Orthonormalise), 0
+differed.
+
+Not measured: the frame rate on a CPU without FMA. To do: the issue's
+reporter (or anyone with a pre-Haswell Intel / pre-Piledriver AMD CPU)
+compares the frame rate on Wumpa Island with the previous build.
+
