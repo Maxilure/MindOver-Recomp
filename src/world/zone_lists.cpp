@@ -82,6 +82,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstring>
 
 #include <rex/cvar.h>
 #include <rex/logging.h>
@@ -97,6 +98,9 @@ REXCVAR_DEFINE_BOOL(zone_list_growth, true, "CrashMoM",
 extern "C" REX_FUNC(__imp__sub_822F1CF8);  // zone r3: add render object r4 to its lists
 extern "C" REX_FUNC(__imp__sub_8227E9C8);  // the game's `new` (r3 = bytes; current heap)
 extern "C" REX_FUNC(__imp__sub_82357128);  // the heap REGION an address lies in (index, -1 = none)
+
+REXCVAR_DEFINE_BOOL(debug_zone_add_trace, false, "CrashMoM",
+                    "Debug: log every render object added to a zone's draw lists (sub_822F1CF8), with its fade");
 
 namespace {
 
@@ -166,7 +170,17 @@ extern "C" REX_FUNC(sub_822F1CF8) {
       if (Plausible(Read32(list)) && Read32(list + 4) >= Read32(list + 8)) Grow(ctx, base, zone, offset);
     }
   }
+  const uint32_t object = ctx.r4.u32;
+  const uint32_t lr = uint32_t(ctx.lr);
+  const bool trace = REXCVAR_GET(debug_zone_add_trace) && Plausible(object);
+  const uint32_t fade_before = trace ? Read32(object + 0x170) : 0;
   __imp__sub_822F1CF8(ctx, base);
+  if (trace) {  // (the orb-blink hunt, 2026-12-04: who joins a zone's draw lists, and its fade)
+    auto f = [](uint32_t bits) { float v; std::memcpy(&v, &bits, 4); return v; };
+    REXLOG_INFO("Zone add: object {:08X} to zone {:08X} (lr {:08X}) flags {:08X} fade {:.3f} -> {:.3f} limit {:.1f}",
+                object, zone, lr, Read32(object + 0x10), f(fade_before), f(Read32(object + 0x170)),
+                f(Read32(object + 0x16C)));
+  }
 }
 
 // "Is point r4 in zone r3?" (volumes +0x178..+0x17C) and the manager's zones.

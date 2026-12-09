@@ -82,6 +82,9 @@ REXCVAR_DEFINE_BOOL(emulated_only, false, "CrashMoM",
 // MOVIE BACKDROP (2026-11-09, prototype): in a picture wider than 16:9 the
 // movies (16:9 videos) leave the sides black; this fills them with the same
 // movie zoomed in, blurred and darkened (shaders/bink.*).
+REXCVAR_DEFINE_STRING(debug_draw_list_dir, "", "CrashMoM",
+                      "Debug: write EVERY frame's draw list (the F10 photo's _draws.txt) into this folder, "
+                      "named by wall-clock time; switch it with the console's `flag` for a moment only");
 REXCVAR_DEFINE_BOOL(native_record_thread, true, "CrashMoM",
                     "Native renderer: record the render passes, the present and the submit on a thread of their "
                     "own while the game goes on with its next frame (false = all on the game's main thread)");
@@ -283,6 +286,9 @@ constexpr uint32_t kBlockBinding = 9;
 // minUniformBufferOffsetAlignment, which Vulkan caps at 256.
 constexpr size_t kUniformAlignment = 256;
 static_assert(sizeof(native::MaterialBlock) % kUniformAlignment == 0);
+
+void DumpDrawListEveryFrame(const native::Frame& frame, const native::TextureCache& textures,
+                            const char* (*name)(native::Material));  // (below, --debug_draw_list_dir)
 
 // A material's name for the log (the game's class).
 const char* MaterialName(native::Material m) {
@@ -1740,6 +1746,7 @@ void NativeRenderer::OnFrameEnd() {
     // renderers (ours captured from whichever presenter got it).
     native::ab_capture::AfterPresent(target, *texture_cache_, gamma_ramp_, pass_frame_,
                                      &MaterialName);
+    DumpDrawListEveryFrame(pass_frame_, *texture_cache_, &MaterialName);
     for (const std::string& gap : pass_gaps_) native::scan::NewGap(gap);
     pass_gaps_.clear();
     return;
@@ -1804,9 +1811,31 @@ void NativeRenderer::FinishRecordedFrame() {
   LogCost(job_main_ms_, thread_ms);
   native::ab_capture::AfterPresent(job_target_, *texture_cache_, gamma_ramp_, pass_frame_,
                                    &MaterialName);
+  DumpDrawListEveryFrame(pass_frame_, *texture_cache_, &MaterialName);
   for (const std::string& gap : pass_gaps_) native::scan::NewGap(gap);
   pass_gaps_.clear();
 }
+
+// --debug_draw_list_dir: every frame's draw list, named by the wall clock
+// (HH-MM-SS-mmm), to compare one frame with the next (the orb blink hunt,
+// 2026-12-04).
+namespace {
+void DumpDrawListEveryFrame(const native::Frame& frame, const native::TextureCache& textures,
+                            const char* (*name)(native::Material)) {
+  const std::string& dir = REXCVAR_GET(debug_draw_list_dir);
+  if (dir.empty()) return;
+  const auto now = std::chrono::system_clock::now();
+  const std::time_t t = std::chrono::system_clock::to_time_t(now);
+  const int ms = int(std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count() % 1000);
+  std::tm tm{};
+  localtime_r(&t, &tm);
+  char file[64];
+  std::snprintf(file, sizeof(file), "draws_%02d-%02d-%02d-%03d.txt", tm.tm_hour, tm.tm_min, tm.tm_sec, ms);
+  std::error_code ec;
+  std::filesystem::create_directories(dir, ec);
+  native::ab_capture::WriteDrawList(frame, std::filesystem::path(dir) / file, name, textures);
+}
+}  // namespace
 
 void NativeRenderer::LogCost(double frame_ms, double thread_ms) {
   cost_.total_ms += frame_ms;
@@ -2316,7 +2345,7 @@ void NativeRenderer::RecordPasses(VkCommandBuffer cmd) {
       // Split screen (frame.h ViewCommand): save a view / put them together.
       const native::ViewCommand& v = frame.views[command.index];
       if (v.compose) {
-        render_targets_->ComposeViews(v.surface, v.count, cmd);
+        render_targets_->ComposeViews(v.surface, v.count, v.stacked, cmd);
       } else {
         render_targets_->SaveView(v.surface, v.view, cmd);
       }

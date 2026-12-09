@@ -41,6 +41,9 @@
 #include "guest.h"
 #include "scan.h"
 
+REXCVAR_DEFINE_BOOL(debug_reflect_draw_log, false, "CrashMoM",
+                    "Debug: log every reflect-material draw (position, fade, tint, colours, lights): switch it on "
+                    "with the console's `flag` for a moment only (dozens of lines per frame)");
 REXCVAR_DECLARE(int32_t, motion_blur);      // effects/post_effects.cpp
 REXCVAR_DECLARE(bool, reduce_screen_flashes);  // effects/post_effects.cpp
 REXCVAR_DECLARE(int32_t, shadow_softness);  // effects/post_effects.cpp
@@ -713,6 +716,35 @@ bool ReadMaterial(const uint8_t* base, uint32_t xn_context, uint32_t material,
   }
   ReadConstants(base, dev, device::VsConstant(12), g.world, 4);  // "matWorld" (camera_motion.h)
   d.fade = LoadFloat(base, dev + device::PsConstant(2));
+  // (the hunt for orbs blinking at a pickup underground, 2026-12-04: switched
+  // on for a few seconds by the console, every reflect draw's constants)
+  if (reflect && REXCVAR_GET(debug_reflect_draw_log)) {
+    auto ps = [&](uint32_t r, uint32_t i) { return LoadFloat(base, dev + device::PsConstant(r) + 4 * i); };
+    auto hash = [&](uint32_t a, uint32_t n) {  // FNV-1a of n guest bytes (0 if unreadable)
+      const uint8_t* p = a ? TranslateReadable(a, n) : nullptr;
+      if (!p) return uint32_t(0);
+      uint32_t h = 2166136261u;
+      for (uint32_t i = 0; i < n; ++i) h = (h ^ p[i]) * 16777619u;
+      return h;
+    };
+    const uint32_t diffuse = Load32(base, material + shader::kReflectDiffuse);
+    REXLOG_INFO("Reflect draw: material {:08X} #{:08X} diffuse {:08X} #{:08X} ps c101 {:.2f} {:.2f} {:.2f} {:.2f} "
+                "c102 {:.2f} {:.2f} {:.2f} {:.2f} c1 {:.2f} {:.2f} {:.2f} {:.2f}",
+                material, hash(material, 256), diffuse, hash(diffuse, 320), ps(101, 0), ps(101, 1), ps(101, 2),
+                ps(101, 3), ps(102, 0), ps(102, 1), ps(102, 2), ps(102, 3), ps(1, 0), ps(1, 1), ps(1, 2), ps(1, 3));
+    REXLOG_INFO("Reflect draw: at ({:.2f} {:.2f} {:.2f}) rows {:.3f} {:.3f} {:.3f} | {:.3f} {:.3f} {:.3f} | {:.3f} "
+                "{:.3f} {:.3f} eye {:.2f} {:.2f} {:.2f}",
+                g.world[12], g.world[13], g.world[14], g.world[0], g.world[1], g.world[2], g.world[4], g.world[5],
+                g.world[6], g.world[8], g.world[9], g.world[10],
+                LoadFloat(base, dev + device::VsConstant(9)), LoadFloat(base, dev + device::VsConstant(9) + 4),
+                LoadFloat(base, dev + device::VsConstant(9) + 8));
+    REXLOG_INFO("Reflect draw: at ({:.2f} {:.2f} {:.2f}) fade {:.3f} tint {:.2f} {:.2f} {:.2f} env {:.2f} {:.2f} {:.2f} "
+                "{:.2f} ambient {:.2f} {:.2f} {:.2f} light0 {:.2f} {:.2f} {:.2f} vcol {} lights {}{}{}{}",
+                g.world[12], g.world[13], g.world[14], d.fade, d.tint[0], d.tint[1], d.tint[2], ps(100, 0),
+                ps(100, 1), ps(100, 2), ps(100, 3), ps(8, 0), ps(8, 1), ps(8, 2), ps(10, 0), ps(10, 1), ps(10, 2),
+                PixelBool(base, dev, shader::kReflectHasVertexColourBool) ? 1 : 0, PixelBool(base, dev, 0) ? 1 : 0,
+                PixelBool(base, dev, 1) ? 1 : 0, PixelBool(base, dev, 2) ? 1 : 0, PixelBool(base, dev, 3) ? 1 : 0);
+  }
   d.textured = LoadFloat(base, dev + device::PsConstant(20)) > 0.0f;
   // Fog: on/off from the context, the values the shader reads (c70-c72).
   // (The fx grid's and the motion trail's shaders have no fog.)
@@ -1343,6 +1375,20 @@ void OnEndPrims(PPCContext& ctx, uint8_t* base, PPCFunc* original) {
         }
       }
     }
+    if (d.material == Material::kParticle && REXCVAR_GET(debug_reflect_draw_log) && d.vertex_count) {
+      // (the orb-blink hunt: each particle draw's size, fade, mean vertex alpha, first corner)
+      double alpha = 0.0;
+      if (d.layout.colour != VertexLayout::kAbsent) {
+        for (uint32_t v = 0; v < d.vertex_count; ++v) {
+          alpha += double(Load32(base, g.pending_vertices + v * d.layout.stride + d.layout.colour) >> 24);
+        }
+        alpha /= d.vertex_count;
+      }
+      const uint32_t p0 = g.pending_vertices;  // (position = the first 3 floats, frame.h)
+      REXLOG_INFO("Particle draw: {} vertices, fade {:.3f}, mean alpha {:.1f}, blend {} {} {}, first ({:.2f} {:.2f} {:.2f})",
+                  d.vertex_count, d.fade, alpha, d.blend.enable ? 1 : 0, d.blend.src, d.blend.dst,
+                  LoadFloat(base, p0), LoadFloat(base, p0 + 4), LoadFloat(base, p0 + 8));
+    }
     const uint32_t words = d.layout.stride / 4 * d.vertex_count;
     d.vertex_offset = uint32_t(g.frame.vertex_data.size() * 4);
     g.frame.vertex_data.resize(g.frame.vertex_data.size() + words);
@@ -1479,6 +1525,19 @@ void OnPrimBufferDraw(PPCContext& ctx, uint8_t* base, PPCFunc* original) {
         ReadRenderState(base, g.mesh_context, g.mesh_material, d);
         d.targets = g.targets;
         d.mesh = true;
+        // (the orb-blink hunt, 2026-12-04: a small mesh drawn partly faded, with
+        // who called the draw)
+        if (REXCVAR_GET(debug_reflect_draw_log) && d.fade > 0.001f && d.fade < 0.99f &&
+            Load32(base, pb + prim_buffer::kIndexCount) <= 200) {
+          uint32_t callers[6] = {};
+          guest_stack::SetMembase(base);
+          const int n = guest_stack::Callers(ctx.r1.u32, callers, 6);
+          std::string chain;
+          for (int i = 0; i < n; ++i) chain += fmt::format(" {:08X}", callers[i]);
+          REXLOG_INFO("Faded mesh: fade {:.3f} mesh {:08X} ({} idx) material {:08X} at ({:.2f} {:.2f} {:.2f}) callers{}",
+                      d.fade, pb, Load32(base, pb + prim_buffer::kIndexCount), g.mesh_material, g.world[12],
+                      g.world[13], g.world[14], chain);
+        }
         // Xbox GPU primitive type -> ours (the only ones PDDI creates).
         bool ok = true;
         switch (Load32(base, pb + prim_buffer::kPrimType)) {
@@ -1660,7 +1719,7 @@ bool Recording() { return g.recording; }
 // SPLIT SCREEN (players/split_screen.cpp, frame.h ViewCommand): a view of the
 // world ended here. Held-back resolve clears go in first, so the command sits
 // after everything the view did.
-void MarkView(bool compose, int view, int count) {
+void MarkView(bool compose, int view, int count, bool stacked) {
   if (!g.recording) {
     return;
   }
@@ -1670,6 +1729,7 @@ void MarkView(bool compose, int view, int count) {
   v.view = uint8_t(view);
   v.count = uint8_t(count);
   v.compose = compose;
+  v.stacked = stacked;
   g.frame.commands.push_back({Command::Type::kView, uint32_t(g.frame.views.size())});
   g.frame.views.push_back(v);
 }

@@ -734,6 +734,182 @@ within 50 units) freezes a falling mojo where it is, and short ground contacts
 at high frame rates (findings/22) could let a bounce reach the 3 s limit. The
 far-step hook (s.9) is not involved: it only applies to player bodies. In split screen the first cause is the missing zone rule below (fixed 2026-11-26); a mojo seen hanging since then would point at the 3 s rule.
 
+## 17. Two players top and bottom; digging alone
+
+**Top and bottom.** Setting `split_screen_layout` (Options -> Gameplay "Two
+Players View": Side by Side / Top and Bottom). Top and bottom is the side by
+side crop turned a quarter: each half shows the **middle half of its picture's
+height** at full width (a 32:9 band, y from h/4 to 3h/4), so the game's lens,
+the halves' wider lens (s.14) and the whole-view HUD maths stay the same. One
+layout function (`split_screen::ViewArea`, now with `stacked`) serves the
+composing (`RenderTargets::ComposeViews`, the view command carries `stacked`),
+the HUD corners (`HudScaleFor`: 50 % in a band, like a quarter, since it is
+half height) and the mask reticle's limits (`ReticleRange` now gives a y range
+too: canvas y 120-360 of 480). Read once per frame by the world draw, so the
+picture, HUD and reticle agree within a frame. Seen in photos: player 1's
+portrait top left of the top band, player 2's top right of the bottom band.
+
+**What a dig spot does to the other player.** Two things, in the same moment
+a Crash digs in or out (his tree enters node 827 / 832; findings/26 s.63):
+
+* the dig spot's objective runs DO_TeleportPlayer (`sub_8229E3C8`, s.39 of
+  findings/26): the focus player to the first spot, "the other one" to the
+  second (here both spots are the same locator). A partner parked 100 units
+  away appeared under the ground beside the digger, and took his dig attack's
+  hit (health 90 -> 88);
+* `CActionForceEnterBackpack` (`sub_82295B08`) forces the partner into a mask.
+
+**Digging alone in split screen.** With split screen on, the teleport moves
+only the digger (to the first spot, the original's steps for one body;
+`more_players::RecentDigPlayer` = the player whose tree entered 827 / 832 in
+the last 100 ms, the teleport runs within 2 ms of it) and the backpack event
+forces no one. The focus player isn't necessarily the digger (the focus is
+the camera's player), so the original would have pulled player 1 into a hole
+player 2 dug.
+
+**Split screen switched off mid-dig.** Every frame (`DigWhenSplitEnds`, from
+the HUD update) the switch from on to off of the SETTING (not a cutscene's
+moment off) while a player is underground applies the original's rule then:
+every other player in game who isn't underground becomes a mask (sub-state 5,
+the dig event's own write); the tree takes `CoOpBecomeMask` and the Crash
+rides the digger. Players underground stay (two can be in the original: a
+mask that let go of a digging host). Underground = the player's tree last
+entered a node in 827-831 (Crash.bfig: `Success`, `Digging` 829 where a
+releasing mask also lands, its exits); read from Crash.bfig with the
+fig_tree tool (its numbers are the game's minus one).
+
+Tested with fake controllers at the Wumpa Island dig spot (373.7, 3.1,
+-379.4; player 1 digs with the Spin key, player 2 with LB and simple spinning):
+each player digging in and out alone with the other 100 units away (neither
+moved); player 2 at the spot while player 1 is under (refused, walks away);
+then player 2 digs once it is free; split screen off with player 1 under
+(player 2 a mask on him the same frame, then both up at his dig out); both
+"underground" and split screen off (nobody forced; at the dig out the one
+left becomes a mask); walking over the hole while someone is under (stays on
+the surface). No errors.
+
+**What a dig spot is (read from the running game).** The spot and its exits
+are **interactables** of type `DIG` / `DIG_EXIT`. Crash's dig decisions
+(`sub_821A6120` dig in -> exit 825, `sub_821A6200` dig out -> 831) ask his
+interaction part (behaviour controller +332: the interactable at +36, its
+type key at +72; `sub_8214AC08`) and then "may I use it?" (`sub_8214A9A8`:
+message 2 to the interactable, the answer byte). Everything after that is
+the level's **objectives** (`CObjective`, vtable `0x8203EC98`: a chain of
+steps from +20, next at +4, run by `sub_82281CC8`; step slot 1 = "done?",
+slot 2 = "run"). Every dig locator has two, one per player (1 or 2), with
+the same six steps:
+
+| step | class (vtable) | what it does |
+|---|---|---|
+| 0 | `0x820413DC` | waits for the player's interaction with the spot (`CRequirementInteraction`, `0x82040E2C`) AND a level flag (`0x82040BF0`, slot 1 `sub_822A0AD8`: the flag object's byte +4 bit `0x80` against its own +16 bit `0x40`) |
+| 1 | `0x82040068` | sets the flag (run `sub_82299A90`): `0x80` going in, 0 coming out |
+| 2 | `0x820405C0` | DO_TeleportPlayer to the locator |
+| 3 | `0x8203F8E8` | CActionForceEnterBackpack: the partner into a mask |
+| 4 | `0x8203FFDC` | message 3 with a byte (0 in / 1 out) to players 1-2 (run `sub_82299540`, a "p < 2" loop over the game object `0x825B0008` +16 / +20) |
+| 5 | `0x8203FD18` | restarts the objective by name (`sub_82281F80`) |
+
+The flag (key `0x30B83B5C` on Wumpa Island) is **one for the whole level**:
+"someone is underground" (read live: 0 idle, 0x80 with a player under, 0
+after the dig out). Dig-in objectives wait for 0, dig-out ones for 0x80 (a
+different locator: e.g. ...D7 in, ...D8 out). That is the one-digger limit:
+a second dig in was blocked (the flag already 0x80: stuck in the ground in
+the dig pose), and the one still under after the other came up was never
+brought up (the flag back to 0: the dig out ran its animation at underground
+height, "under the map"). A stand-in teleport by the port was not enough
+(step 4's message was missing).
+
+**Dig spots for any number of diggers** (split screen; `more_players.cpp`,
+"DIG SPOTS FOR ANY NUMBER OF DIGGERS"). The dig objectives are recognised by
+their chain (a teleport and a backpack step) once per level; their flag
+requirement answers for **the player who just dug** (their tree entered 827
+= in, or 832 = out, this frame: dig-in objectives pass on an in, dig-out ones
+on an out), and step 4's message goes to that player alone (players 3-4
+included: the original never sent it to them). The flag is still written.
+Underground at these spots nobody moves (checked solo with only the original:
+the stick does nothing there), so a mask that lets go of a digging host
+(landing 2 units off, in `Digging`) is put on the host's spot the next frame,
+where the exit is. Tested with fake controllers: players 1 and 2 under the
+same spot at once, out in either order (both on the surface, y 3.1); player 1
+in while player 2 is under; player 2 a mask on underground player 1, lets go,
+digs out alone; split screen off with both under (nobody forced: nobody is on
+foot), back on, both out; player 3 alone and with player 1 under.
+
+**Masks underground: as in the original.** Checked with only the original's
+rules (one screen, two local players, "mask from anywhere" off): a digger's B
+made him a mask on the other digger, and a mask letting go of a digging host
+lands in `Digging`. Both allowed in the port too.
+
+**The see-through circle only in its digger's view.** The underground
+renderer (findings/26 s.64) draws every slot it holds into whatever view is
+drawn: a player on the surface saw the digger's circle and the flat
+underground mojo in it. Each slot's player = the Crash of the viewer whose
+update wrote the slot (`sub_8218E938`, r4 = the Crash; by position alone two
+diggers at the same spot both matched the first one). Around each view's
+world draw the renderer is made to look like a one-digger renderer: the
+view player's slot (if any) moved to slot 0, the three arrays' end pointers
+(+4, +16, +44) set to one slot, or none for a player on the surface; all put
+back after the draw. Marking the other slot unused was not enough: with two
+slots held the renderer drew no circle at all (trace + photos at the Ratcicle
+Kingdom spot, save 10), while the original with two players under one spot on
+one screen draws one. Photos: player 2 under with player 1 on the surface =
+a circle only in player 2's view; both under = a circle in each view, both
+Crashes in it. The diggers' MODELS are drawn in every view (a first version
+skipped them in other views: diggers couldn't see each other and a player on
+the surface lost the digger's silhouette, which the game shows). Hits between
+a player underground and one on the surface are left as the original makes
+them (a surface spin reaches a digger right below).
+
+**Diggers see each other; the buried orbs per view** (2026-12-04, a
+playtest). Three things changed after the per-view circle above:
+
+* *A digger's view keeps every digger.* The circle draw (`sub_822BD028`,
+  read with Ghidra) makes one circle per slot when the two diggers are
+  8 units or more apart (x and z only: squared distance against 64.0192), and
+  ONE joined hole around both when closer (a 6-corner shape built along the
+  line between them, material parameter `DIS2`; photo: two diggers 5 units
+  apart, one long hole in both views). Only when both sit on the very same
+  spot (both just dug in at one locator) does that shape lose its width: all
+  six corners on one pixel (draw list), nothing drawn, split screen on or off.
+  The original never meets that case (the partner becomes a mask). So: a view
+  whose player is underground keeps the renderer as it is, unless the other
+  digger is within 0.5 units (then its own slot only); a view whose player is
+  on the surface gets no slot (`HideOtherUndergroundViewers`).
+* *The buried objects' fade per player.* The underground list (+0x7C, fade
+  pair at +0x178) fades in near the renderer's diggers, and one pair per
+  object was drawn in every view: what a digger uncovered showed in a surface
+  player's half too. Now each player keeps their own pair per object (host
+  side): in the frame's first walk each camera's run sees the renderer as
+  that camera's player would (`UndergroundViewersForFadeRun`) and starts from
+  that player's pairs; every walk then leaves the drawn view's player's pairs.
+  `--debug_split_buried_trace` logs every fade pair that jumps 0.15 or more,
+  per view.
+* *The orbs that blink* (the revealed orbs near a digger turn pale in one
+  frame and ease back over about a third of a second, around a pickup) are
+  the original's, with split screen off too. SOLVED 2026-12-05: the buried
+  orbs share one material, and the game skips its set-up (where the fade is
+  applied) for a repeat; the orb that starts fading in is drawn first and
+  the others inherit its fade. Fixed by `fix_buried_fade` (findings/61 s.4).
+
+The earlier "orbs missing from the digger's view" item was the game's design:
+buried orbs only show once a digger comes near them.
+
+**A wider lens for the halves.** `split_screen_wider_view` default 1.15 ->
+1.5 (range up to 2), Options -> Gameplay "Two Players Lens" (Original 1 /
+Wide 1.25 / Wider 1.5 / Widest 1.75); photos of both layouts at each value:
+1.5 shows much more around the player without the player getting small.
+
+**The camera per view vs the solo camera.** The same walk at 30 fps (save 2,
+14 s: up, right, a jump, down, left), once with one player (the game's
+camera, console `watch` of the VectorCamera +216 / +228 each frame) and once
+in split screen with player 2 standing still (player 1's view camera from
+`--debug_split_camera_trace`): the same path length (75.4 units), the same
+smoothness (mean frame-to-frame change of the step 0.0183 vs 0.0185, the
+largest at the jump in both), never more than 0.3 units apart (real-time
+input timing differs a little between runs). The one-player camera with the
+co-op camera setting off differs from on by as much (0.43 at most). So in an
+open area each view's camera is the solo camera; the "messy" cases are
+elsewhere (not found yet).
+
 ## 5. What is left
 
 * World code that reads THE camera (findings/68 s.6f list: an enemy task

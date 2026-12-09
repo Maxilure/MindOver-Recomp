@@ -28,13 +28,19 @@ namespace split_screen {
 bool DrawingExtraView();
 
 // Where view `v` of `count` sits on the picture, in 0..1 (x right, y DOWN):
-//   2 views: left / right halves (full height);
+//   2 views: left / right halves (full height), or with `stacked` (setting
+//            split_screen_layout = 1, "Top and Bottom") top / bottom halves
+//            (full width);
 //   3 views: top left, top right, and the 3rd CENTRED at the bottom;
 //   4 views: quarters (top left, top right, bottom left, bottom right).
 // Shared by the renderer's composing (native/render_targets.cpp) and the
 // HUD's placement (ui/hud_scale.cpp), so both always agree.
-inline bool ViewArea(int count, int v, float& x0, float& y0, float& x1, float& y1) {
+inline bool ViewArea(int count, int v, float& x0, float& y0, float& x1, float& y1, bool stacked = false) {
   if (count < 2 || count > 4 || v < 0 || v >= count) return false;
+  if (count == 2 && stacked) {
+    x0 = 0.0f, x1 = 1.0f, y0 = 0.5f * float(v), y1 = y0 + 0.5f;
+    return true;
+  }
   if (count == 2) {
     x0 = 0.5f * float(v), x1 = x0 + 0.5f, y0 = 0.0f, y1 = 1.0f;
     return true;
@@ -45,9 +51,15 @@ inline bool ViewArea(int count, int v, float& x0, float& y0, float& x1, float& y
   return true;
 }
 
-// How big a player's HUD is in their view, times the HUD Size setting: a half
-// is still full height (70 %), a quarter half of everything (50 %).
-inline float HudScaleFor(int count) { return count == 2 ? 0.7f : 0.5f; }
+// How big a player's HUD is in their view, times the HUD Size setting: a
+// side-by-side half is still full height (70 %); a top / bottom half is half
+// height like a quarter (50 %).
+inline float HudScaleFor(int count, bool stacked = false) { return count == 2 && !stacked ? 0.7f : 0.5f; }
+
+// THIS FRAME's two views are top / bottom (split_screen_layout = 1, read once
+// per frame by the world draw so the picture, HUD and reticle agree). Game
+// main thread.
+bool TwoViewsStacked();
 
 // THIS FRAME's views (set by the world draw, read by the HUD drawn after it):
 // how many (0 = no split screen this frame) and player p's view area, false
@@ -70,10 +82,11 @@ float HoldJumpHeight(int p, float y);
 // mask), false when split screen isn't on or p has none. (cheats/spawn.cpp:
 // "in front of the player".)
 bool CameraDirectionOf(int p, float out[3]);
-// The canvas x range (640-wide reticle canvas) a player's reticle must stay
-// in so it stays inside their view (halves show the middle of their
-// picture); false = no limit. (input/mouse_reticle.cpp)
-bool ReticleRange(int player, float& x_min, float& x_max);
+// The canvas range (640 x 480 reticle canvas, y up) a player's reticle must
+// stay in so it stays inside their view (side-by-side halves show the middle
+// half of their picture's width, top / bottom halves the middle half of its
+// height); false = no limit. (input/mouse_reticle.cpp)
+bool ReticleRange(int player, float& x_min, float& x_max, float& y_min, float& y_max);
 // While the volume camera runs for one player (split screen: once per
 // player per frame), that player (0-3), else -1. Every player's camera
 // interest then answers that player's position (players/coop_camera.cpp).
@@ -85,6 +98,6 @@ bool ViewOfPlayer(int player, float& x0, float& y0, float& x1, float& y1);
 // Where every view's camera is this frame (x, y, z each), for game code that
 // works from "the" camera's position (decomp/zone_fade.cpp: level objects
 // fade in near it). Returns how many (0 = no split screen: use the game's).
-int CameraPositions(float out[4][3]);
+int CameraPositions(float out[4][3], int* who = nullptr);  // who[i] = camera i's player
 
 }  // namespace split_screen

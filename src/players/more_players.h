@@ -99,6 +99,34 @@ void ReparkHiddenCrashes(PPCContext& ctx, uint8_t* base);
 // assigned to them (more_players.cpp "PLAYERS 3-4 EXIST ONLY WITH A CONTROLLER").
 void SpawnHeldPlayers(PPCContext& ctx, uint8_t* base);
 
+// Is player p's Crash underground (a dig spot: the tree in its Digging nodes,
+// more_players.cpp "SPLIT SCREEN: EVERYONE DIGS ALONE")? Game main thread.
+bool Underground(int p);
+// The player whose Crash just dug in or out (its tree entered node 827 / 832
+// within the last 100 ms), else -1: the dig spot's teleport (DO_TeleportPlayer,
+// victory_scenes.cpp) runs in that same moment. Game main thread.
+int RecentDigPlayer();
+// Split screen's dig rules apply now (everyone digs alone, any number of
+// diggers): split screen is on. Game main thread.
+bool SplitDigRules();
+// The underground renderer's viewers (dig spots): its slot's position written
+// (who digs there), and per split-screen view: hide every other player's dig
+// from this view's draw, then put it back. Game main thread.
+void NoteUndergroundViewer(uint32_t renderer, int slot, uint32_t position);
+void HideOtherUndergroundViewers(int view_player);
+void ShowUndergroundViewersAgain();
+// Around the zone walk inside a view's draw: the renderer as it really is
+// (every digger), then the view's swap again. Game main thread.
+void SuspendViewerHiding();
+void ResumeViewerHiding();
+// One run of the zone walk as if only player w dug (the buried orbs' fade per
+// view, split_screen.cpp), then the renderer as before. Game main thread.
+void UndergroundViewersForFadeRun(int w);
+void EndUndergroundFadeRun();
+// Every frame (the HUD update): split screen just switched OFF while someone
+// digs = the original's dig rule now (everyone else in game becomes a mask).
+void DigWhenSplitEnds(PPCContext& ctx, uint8_t* base);
+
 // Moves every mask riding player `from` (except `to` itself) onto player
 // `to`, who must be on foot: detach from `from` + attach to `to`, the game's
 // own mask messages (the disconnect box's stepping in, lost_controller.cpp;

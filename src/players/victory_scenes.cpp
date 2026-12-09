@@ -52,6 +52,7 @@
 #include <rex/system/xmemory.h>
 
 #include "more_players.h"
+#include "split_screen.h"
 
 extern "C" REX_FUNC(__imp__sub_8229E3C8);  // DO_TeleportPlayer: move the bodies to the two spots
 extern "C" REX_FUNC(__imp__sub_8229DE30);  // DO_TeleportPlayer: the action's update
@@ -226,6 +227,30 @@ extern "C" REX_FUNC(sub_8229E3C8) {
   // moved along with them, so it never stays behind.
   const int focus = int(int32_t(Read32(kGameObject + 0x28)));
   const int other = focus == 0 ? 1 : 0;
+  // A DIG SPOT IN SPLIT SCREEN (2026-12-03, a player's request: "nobody will
+  // be teleported, you can go dig yourself"). The dig spot's level data runs
+  // this teleport in the same moment a Crash digs in or out (his tree enters
+  // node 827 / 832, more_players.cpp), with the focus player to the first
+  // spot and "the other one" to the second: in the original that drags the
+  // partner, 100 units away or not, into the hole (then made a mask by the
+  // dig event). In split screen every player has their own view, so ONLY THE
+  // DIGGER moves (to the first spot, the original's steps through Teleport);
+  // nobody else, and not the focus player when someone else dug (the focus
+  // is the camera's player, not necessarily the digger). Found by a test:
+  // player 2 parked 100 units away appeared under the ground beside player 1
+  // the moment he dug in ("Victory scenes: the players are moved" in the log
+  // at the same millisecond as node 827), and took his dig attack's hit.
+  if (more_players::SplitDigRules() && first && Scratch()) {
+    const int digger = more_players::RecentDigPlayer();
+    if (digger >= 0 && digger < kMaxPlayers) {
+      const uint32_t body = BodyOf(ctx, base, digger);
+      if (body) {
+        Teleport(ctx, base, action, first, body, ReadVec(first + kSpotPosition));
+        REXLOG_INFO("Victory scenes: a dig spot moved player {} only (split screen: nobody follows)", digger + 1);
+        return;
+      }
+    }
+  }
   __imp__sub_8229E3C8(ctx, base);
   REXLOG_INFO("Victory scenes: the players are moved to two spots ({:08X}, {:08X}); {} local players, focus "
               "player {}", first, second, more_players::LocalPlayerCount(), focus + 1);

@@ -35,6 +35,13 @@ REXCVAR_DEFINE_INT32(local_players, 4, "CrashMoM",
 
 // PLAYERS 3-4 EXIST ONLY WITH A CONTROLLER (2026-11-29, notes/plans.md "HIDDEN
 // PLAYERS: RESEARCH"): see the block above sub_8229C6F8's wrapper below.
+REXCVAR_DECLARE(bool, split_screen);  // players/split_screen.cpp (the dig rule, DigWhenSplitEnds)
+
+REXCVAR_DECLARE(bool, debug_mojo_glow_trace);  // game_bugs/mojo_glow.cpp
+REXCVAR_DEFINE_BOOL(debug_split_underground_per_view, true, "CrashMoM",
+                    "Debug: split screen shows each view only its own player's dig (the underground renderer "
+                    "made a one-digger renderer per view); false = the game's renderer as it is in every view");
+
 REXCVAR_DEFINE_BOOL(coop_spawn_players_without_controller, false, "CrashMoM",
                     "Co-op (debug): players 3-4 get a hidden Crash at every level load even without a "
                     "controller, as before 2026-11-29 (false = only players with a controller or in the game)");
@@ -1624,6 +1631,11 @@ extern "C" REX_FUNC(sub_82235CB8) {
     ctx.r3.u64 = 0;
     return;
   }
+  // (Underground players may turn into a mask, as in the original: checked
+  // 2026-12-03 with only the original's rules, one screen and two players: a
+  // digger's B made him a mask on the other digger. A mask that lets go of a
+  // digging host digs too; with DIG SPOTS FOR ANY NUMBER OF DIGGERS that player
+  // digs out on their own.)
   if (n <= 2 && !anywhere) {
     __imp__sub_82235CB8(ctx, base);
     return;
@@ -2429,26 +2441,91 @@ int more_players::MoveMasks(PPCContext& ctx, uint8_t* base, int from, int to) {
 // Found 2026-11-07: a fight-tree trace (sub_820C1578 below) of a two-player
 // dig on Wumpa Island, then the console's `who` on player 2's sub-state.
 // =============================================================================
+//
+// SPLIT SCREEN: EVERYONE DIGS ALONE (2026-12-03, a player's request). With
+// split screen on, every player has their own view and camera, so nobody is
+// pulled along: the event forces no one into a mask (the digger goes under
+// alone, the others stay where they are; a second player may dig too). When
+// split screen is switched OFF while someone is underground, the original's
+// rule is applied then and there (DigWhenSplitEnds below): every other player
+// in game becomes a mask, as if the dig had just happened with one screen.
+// Several players may be under (any spots) at once: DIG SPOTS FOR ANY
+// NUMBER OF DIGGERS below makes the spots' objectives answer each digger.
+// UNDERGROUND = the player's Crash tree is in the dig's nodes 827-831
+// (Crash.bfig, game numbering: 827 "Success" branch, 828 its exit, 829
+// "Digging" (also where a mask that lets go of a digging host lands, its
+// ExitDigging exits), 830/831 Digging's exits); DigExit 832 = coming up.
+// Read from Crash.bfig with notes/scratch-tools/fig_tree.py (its numbers are
+// the game's minus one). Every player's last node is noted below.
+// =============================================================================
 namespace more_players {
 namespace {
 constexpr int16_t kNodeDigSuccess = 827, kNodeDigExit = 832;  // Crash.bfig
+constexpr int16_t kNodeUndergroundFirst = 827, kNodeUndergroundLast = 831;
 int g_dig_trigger = -1;                                       // player who just dug in / out
 std::chrono::steady_clock::time_point g_dig_trigger_at;
+int g_last_digger = -1;  // the same, kept (RecentDigPlayer: the dig's teleport asks, before or after the event)
+std::chrono::steady_clock::time_point g_last_digger_at;
+int16_t g_tree_node[kMaxPlayers] = {};       // every player's Crash tree: the last node entered
+uint32_t g_tree_node_sets[kMaxPlayers] = {};  // PlayerSetsMade() when noted (a new level = stale)
+bool g_split_was_on = false;                  // DigWhenSplitEnds: split screen on last frame
+int g_snap_to_host[kMaxPlayers] = {-1, -1, -1, -1};  // a mask let go under ground: onto this player's spot
 }  // namespace
+
+bool SplitDigRules() { return split_screen::On(); }
+
+int RecentDigPlayer() {
+  if (g_last_digger < 0 || std::chrono::steady_clock::now() - g_last_digger_at > std::chrono::milliseconds(100)) {
+    return -1;
+  }
+  return g_last_digger;
+}
+
+bool Underground(int p) {
+  if (p < 0 || p >= kMaxPlayers || g_tree_node_sets[p] != PlayerSetsMade()) return false;
+  if (Read32(kState + 4 * p) != 2) return false;  // in the game (not a mask, not out)
+  return g_tree_node[p] >= kNodeUndergroundFirst && g_tree_node[p] <= kNodeUndergroundLast;
+}
 }  // namespace more_players
 
 // Fight tree node change (r3 = tree, +16 its actor; r4 = the node, +30 its
-// number): remember a player's Crash reaching the dig's in / out nodes.
+// number): remember a player's Crash reaching the dig's in / out nodes, and
+// every player's current node (Underground above).
 extern "C" REX_FUNC(__imp__sub_820C1578);
 extern "C" REX_FUNC(sub_820C1578) {
   const uint32_t node = ctx.r4.u32;
-  if (node && LocalPlayers() > 2) {
+  if (node && g_block) {
     const int16_t number = int16_t(Read32(node + 28) & 0xFFFF);
-    if (number == kNodeDigSuccess || number == kNodeDigExit) {
-      const int p = PlayerOf(Read32(ctx.r3.u32 + 16));
-      if (p >= 0) {
+    const int p = PlayerOf(Read32(ctx.r3.u32 + 16));
+    if (p >= 0 && p < kMaxPlayers) {
+      const bool was = Underground(p);
+      // A MASK LETTING GO OF A DIGGING HOST (ExitDigging: Digging 829 entered
+      // while still a mask, state 1) lands 2 units off the host. Underground at
+      // a dig spot nobody moves (checked solo: the stick does nothing there),
+      // so they could never reach the spot's exit. In the original the host's
+      // dig out turns them back into a mask; in split screen everyone digs out
+      // alone (DIG SPOTS FOR ANY NUMBER OF DIGGERS), so they go onto the
+      // host's spot, next frame (DigWhenSplitEnds), where the exit is.
+      if (number == 829 && g_tree_node[p] != 829 && Read32(kState + 4 * p) == 1 && SplitDigRules()) {
+        for (int q = 0; q < LocalPlayers(); ++q) {
+          if (q != p && Underground(q)) g_snap_to_host[p] = q;
+        }
+      }
+      g_tree_node[p] = number;
+      g_tree_node_sets[p] = PlayerSetsMade();
+      // (--debug_coop_trace: the dig's and the mask's nodes, Crash.bfig 820-840 / 990-1060)
+      if (REXCVAR_GET(debug_coop_trace) && ((number >= 820 && number <= 840) || (number >= 990 && number <= 1060))) {
+        REXLOG_INFO("Co-op: player {}'s tree enters node {} (state {})", p + 1, number, Read32(kState + 4 * p));
+      }
+      if (REXCVAR_GET(debug_coop_trace) && was != Underground(p)) {
+        REXLOG_INFO("Co-op: player {} {} (node {})", p + 1, was ? "is no longer underground" : "is underground",
+                    number);
+      }
+      if (number == kNodeDigSuccess || number == kNodeDigExit) {
         g_dig_trigger = p;
         g_dig_trigger_at = std::chrono::steady_clock::now();
+        g_last_digger = p;
+        g_last_digger_at = g_dig_trigger_at;
       }
     }
   }
@@ -2463,6 +2540,18 @@ extern "C" REX_FUNC(sub_82295B08) {
   // the trigger is the same frame as the event (same game thread moment)
   if (std::chrono::steady_clock::now() - g_dig_trigger_at > std::chrono::milliseconds(100)) keeper = -1;
   g_dig_trigger = -1;
+  // SPLIT SCREEN: nobody follows the digger (block above). The original's
+  // tail runs with no player named (its "may leave the mask" byte).
+  if (SplitDigRules()) {
+    if (REXCVAR_GET(debug_coop_trace)) {
+      REXLOG_INFO("Co-op: player {} dug {}: split screen, nobody becomes a mask", keeper + 1,
+                  (*Guest(event + 12) & 0x80) ? "out" : "in");
+    }
+    Write32(event + 8, uint32_t(-1));
+    __imp__sub_82295B08(ctx, base);
+    Write32(event + 8, uint32_t(named));
+    return;
+  }
   if (LocalPlayers() <= 2 || named < 0 || keeper < 0 || Read32(kState + 4 * keeper) != 2) {
     __imp__sub_82295B08(ctx, base);
     return;
@@ -2480,6 +2569,190 @@ extern "C" REX_FUNC(sub_82295B08) {
   Write32(event + 8, uint32_t(-1));
   __imp__sub_82295B08(ctx, base);
   Write32(event + 8, uint32_t(named));
+}
+
+// =============================================================================
+// DIG SPOTS FOR ANY NUMBER OF DIGGERS (2026-12-03; findings/70 s.17). What a
+// dig spot is (read from the running game: the objective chains, the classes'
+// slots, the flag's value before / during / after a dig):
+//   * the spot and its exits are INTERACTABLES of type "DIG" / "DIG_EXIT";
+//     Crash's dig decisions (sub_821A6120 dig in -> exit 825, sub_821A6200
+//     dig out -> 831) ask his interaction part (controller +332: target +36,
+//     its type key +72) and then "may I use it?" (sub_8214A9A8: message 2,
+//     answer byte);
+//   * the level's OBJECTIVES (CObjective vt 0x8203EC98, step chain +20 / next
+//     +4, run by sub_82281CC8: slot 1 "done?", slot 2 "run") do the rest, two
+//     per locator (one per player 1 / 2), the same six steps:
+//       0  wait (vt 0x820413DC): the player's interaction with the spot
+//          (CRequirementInteraction 0x82040E2C) AND a level FLAG
+//          (vt 0x82040BF0, slot 1 sub_822A0AD8: flag object +8, its byte +4
+//          bit 0x80 vs this +16 bit 0x40)
+//       1  set that flag (vt 0x82040068, run sub_82299A90): dig in 0x80, out 0
+//       2  DO_TeleportPlayer (0x820405C0) to the locator
+//       3  CActionForceEnterBackpack (0x8203F8E8): the partner into a mask
+//       4  message 3 with a byte (0 in / 1 out) to players 1-2 (vt 0x8203FFDC,
+//          run sub_82299540: a "for p < 2" loop over game object +16 / +20)
+//       5  restart the objective (vt 0x8203FD18)
+//   * the flag (key 0x30B83B5C on Wumpa Island) is ONE for the whole level:
+//     "someone is underground". Dig-in objectives wait for 0, dig-out ones for
+//     0x80. A second digger was blocked going in (flag already 0x80), and one
+//     still under after the first came up was never brought up (flag back to
+//     0): stuck in the ground / under the map.
+// Ours, with split screen's dig rules on (SplitDigRules): the flag
+// requirement of these objectives answers for THE PLAYER WHO JUST DUG (their
+// tree entered 827 Success = in, 832 DigExit = out in this frame: dig-in
+// objectives pass on an in, dig-out ones on an out), and step 4's message goes
+// to that player alone (players 3-4 included: the original never sent it to
+// them). The flag is still written (anything else reading it sees the last
+// dig). Teleport and backpack: SPLIT SCREEN: EVERYONE DIGS ALONE above.
+// Objectives are recognised by their chain (a teleport and a backpack step)
+// once each per level, in sub_82281CC8's wrapper.
+// =============================================================================
+namespace more_players {
+namespace {
+constexpr uint32_t kObjectiveVtable = 0x8203EC98, kObjectiveStep = 20, kStepNext = 4;
+constexpr uint32_t kStepTeleport = 0x820405C0, kStepBackpack = 0x8203F8E8, kStepMessage = 0x8203FFDC;
+constexpr uint32_t kStepWait = 0x820413DC, kRequirementFlag = 0x82040BF0;
+std::set<uint32_t> g_dig_objectives_seen;  // objectives looked at this level
+std::set<uint32_t> g_dig_flag_checks;      // their flag requirements (vt 0x82040BF0)
+std::set<uint32_t> g_dig_messages;         // their step 4s (vt 0x8203FFDC)
+uint32_t g_dig_scan_sets = 0;              // PlayerSetsMade() of the scans
+
+void NoteDigObjective(uint32_t objective) {
+  if (g_dig_scan_sets != PlayerSetsMade()) {
+    g_dig_objectives_seen.clear(), g_dig_flag_checks.clear(), g_dig_messages.clear();
+    g_dig_scan_sets = PlayerSetsMade();
+  }
+  if (objective < 0x40000000 || !g_dig_objectives_seen.insert(objective).second) return;
+  const uint32_t first = Read32(objective + kObjectiveStep);
+  bool teleport = false, backpack = false;
+  uint32_t message = 0, flag_check = 0;
+  for (uint32_t s = first, n = 0; s >= 0x40000000 && n < 32; s = Read32(s + kStepNext), ++n) {
+    const uint32_t vt = Read32(s);
+    if (vt == kStepTeleport) teleport = true;
+    if (vt == kStepBackpack) backpack = true;
+    if (vt == kStepMessage) message = s;
+    if (vt == kStepWait) {
+      for (uint32_t o : {8u, 12u}) {
+        const uint32_t r = Read32(s + o);
+        if (r >= 0x40000000 && Read32(r) == kRequirementFlag) flag_check = r;
+      }
+    }
+  }
+  if (!teleport || !backpack) return;
+  if (flag_check) g_dig_flag_checks.insert(flag_check);
+  if (message) g_dig_messages.insert(message);
+}
+
+// The player who dug in (827) / out (832) this moment, and which.
+int DigNow(bool& out) {
+  const int p = RecentDigPlayer();
+  out = p >= 0 && g_tree_node[p] == kNodeDigExit;
+  return p;
+}
+}  // namespace
+}  // namespace more_players
+
+// The objective runner (r3 = the objective): its chain noted once per level.
+extern "C" REX_FUNC(__imp__sub_82281CC8);
+extern "C" REX_FUNC(sub_82281CC8) {
+  if (g_block && Read32(ctx.r3.u32) == kObjectiveVtable) NoteDigObjective(ctx.r3.u32);
+  __imp__sub_82281CC8(ctx, base);
+}
+
+// The flag requirement (vt 0x82040BF0 slot 1; r3 = it -> r3 = met).
+extern "C" REX_FUNC(__imp__sub_822A0AD8);
+extern "C" REX_FUNC(sub_822A0AD8) {
+  const uint32_t check = ctx.r3.u32;
+  __imp__sub_822A0AD8(ctx, base);
+  if (!SplitDigRules() || !g_dig_flag_checks.count(check)) return;
+  bool out = false;
+  const int p = DigNow(out);
+  if (p < 0) return;  // no dig this moment: the original's answer (no interaction either)
+  const bool wants_under = (*Guest(check + 16) & 0x40) != 0;  // a dig-OUT objective
+  const bool met = wants_under == out;
+  if (REXCVAR_GET(debug_coop_trace) && bool(ctx.r3.u32 & 0xFF) != met) {
+    REXLOG_INFO("Co-op: dig spot flag for player {}'s dig {}: {} (the level flag said {})", p + 1,
+                out ? "out" : "in", met ? "yes" : "no", (ctx.r3.u32 & 0xFF) ? "yes" : "no");
+  }
+  ctx.r3.u64 = met ? 1 : 0;
+}
+
+// Step 4 (vt 0x8203FFDC run; r3 = the step): message 3 to players 1-2 (game
+// object +16 / +20, a "p < 2" loop) -> only the digger, whoever it is: the
+// game object's two slots hold only the digger's Crash during the run.
+extern "C" REX_FUNC(__imp__sub_82299540);
+extern "C" REX_FUNC(sub_82299540) {
+  bool out = false;
+  const int p = DigNow(out);
+  const uint32_t game = 0x825B0008;  // sub_82270608's singleton (its +16 / +20 = players 1-2's Crashes)
+  if (!SplitDigRules() || !g_dig_messages.count(ctx.r3.u32) || p < 0) {
+    __imp__sub_82299540(ctx, base);
+    return;
+  }
+  const uint32_t slot1 = Read32(game + 16), slot2 = Read32(game + 20);
+  Write32(game + 16, CharacterOfPlayer(p));
+  Write32(game + 20, 0);
+  __imp__sub_82299540(ctx, base);
+  Write32(game + 16, slot1);
+  Write32(game + 20, slot2);
+  if (REXCVAR_GET(debug_coop_trace)) {
+    REXLOG_INFO("Co-op: dig spot message (dig {}) sent to player {} only", out ? "out" : "in", p + 1);
+  }
+}
+
+// SPLIT SCREEN SWITCHED OFF WHILE SOMEONE DIGS (block above): one screen
+// again, so the original's rule applies at once: every player in game who is
+// NOT underground (and not already being forced in / dropped out) becomes a
+// mask (sub-state 5, the same write the dig event makes; the tree then takes
+// CoOpBecomeMask and the Crash rides "the other player": the digger for two
+// players, the nearest Crash for more). Players underground stay there, as
+// two can in the original (a mask that let go of a digging host). Every
+// frame, from the HUD update.
+void more_players::DigWhenSplitEnds(PPCContext& ctx, uint8_t* base) {
+  // A mask that let go under ground: onto its host's dig spot (block above).
+  for (int p = 0; p < kMaxPlayers; ++p) {
+    const int host = g_snap_to_host[p];
+    g_snap_to_host[p] = -1;
+    if (host < 0 || !Underground(host)) continue;
+    const uint32_t me = CharacterOfPlayer(p), there = CharacterOfPlayer(host);
+    const uint32_t m = me ? Read32(me + 44) : 0, hm = there ? Read32(there + 44) : 0;
+    if (m < 0x40000000 || hm < 0x40000000) continue;
+    const uint32_t physics = Read32(me + 308);  // CPhysicsBehaviour (vt 0x82032FC4), its actor at +88
+    const bool has_physics = physics >= 0x40000000 && Read32(physics) == 0x82032FC4 && Read32(physics + 88) == me;
+    for (uint32_t i : {0u, 8u}) {  // x and z (the height is the underground one already)
+      const uint32_t bits = Read32(hm + 48 + i);
+      Write32(m + 48 + i, bits);
+      if (has_physics) {
+        Write32(physics + 140 + i, bits);
+        Write32(physics + 104 + i, 0);
+      }
+    }
+    REXLOG_INFO("Co-op: player {} let go of player {}'s mask under ground: put on their dig spot", p + 1, host + 1);
+  }
+  const bool on = split_screen::On();
+  const bool was = g_split_was_on;
+  g_split_was_on = on;
+  // Only the SETTING being switched off: On() is also false for a moment in
+  // cutscenes and loading screens, which must not force anyone.
+  if (!was || on || REXCVAR_GET(split_screen) || !InPlay() || Loading()) return;
+  int digger = -1;
+  for (int p = 0; p < LocalPlayers(); ++p) {
+    if (Underground(p)) {
+      digger = p;
+      break;
+    }
+  }
+  if (digger < 0) return;
+  for (int q = 0; q < LocalPlayers(); ++q) {
+    const uint32_t sub = Read32(kSubState + 4 * q);
+    if (Underground(q) || Read32(kState + 4 * q) != 2 || sub == kSubForcedIntoMask || sub == kSubDroppedOut) {
+      continue;
+    }
+    Write32(kSubState + 4 * q, kSubForcedIntoMask);
+    REXLOG_INFO("Co-op: split screen off while player {} digs: player {} becomes a mask (the original's dig rule)",
+                digger + 1, q + 1);
+  }
 }
 
 // =============================================================================
@@ -2537,8 +2810,226 @@ extern "C" REX_FUNC(sub_822BD598) {  // r3 = renderer, r4 = slot, r5 = texture
 extern "C" REX_FUNC(__imp__sub_822BD738);
 extern "C" REX_FUNC(sub_822BD738) {  // r3 = renderer, r4 = slot, r5 = position
   if (ctx.r4.u32 >= uint32_t(kViewerSlots)) return;
+  more_players::NoteUndergroundViewer(ctx.r3.u32, int(ctx.r4.u32), ctx.r5.u32);
   __imp__sub_822BD738(ctx, base);
 }
+
+// =============================================================================
+// SPLIT SCREEN: THE SEE-THROUGH GROUND ONLY FOR DIGGERS (2026-12-03, two
+// playtests: (1) the player NOT digging saw the see-through circle and the
+// flat mojo of the digger's underground in their own view; (2) after hiding
+// every other player's dig per view, two diggers couldn't see each other, and
+// a player on the surface lost the digger's own silhouette too). The renderer
+// above draws every slot marked in use (+0, one byte per slot) into whatever
+// view is being drawn. Each slot's player is noted when its viewer writes the
+// slot's position (every frame, sub_822BD738: the digger's position, matched
+// to the nearest player's Crash within 3 units). Around every view's world
+// draw, the OTHER players' slots are marked unused and put back right after:
+// each view shows only its own player's circle (none for a player on the
+// surface). Not every digger's: with both slots in use in one view the
+// renderer drew NO circle at all (photos, two diggers at the ice spot, save
+// 10). The diggers' models are always drawn (the game's own look under the
+// ground), so diggers see each other and surface players see the digger.
+// =============================================================================
+namespace more_players {
+namespace {
+uint32_t g_underground_renderer = 0;
+uint32_t g_viewer_actor = 0;  // during a viewer's update (sub_8218E938): its Crash (r4)
+int g_viewer_player[kViewerSlots] = {-1, -1};  // whose dig each slot shows
+bool g_viewers_hidden = false;
+}  // namespace
+
+void NoteUndergroundViewer(uint32_t renderer, int slot, uint32_t position) {
+  if (slot < 0 || slot >= kViewerSlots || position < 0x40000000) return;
+  g_underground_renderer = renderer;
+  if (REXCVAR_GET(debug_mojo_glow_trace)) {  // (the orb-blink hunt: a digger's point that jumps)
+    static float last[kViewerSlots][3];
+    float at[3];
+    for (int i = 0; i < 3; ++i) {
+      const uint32_t b = Read32(position + 4 * i);
+      std::memcpy(&at[i], &b, 4);
+    }
+    const float dx = at[0] - last[slot][0], dy = at[1] - last[slot][1], dz = at[2] - last[slot][2];
+    if (dx * dx + dy * dy + dz * dz > 1.0f) {
+      REXLOG_INFO("Mojo glow: underground slot {} point ({:.2f} {:.2f} {:.2f}) -> ({:.2f} {:.2f} {:.2f}), viewer actor {:08X}",
+                  slot, last[slot][0], last[slot][1], last[slot][2], at[0], at[1], at[2], g_viewer_actor);
+    }
+    for (int i = 0; i < 3; ++i) last[slot][i] = at[i];
+  }
+  // The viewer's own Crash, when its update is running (always, from the
+  // original): by position alone two diggers at the same spot (the same
+  // point under it) both matched the first one, and the per-view hiding then
+  // left both slots on in one view and none in the other = no circle at all.
+  if (g_viewer_actor) {
+    const int p = PlayerOf(g_viewer_actor);
+    if (p >= 0) {
+      g_viewer_player[slot] = p;
+      return;
+    }
+  }
+  uint32_t bits[3];
+  float at[3];
+  for (int i = 0; i < 3; ++i) {
+    bits[i] = Read32(position + 4 * i);
+    std::memcpy(&at[i], &bits[i], 4);
+  }
+  int best = -1;
+  float best_d2 = 3.0f * 3.0f;
+  for (int p = 0; p < LocalPlayers(); ++p) {
+    const uint32_t c = CharacterOfPlayer(p);
+    const uint32_t m = c ? Read32(c + 44) : 0;
+    if (m < 0x40000000) continue;
+    float d2 = 0.0f;
+    for (int i = 0; i < 3; ++i) {
+      const uint32_t b = Read32(m + 48 + 4 * i);
+      float v;
+      std::memcpy(&v, &b, 4);
+      d2 += (v - at[i]) * (v - at[i]);
+    }
+    if (d2 < best_d2) best_d2 = d2, best = p;
+  }
+  if (best >= 0) g_viewer_player[slot] = best;
+}
+
+// The renderer's three arrays and their end pointers (block "THREE OR MORE
+// CRASHES UNDERGROUND" above): +0 in use (u8, end +4), +8 textures (u32, end
+// +16), +20 positions (vec3, end +44). Saved whole around a view's draw.
+struct ViewerArrays {
+  uint8_t in_use[kViewerSlots];
+  uint32_t texture[kViewerSlots];
+  uint32_t position[kViewerSlots][3];
+  uint32_t end_in_use, end_texture, end_position;
+};
+ViewerArrays g_viewer_arrays_saved;
+int g_hidden_for = -1;  // the view player the arrays are swapped for (-1 = not swapped)
+
+void HideOtherUndergroundViewers(int view_player) {
+  // EACH VIEW AS IF ONLY ITS OWN PLAYER DUG: the view's player's slot (if
+  // any) becomes slot 0 and the renderer holds ONE slot (none for a player on
+  // the surface). Marking the other slot unused was not enough: with two
+  // slots held, the renderer drew no circle even with only one in use (trace
+  // + photos 2026-12-03, two diggers at the Ratcicle Kingdom spot; the
+  // original, one screen with two players under the same spot, does draw
+  // one). Put back by ShowUndergroundViewersAgain right after the draw.
+  g_viewers_hidden = false;
+  const uint32_t r = g_underground_renderer;
+  if (!r || view_player < 0 || !REXCVAR_GET(debug_split_underground_per_view)) return;
+  const uint32_t used = Read32(r + 4) - r;
+  if (used == 0 || used > uint32_t(kViewerSlots)) return;
+  ViewerArrays& a = g_viewer_arrays_saved;
+  for (int s = 0; s < kViewerSlots; ++s) {
+    a.in_use[s] = *Guest(r + s);
+    a.texture[s] = Read32(r + 8 + 4 * s);
+    for (int i = 0; i < 3; ++i) a.position[s][i] = Read32(r + 20 + 12 * s + 4 * i);
+  }
+  a.end_in_use = Read32(r + 4), a.end_texture = Read32(r + 16), a.end_position = Read32(r + 44);
+  int own = -1;
+  for (int s = 0; s < int(used); ++s) {
+    if (a.in_use[s] && g_viewer_player[s] == view_player) own = s;
+  }
+  // A DIGGER SEES EVERY DIGGER (2026-12-04, playtest: two diggers couldn't
+  // see each other's circle, nor the orbs around the other one): the view of
+  // a player underground keeps the renderer as it is (all its slots). The
+  // draw (sub_822BD028, read with Ghidra) makes one circle per slot when the
+  // two are 8 units or more apart (x and z only), and ONE JOINED HOLE around
+  // both when closer (a 6-corner shape built along the line between them, the
+  // material's "DIS2" parameter; photo: two diggers 5 units apart, one long
+  // hole). EXCEPT when both sit on the very same spot (both just dug in at
+  // one locator): that shape has no width, all six corners on one pixel, and
+  // nothing is drawn (draw list + photos, split screen on and off; the
+  // original never has two diggers: the partner becomes a mask). Then the
+  // view keeps only its own slot. A player on the surface gets none.
+  bool other_close = false;
+  if (own >= 0) {
+    for (int s = 0; s < int(used); ++s) {
+      if (s == own || !a.in_use[s]) continue;
+      float d[3];
+      for (int i = 0; i < 3; ++i) {
+        float x, y;
+        std::memcpy(&x, &a.position[s][i], 4);
+        std::memcpy(&y, &a.position[own][i], 4);
+        d[i] = x - y;
+      }
+      if (d[0] * d[0] + d[2] * d[2] < 0.25f) other_close = true;  // within 0.5 units
+    }
+    if (!other_close) {
+      g_hidden_for = view_player;
+      return;
+    }
+  }
+  const uint32_t keep = own >= 0 ? 1 : 0;
+  if (own > 0) {
+    *Guest(r + 0) = a.in_use[own];
+    Write32(r + 8, a.texture[own]);
+    for (int i = 0; i < 3; ++i) Write32(r + 20 + 4 * i, a.position[own][i]);
+  }
+  Write32(r + 4, r + keep);
+  Write32(r + 16, r + 8 + 4 * keep);
+  Write32(r + 44, r + 20 + 12 * keep);
+  g_viewers_hidden = true;
+  g_hidden_for = view_player;
+  if (REXCVAR_GET(debug_coop_trace)) {
+    static std::chrono::steady_clock::time_point last[4];
+    const auto now = std::chrono::steady_clock::now();
+    if (now - last[view_player & 3] > std::chrono::seconds(1)) {
+      last[view_player & 3] = now;
+      REXLOG_INFO("Co-op: underground renderer in player {}'s view: {} slot(s) held, shown: {}", view_player + 1, used,
+                  own >= 0 ? fmt::format("slot {} (their own)", own) : std::string("none"));
+    }
+  }
+}
+
+// THE FADES SEE EVERY DIGGER (2026-12-03, a playtest: the underground mojo
+// orbs, drawn while someone digs, didn't show in the digger's own view in
+// split screen, only their glow). The zone walk that fades the underground
+// objects in and out (sub_822B4B08 -> sub_822F4CE0 -> sub_822F4908: each
+// object's (fade, speed) at +0x178, by its distance to the renderer's
+// diggers) runs INSIDE each view's world draw, so with the view's swap above
+// the surface player's view faded them out again every frame. The walk now
+// sees the renderer as it really is (split_screen.cpp's wrapper of
+// sub_822B4B08 asks for it), the view's swap is put back right after.
+void SuspendViewerHiding() {
+  if (!g_viewers_hidden) return;
+  const int view = g_hidden_for;
+  ShowUndergroundViewersAgain();
+  g_hidden_for = view;  // (ShowUndergroundViewersAgain cleared the swap)
+}
+void ResumeViewerHiding() {
+  if (g_hidden_for < 0 || g_viewers_hidden) return;
+  HideOtherUndergroundViewers(g_hidden_for);
+}
+
+// ONE FADE RUN AS ONE PLAYER (2026-12-04, split_screen.cpp "THE BURIED ORBS'
+// FADE PER VIEW"): the renderer as if only player w dug, for one run of the
+// zone walk; the view's own swap (g_hidden_for) is kept for afterwards.
+namespace {
+int g_hidden_for_before_run = -1;
+}
+void UndergroundViewersForFadeRun(int w) {
+  g_hidden_for_before_run = g_hidden_for;
+  HideOtherUndergroundViewers(w);
+}
+void EndUndergroundFadeRun() {
+  ShowUndergroundViewersAgain();
+  g_hidden_for = g_hidden_for_before_run;
+}
+
+void ShowUndergroundViewersAgain() {
+  if (!g_viewers_hidden || !g_underground_renderer) return;
+  const uint32_t r = g_underground_renderer;
+  const ViewerArrays& a = g_viewer_arrays_saved;
+  for (int s = 0; s < kViewerSlots; ++s) {
+    *Guest(r + s) = a.in_use[s];
+    Write32(r + 8 + 4 * s, a.texture[s]);
+    for (int i = 0; i < 3; ++i) Write32(r + 20 + 12 * s + 4 * i, a.position[s][i]);
+  }
+  Write32(r + 4, a.end_in_use);
+  Write32(r + 16, a.end_texture);
+  Write32(r + 44, a.end_position);
+  g_viewers_hidden = false;
+  g_hidden_for = -1;
+}
+}  // namespace more_players
 // The viewer's per-frame update (r3 = behaviour): without a slot, try to get
 // one first (the original's own enable, sub_8218E978: slot + texture).
 extern "C" REX_FUNC(__imp__sub_8218E938);
@@ -2556,5 +3047,9 @@ extern "C" REX_FUNC(sub_8218E938) {
     }
     ctx.r3.u64 = viewer;
   }
+  // (r4 = the viewer's Crash: the slot's position is his. Noted for
+  // NoteUndergroundViewer, which the original's sub_822BD738 call reaches.)
+  g_viewer_actor = ctx.r4.u32;
   __imp__sub_8218E938(ctx, base);
+  g_viewer_actor = 0;
 }

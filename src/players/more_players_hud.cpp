@@ -471,6 +471,7 @@ extern "C" REX_FUNC(sub_8226A998) {
   // (every frame in play, HUD hidden or not: not a HUD job, just a per-frame spot)
   more_players::ReparkHiddenCrashes(ctx, base);
   more_players::SpawnHeldPlayers(ctx, base);  // players 3-4 who got a controller mid-level
+  more_players::DigWhenSplitEnds(ctx, base);  // split screen off while someone digs: original rule
   players_setup::PollJoinsInPlay(ctx, base);  // any button on a free controller = a player (players_setup.h)
   hud_hide::Frame(ctx, base);  // the HUD pages hidden with it (ui/hud_hide.h)
   if (cheats::HudHidden()) return;

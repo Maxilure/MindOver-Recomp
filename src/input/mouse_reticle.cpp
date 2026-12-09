@@ -154,19 +154,22 @@ extern "C" REX_FUNC(sub_82255160) {
   __imp__sub_82255160(ctx, base);
   mouse_reticle::FollowPointer(ctx, base, reticle);
   // SPLIT SCREEN (players/split_screen.cpp, "THE MASK'S RETICLE AND AIM PER
-  // VIEW"): in halves only the middle half of each picture shows, so the
-  // reticle stays inside it (spot +0x14 x / +0x28 y on the 640 x 480 canvas;
-  // set through the smoother like FollowPointer, no easing).
+  // VIEW"): in halves only the middle half of each picture shows (its width
+  // side by side, its height top / bottom), so the reticle stays inside it
+  // (spot +0x14 x / +0x28 y on the 640 x 480 canvas; set through the smoother
+  // like FollowPointer, no easing).
   {
-    float x_min = 0, x_max = 0;
+    float x_min = 0, x_max = 0, y_min = 0, y_max = 0;
     const int32_t owner = int32_t(mouse_reticle::Read32(base, reticle + 44));
     const float x = mouse_reticle::ReadFloat(base, reticle + 0x14);
-    if (split_screen::ReticleRange(owner, x_min, x_max) && (x < x_min || x > x_max)) {
+    const float y = mouse_reticle::ReadFloat(base, reticle + 0x28);
+    if (split_screen::ReticleRange(owner, x_min, x_max, y_min, y_max) &&
+        (x < x_min || x > x_max || y < y_min || y > y_max)) {
       static uint32_t pair = 0;
       if (!pair) pair = rex::system::kernel_memory()->SystemHeapAlloc(8);
       if (pair) {
         mouse_reticle::WriteFloat(base, pair, std::clamp(x, x_min, x_max));
-        mouse_reticle::WriteFloat(base, pair + 4, mouse_reticle::ReadFloat(base, reticle + 0x28));
+        mouse_reticle::WriteFloat(base, pair + 4, std::clamp(y, y_min, y_max));
         const PPCContext saved = ctx;
         ctx.r3.u64 = reticle + 4;
         ctx.r4.u64 = pair;

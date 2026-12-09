@@ -1588,7 +1588,13 @@ extern "C" REX_FUNC(sub_82391400) {
 // whichever pass asks (call stacks at the hair's set-up, logged 2026-10-17):
 // sub_822B6FB8 (from its vtable 0x82041734 slots 6 and 8) and sub_822B6DB0
 // (slot 11, draws its +28 drawable).
-extern "C" REX_FUNC(sub_822B6FB8) { DrawWithHair(ctx, base, __imp__sub_822B6FB8); }
+namespace mojo_glow {
+void NoteObjectDraw(uint8_t* base, uint32_t object);  // game_bugs/mojo_glow.cpp (debug trace)
+}
+extern "C" REX_FUNC(sub_822B6FB8) {
+  mojo_glow::NoteObjectDraw(base, ctx.r3.u32);
+  DrawWithHair(ctx, base, __imp__sub_822B6FB8);
+}
 extern "C" REX_FUNC(sub_822B6DB0) { DrawWithHair(ctx, base, __imp__sub_822B6DB0); }
 
 // --- 4. The screen ----------------------------------------------------------------

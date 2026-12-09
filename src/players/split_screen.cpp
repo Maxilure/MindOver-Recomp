@@ -24,8 +24,10 @@
 
 #include <cmath>
 #include <chrono>
+#include <set>
 #include <algorithm>
 #include <cstring>
+#include <unordered_map>
 #include <vector>
 
 #include <rex/cvar.h>
@@ -45,6 +47,9 @@ REXCVAR_DECLARE(bool, coop_camera);  // players/coop_camera.cpp
 REXCVAR_DEFINE_BOOL(debug_split_camera_trace, false, "CrashMoM",
                     "Debug: log every player's split-screen camera every frame");
 
+REXCVAR_DEFINE_BOOL(debug_split_buried_trace, false, "CrashMoM",
+                    "Debug: log the buried objects' fades (split screen, list +0x7C of every zone) whenever one "
+                    "jumps, per view: the hunt for orbs fading out and in at a pickup (2026-12-04)");
 REXCVAR_DEFINE_BOOL(split_screen, false, "CrashMoM",
                     "Split screen (native renderer only): one view per player in game (2 = halves, "
                     "3 = two on top and one in the middle below, 4 = quarters)");
@@ -54,10 +59,25 @@ REXCVAR_DEFINE_BOOL(split_screen, false, "CrashMoM",
 // half is drawn with its lens widened by this much (tan of half the field of
 // view times it; the setting is the camera settings' +4, the field of view in
 // radians, see THE LENS PER PLAYER). 1 = the game's lens. Quarters show the
-// whole picture (smaller) and keep it.
-REXCVAR_DEFINE_DOUBLE(split_screen_wider_view, 1.15, "CrashMoM",
+// whole picture (smaller) and keep it. 2026-12-03 (a playtest: "it can barely
+// be played" in either layout): default 1.15 -> 1.5, up to 2; Options ->
+// Gameplay "Two Players Lens" (1 / 1.25 / 1.5 / 1.75), chosen from photos of
+// both layouts at each value.
+REXCVAR_DEFINE_DOUBLE(split_screen_wider_view, 1.5, "CrashMoM",
                       "Split screen: halves drawn with a wider lens (tan(fov/2) x this; 1 = the game's)")
-    .range(1.0, 1.6);
+    .range(1.0, 2.0);
+// TWO PLAYERS: SIDE BY SIDE OR TOP AND BOTTOM (2026-12-03, a player's request:
+// an option to switch the two-player split). 0 = side by side (each half the
+// MIDDLE half of its 16:9 picture's width, full height: the first layout);
+// 1 = top and bottom (each half the middle half of its picture's HEIGHT, full
+// width: a 32:9 band). Both are crops of the same picture, so the game's lens
+// and HUD maths stay the same; the halves' wider lens above applies to both.
+// Read once per frame by the world draw (g_stacked) so the composed picture,
+// the HUD corners and the reticle limits agree within a frame. 3-4 players:
+// quarters either way. Options -> Gameplay "Two Players View".
+REXCVAR_DEFINE_INT32(split_screen_layout, 0, "CrashMoM",
+                     "Split screen with two players: 0 = side by side, 1 = top and bottom")
+    .range(0, 1);
 
 namespace split_screen {
 namespace {
@@ -72,6 +92,7 @@ bool g_extra_view = false;
 // This frame's views: how many, and which player each one shows.
 int g_view_count = 0;
 int g_view_player[4] = {-1, -1, -1, -1};
+bool g_stacked = false;  // this frame's two views are top / bottom (split_screen_layout)
 
 
 uint8_t* Guest(uint32_t a) { return rex::system::kernel_memory()->TranslateVirtual<uint8_t*>(a); }
@@ -257,7 +278,7 @@ bool Active() {
 
 int ViewCount() { return g_view_count; }
 
-int CameraPositions(float out[4][3]) {
+int CameraPositions(float out[4][3], int* who) {
   int players[4];
   Vec at[4];
   const int count = ViewPlayers(players, at);
@@ -269,6 +290,7 @@ int CameraPositions(float out[4][3]) {
     if (!c.valid || c.view_frame + 2 < g_camera_frame) continue;
     if (!std::isfinite(c.view[0]) || !std::isfinite(c.view[1]) || !std::isfinite(c.view[2])) continue;
     for (int i = 0; i < 3; ++i) out[n][i] = c.view[i];
+    if (who) who[n] = players[v];
     ++n;
   }
   return n >= 2 ? n : 0;
@@ -276,7 +298,7 @@ int CameraPositions(float out[4][3]) {
 
 bool ViewOfPlayer(int player, float& x0, float& y0, float& x1, float& y1) {
   for (int v = 0; v < g_view_count; ++v) {
-    if (g_view_player[v] == player) return ViewArea(g_view_count, v, x0, y0, x1, y1);
+    if (g_view_player[v] == player) return ViewArea(g_view_count, v, x0, y0, x1, y1, g_stacked);
   }
   return false;
 }
@@ -711,6 +733,7 @@ extern "C" REX_FUNC(sub_822B37D0) {
     REXLOG_INFO("Split screen: {} views (manager {:08X}, camera {:08X})", count, manager, camera);
   }
   g_view_count = count;
+  g_stacked = count == 2 && REXCVAR_GET(split_screen_layout) == 1;
   for (int v = 0; v < 4; ++v) g_view_player[v] = v < count ? players[v] : -1;
   for (int v = 0; v < count; ++v) {
     // This view's camera: the player's own (the volume camera run for them
@@ -768,7 +791,9 @@ extern "C" REX_FUNC(sub_822B37D0) {
         WriteFloat(g_settings + 4, float(2.0 * std::atan(widen * std::tan(0.5 * double(fov)))));
       }
     }
+    more_players::HideOtherUndergroundViewers(players[v]);  // a dig shows only in its digger's view
     __imp__sub_822B37D0(ctx, base);
+    more_players::ShowUndergroundViewersAgain();
     // THE JACKING METERS (2026-11-22, playtest: the stars over a stunned
     // mutant were turned and NOT ABOVE THE MUTANT, in both halves).
     // sub_8214DEA0 builds AND DRAWS every meter (the list at 0x82506410:
@@ -818,7 +843,7 @@ extern "C" REX_FUNC(sub_822B37D0) {
     g_drawing_player = -1;
     g_view_zone = 0;
     g_extra_view = false;
-    native::recorder::MarkView(v == count - 1, v, count);
+    native::recorder::MarkView(v == count - 1, v, count, g_stacked);
   }
   // The game's own camera back (rebuilt on its next use).
   for (int i = 0; i < 9; ++i) WriteFloat(camera + kPosition + 4 * i, saved[i]);
@@ -1690,8 +1715,9 @@ ZonePoints& PointsOf(uint32_t zone) {
   return g_zone_points.back().second;
 }
 
-// Every 8-byte (fade, speed) pair the step may write for this zone.
-void PairsOf(uint32_t zone, std::vector<uint32_t>& pairs) {
+// Every 8-byte (fade, speed) pair the step may write for this zone; the
+// buried objects' pairs (list +0x7C) are also listed in `buried`.
+void PairsOf(uint32_t zone, std::vector<uint32_t>& pairs, std::vector<size_t>& buried) {
   const uint32_t o0 = Read32(zone + kZoneObjects), o1 = Read32(zone + kZoneObjectsEnd);
   const uint32_t arr = Read32(zone + kZoneFadePairs);
   if (o1 > o0 && (o1 - o0) / 4 < 65536 && arr >= 0x40000000) {
@@ -1702,23 +1728,63 @@ void PairsOf(uint32_t zone, std::vector<uint32_t>& pairs) {
     if (b < 0x40000000 || e < b || (e - b) / 4 > 65536) continue;
     for (uint32_t a = b; a < e; a += 4) {
       const uint32_t obj = Read32(a);
-      if (obj >= 0x40000000) pairs.push_back(obj + lp[1]);
+      if (obj < 0x40000000) continue;
+      if (lp[0] == 0x7C) buried.push_back(pairs.size());
+      pairs.push_back(obj + lp[1]);
     }
   }
 }
+
+// THE BURIED ORBS' FADE PER VIEW (2026-12-04, playtest at the Ratcicle Kingdom
+// dig spot: (1) the mojo orbs a digger uncovers also showed in the view of a
+// player standing on the surface; (2) picking up one orb, or uncovering more,
+// made the others fade out and in quickly). The underground list's objects
+// (+0x7C, pair at +0x178) fade in near the underground renderer's DIGGERS
+// (sub_822F4908), and that one pair is drawn in every view: shared, so what
+// one player uncovered showed in everyone's half. Now each view player keeps
+// its own pair per buried object (host side, below): in the frame's first
+// walk (the one with the time step) each camera's run sees the renderer as if
+// only that camera's player dug (more_players::UndergroundViewersForFadeRun)
+// and starts from that player's own pairs; its results are that player's.
+// Every walk then leaves the pairs of the player whose view is being drawn.
+struct BuriedFade {
+  uint64_t pair[4];
+  bool known[4] = {};
+};
+std::unordered_map<uint32_t, BuriedFade> g_buried;  // pair address -> per player
+BuriedFade& BuriedOf(uint32_t at) { return g_buried[at]; }
 }  // namespace
 }  // namespace split_screen
 
 extern "C" REX_FUNC(__imp__sub_822B4B08);
 extern "C" REX_FUNC(sub_822B4B08) {
   using namespace split_screen;
+  // (the underground objects' fades follow every digger, not only this view's:
+  // more_players.cpp "THE FADES SEE EVERY DIGGER")
+  struct Resume {
+    Resume() { more_players::SuspendViewerHiding(); }
+    ~Resume() { more_players::ResumeViewerHiding(); }
+  } resume;
   float cams[4][3];
-  const int n = CameraPositions(cams);
+  int who[4] = {-1, -1, -1, -1};
+  const int n = CameraPositions(cams, who);
   const uint32_t manager = ctx.r3.u32;
   const uint32_t camera = manager >= 0x40000000 ? Read32(manager + kCameraOfRenderManager) : 0;
   const uint32_t game = Read32(kGameGlobal);
   const uint32_t zones = game ? Read32(game + kZoneManagerOfGame) : 0;
   if (n < 2 || !camera || Read32(camera) != kVectorCameraVtable || zones < 0x40000000) {
+    if (REXCVAR_GET(debug_split_buried_trace) && On()) {  // why the per-view walk is skipped, once a second
+      static std::chrono::steady_clock::time_point last;
+      const auto now = std::chrono::steady_clock::now();
+      if (now - last > std::chrono::seconds(1)) {
+        last = now;
+        int vp[4];
+        Vec at[4];
+        REXLOG_INFO("Split buried: per-view walk skipped: {} camera(s) of {} view player(s), render camera {:08X} "
+                    "(vtable {:08X}), zones {:08X}, drawing p{}",
+                    n, ViewPlayers(vp, at), camera, camera ? Read32(camera) : 0, zones, g_drawing_player + 1);
+      }
+    }
     __imp__sub_822B4B08(ctx, base);
     return;
   }
@@ -1729,12 +1795,16 @@ extern "C" REX_FUNC(sub_822B4B08) {
   }
   std::vector<uint32_t> zone_list;
   std::vector<uint32_t> pairs;
+  std::vector<size_t> buried;
   for (uint32_t a = z0; a < z1; a += 4) {
     const uint32_t z = Read32(a);
     if (z < 0x40000000) continue;
     zone_list.push_back(z);
-    PairsOf(z, pairs);
+    PairsOf(z, pairs, buried);
   }
+  const bool stepping = ctx.f1.f64 > 0.0;  // the frame's first walk (the first view's draw)
+  std::vector<bool> is_buried(pairs.size(), false);
+  for (const size_t i : buried) is_buried[i] = true;
   // The starting pairs, and the best so far.
   std::vector<uint64_t> start(pairs.size()), best(pairs.size());
   for (size_t i = 0; i < pairs.size(); ++i) std::memcpy(&start[i], Guest(pairs[i]), 8);
@@ -1743,6 +1813,14 @@ extern "C" REX_FUNC(sub_822B4B08) {
   const PPCContext entry = ctx;
   for (int v = 0; v < n; ++v) {
     for (size_t i = 0; i < pairs.size(); ++i) std::memcpy(Guest(pairs[i]), &start[i], 8);
+    const int w = who[v];
+    if (stepping && w >= 0 && w < 4) {  // this player's own buried pairs (block above)
+      for (const size_t i : buried) {
+        BuriedFade& f = BuriedOf(pairs[i]);
+        if (f.known[w]) std::memcpy(Guest(pairs[i]), &f.pair[w], 8);
+      }
+      more_players::UndergroundViewersForFadeRun(w);
+    }
     for (const uint32_t z : zone_list) {  // this view's remembered point (its own camera cuts only)
       ZonePoints& pts = PointsOf(z);
       if (!pts.known[v]) {
@@ -1755,6 +1833,14 @@ extern "C" REX_FUNC(sub_822B4B08) {
     *Guest(camera + kMatricesCurrent) = 0;  // anything asking the camera rebuilds from this position
     ctx = entry;
     __imp__sub_822B4B08(ctx, base);
+    if (stepping && w >= 0 && w < 4) {
+      more_players::EndUndergroundFadeRun();
+      for (const size_t i : buried) {
+        BuriedFade& f = BuriedOf(pairs[i]);
+        std::memcpy(&f.pair[w], Guest(pairs[i]), 8);
+        f.known[w] = true;
+      }
+    }
     for (const uint32_t z : zone_list) {
       ZonePoints& pts = PointsOf(z);
       for (int i = 0; i < 3; ++i) pts.p[v][i] = ReadFloat(z + kZoneLastPoint + 4 * i);
@@ -1776,7 +1862,63 @@ extern "C" REX_FUNC(sub_822B4B08) {
       }
     }
   }
-  for (size_t i = 0; i < pairs.size(); ++i) std::memcpy(Guest(pairs[i]), &best[i], 8);
+  for (size_t i = 0; i < pairs.size(); ++i) {
+    // A buried object: the drawn view's player's own pair (block above), when
+    // known; else the shared one (no view being drawn, a new object).
+    const int d = g_drawing_player;
+    if (is_buried[i] && d >= 0 && d < 4) {
+      const BuriedFade& f = BuriedOf(pairs[i]);
+      if (f.known[d]) {
+        std::memcpy(Guest(pairs[i]), &f.pair[d], 8);
+        continue;
+      }
+    }
+    std::memcpy(Guest(pairs[i]), &best[i], 8);
+  }
+  if (g_buried.size() > 4096) g_buried.clear();  // objects of old levels
+  if (REXCVAR_GET(debug_split_buried_trace)) {
+    // Every buried pair as it is left for the view being drawn: a jump of
+    // 0.15 or more since the same view's last walk is logged, with each
+    // player's own pair and the shared best (what the old code would draw).
+    static std::unordered_map<uint64_t, float> last;  // (pair address, view player) -> fade left
+    static size_t last_count = 0;
+    static uint64_t walk = 0;
+    ++walk;
+    const int d = g_drawing_player;
+    if (buried.size() != last_count) {
+      REXLOG_INFO("Split buried: walk {} (view p{}{}): {} buried objects (was {})", walk, d + 1,
+                  stepping ? ", stepping" : "", buried.size(), last_count);
+      last_count = buried.size();
+    }
+    for (size_t i = 0; i < pairs.size(); ++i) {
+      const float now = ReadFloat(pairs[i]);
+      const uint64_t key = (uint64_t(pairs[i]) << 8) | uint8_t(d + 1);
+      const auto it = last.find(key);
+      const float before = it == last.end() ? -1.0f : it->second;
+      if (it == last.end() || std::fabs(now - before) >= 0.15f) {
+        const BuriedFade& f = BuriedOf(pairs[i]);
+        std::string own;
+        for (int w = 0; w < 4; ++w) {
+          if (!f.known[w]) continue;
+          uint32_t hi = __builtin_bswap32(uint32_t(f.pair[w]));
+          float v;
+          std::memcpy(&v, &hi, 4);
+          own += fmt::format(" p{} {:.2f}", w + 1, v);
+        }
+        uint32_t hb = __builtin_bswap32(uint32_t(best[i]));
+        float vb;
+        std::memcpy(&vb, &hb, 4);
+        const uint32_t obj = is_buried[i] ? pairs[i] - 0x178 : pairs[i];
+        REXLOG_INFO("Split buried: walk {} (view p{}{}) {} {:08X} at ({:.1f} {:.1f} {:.1f}): fade {:.2f} -> {:.2f} "
+                    "| own:{} | shared {:.2f}",
+                    walk, d + 1, stepping ? ", stepping" : "", is_buried[i] ? "buried object" : "other pair", obj,
+                    ReadFloat(obj + 44), ReadFloat(obj + 48),
+                    ReadFloat(obj + 52), before, now, own, vb);
+      }
+      last[key] = now;
+    }
+    if (last.size() > 20000) last.clear();
+  }
   for (const uint32_t z : zone_list) {  // the zones remember the game camera's (first view's) point
     const ZonePoints& pts = PointsOf(z);
     for (int i = 0; i < 3; ++i) WriteFloat(z + kZoneLastPoint + 4 * i, pts.p[0][i]);
@@ -2169,14 +2311,25 @@ int AimPlayerOf(PPCContext& ctx, uint8_t* base, uint32_t object) {
 }
 }  // namespace
 
-bool ReticleRange(int player, float& x_min, float& x_max) {
+bool ReticleRange(int player, float& x_min, float& x_max, float& y_min, float& y_max) {
   float vx0, vy0, vx1, vy1;
   if (g_view_count != 2 || !ViewOfPlayer(player, vx0, vy0, vx1, vy1)) return false;
-  // A half shows picture x 0.25 .. 0.75: canvas (x 1280 - 160) / 1.5.
-  x_min = (0.25f * 1280.0f - 160.0f) / 1.5f;
-  x_max = (0.75f * 1280.0f - 160.0f) / 1.5f;
+  // The canvas is drawn 4:3 in the middle of the 1280 x 720 picture: screen
+  // x = 160 + 1.5 x, screen y = 720 - 1.5 y (findings/30).
+  x_min = 0.0f, x_max = 640.0f, y_min = 0.0f, y_max = 480.0f;
+  if (g_stacked) {
+    // A top / bottom half shows picture y 0.25 .. 0.75 (720 tall).
+    y_min = (720.0f - 0.75f * 720.0f) / 1.5f;
+    y_max = (720.0f - 0.25f * 720.0f) / 1.5f;
+  } else {
+    // A side-by-side half shows picture x 0.25 .. 0.75 (1280 wide).
+    x_min = (0.25f * 1280.0f - 160.0f) / 1.5f;
+    x_max = (0.75f * 1280.0f - 160.0f) / 1.5f;
+  }
   return true;
 }
+
+bool TwoViewsStacked() { return g_stacked; }
 }  // namespace split_screen
 
 // The reticle's drawing (sub_822AD4D0, r3 = the aim object + 28: how

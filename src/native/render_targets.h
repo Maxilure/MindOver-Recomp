@@ -176,11 +176,12 @@ class RenderTargets {
   // into our own image for that view.
   // ComposeViews: the surface holds the LAST of `count` views; put all of
   // them on it: 2 views = left / right halves, each the MIDDLE half of its
-  // 16:9 picture (cropped, not squeezed: same height, narrower view);
+  // 16:9 picture (cropped, not squeezed: same height, narrower view), or
+  // with `stacked` top / bottom halves, each the middle half of its height;
   // 3-4 views = quarters, each its whole picture at half size (a 4th quarter
   // without a player stays black).
   void SaveView(uint32_t surface, int view, VkCommandBuffer cmd);
-  void ComposeViews(uint32_t surface, int count, VkCommandBuffer cmd);
+  void ComposeViews(uint32_t surface, int count, bool stacked, VkCommandBuffer cmd);
 
  private:
   struct Image {

@@ -22,6 +22,8 @@
 //   All-black frames aren't saved, only logged ("black frame (not saved)").
 //   FLASH HUNTS: --debug_capture_interval_ms=5 --debug_capture_shrink=4 =
 //   every frame the game shows, 320x180, repeats skipped, black ones kept.
+//   RECORD ONLY A MOMENT: add --debug_capture_paused=true, then switch it with the
+//   console (`flag debug_capture_paused false` / `true`) while the game runs.
 //   Convert with e.g. `python3 -c "from PIL import Image; ..."` or any viewer.
 //
 // The captures are pictures of the game: they're game-derived data. Keep

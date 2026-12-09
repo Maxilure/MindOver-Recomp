@@ -1220,6 +1220,59 @@ std::vector<Row> GameplayRows() {
                               tr(u"Every player gets their own part of the screen and their own camera."),
                               tr(u"Everyone shares one screen."), true);
   NeedsNative(split_screen);
+  // TWO PLAYERS' VIEW (2026-12-03, players/split_screen.cpp split_screen_layout):
+  // side by side (the first layout) or top and bottom. Only matters with split
+  // screen on (greyed otherwise); 3-4 players always get quarters.
+  Row split_layout;
+  split_layout.label = tr(u"Two Players View");
+  split_layout.values = [](Env&) {
+    return std::vector<std::u16string>{tr(u"Side by Side"), tr(u"Top and Bottom")};
+  };
+  split_layout.get = [](Env&) { return std::clamp(int(rex::cvar::Query<int32_t>("split_screen_layout")), 0, 1); };
+  split_layout.set = [](Env&, int i) { SetFlag("split_screen_layout", std::to_string(i)); };
+  split_layout.describe = [](Env&, int i) -> std::u16string {
+    return i == 0 ? std::u16string(tr(u"With two players, the screen is split down the middle: one tall view each."))
+                  : std::u16string(tr(u"With two players, the screen is split across: one wide view each."));
+  };
+  NeedsNative(split_layout);
+  {
+    // (NeedsNative's reason first, then "needs split screen")
+    auto native_reason = split_layout.unavailable;
+    split_layout.unavailable = [native_reason](Env& env) -> std::u16string {
+      if (native_reason) {
+        std::u16string why = native_reason(env);
+        if (!why.empty()) return why;
+      }
+      return rex::cvar::Query<bool>("split_screen") ? std::u16string()
+                                                    : std::u16string(tr(u"Turn on Split Screen first."));
+    };
+  }
+  // TWO PLAYERS' LENS (2026-12-03, a playtest: "it can barely be played" in
+  // either two-player layout). Each half shows the middle half of a picture
+  // (s.3 of findings/70), so it sees half of the world it would alone; the
+  // half's lens is widened by this factor (players/split_screen.cpp
+  // split_screen_wider_view: tan of half the field of view times it).
+  // Quarters keep the game's lens (they show the whole picture, smaller).
+  Row split_lens;
+  split_lens.label = tr(u"Two Players Lens");
+  static constexpr double kLenses[] = {1.0, 1.25, 1.5, 1.75};
+  split_lens.values = [](Env&) {
+    return std::vector<std::u16string>{tr(u"Original"), tr(u"Wide"), tr(u"Wider"), tr(u"Widest")};
+  };
+  split_lens.get = [](Env&) {
+    const double now = rex::cvar::Query<double>("split_screen_wider_view");
+    int best = 0;
+    for (int i = 1; i < 4; ++i) {
+      if (std::abs(kLenses[i] - now) < std::abs(kLenses[best] - now)) best = i;
+    }
+    return best;
+  };
+  split_lens.set = [](Env&, int i) { SetFlag("split_screen_wider_view", fmt::format("{}", kLenses[i])); };
+  split_lens.describe = [](Env&, int i) -> std::u16string {
+    return i == 0 ? std::u16string(tr(u"Each player's half sees through the game's own lens: close up."))
+                  : std::u16string(tr(u"Each player's half sees more of the world around them (a wider lens)."));
+  };
+  split_lens.unavailable = split_layout.unavailable;
   // Co-op first (the camera rows were a tab of their own until 2026-10-24:
   // both only matter with partners), then spinning.
   return {Heading(tr(u"Co-op")),
@@ -1229,6 +1282,8 @@ std::vector<Row> GameplayRows() {
                    tr(u"The camera pulls back to keep every player on screen."),
                    tr(u"The camera of the original game.")),
           split_screen,
+          split_layout,
+          split_lens,
           Heading(tr(u"Spinning")),
           simple_spinning,
           keep_spinning};

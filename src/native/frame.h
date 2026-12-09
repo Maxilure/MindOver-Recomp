@@ -654,6 +654,7 @@ struct ViewCommand {
   uint8_t view = 0;      // save: which view (0-based)
   uint8_t count = 0;     // compose: how many views in all (2-4)
   bool compose = false;  // false = save this view, true = compose all
+  bool stacked = false;  // compose, 2 views: top / bottom (split_screen_layout 1), else side by side
 };
 
 struct Command {

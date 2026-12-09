@@ -998,7 +998,7 @@ void RenderTargets::SaveView(uint32_t surface, int view, VkCommandBuffer cmd) {
                   VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
 }
 
-void RenderTargets::ComposeViews(uint32_t surface, int count, VkCommandBuffer cmd) {
+void RenderTargets::ComposeViews(uint32_t surface, int count, bool stacked, VkCommandBuffer cmd) {
   EndPass(cmd);
   auto it = surfaces_.find(surface);
   if (count < 2 || count > 4 || it == surfaces_.end() || !it->second.image ||
@@ -1034,15 +1034,23 @@ void RenderTargets::ComposeViews(uint32_t surface, int count, VkCommandBuffer cm
   Transition(out, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, cmd);
   const int32_t w = int32_t(out.width), h = int32_t(out.height);
   if (count == 2) {
-    // Halves: the middle half of each picture (x w/4 .. 3w/4), full height.
-    // A plain copy works for multisampled surfaces too (samples copied as
-    // they are; the game's own resolve averages them later).
+    // Halves: the middle half of each picture, side by side (x w/4 .. 3w/4,
+    // full height) or `stacked` top / bottom (y h/4 .. 3h/4, full width:
+    // split_screen_layout 1). A plain copy works for multisampled surfaces
+    // too (samples copied as they are; the game's own resolve averages them
+    // later).
     for (int v = 0; v < 2; ++v) {
       VkImageCopy half{};
       half.srcSubresource = half.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-      half.srcOffset = {w / 4, 0, 0};
-      half.dstOffset = {v * (w / 2), 0, 0};
-      half.extent = {uint32_t(w / 2), uint32_t(h), 1};
+      if (stacked) {
+        half.srcOffset = {0, h / 4, 0};
+        half.dstOffset = {0, v * (h / 2), 0};
+        half.extent = {uint32_t(w), uint32_t(h / 2), 1};
+      } else {
+        half.srcOffset = {w / 4, 0, 0};
+        half.dstOffset = {v * (w / 2), 0, 0};
+        half.extent = {uint32_t(w / 2), uint32_t(h), 1};
+      }
       cmd_copy_image_(cmd, views_[v].image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, out.image,
                       VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &half);
     }
