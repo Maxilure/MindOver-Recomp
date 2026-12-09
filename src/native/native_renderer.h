@@ -100,6 +100,7 @@
 
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <condition_variable>
@@ -353,6 +354,16 @@ class NativeRenderer {
   // WIDESCREEN: a flat 2D quad covering the game's whole 16:9 screen (a fade)?
   bool CoversGameScreen(const native::Frame& frame, const native::DrawCommand& d) const;
   float frame_wide_ = 1.0f;  // WIDESCREEN: this frame's aspect / 16:9 (widescreen.h)
+  // 3D CUTSCENE SIDES (UpdateCutsceneSides, movie_sides): the fade (game
+  // thread) and the copies the present pass reads (record thread).
+  void UpdateCutsceneSides();
+  float sides_amount_ = 0.0f;
+  int sides_style_ = 0;
+  bool sides_logged_cinematic_ = false;
+  std::chrono::steady_clock::time_point sides_last_{};
+  float pass_sides_wide_ = 1.0f;
+  int pass_sides_style_ = 0;
+  float pass_sides_amount_ = 0.0f;
   uint32_t out_width_ = kWidth, out_height_ = kHeight;  // The game's surfaces and resolved textures (render_targets.h).
   VkFormat depth_format_ = VK_FORMAT_UNDEFINED;
   // The GPU can bilinear-filter R32_SFLOAT images (the depth copies).

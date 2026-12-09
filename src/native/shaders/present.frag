@@ -38,6 +38,14 @@
 //      turn into the same grey. Achromatomaly = the same, gentler.
 // `push.intensity` mixes the original (0) and the full correction (1);
 // mode 0 = off (the plain colour, nothing computed).
+//
+// 3D CUTSCENES IN A WIDE PICTURE (2026-12-09, the `movie_sides` setting): in
+// an in-engine cutscene the picture is narrowed to the original 16:9 framing
+// and the sides get the movies' look (movie_sides.glsl: blurred or aurora),
+// made from the middle 16:9 of this very frame. The view is Hor+ (the same
+// height as 16:9, more at the sides), so the middle 16:9 IS the original
+// cutscene's picture. `push.sides_amount` fades the sides in and out (0 =
+// the wide picture as drawn).
 // =============================================================================
 #version 450
 
@@ -48,6 +56,9 @@ layout(push_constant) uniform PresentPush {
   float sharpness;  // 0 off .. 1 strongest (NativeRenderer, kSharpness)
   int cvd_mode;     // colourblindness_mode: 0 off, 1-8 (see CvdSimulation)
   float intensity;  // colourblindness_intensity / 100: 0 original .. 1 full
+  float sides_wide;    // the picture's aspect / 16:9 (> 1 = wider than 16:9)
+  int sides_style;     // movie_sides: 0 none, 1 blurred, 2 aurora
+  float sides_amount;  // 0 the wide picture .. 1 sides fully covered
 } push;
 
 layout(location = 0) in vec2 v_uv;
@@ -144,10 +155,26 @@ vec3 Daltonised(vec3 display, int mode) {
   return ToDisplay(fixed_colour);
 }
 
+// The middle 16:9 of our frame, at its own uv 0..1 (movie_sides.glsl).
+vec3 SidesSample(vec2 uv) {
+  return texture(u_frame, vec2(0.5 + (uv.x - 0.5) / push.sides_wide, uv.y)).rgb;
+}
+#include "movie_sides.glsl"
+
 void main() {
   vec3 colour = texture(u_frame, v_uv).rgb;
+  const float clip_x = v_uv.x * 2.0 - 1.0;
+  const bool in_sides = push.sides_style > 0 && push.sides_amount > 0.0 && push.sides_wide > 1.001 &&
+                        abs(clip_x) > 1.0 / push.sides_wide;
   if (push.sharpness > 0.0) {
     colour = Sharpened(colour);
+  }
+  if (in_sides) {
+    const float wide = push.sides_wide;
+    const vec3 sides = push.sides_style == 2
+                           ? SidesAurora(clip_x, v_uv.y, wide)
+                           : SidesBlurred(vec2(v_uv.x, 0.5 + (v_uv.y - 0.5) / wide), clip_x, wide);
+    colour = mix(colour, sides, push.sides_amount);
   }
   if (push.cvd_mode > 0 && push.intensity > 0.0) {
     colour = mix(colour, Daltonised(colour, push.cvd_mode), push.intensity);

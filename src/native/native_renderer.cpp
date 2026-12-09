@@ -36,6 +36,7 @@
 #include "scan.h"
 #include "spotter.h"
 #include "../overlay_banner.h"
+#include "../data/fight_tree.h"
 
 // THE RENDERER, A LAUNCH SETTING (2026-11-21, findings/71 + findings/32 s.14):
 // "native" (default) = the port's renderer is the only one: the port reads the
@@ -88,9 +89,15 @@ REXCVAR_DEFINE_STRING(debug_draw_list_dir, "", "CrashMoM",
 REXCVAR_DEFINE_BOOL(native_record_thread, true, "CrashMoM",
                     "Native renderer: record the render passes, the present and the submit on a thread of their "
                     "own while the game goes on with its next frame (false = all on the game's main thread)");
-REXCVAR_DEFINE_BOOL(movie_backdrop, true, "CrashMoM",
-                    "Widescreen: movies fill the sides with a blurred, darkened, zoomed copy of themselves "
-                    "(false = black sides)");
+// MOVIE SIDES (2026-11-09 flag movie_backdrop; 2026-12-09 a choice of looks):
+// a movie stays 16:9 in a wider picture. What fills the sides: 0 black (the
+// movie's own bars), 1 BLURRED (the frame zoomed over the whole picture,
+// blurred and darkened), 2 AURORA (each side glows with the colours of the
+// movie's nearest edge, flowing out in soft curtains and fading to black).
+REXCVAR_DEFINE_INT32(movie_sides, 1, "CrashMoM",
+                     "Widescreen: what fills the sides of a 16:9 movie in a wider picture: 0 black, "
+                     "1 blurred zoomed copy of the movie (default), 2 aurora glow from the movie's edges; "
+                     "1 and 2 also narrow 3D cutscenes to their 16:9 framing with the same sides");
 // EMULATED EVERY NTH FRAME (2026-10-03): with both renderers drawing (dual
 // mode, or our picture in the main window without --native_only), the host
 // GPU was ~97% busy at 60 fps in a quiet spot of the Ice Prison and busier
@@ -219,8 +226,11 @@ struct PresentPushConstants {
   float sharpness = 0.0f;   // 0 off .. 1 strongest
   int32_t cvd_mode = 0;     // colourblindness_mode: 0 off, 1-8
   float intensity = 1.0f;   // colourblindness_intensity / 100
+  float sides_wide = 1.0f;  // 3D CUTSCENE SIDES: aspect / 16:9
+  int32_t sides_style = 0;  // movie_sides: 0 none, 1 blurred, 2 aurora
+  float sides_amount = 0.0f;  // 0 wide picture .. 1 sides covered
 };
-static_assert(sizeof(PresentPushConstants) == 12, "matches PresentPush in present.frag");
+static_assert(sizeof(PresentPushConstants) == 24, "matches PresentPush in present.frag");
 
 // Push constants of the simple material: same layout as SimpleParams in
 // shaders/simple_params.glsl.
@@ -1729,6 +1739,7 @@ void NativeRenderer::OnFrameEnd() {
   frame_wide_ = widescreen::Update(wide_allowed) / widescreen::kGameAspect;
   out_width_ = uint32_t(native::ScaleSize(int32_t(kWidth), frame_scale_ * frame_wide_));
   out_height_ = uint32_t(native::ScaleSize(int32_t(kHeight), frame_scale_));
+  UpdateCutsceneSides();
   // 1st half, here: everything that reads guest memory (PrepareFrame).
   if (!PrepareFrame()) {
     LogCost(MsSince(start));
@@ -2470,11 +2481,12 @@ void NativeRenderer::RecordPasses(VkCommandBuffer cmd) {
       bink.screen_size[0] = float(kWidth);
       bink.screen_size[1] = float(kHeight);
       bink.screen_size[2] = frame_wide_;  // widescreen: the movie's height back to full (bink.vert)
-      // MOVIE BACKDROP (flag movie_backdrop): in a wide picture, the same
-      // frame first, zoomed over the whole picture, blurred and darkened
-      // (bink.vert / bink.frag, screen_size.w = 1); the movie on top.
-      if (frame_wide_ > 1.01f && REXCVAR_GET(movie_backdrop)) {
-        bink.screen_size[3] = 1.0f;
+      // MOVIE SIDES (flag movie_sides): in a wide picture, the same frame
+      // first, over the whole picture, as the backdrop look (bink.vert /
+      // bink.frag, screen_size.w = 1 blurred, 2 aurora); the movie on top.
+      const int sides = REXCVAR_GET(movie_sides);
+      if (frame_wide_ > 1.01f && (sides == 1 || sides == 2)) {
+        bink.screen_size[3] = float(sides);  // 1 blurred, 2 aurora (bink.vert / bink.frag)
         dfn.vkCmdPushConstants(cmd, draw_layout_,
                                VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                                sizeof(bink), &bink);
@@ -2658,6 +2670,43 @@ bool NativeRenderer::PrepareFrame() {
   return true;
 }
 
+// 3D CUTSCENES IN A WIDE PICTURE (2026-12-09, the `movie_sides` setting):
+// while the front end is in a cutscene or camera-shot state (Frontend.bfig
+// node 517 and everything under it, 518..729: the per-level nis_* / cam_*
+// groups; same test as split_screen's InCinematic), the present pass covers
+// the picture's sides with the movies' look, so the cutscene shows its
+// original 16:9 framing. The sides fade in / out over kSidesFadeS (no hard
+// cut when a cutscene starts mid-play). Decided here, on the game thread,
+// with the frame; the record thread reads the pass_* copies.
+void NativeRenderer::UpdateCutsceneSides() {
+  constexpr float kSidesFadeS = 0.25f;
+  const int32_t state = fight_tree::CurrentFrontEnd().state;
+  const bool cinematic = state >= 517 && state <= 729;
+  const int style = std::clamp(int(REXCVAR_GET(movie_sides)), 0, 2);
+  const auto now = std::chrono::steady_clock::now();
+  float dt = sides_last_ == std::chrono::steady_clock::time_point{}
+                 ? 0.0f
+                 : std::chrono::duration<float>(now - sides_last_).count();
+  sides_last_ = now;
+  dt = std::clamp(dt, 0.0f, 0.1f);
+  const float target = cinematic && style > 0 && frame_wide_ > 1.001f ? 1.0f : 0.0f;
+  const float step = dt / kSidesFadeS;
+  sides_amount_ = target > sides_amount_ ? std::min(target, sides_amount_ + step)
+                                         : std::max(target, sides_amount_ - step);
+  if (style > 0) sides_style_ = style;  // (kept while fading out after a switch to Black)
+  if (style == 0 && sides_amount_ <= 0.0f) sides_style_ = 0;
+  if (cinematic != sides_logged_cinematic_) {
+    sides_logged_cinematic_ = cinematic;
+    if (frame_wide_ > 1.001f) {
+      REXLOG_INFO("NativeRenderer: 3D cutscene {} (front end state {}): sides {}", cinematic ? "starts" : "ends",
+                  state, style == 2 ? "aurora" : style == 1 ? "blurred" : "off (wide picture)");
+    }
+  }
+  pass_sides_wide_ = frame_wide_;
+  pass_sides_style_ = sides_style_;
+  pass_sides_amount_ = sides_amount_;
+}
+
 bool NativeRenderer::RecordAndSubmit(VulkanPresenter::VulkanGuestOutputRefreshContext& context) {
   const VulkanDevice::Functions& dfn = device_->functions();
   FrameSlot& slot = slots_[slot_index_];
@@ -2694,6 +2743,11 @@ bool NativeRenderer::RecordAndSubmit(VulkanPresenter::VulkanGuestOutputRefreshCo
   // read every frame, so the Options rows change the picture at once.
   push.cvd_mode = std::clamp(int(REXCVAR_GET(colourblindness_mode)), 0, 8);
   push.intensity = std::clamp(int(REXCVAR_GET(colourblindness_intensity)), 0, 100) / 100.0f;
+  // 3D CUTSCENES (movie_sides): the sides' look, decided with the frame
+  // (UpdateCutsceneSides, game thread).
+  push.sides_wide = pass_sides_wide_;
+  push.sides_style = pass_sides_style_;
+  push.sides_amount = pass_sides_amount_;
   dfn.vkCmdPushConstants(slot.cmd, present_layout_, VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                          sizeof(push), &push);
   dfn.vkCmdDraw(slot.cmd, 3, 1, 0, 0);

@@ -252,6 +252,62 @@ extern "C" REX_FUNC(sub_82381E78) {
 
 namespace widescreen {
 
+// THE PLAYERS' MARKERS IN THE WIDE SIDES (2026-12-09): the "1" / "2" / "3" /
+// "4" marker (CPlayerIdentifierArrow, vtable 0x8203B21C) asks every frame in
+// its Update (slot 3, sub_8226D0B8) whether its player is in view: the
+// camera's slot 19, sub_82381A40 (r3 camera, r4 a VIEW-SPACE point; read
+// with xexdis), answers an "outcode" like a clipper does:
+//   x' = +40 x p.x, y' = +44 x p.y, z = p.z;
+//   2 = beyond +36 (far), 1 = nearer than +32,
+//   4 = y' > z, 8 = -y' > z (above / below),
+//   32 = x' > z, 16 = -x' > z (right / left).
+// The answer goes to marker +28 (store 0x8226D120); the draw (slot 4,
+// sub_8226D358) puts the banner over the player's head when every bit but
+// "far" is clear, else an arrow at the screen's edge pointing to them. +40
+// is the game's 16:9 sideways scale (the view set-up above writes it back),
+// so a player standing in the wide sides counted as off screen: arrow at the
+// 16:9 edge although the player is in the picture. Asked from the marker's
+// Update, x' uses the WIDE picture's scale (+40 / wide = 1 / tan of the
+// wide half angle, the same Hor+ view the frustum has). Every other caller
+// keeps the game's 16:9 answer. The function is pure maths: rewritten here
+// (same order, same results at 16:9).
+constexpr uint32_t kMarkerUpdateAsks = 0x8226D120;  // return address of the bctrl in sub_8226D0B8
+
+}  // namespace widescreen
+
+extern "C" REX_FUNC(sub_82381A40) {
+  using namespace widescreen;
+  const uint32_t camera = ctx.r3.u32;
+  const uint32_t point = ctx.r4.u32;
+  float scale_x = ReadFloat(camera + 40);
+  if (uint32_t(ctx.lr) == kMarkerUpdateAsks) {
+    const float wide = CurrentAspect() / kGameAspect;
+    if (wide > 1.001f) scale_x /= wide;
+  }
+  const float x = scale_x * ReadFloat(point + 0);
+  const float y = ReadFloat(camera + 44) * ReadFloat(point + 4);
+  const float z = ReadFloat(point + 8);
+  uint32_t code = 0;
+  if (z > ReadFloat(camera + 36)) {
+    code = 2;
+  } else if (z < ReadFloat(camera + 32)) {
+    code = 1;
+  }
+  if (y > z) {
+    code |= 4;
+  } else if (-y > z) {
+    code |= 8;
+  }
+  if (x > z) {
+    code |= 32;
+  } else if (-x > z) {
+    code |= 16;
+  }
+  ctx.r3.u64 = code;
+}
+
+namespace widescreen {
+
 namespace {
 
 // THE CANVAS <-> SCREEN CONVERSIONS (2026-11-07, playtest: the mojo cursor

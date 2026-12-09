@@ -557,6 +557,18 @@ Row WidescreenHudRow() {
   return r;
 }
 
+// MOVIE SIDES (native_renderer.cpp, flag movie_sides): what fills the sides
+// of a 16:9 movie in a wider picture; Blurred / Aurora also narrow the 3D
+// cutscenes to their 16:9 framing with the same sides (present.frag).
+Row MovieSidesRow() {
+  Row r = LevelRow(tr(u"Movie Sides"), "movie_sides", {tr(u"Black"), tr(u"Blurred"), tr(u"Aurora")},
+                   {tr(u"In a wide picture, movies have black bars at the sides, like on a 16:9 TV. Cutscenes use the whole width."),
+                    tr(u"In a wide picture, movies and cutscenes keep their 16:9 framing; the sides show a blurred, darker copy."),
+                    tr(u"In a wide picture, movies and cutscenes keep their 16:9 framing; the sides glow with the colours at their edges.")});
+  NeedsNativeOnly(r);
+  return r;
+}
+
 // MOTION BLUR (findings/34): ours (the 360 game has none), native only.
 Row MotionBlurRow() {
   Row r = LevelRow(tr(u"Motion Blur"), "motion_blur", {tr(u"Off (original)"), tr(u"Low"), tr(u"Medium"), tr(u"High")},
@@ -1653,7 +1665,7 @@ std::vector<Tab> Build() {
   AddDualMode(renderer);
   tabs.push_back({tr(u"Display"),
                   {WindowModeRow(), MonitorRow(), VsyncRow(), FrameRateRow(), BrightnessRow(),
-                   AspectRatioRow(),
+                   AspectRatioRow(), MovieSidesRow(),
                    Heading(tr(u"HUD")), HudSizeRow(), HudFourPlayersRow(), WidescreenHudRow(), MessageBarRow(),
                    Heading(tr(u"Frame Counter")), FpsCounterRow(), FpsPositionRow(),
                    // achievements/achievements.h: the card at the bottom centre.

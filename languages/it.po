@@ -54,7 +54,7 @@ msgstr "SCAMBIO {0}"
 msgid "Achievement Unlocked"
 msgstr "Obiettivo sbloccato"
 
-#: src/achievements/achievements_screen.cpp:32 src/options/options_menu.cpp:1091 src/options/options_menu.cpp:2438 src/options/options_settings.cpp:1660
+#: src/achievements/achievements_screen.cpp:32 src/options/options_menu.cpp:1091 src/options/options_menu.cpp:2438 src/options/options_settings.cpp:1672
 #, fuzzy
 msgid "Achievements"
 msgstr "Obiettivi"
@@ -338,7 +338,7 @@ msgstr "Arancione"
 
 #. the heroes' names, as the game writes them in this language.
 #. an outfit's name: {0} = its fur colour ("Ruby"), {1} = the look ("Crash", "Ratcicle"). Swap them if your language puts the colour after.
-#: src/players/outfit_picker.cpp:531 src/players/outfit_picker.cpp:553 src/players/outfits.cpp:858
+#: src/players/outfit_picker.cpp:531 src/players/outfit_picker.cpp:553 src/players/outfits.cpp:857
 #, fuzzy
 msgid "Crash"
 msgstr "Crash"
@@ -376,73 +376,73 @@ msgstr "Caricamento"
 msgid "{0} Wear"
 msgstr "{0} Indossa"
 
-#: src/players/outfits.cpp:222
+#: src/players/outfits.cpp:221
 #, fuzzy
 msgid "Ruby"
 msgstr "Rubino"
 
-#: src/players/outfits.cpp:222
+#: src/players/outfits.cpp:221
 #, fuzzy
 msgid "Exactly the same in every way but red"
 msgstr "Identico in tutto, ma rosso"
 
-#: src/players/outfits.cpp:224
+#: src/players/outfits.cpp:223
 #, fuzzy
 msgid "Topaz"
 msgstr "Topazio"
 
-#: src/players/outfits.cpp:224
+#: src/players/outfits.cpp:223
 #, fuzzy
 msgid "Exactly the same in every way but yellow"
 msgstr "Identico in tutto, ma giallo"
 
-#: src/players/outfits.cpp:226
+#: src/players/outfits.cpp:225
 #, fuzzy
 msgid "Jade"
 msgstr "Giada"
 
-#: src/players/outfits.cpp:226
+#: src/players/outfits.cpp:225
 #, fuzzy
 msgid "Exactly the same in every way but green"
 msgstr "Identico in tutto, ma verde"
 
-#: src/players/outfits.cpp:228
+#: src/players/outfits.cpp:227
 #, fuzzy
 msgid "Sapphire"
 msgstr "Zaffiro"
 
-#: src/players/outfits.cpp:228
+#: src/players/outfits.cpp:227
 #, fuzzy
 msgid "Exactly the same in every way but blue"
 msgstr "Identico in tutto, ma blu"
 
-#: src/players/outfits.cpp:230
+#: src/players/outfits.cpp:229
 #, fuzzy
 msgid "Amethyst"
 msgstr "Ametista"
 
-#: src/players/outfits.cpp:230
+#: src/players/outfits.cpp:229
 #, fuzzy
 msgid "Exactly the same in every way but purple"
 msgstr "Identico in tutto, ma viola"
 
-#: src/players/outfits.cpp:232
+#: src/players/outfits.cpp:231
 #, fuzzy
 msgid "Rose Quartz"
 msgstr "Quarzo rosa"
 
-#: src/players/outfits.cpp:232
+#: src/players/outfits.cpp:231
 #, fuzzy
 msgid "Exactly the same in every way but pink"
 msgstr "Identico in tutto, ma rosa"
 
-#: src/players/outfits.cpp:242
+#: src/players/outfits.cpp:241
 #, fuzzy
 msgid "Carbon"
 msgstr "Copia carbone"
 
 #. an outfit's name: {0} = its fur colour ("Ruby"), {1} = the look ("Crash", "Ratcicle"). Swap them if your language puts the colour after.
-#: src/players/outfits.cpp:858
+#: src/players/outfits.cpp:857
 #, fuzzy
 msgctxt "outfit name"
 msgid "{0} {1}"
@@ -688,12 +688,12 @@ msgstr "Aumentala finché i quadrati più scuri qui sopra si distinguono appena.
 msgid "V-sync"
 msgstr "V-Sync"
 
-#: src/options/options_settings.cpp:335 src/options/options_settings.cpp:420 src/options/options_settings.cpp:647 src/options/options_settings.cpp:876 src/options/options_settings.cpp:1171 src/options/options_settings.cpp:1182 src/options/options_settings.cpp:1219 src/options/options_settings.cpp:1401 src/options/options_settings.cpp:1406 src/options/options_settings.cpp:1481 src/options/options_settings.cpp:1513 src/options/options_settings.cpp:1539 src/options/options_settings.cpp:1598 src/options/options_settings.cpp:1608
+#: src/options/options_settings.cpp:335 src/options/options_settings.cpp:420 src/options/options_settings.cpp:659 src/options/options_settings.cpp:888 src/options/options_settings.cpp:1183 src/options/options_settings.cpp:1194 src/options/options_settings.cpp:1231 src/options/options_settings.cpp:1413 src/options/options_settings.cpp:1418 src/options/options_settings.cpp:1493 src/options/options_settings.cpp:1525 src/options/options_settings.cpp:1551 src/options/options_settings.cpp:1610 src/options/options_settings.cpp:1620
 #, fuzzy
 msgid "On"
 msgstr "On"
 
-#: src/options/options_settings.cpp:335 src/options/options_settings.cpp:355 src/options/options_settings.cpp:420 src/options/options_settings.cpp:626 src/options/options_settings.cpp:694 src/options/options_settings.cpp:876 src/options/options_settings.cpp:1056 src/options/options_settings.cpp:1083 src/options/options_settings.cpp:1171 src/options/options_settings.cpp:1182 src/options/options_settings.cpp:1219 src/options/options_settings.cpp:1401 src/options/options_settings.cpp:1406 src/options/options_settings.cpp:1433 src/options/options_settings.cpp:1481 src/options/options_settings.cpp:1498 src/options/options_settings.cpp:1513 src/options/options_settings.cpp:1539 src/options/options_settings.cpp:1598 src/options/options_settings.cpp:1608
+#: src/options/options_settings.cpp:335 src/options/options_settings.cpp:355 src/options/options_settings.cpp:420 src/options/options_settings.cpp:638 src/options/options_settings.cpp:706 src/options/options_settings.cpp:888 src/options/options_settings.cpp:1068 src/options/options_settings.cpp:1095 src/options/options_settings.cpp:1183 src/options/options_settings.cpp:1194 src/options/options_settings.cpp:1231 src/options/options_settings.cpp:1413 src/options/options_settings.cpp:1418 src/options/options_settings.cpp:1445 src/options/options_settings.cpp:1493 src/options/options_settings.cpp:1510 src/options/options_settings.cpp:1525 src/options/options_settings.cpp:1551 src/options/options_settings.cpp:1610 src/options/options_settings.cpp:1620
 #, fuzzy
 msgid "Off"
 msgstr "Off"
@@ -851,7 +851,7 @@ msgstr ""
 msgid "Monitor"
 msgstr "Monitor"
 
-#: src/options/options_settings.cpp:471 src/options/options_settings.cpp:840 src/options/options_settings.cpp:1011 launcher/settings_page.cpp:468
+#: src/options/options_settings.cpp:471 src/options/options_settings.cpp:852 src/options/options_settings.cpp:1023 launcher/settings_page.cpp:468
 #, fuzzy
 msgid "Automatic"
 msgstr "Automatico"
@@ -942,1664 +942,1692 @@ msgstr ""
 msgid "In a wide picture, the HUD's corner pieces move out to the corners of the screen."
 msgstr ""
 
-#: src/options/options_settings.cpp:562
+#: src/options/options_settings.cpp:564
+msgid "Movie Sides"
+msgstr ""
+
+#: src/options/options_settings.cpp:564
+msgid "Black"
+msgstr ""
+
+#: src/options/options_settings.cpp:564
+msgid "Blurred"
+msgstr ""
+
+#: src/options/options_settings.cpp:564
+msgid "Aurora"
+msgstr ""
+
+#: src/options/options_settings.cpp:565
+msgid "In a wide picture, movies have black bars at the sides, like on a 16:9 TV. Cutscenes use the whole width."
+msgstr ""
+
+#: src/options/options_settings.cpp:566
+msgid "In a wide picture, movies and cutscenes keep their 16:9 framing; the sides show a blurred, darker copy."
+msgstr ""
+
+#: src/options/options_settings.cpp:567
+msgid "In a wide picture, movies and cutscenes keep their 16:9 framing; the sides glow with the colours at their edges."
+msgstr ""
+
+#: src/options/options_settings.cpp:574
 #, fuzzy
 msgid "Motion Blur"
 msgstr "Sfocatura di movimento"
 
-#: src/options/options_settings.cpp:562 src/options/options_settings.cpp:647 src/options/options_settings.cpp:682
+#: src/options/options_settings.cpp:574 src/options/options_settings.cpp:659 src/options/options_settings.cpp:694
 #, fuzzy
 msgid "Off (original)"
 msgstr "Off (originale)"
 
-#: src/options/options_settings.cpp:562 src/options/options_settings.cpp:682 src/options/options_settings.cpp:1083 src/options/options_settings.cpp:1498
+#: src/options/options_settings.cpp:574 src/options/options_settings.cpp:694 src/options/options_settings.cpp:1095 src/options/options_settings.cpp:1510
 #, fuzzy
 msgid "Low"
 msgstr "Bassa"
 
-#: src/options/options_settings.cpp:562 src/options/options_settings.cpp:682 src/options/options_settings.cpp:1498 src/options/options_settings.cpp:1554
+#: src/options/options_settings.cpp:574 src/options/options_settings.cpp:694 src/options/options_settings.cpp:1510 src/options/options_settings.cpp:1566
 #, fuzzy
 msgid "Medium"
 msgstr "Media"
 
-#: src/options/options_settings.cpp:562 src/options/options_settings.cpp:682 src/options/options_settings.cpp:1083
+#: src/options/options_settings.cpp:574 src/options/options_settings.cpp:694 src/options/options_settings.cpp:1095
 #, fuzzy
 msgid "High"
 msgstr "Alta"
 
-#: src/options/options_settings.cpp:563
+#: src/options/options_settings.cpp:575
 #, fuzzy
 msgid "No motion blur, like the original game."
 msgstr "Niente sfocatura di movimento, come nel gioco originale."
 
-#: src/options/options_settings.cpp:564
+#: src/options/options_settings.cpp:576
 #, fuzzy
 msgid "A light smear of the scenery when the camera moves. The players stay sharp."
 msgstr "Lo scenario si sfoca un po' quando la telecamera si muove. I giocatori restano nitidi."
 
-#: src/options/options_settings.cpp:565
+#: src/options/options_settings.cpp:577
 #, fuzzy
 msgid "The scenery smears more when the camera moves. The players stay sharp."
 msgstr "Lo scenario si sfoca di più quando la telecamera si muove. I giocatori restano nitidi."
 
-#: src/options/options_settings.cpp:566
+#: src/options/options_settings.cpp:578
 #, fuzzy
 msgid "A strong smear, as long as one frame of the original game's movement."
 msgstr "Una sfocatura forte, lunga quanto un fotogramma del movimento del gioco originale."
 
-#: src/options/options_settings.cpp:585
+#: src/options/options_settings.cpp:597
 #, fuzzy
 msgid "Resolution"
 msgstr "Risoluzione"
 
-#: src/options/options_settings.cpp:590
+#: src/options/options_settings.cpp:602
 msgid "Match Window ({0})"
 msgstr ""
 
-#: src/options/options_settings.cpp:592
+#: src/options/options_settings.cpp:604
 msgid "{0} (original)"
 msgstr ""
 
-#: src/options/options_settings.cpp:612
+#: src/options/options_settings.cpp:624
 msgid "Drawn at the window's own size: the sharpest it can look on this screen. A big screen is heavy on your graphics card."
 msgstr ""
 
-#: src/options/options_settings.cpp:613
+#: src/options/options_settings.cpp:625
 msgid "Drawn at the Xbox 360's size."
 msgstr ""
 
-#: src/options/options_settings.cpp:614
+#: src/options/options_settings.cpp:626
 msgid "Sharper than the original. Light on your graphics card."
 msgstr ""
 
-#: src/options/options_settings.cpp:615
+#: src/options/options_settings.cpp:627
 msgid "Sharper still, heavier on your graphics card."
 msgstr ""
 
-#: src/options/options_settings.cpp:616
+#: src/options/options_settings.cpp:628
 msgid "The sharpest picture, the heaviest on your graphics card."
 msgstr ""
 
-#: src/options/options_settings.cpp:626
+#: src/options/options_settings.cpp:638
 #, fuzzy
 msgid "Anti-aliasing"
 msgstr "Anti-aliasing"
 
-#: src/options/options_settings.cpp:626
+#: src/options/options_settings.cpp:638
 #, fuzzy
 msgid "2x (original)"
 msgstr "2x (originale)"
 
-#: src/options/options_settings.cpp:626
+#: src/options/options_settings.cpp:638
 #, fuzzy
 msgid "4x"
 msgstr "4x"
 
-#: src/options/options_settings.cpp:626
+#: src/options/options_settings.cpp:638
 #, fuzzy
 msgid "8x"
 msgstr "8x"
 
-#: src/options/options_settings.cpp:627
+#: src/options/options_settings.cpp:639
 #, fuzzy
 msgid "No smoothing: jagged, shimmering edges, the lightest on your graphics card."
 msgstr "Nessuna smussatura: bordi seghettati e tremolanti, il più leggero per la scheda video."
 
-#: src/options/options_settings.cpp:628
+#: src/options/options_settings.cpp:640
 #, fuzzy
 msgid "Edges smoothed with 2 samples per pixel, like the Xbox 360."
 msgstr "Bordi smussati con 2 campioni per pixel, come su Xbox 360."
 
-#: src/options/options_settings.cpp:629
+#: src/options/options_settings.cpp:641
 #, fuzzy
 msgid "Smoother edges, 4 samples per pixel."
 msgstr "Bordi più lisci, 4 campioni per pixel."
 
-#: src/options/options_settings.cpp:630
+#: src/options/options_settings.cpp:642
 #, fuzzy
 msgid "The smoothest edges, 8 samples per pixel: the heaviest on your graphics card."
 msgstr "I bordi più lisci, 8 campioni per pixel: il più pesante per la scheda video."
 
-#: src/options/options_settings.cpp:647
+#: src/options/options_settings.cpp:659
 #, fuzzy
 msgid "Smooth Leaves"
 msgstr "Foglie smussate"
 
-#: src/options/options_settings.cpp:648
+#: src/options/options_settings.cpp:660
 #, fuzzy
 msgid "Leaves, fences and other cut-out shapes keep their hard, shimmering edges, like the original game."
 msgstr "Foglie, recinti e altre forme ritagliate tengono i loro bordi duri e tremolanti, come nel gioco originale."
 
-#: src/options/options_settings.cpp:650
+#: src/options/options_settings.cpp:662
 #, fuzzy
 msgid "Smooths the edges of leaves, fences and other cut-out shapes. Needs Anti-aliasing on."
 msgstr "Smussa i bordi di foglie, recinti e altre forme ritagliate. Serve l'anti-aliasing attivo."
 
-#: src/options/options_settings.cpp:659
+#: src/options/options_settings.cpp:671
 #, fuzzy
 msgid "Texture Sharpness"
 msgstr "Nitidezza texture"
 
-#: src/options/options_settings.cpp:659 src/options/options_settings.cpp:670 src/options/options_settings.cpp:694 src/options/options_settings.cpp:1200 src/options/options_settings.cpp:1260 src/options/options_settings.cpp:1281 src/options/options_settings.cpp:1418 src/options/options_settings.cpp:1498
+#: src/options/options_settings.cpp:671 src/options/options_settings.cpp:682 src/options/options_settings.cpp:706 src/options/options_settings.cpp:1212 src/options/options_settings.cpp:1272 src/options/options_settings.cpp:1293 src/options/options_settings.cpp:1430 src/options/options_settings.cpp:1510
 #, fuzzy
 msgid "Original"
 msgstr "Originale"
 
-#: src/options/options_settings.cpp:659 src/options/options_settings.cpp:670
+#: src/options/options_settings.cpp:671 src/options/options_settings.cpp:682
 #, fuzzy
 msgid "Sharper"
 msgstr "Più nitide"
 
-#: src/options/options_settings.cpp:659
+#: src/options/options_settings.cpp:671
 #, fuzzy
 msgid "Sharpest"
 msgstr "Nitidissime"
 
-#: src/options/options_settings.cpp:660
+#: src/options/options_settings.cpp:672
 #, fuzzy
 msgid "Textures soften in the distance like the Xbox 360's."
 msgstr "Le texture si ammorbidiscono in lontananza come su Xbox 360."
 
-#: src/options/options_settings.cpp:661
+#: src/options/options_settings.cpp:673
 #, fuzzy
 msgid "Textures stay crisper in the distance and on slanted ground."
 msgstr "Le texture restano più nitide in lontananza e sul terreno inclinato."
 
-#: src/options/options_settings.cpp:662
+#: src/options/options_settings.cpp:674
 #, fuzzy
 msgid "The crispest distance, with a little more shimmer when moving."
 msgstr "La lontananza più nitida, con un po' più di tremolio in movimento."
 
-#: src/options/options_settings.cpp:670
+#: src/options/options_settings.cpp:682
 #, fuzzy
 msgid "Shadow Softness"
 msgstr "Morbidezza ombre"
 
-#: src/options/options_settings.cpp:670
+#: src/options/options_settings.cpp:682
 #, fuzzy
 msgid "Softer"
 msgstr "Più morbide"
 
-#: src/options/options_settings.cpp:670
+#: src/options/options_settings.cpp:682
 #, fuzzy
 msgid "Softest"
 msgstr "Morbidissime"
 
-#: src/options/options_settings.cpp:671
+#: src/options/options_settings.cpp:683
 #, fuzzy
 msgid "Shadows under the characters get a crisper edge."
 msgstr "Le ombre dei personaggi hanno un bordo più netto."
 
-#: src/options/options_settings.cpp:672
+#: src/options/options_settings.cpp:684
 #, fuzzy
 msgid "Shadows fade at their edge like the Xbox 360's."
 msgstr "Le ombre sfumano sul bordo come su Xbox 360."
 
-#: src/options/options_settings.cpp:673
+#: src/options/options_settings.cpp:685
 #, fuzzy
 msgid "Shadows fade over a wider edge."
 msgstr "Le ombre sfumano su un bordo più largo."
 
-#: src/options/options_settings.cpp:674
+#: src/options/options_settings.cpp:686
 #, fuzzy
 msgid "The softest shadows, fading the widest."
 msgstr "Le ombre più morbide, con il bordo più largo."
 
-#: src/options/options_settings.cpp:682
+#: src/options/options_settings.cpp:694
 #, fuzzy
 msgid "Sharpening"
 msgstr "Nitidezza"
 
-#: src/options/options_settings.cpp:683
+#: src/options/options_settings.cpp:695
 #, fuzzy
 msgid "No sharpening, like the original game."
 msgstr "Nessun aumento di nitidezza, come nel gioco originale."
 
-#: src/options/options_settings.cpp:684
+#: src/options/options_settings.cpp:696
 #, fuzzy
 msgid "Fine detail a little crisper. Hard edges stay clean."
 msgstr "Dettagli fini un po' più nitidi. I bordi netti restano puliti."
 
-#: src/options/options_settings.cpp:685
+#: src/options/options_settings.cpp:697
 #, fuzzy
 msgid "Crisper detail across the picture."
 msgstr "Dettagli più nitidi in tutta l'immagine."
 
-#: src/options/options_settings.cpp:686
+#: src/options/options_settings.cpp:698
 #, fuzzy
 msgid "The crispest picture: may look grainy in places."
 msgstr "L'immagine più nitida: può sembrare granulosa in alcuni punti."
 
-#: src/options/options_settings.cpp:694
+#: src/options/options_settings.cpp:706
 #, fuzzy
 msgid "Depth of Field"
 msgstr "Profondità di campo"
 
-#: src/options/options_settings.cpp:694
+#: src/options/options_settings.cpp:706
 #, fuzzy
 msgid "Strong"
 msgstr "Forte"
 
-#: src/options/options_settings.cpp:695
+#: src/options/options_settings.cpp:707
 #, fuzzy
 msgid "The distance stays sharp."
 msgstr "La lontananza resta nitida."
 
-#: src/options/options_settings.cpp:696
+#: src/options/options_settings.cpp:708
 #, fuzzy
 msgid "The distance is gently blurred, like the original game."
 msgstr "La lontananza è leggermente sfocata, come nel gioco originale."
 
-#: src/options/options_settings.cpp:697
+#: src/options/options_settings.cpp:709
 #, fuzzy
 msgid "The distance is blurred twice as much."
 msgstr "La lontananza è sfocata il doppio."
 
-#: src/options/options_settings.cpp:764
+#: src/options/options_settings.cpp:776
 #, fuzzy
 msgid "Device"
 msgstr "Dispositivo"
 
-#: src/options/options_settings.cpp:789
+#: src/options/options_settings.cpp:801
 #, fuzzy
 msgid "Output Device"
 msgstr "Dispositivo di uscita"
 
-#: src/options/options_settings.cpp:795
+#: src/options/options_settings.cpp:807
 #, fuzzy
 msgid "System Default"
 msgstr "Predefinito di sistema"
 
-#: src/options/options_settings.cpp:797
+#: src/options/options_settings.cpp:809
 #, fuzzy
 msgid "Not Connected"
 msgstr "Non collegato"
 
 #. {0} = the sound device's full name.
-#: src/options/options_settings.cpp:820
+#: src/options/options_settings.cpp:832
 #, fuzzy
 msgid "Plays on the system's sound output, and follows it when you switch."
 msgstr "Suona sull'uscita audio del sistema e la segue quando la cambi."
 
-#: src/options/options_settings.cpp:821
+#: src/options/options_settings.cpp:833
 #, fuzzy
 msgid "Plays on the system's sound output (now: {0}), and follows it when you switch."
 msgstr "Suona sull'uscita audio del sistema (ora: {0}) e la segue quando la cambi."
 
 #. {0} = the sound device's full name.
-#: src/options/options_settings.cpp:827
+#: src/options/options_settings.cpp:839
 #, fuzzy
 msgid "{0} isn't connected: the system's sound output plays instead."
 msgstr "{0} non è collegato: suona invece l'uscita audio del sistema."
 
 #. {0} = the sound device's full name.
-#: src/options/options_settings.cpp:830
+#: src/options/options_settings.cpp:842
 #, fuzzy
 msgid "Plays on {0} only."
 msgstr "Suona solo su {0}."
 
-#: src/options/options_settings.cpp:838
+#: src/options/options_settings.cpp:850
 #, fuzzy
 msgid "Speakers"
 msgstr "Altoparlanti"
 
-#: src/options/options_settings.cpp:840
+#: src/options/options_settings.cpp:852
 #, fuzzy
 msgid "Stereo"
 msgstr "Stereo"
 
-#: src/options/options_settings.cpp:840
+#: src/options/options_settings.cpp:852
 #, fuzzy
 msgid "Headphones"
 msgstr "Cuffie"
 
-#: src/options/options_settings.cpp:841
+#: src/options/options_settings.cpp:853
 #, fuzzy
 msgid "5.1 Surround"
 msgstr "Surround 5.1"
 
-#: src/options/options_settings.cpp:841
+#: src/options/options_settings.cpp:853
 #, fuzzy
 msgid "7.1 Surround"
 msgstr "Surround 7.1"
 
-#: src/options/options_settings.cpp:850
+#: src/options/options_settings.cpp:862
 #, fuzzy
 msgid "Two speakers: the game's surround sound folded into left and right."
 msgstr "Due altoparlanti: il suono surround del gioco è riunito a sinistra e a destra."
 
-#: src/options/options_settings.cpp:851
+#: src/options/options_settings.cpp:863
 #, fuzzy
 msgid "Stereo for headphones: a little of each side reaches the other ear, like speakers in a room, so nothing sits inside one ear."
 msgstr "Stereo per cuffie: un po' di ogni lato raggiunge l'altro orecchio, come altoparlanti in una stanza, così nulla resta dentro un solo orecchio."
 
-#: src/options/options_settings.cpp:852
+#: src/options/options_settings.cpp:864
 #, fuzzy
 msgid "Six speakers: front, centre, bass and the two behind you, as the game mixes them."
 msgstr "Sei altoparlanti: anteriori, centrale, bassi e i due dietro di te, come li mixa il gioco."
 
-#: src/options/options_settings.cpp:853
+#: src/options/options_settings.cpp:865
 #, fuzzy
 msgid "Eight speakers: the surround pair plays on both the side and the back speakers."
 msgstr "Otto altoparlanti: la coppia surround suona sia sugli altoparlanti laterali che su quelli posteriori."
 
-#: src/options/options_settings.cpp:854
+#: src/options/options_settings.cpp:866
 #, fuzzy
 msgid "The game's surround sound goes to the device as it is, and your system fits it to your speakers."
 msgstr "Il suono surround del gioco arriva al dispositivo così com'è, e il tuo sistema lo adatta ai tuoi altoparlanti."
 
-#: src/options/options_settings.cpp:875
+#: src/options/options_settings.cpp:887
 #, fuzzy
 msgid "Invert Axis"
 msgstr "Inverti asse"
 
-#: src/options/options_settings.cpp:888
+#: src/options/options_settings.cpp:900
 #, fuzzy
 msgid "Up and down are flipped when you aim the reticle."
 msgstr "Su e giù sono invertiti quando miri con il mirino."
 
-#: src/options/options_settings.cpp:889
+#: src/options/options_settings.cpp:901
 #, fuzzy
 msgid "Aiming the reticle: up is up."
 msgstr "Mira con il mirino: su è su."
 
-#: src/options/options_settings.cpp:916
+#: src/options/options_settings.cpp:928
 #, fuzzy
 msgid "Move up."
 msgstr "Muoviti in su."
 
-#: src/options/options_settings.cpp:916
+#: src/options/options_settings.cpp:928
 #, fuzzy
 msgid "{0} up."
 msgstr "{0} in su."
 
-#: src/options/options_settings.cpp:917
+#: src/options/options_settings.cpp:929
 #, fuzzy
 msgid "Move down."
 msgstr "Muoviti in giù."
 
-#: src/options/options_settings.cpp:917
+#: src/options/options_settings.cpp:929
 #, fuzzy
 msgid "{0} down."
 msgstr "{0} in giù."
 
-#: src/options/options_settings.cpp:918
+#: src/options/options_settings.cpp:930
 #, fuzzy
 msgid "Move left."
 msgstr "Muoviti a sinistra."
 
-#: src/options/options_settings.cpp:918
+#: src/options/options_settings.cpp:930
 #, fuzzy
 msgid "{0} left."
 msgstr "{0} a sinistra."
 
-#: src/options/options_settings.cpp:919
+#: src/options/options_settings.cpp:931
 #, fuzzy
 msgid "Move right."
 msgstr "Muoviti a destra."
 
-#: src/options/options_settings.cpp:919
+#: src/options/options_settings.cpp:931
 #, fuzzy
 msgid "{0} right."
 msgstr "{0} a destra."
 
-#: src/options/options_settings.cpp:920
+#: src/options/options_settings.cpp:932
 #, fuzzy
 msgid "Hold while moving to walk instead of run."
 msgstr "Tieni premuto mentre ti muovi per camminare invece di correre."
 
-#: src/options/options_settings.cpp:920
+#: src/options/options_settings.cpp:932
 #, fuzzy
 msgid "lean {0} part of the way."
 msgstr "inclina {0} solo in parte."
 
-#: src/options/options_settings.cpp:921
+#: src/options/options_settings.cpp:933
 #, fuzzy
 msgid "The spin attack."
 msgstr "L'attacco rotante."
 
-#: src/options/options_settings.cpp:922
+#: src/options/options_settings.cpp:934
 #, fuzzy
 msgid "Jump. Press again in the air to double jump."
 msgstr "Salta. Premi di nuovo in aria per un doppio salto."
 
-#: src/options/options_settings.cpp:925
+#: src/options/options_settings.cpp:937
 #, fuzzy
 msgid "Use a save totem, or jump on a stunned titan. Again to get off."
 msgstr "Usa un totem di salvataggio, o salta su un titano stordito. Di nuovo per scendere."
 
-#: src/options/options_settings.cpp:926
+#: src/options/options_settings.cpp:938
 #, fuzzy
 msgid "A quick attack."
 msgstr "Un attacco veloce."
 
-#: src/options/options_settings.cpp:927
+#: src/options/options_settings.cpp:939
 #, fuzzy
 msgid "A strong attack."
 msgstr "Un attacco potente."
 
-#: src/options/options_settings.cpp:928
+#: src/options/options_settings.cpp:940
 #, fuzzy
 msgid "Hold to block attacks."
 msgstr "Tieni premuto per bloccare gli attacchi."
 
-#: src/options/options_settings.cpp:929
+#: src/options/options_settings.cpp:941
 #, fuzzy
 msgid "Your titan's special attack."
 msgstr "L'attacco speciale del tuo titano."
 
-#: src/options/options_settings.cpp:930
+#: src/options/options_settings.cpp:942
 #, fuzzy
 msgid "Store your titan, and bring it back later."
 msgstr "Metti in tasca il tuo titano e riprendilo più tardi."
 
-#: src/options/options_settings.cpp:931
+#: src/options/options_settings.cpp:943
 #, fuzzy
 msgid "Open the map. In the pause menu: drop out (someone else stays in)."
 msgstr "Apre la mappa. Nel menu di pausa: abbandona (un altro giocatore resta)."
 
-#: src/options/options_settings.cpp:954
+#: src/options/options_settings.cpp:966
 #, fuzzy
 msgctxt "key name"
 msgid "Left Mouse"
 msgstr "Tasto sinistro"
 
-#: src/options/options_settings.cpp:954
+#: src/options/options_settings.cpp:966
 #, fuzzy
 msgctxt "key name"
 msgid "Right Mouse"
 msgstr "Tasto destro"
 
-#: src/options/options_settings.cpp:955
+#: src/options/options_settings.cpp:967
 #, fuzzy
 msgctxt "key name"
 msgid "Middle Mouse"
 msgstr "Tasto centrale"
 
-#: src/options/options_settings.cpp:955
+#: src/options/options_settings.cpp:967
 #, fuzzy
 msgctxt "key name"
 msgid "Mouse 4 (Back)"
 msgstr "Mouse 4 (indietro)"
 
-#: src/options/options_settings.cpp:956
+#: src/options/options_settings.cpp:968
 #, fuzzy
 msgctxt "key name"
 msgid "Mouse 5 (Forward)"
 msgstr "Mouse 5 (avanti)"
 
-#: src/options/options_settings.cpp:956
+#: src/options/options_settings.cpp:968
 #, fuzzy
 msgctxt "key name"
 msgid "Wheel Up"
 msgstr "Rotella su"
 
-#: src/options/options_settings.cpp:957
+#: src/options/options_settings.cpp:969
 #, fuzzy
 msgctxt "key name"
 msgid "Wheel Down"
 msgstr "Rotella giù"
 
-#: src/options/options_settings.cpp:957
+#: src/options/options_settings.cpp:969
 #, fuzzy
 msgctxt "key name"
 msgid "Space"
 msgstr "Spazio"
 
-#: src/options/options_settings.cpp:958
+#: src/options/options_settings.cpp:970
 #, fuzzy
 msgctxt "key name"
 msgid "Enter"
 msgstr "Invio"
 
-#: src/options/options_settings.cpp:958
+#: src/options/options_settings.cpp:970
 #, fuzzy
 msgctxt "key name"
 msgid "Backspace"
 msgstr "Backspace"
 
-#: src/options/options_settings.cpp:959
+#: src/options/options_settings.cpp:971
 #, fuzzy
 msgctxt "key name"
 msgid "Caps Lock"
 msgstr "Bloc Maiusc"
 
-#: src/options/options_settings.cpp:959
+#: src/options/options_settings.cpp:971
 #, fuzzy
 msgctxt "key name"
 msgid "Up Arrow"
 msgstr "Freccia su"
 
-#: src/options/options_settings.cpp:960
+#: src/options/options_settings.cpp:972
 #, fuzzy
 msgctxt "key name"
 msgid "Down Arrow"
 msgstr "Freccia giù"
 
-#: src/options/options_settings.cpp:960
+#: src/options/options_settings.cpp:972
 #, fuzzy
 msgctxt "key name"
 msgid "Left Arrow"
 msgstr "Freccia sinistra"
 
-#: src/options/options_settings.cpp:961
+#: src/options/options_settings.cpp:973
 #, fuzzy
 msgctxt "key name"
 msgid "Right Arrow"
 msgstr "Freccia destra"
 
-#: src/options/options_settings.cpp:961
+#: src/options/options_settings.cpp:973
 #, fuzzy
 msgctxt "key name"
 msgid "Insert"
 msgstr "Ins"
 
-#: src/options/options_settings.cpp:962
+#: src/options/options_settings.cpp:974
 #, fuzzy
 msgctxt "key name"
 msgid "Delete"
 msgstr "Canc"
 
-#: src/options/options_settings.cpp:962
+#: src/options/options_settings.cpp:974
 #, fuzzy
 msgctxt "key name"
 msgid "Home"
 msgstr "Home"
 
-#: src/options/options_settings.cpp:963
+#: src/options/options_settings.cpp:975
 #, fuzzy
 msgctxt "key name"
 msgid "End"
 msgstr "Fine"
 
-#: src/options/options_settings.cpp:963
+#: src/options/options_settings.cpp:975
 #, fuzzy
 msgctxt "key name"
 msgid "Page Up"
 msgstr "Pag su"
 
-#: src/options/options_settings.cpp:964
+#: src/options/options_settings.cpp:976
 #, fuzzy
 msgctxt "key name"
 msgid "Page Down"
 msgstr "Pag giù"
 
-#: src/options/options_settings.cpp:964
+#: src/options/options_settings.cpp:976
 #, fuzzy
 msgctxt "key name"
 msgid "Pause"
 msgstr "Pausa"
 
-#: src/options/options_settings.cpp:965
+#: src/options/options_settings.cpp:977
 #, fuzzy
 msgctxt "key name"
 msgid "Scroll Lock"
 msgstr "Bloc Scorr"
 
-#: src/options/options_settings.cpp:965
+#: src/options/options_settings.cpp:977
 #, fuzzy
 msgctxt "key name"
 msgid "Num Lock"
 msgstr "Bloc Num"
 
-#: src/options/options_settings.cpp:966
+#: src/options/options_settings.cpp:978
 #, fuzzy
 msgctxt "key name"
 msgid "Print Screen"
 msgstr "Stamp"
 
-#: src/options/options_settings.cpp:966
+#: src/options/options_settings.cpp:978
 #, fuzzy
 msgctxt "key name"
 msgid "Menu Key"
 msgstr "Tasto menu"
 
-#: src/options/options_settings.cpp:979
+#: src/options/options_settings.cpp:991
 #, fuzzy
 msgid "The keyboard and mouse are turned off."
 msgstr "Tastiera e mouse sono disattivati."
 
-#: src/options/options_settings.cpp:987
+#: src/options/options_settings.cpp:999
 #, fuzzy
 msgid "Keyboard Icons"
 msgstr "Icone tastiera"
 
-#: src/options/options_settings.cpp:988
+#: src/options/options_settings.cpp:1000
 #, fuzzy
 msgid "Light"
 msgstr "Chiare"
 
-#: src/options/options_settings.cpp:988
+#: src/options/options_settings.cpp:1000
 #, fuzzy
 msgid "Dark"
 msgstr "Scure"
 
-#: src/options/options_settings.cpp:995
+#: src/options/options_settings.cpp:1007
 #, fuzzy
 msgid "Dark keys in the button prompts."
 msgstr "Tasti scuri negli indicatori dei comandi."
 
-#: src/options/options_settings.cpp:995
+#: src/options/options_settings.cpp:1007
 #, fuzzy
 msgid "Light keys in the button prompts."
 msgstr "Tasti chiari negli indicatori dei comandi."
 
 #. {0} = a key's picture (Jump's key), drawn in this style.
-#: src/options/options_settings.cpp:999
+#: src/options/options_settings.cpp:1011
 #, fuzzy
 msgid "Dark keys in the button prompts, like {0}"
 msgstr "Tasti scuri negli indicatori dei comandi, come {0}"
 
 #. {0} = a key's picture (Jump's key), drawn in this style.
-#: src/options/options_settings.cpp:999
+#: src/options/options_settings.cpp:1011
 #, fuzzy
 msgid "Light keys in the button prompts, like {0}"
 msgstr "Tasti chiari negli indicatori dei comandi, come {0}"
 
-#: src/options/options_settings.cpp:1007
+#: src/options/options_settings.cpp:1019
 #, fuzzy
 msgid "Controller Icons"
 msgstr "Icone controller"
 
-#: src/options/options_settings.cpp:1022
+#: src/options/options_settings.cpp:1034
 #, fuzzy
 msgid "Matches player 1's controller."
 msgstr "Come il controller del giocatore 1."
 
-#: src/options/options_settings.cpp:1023
+#: src/options/options_settings.cpp:1035
 #, fuzzy
 msgid "The game's own buttons."
 msgstr "I pulsanti originali del gioco."
 
-#: src/options/options_settings.cpp:1024
+#: src/options/options_settings.cpp:1036
 #, fuzzy
 msgid "Always these buttons."
 msgstr "Sempre questi pulsanti."
 
-#: src/options/options_settings.cpp:1032
+#: src/options/options_settings.cpp:1044
 #, fuzzy
 msgid "Default Keys"
 msgstr "Tasti predefiniti"
 
-#: src/options/options_settings.cpp:1035
+#: src/options/options_settings.cpp:1047
 #, fuzzy
 msgid "Every keyboard and mouse key back as it came."
 msgstr "Tutti i tasti di tastiera e mouse come all'inizio."
 
-#: src/options/options_settings.cpp:1038
+#: src/options/options_settings.cpp:1050
 #, fuzzy
 msgid "Revert Keybinds to Defaults?"
 msgstr "Ripristinare i tasti predefiniti?"
 
-#: src/options/options_settings.cpp:1056
+#: src/options/options_settings.cpp:1068
 #, fuzzy
 msgid "Mouse Aiming"
 msgstr "Mira col mouse"
 
-#: src/options/options_settings.cpp:1056
+#: src/options/options_settings.cpp:1068
 #, fuzzy
 msgid "Reticle"
 msgstr "Mirino"
 
-#: src/options/options_settings.cpp:1056
+#: src/options/options_settings.cpp:1068
 #, fuzzy
 msgid "Crosshair"
 msgstr "Puntatore"
 
-#: src/options/options_settings.cpp:1057
+#: src/options/options_settings.cpp:1069
 #, fuzzy
 msgid "As a mask, the aiming reticle moves with the movement keys, like the original game."
 msgstr "Da maschera, il mirino si muove con i tasti di movimento, come nel gioco originale."
 
-#: src/options/options_settings.cpp:1058
+#: src/options/options_settings.cpp:1070
 #, fuzzy
 msgid "As a mask, the aiming reticle follows the mouse."
 msgstr "Da maschera, il mirino segue il mouse."
 
-#: src/options/options_settings.cpp:1059
+#: src/options/options_settings.cpp:1071
 #, fuzzy
 msgid "Like the Wii version: your mouse pointer becomes the Wii cursor, a glowing bubble that grows over targets and pulls in mojo, and as a mask the reticle follows it."
 msgstr "Come nella versione Wii: il puntatore del mouse diventa il cursore Wii, una bolla luminosa che si ingrandisce sui bersagli e attira il mojo, e da maschera il mirino lo segue."
 
-#: src/options/options_settings.cpp:1069
+#: src/options/options_settings.cpp:1081
 msgid "Cursor Fades"
 msgstr ""
 
-#: src/options/options_settings.cpp:1069
+#: src/options/options_settings.cpp:1081
 msgid "Never"
 msgstr ""
 
-#: src/options/options_settings.cpp:1069
+#: src/options/options_settings.cpp:1081
 msgid "After 1 s"
 msgstr ""
 
-#: src/options/options_settings.cpp:1069
+#: src/options/options_settings.cpp:1081
 msgid "After 3 s"
 msgstr ""
 
-#: src/options/options_settings.cpp:1069
+#: src/options/options_settings.cpp:1081
 msgid "After 5 s"
 msgstr ""
 
-#: src/options/options_settings.cpp:1070
+#: src/options/options_settings.cpp:1082
 msgid "The cursor stays on screen until a controller is used."
 msgstr ""
 
-#: src/options/options_settings.cpp:1071
+#: src/options/options_settings.cpp:1083
 msgid "The cursor fades out 1 second after the mouse stops. Move the mouse to bring it back."
 msgstr ""
 
-#: src/options/options_settings.cpp:1072
+#: src/options/options_settings.cpp:1084
 msgid "The cursor fades out 3 seconds after the mouse stops. Move the mouse to bring it back."
 msgstr ""
 
-#: src/options/options_settings.cpp:1073
+#: src/options/options_settings.cpp:1085
 msgid "The cursor fades out 5 seconds after the mouse stops. Move the mouse to bring it back."
 msgstr ""
 
-#: src/options/options_settings.cpp:1083
+#: src/options/options_settings.cpp:1095
 msgid "Vibration"
 msgstr ""
 
-#: src/options/options_settings.cpp:1084
+#: src/options/options_settings.cpp:1096
 msgid "Controllers never vibrate."
 msgstr ""
 
-#: src/options/options_settings.cpp:1085
+#: src/options/options_settings.cpp:1097
 msgid "Controllers vibrate like the original game."
 msgstr ""
 
-#: src/options/options_settings.cpp:1086
+#: src/options/options_settings.cpp:1098
 msgid "Controllers vibrate twice as strongly as the original game."
 msgstr ""
 
-#: src/options/options_settings.cpp:1100
+#: src/options/options_settings.cpp:1112
 #, fuzzy
 msgid "Window Not Focused"
 msgstr "Finestra non attiva"
 
-#: src/options/options_settings.cpp:1100
+#: src/options/options_settings.cpp:1112
 #, fuzzy
 msgid "Keep Playing"
 msgstr "Continua a giocare"
 
-#: src/options/options_settings.cpp:1100 src/options/options_settings.cpp:1757
+#: src/options/options_settings.cpp:1112 src/options/options_settings.cpp:1769
 #, fuzzy
 msgid "Pause"
 msgstr "Pausa"
 
-#: src/options/options_settings.cpp:1101
+#: src/options/options_settings.cpp:1113
 #, fuzzy
 msgid "Controllers keep playing while another window is in front. The keyboard and mouse stop until you click back into the game."
 msgstr "I controller continuano a giocare con un'altra finestra davanti. Tastiera e mouse si fermano finché non clicchi di nuovo nel gioco."
 
-#: src/options/options_settings.cpp:1103
+#: src/options/options_settings.cpp:1115
 #, fuzzy
 msgid "The game pauses by itself when its window loses the focus in a level."
 msgstr "Il gioco va in pausa da solo quando la sua finestra non è più attiva in un livello."
 
-#: src/options/options_settings.cpp:1114
+#: src/options/options_settings.cpp:1126
 #, fuzzy
 msgid "Button Pictures"
 msgstr "Immagini dei tasti"
 
-#: src/options/options_settings.cpp:1117
+#: src/options/options_settings.cpp:1129
 #, fuzzy
 msgid "Keyboard and Mouse Keys"
 msgstr "Tasti di tastiera e mouse"
 
 #. {0} = the LB button's picture, {1} = the left stick's picture.
-#: src/options/options_settings.cpp:1130
+#: src/options/options_settings.cpp:1142
 #, fuzzy
 msgid "{0}, or circle {1}"
 msgstr "{0}, o ruota {1}"
 
 #. {0} = the left stick's picture.
-#: src/options/options_settings.cpp:1132
+#: src/options/options_settings.cpp:1144
 #, fuzzy
 msgid "circle {0}"
 msgstr "ruota {0}"
 
 #. {0} = what the move does (a sentence above), {1} = how a controller does it, with its picture.
-#: src/options/options_settings.cpp:1138
+#: src/options/options_settings.cpp:1150
 #, fuzzy
 msgid "{0} Controller: {1}"
 msgstr "{0} Controller: {1}"
 
 #. {0} = the left stick's picture.
-#: src/options/options_settings.cpp:1151
+#: src/options/options_settings.cpp:1163
 #, fuzzy
 msgid "To spin, circle a controller's {0}, or turn on Simple Spinning (Gameplay tab) to spin with this key."
 msgstr "Per ruotare, gira la {0} di un controller, o attiva Rotazione semplice (scheda Gioco) per ruotare con questo tasto."
 
-#: src/options/options_settings.cpp:1171
+#: src/options/options_settings.cpp:1183
 #, fuzzy
 msgid "Friendly Fire"
 msgstr "Fuoco amico"
 
-#: src/options/options_settings.cpp:1172
+#: src/options/options_settings.cpp:1184
 #, fuzzy
 msgid "Players' attacks hurt each other, as in the original game."
 msgstr "Gli attacchi dei giocatori si colpiscono a vicenda, come nel gioco originale."
 
-#: src/options/options_settings.cpp:1173
+#: src/options/options_settings.cpp:1185
 #, fuzzy
 msgid "A partner's hits pass harmlessly: no damage, combos untouched."
 msgstr "I colpi di un compagno non fanno nulla: nessun danno, combo intatte."
 
-#: src/options/options_settings.cpp:1174
+#: src/options/options_settings.cpp:1186
 #, fuzzy
 msgid "Partner Hits"
 msgstr "Colpi del compagno"
 
-#: src/options/options_settings.cpp:1174
+#: src/options/options_settings.cpp:1186
 #, fuzzy
 msgid "End Combos"
 msgstr "Interrompono"
 
-#: src/options/options_settings.cpp:1174
+#: src/options/options_settings.cpp:1186
 #, fuzzy
 msgid "Keep Combos"
 msgstr "Non interrompono"
 
-#: src/options/options_settings.cpp:1175
+#: src/options/options_settings.cpp:1187
 #, fuzzy
 msgid "Getting hit by a partner ends your hit combo, as in the original game."
 msgstr "Un colpo di un compagno interrompe la tua combo, come nel gioco originale."
 
-#: src/options/options_settings.cpp:1176
+#: src/options/options_settings.cpp:1188
 #, fuzzy
 msgid "A partner's hit doesn't end your combo."
 msgstr "Un colpo di un compagno non interrompe la tua combo."
 
-#: src/options/options_settings.cpp:1180
+#: src/options/options_settings.cpp:1192
 #, fuzzy
 msgid "Friendly Fire is off: partners can't hit you."
 msgstr "Il fuoco amico è disattivato: i compagni non possono colpirti."
 
-#: src/options/options_settings.cpp:1182
+#: src/options/options_settings.cpp:1194
 #, fuzzy
 msgid "Simple Spinning"
 msgstr "Rotazione semplice"
 
 #. {0} = the LB button's picture, {1} = the left stick's picture.
-#: src/options/options_settings.cpp:1189
+#: src/options/options_settings.cpp:1201
 #, fuzzy
 msgid "One button spins: {0} on a controller. Circling {1} still works."
 msgstr "Un solo tasto per ruotare: {0} sul controller. Girare {1} funziona ancora."
 
 #. {0} = the LB button's picture, {1} = the Spin key's picture, {2} = the left stick's picture.
-#: src/options/options_settings.cpp:1192
+#: src/options/options_settings.cpp:1204
 #, fuzzy
 msgid "One button spins: {0} on a controller, {1} on the keyboard. Circling {2} still works."
 msgstr "Un solo tasto per ruotare: {0} sul controller, {1} sulla tastiera. Girare {2} funziona ancora."
 
 #. {0} = the left stick's picture.
-#: src/options/options_settings.cpp:1196
+#: src/options/options_settings.cpp:1208
 #, fuzzy
 msgid "Circle {0} to spin, as in the original game."
 msgstr "Gira {0} per ruotare, come nel gioco originale."
 
 #. {0} = the left stick's picture, {1} = the Spin key's picture.
-#: src/options/options_settings.cpp:1198
+#: src/options/options_settings.cpp:1210
 #, fuzzy
 msgid "Circle {0} to spin, as in the original game. {1} does nothing."
 msgstr "Gira {0} per ruotare, come nel gioco originale. {1} non fa nulla."
 
-#: src/options/options_settings.cpp:1200
+#: src/options/options_settings.cpp:1212
 #, fuzzy
 msgid "Keep Spinning"
 msgstr "Rotazione continua"
 
-#: src/options/options_settings.cpp:1200
+#: src/options/options_settings.cpp:1212
 #, fuzzy
 msgid "Hold to Spin"
 msgstr "Tieni premuto"
 
 #. {0} = the spin button / key pictures ("[LB] or [Q]"), {1} = the left stick's picture.
-#: src/options/options_settings.cpp:1205
+#: src/options/options_settings.cpp:1217
 #, fuzzy
 msgid "Hold {0} (or keep circling {1}) and Crash keeps spinning, until he gets dizzy."
 msgstr "Tieni premuto {0} (o continua a girare {1}) e Crash continua a ruotare, finché non gli gira la testa."
 
 #. {0} = the light attack's button / key pictures ("[X] or [LMB]").
-#: src/options/options_settings.cpp:1209
+#: src/options/options_settings.cpp:1221
 #, fuzzy
 msgid "Spin, then press {0} again and again to keep spinning, as in the original game."
 msgstr "Ruota, poi premi {0} più volte per continuare, come nel gioco originale."
 
-#: src/options/options_settings.cpp:1215
+#: src/options/options_settings.cpp:1227
 #, fuzzy
 msgid "Turn on Simple Spinning first."
 msgstr "Prima attiva Rotazione semplice."
 
-#: src/options/options_settings.cpp:1219
+#: src/options/options_settings.cpp:1231
 msgid "Split Screen"
 msgstr ""
 
-#: src/options/options_settings.cpp:1220
+#: src/options/options_settings.cpp:1232
 msgid "Every player gets their own part of the screen and their own camera."
 msgstr ""
 
-#: src/options/options_settings.cpp:1221
+#: src/options/options_settings.cpp:1233
 msgid "Everyone shares one screen."
 msgstr ""
 
-#: src/options/options_settings.cpp:1227
+#: src/options/options_settings.cpp:1239
 msgid "Two Players View"
 msgstr ""
 
-#: src/options/options_settings.cpp:1229
+#: src/options/options_settings.cpp:1241
 msgid "Side by Side"
 msgstr ""
 
-#: src/options/options_settings.cpp:1229
+#: src/options/options_settings.cpp:1241
 msgid "Top and Bottom"
 msgstr ""
 
-#: src/options/options_settings.cpp:1234
+#: src/options/options_settings.cpp:1246
 msgid "With two players, the screen is split down the middle: one tall view each."
 msgstr ""
 
-#: src/options/options_settings.cpp:1235
+#: src/options/options_settings.cpp:1247
 msgid "With two players, the screen is split across: one wide view each."
 msgstr ""
 
-#: src/options/options_settings.cpp:1247
+#: src/options/options_settings.cpp:1259
 msgid "Turn on Split Screen first."
 msgstr ""
 
-#: src/options/options_settings.cpp:1257
+#: src/options/options_settings.cpp:1269
 msgid "Two Players Lens"
 msgstr ""
 
-#: src/options/options_settings.cpp:1260
+#: src/options/options_settings.cpp:1272
 msgid "Wide"
 msgstr ""
 
-#: src/options/options_settings.cpp:1260
+#: src/options/options_settings.cpp:1272
 msgid "Wider"
 msgstr ""
 
-#: src/options/options_settings.cpp:1260
+#: src/options/options_settings.cpp:1272
 msgid "Widest"
 msgstr ""
 
-#: src/options/options_settings.cpp:1272
+#: src/options/options_settings.cpp:1284
 msgid "Each player's half sees through the game's own lens: close up."
 msgstr ""
 
-#: src/options/options_settings.cpp:1273
+#: src/options/options_settings.cpp:1285
 msgid "Each player's half sees more of the world around them (a wider lens)."
 msgstr ""
 
-#: src/options/options_settings.cpp:1278 launcher/settings_page.cpp:494
+#: src/options/options_settings.cpp:1290 launcher/settings_page.cpp:494
 #, fuzzy
 msgid "Co-op"
 msgstr "Cooperativa"
 
-#: src/options/options_settings.cpp:1281
+#: src/options/options_settings.cpp:1293
 #, fuzzy
 msgid "Co-op Camera"
 msgstr "Telecamera cooperativa"
 
-#: src/options/options_settings.cpp:1281
+#: src/options/options_settings.cpp:1293
 #, fuzzy
 msgid "Frame Everyone"
 msgstr "Tutti inquadrati"
 
-#: src/options/options_settings.cpp:1282
+#: src/options/options_settings.cpp:1294
 #, fuzzy
 msgid "The camera pulls back to keep every player on screen."
 msgstr "La telecamera si allontana per tenere tutti i giocatori sullo schermo."
 
-#: src/options/options_settings.cpp:1283
+#: src/options/options_settings.cpp:1295
 #, fuzzy
 msgid "The camera of the original game."
 msgstr "La telecamera del gioco originale."
 
-#: src/options/options_settings.cpp:1287
+#: src/options/options_settings.cpp:1299
 #, fuzzy
 msgid "Spinning"
 msgstr "Rotazione"
 
-#: src/options/options_settings.cpp:1312
+#: src/options/options_settings.cpp:1324
 #, fuzzy
 msgid "Takes effect when the game starts again: Restart Now, or next time you play."
 msgstr "Ha effetto al prossimo avvio del gioco: Riavvia ora, o la prossima volta che giochi."
 
-#: src/options/options_settings.cpp:1315
+#: src/options/options_settings.cpp:1327
 #, fuzzy
 msgid "Restart Now"
 msgstr "Riavvia ora"
 
-#: src/options/options_settings.cpp:1319
+#: src/options/options_settings.cpp:1331
 #, fuzzy
 msgid "Restart now? Anything since your last save will be lost."
 msgstr "Riavviare ora? Tutto ciò che è successo dall'ultimo salvataggio andrà perso."
 
-#: src/options/options_settings.cpp:1332
+#: src/options/options_settings.cpp:1344
 #, fuzzy
 msgid "Text"
 msgstr "Testo"
 
-#: src/options/options_settings.cpp:1342
+#: src/options/options_settings.cpp:1354
 #, fuzzy
 msgid "Menus, tutorials and messages in this language. The voices are chosen below."
 msgstr "Menu, tutorial e messaggi in questa lingua. Le voci si scelgono qui sotto."
 
-#: src/options/options_settings.cpp:1346
+#: src/options/options_settings.cpp:1358
 #, fuzzy
 msgid "The port's own menus in this language. The game's own texts stay in English: the disc has no Portuguese."
 msgstr "I menu del port in questa lingua. I testi del gioco restano in inglese: il disco non ha il portoghese."
 
-#: src/options/options_settings.cpp:1352
+#: src/options/options_settings.cpp:1364
 #, fuzzy
 msgid "The port's own texts are a machine translation, not yet checked by a native speaker."
 msgstr "I testi del port sono una traduzione automatica, non ancora controllata da un madrelingua."
 
-#: src/options/options_settings.cpp:1362
+#: src/options/options_settings.cpp:1374
 #, fuzzy
 msgid "Voices"
 msgstr "Voci"
 
-#: src/options/options_settings.cpp:1365
+#: src/options/options_settings.cpp:1377
 #, fuzzy
 msgid "Same as Text"
 msgstr "Come il testo"
 
-#: src/options/options_settings.cpp:1387
+#: src/options/options_settings.cpp:1399
 #, fuzzy
 msgid "The disc has no voices in the text's language: the characters speak English."
 msgstr "Il disco non ha voci nella lingua del testo: i personaggi parlano inglese."
 
 #. {0} = the language's name in its own language ("Deutsch").
-#: src/options/options_settings.cpp:1390
+#: src/options/options_settings.cpp:1402
 #, fuzzy
 msgid "The characters speak the text's language: {0}."
 msgstr "I personaggi parlano la lingua del testo: {0}."
 
-#: src/options/options_settings.cpp:1392
+#: src/options/options_settings.cpp:1404
 #, fuzzy
 msgid "The characters speak this language, whatever the text is."
 msgstr "I personaggi parlano questa lingua, qualunque sia il testo."
 
-#: src/options/options_settings.cpp:1401
+#: src/options/options_settings.cpp:1413
 #, fuzzy
 msgid "Notifications"
 msgstr "Notifiche"
 
-#: src/options/options_settings.cpp:1402
+#: src/options/options_settings.cpp:1414
 #, fuzzy
 msgid "A card slides up at the bottom of the screen when you earn an achievement."
 msgstr "Una scheda appare in fondo allo schermo quando ottieni un obiettivo."
 
-#: src/options/options_settings.cpp:1403
+#: src/options/options_settings.cpp:1415
 #, fuzzy
 msgid "No card: achievements are still earned and kept."
 msgstr "Nessuna scheda: gli obiettivi si ottengono e si tengono comunque."
 
-#: src/options/options_settings.cpp:1406
+#: src/options/options_settings.cpp:1418
 #, fuzzy
 msgid "Jingle"
 msgstr "Jingle"
 
-#: src/options/options_settings.cpp:1407
+#: src/options/options_settings.cpp:1419
 #, fuzzy
 msgid "One of the game's own jingles plays with the card."
 msgstr "Uno dei jingle del gioco accompagna la scheda."
 
-#: src/options/options_settings.cpp:1407
+#: src/options/options_settings.cpp:1419
 #, fuzzy
 msgid "The card shows without a sound."
 msgstr "La scheda appare senza suono."
 
-#: src/options/options_settings.cpp:1410
+#: src/options/options_settings.cpp:1422
 #, fuzzy
 msgid "Notifications are off."
 msgstr "Le notifiche sono disattivate."
 
-#: src/options/options_settings.cpp:1418
+#: src/options/options_settings.cpp:1430
 msgid "Messages"
 msgstr ""
 
-#: src/options/options_settings.cpp:1418
+#: src/options/options_settings.cpp:1430
 msgid "Card"
 msgstr ""
 
-#: src/options/options_settings.cpp:1419
+#: src/options/options_settings.cpp:1431
 msgid "The game's messages at the bottom (voodoo dolls, missions) use the achievement card, with the voodoo doll turning on it."
 msgstr ""
 
-#: src/options/options_settings.cpp:1421
+#: src/options/options_settings.cpp:1433
 msgid "The game's own wide message bar."
 msgstr ""
 
-#: src/options/options_settings.cpp:1432
+#: src/options/options_settings.cpp:1444
 #, fuzzy
 msgid "Correction"
 msgstr "Correzione"
 
-#: src/options/options_settings.cpp:1433
+#: src/options/options_settings.cpp:1445
 #, fuzzy
 msgid "Protanopia"
 msgstr "Protanopia"
 
-#: src/options/options_settings.cpp:1433
+#: src/options/options_settings.cpp:1445
 #, fuzzy
 msgid "Protanomaly"
 msgstr "Protanomalia"
 
-#: src/options/options_settings.cpp:1433
+#: src/options/options_settings.cpp:1445
 #, fuzzy
 msgid "Deuteranopia"
 msgstr "Deuteranopia"
 
-#: src/options/options_settings.cpp:1434
+#: src/options/options_settings.cpp:1446
 #, fuzzy
 msgid "Deuteranomaly"
 msgstr "Deuteranomalia"
 
-#: src/options/options_settings.cpp:1434
+#: src/options/options_settings.cpp:1446
 #, fuzzy
 msgid "Tritanopia"
 msgstr "Tritanopia"
 
-#: src/options/options_settings.cpp:1434
+#: src/options/options_settings.cpp:1446
 #, fuzzy
 msgid "Tritanomaly"
 msgstr "Tritanomalia"
 
-#: src/options/options_settings.cpp:1434
+#: src/options/options_settings.cpp:1446
 #, fuzzy
 msgid "Achromatopsia"
 msgstr "Acromatopsia"
 
-#: src/options/options_settings.cpp:1435
+#: src/options/options_settings.cpp:1447
 #, fuzzy
 msgid "Achromatomaly"
 msgstr "Acromatomalia"
 
-#: src/options/options_settings.cpp:1436
+#: src/options/options_settings.cpp:1448
 #, fuzzy
 msgid "The game's own colours."
 msgstr "I colori originali del gioco."
 
-#: src/options/options_settings.cpp:1437
+#: src/options/options_settings.cpp:1449
 #, fuzzy
 msgid "No red cones: reds and greens that look alike are pushed apart."
 msgstr "Niente coni rossi: rossi e verdi simili vengono separati."
 
-#: src/options/options_settings.cpp:1438
+#: src/options/options_settings.cpp:1450
 #, fuzzy
 msgid "Weak red cones: reds and greens that look alike are pushed apart."
 msgstr "Coni rossi deboli: rossi e verdi simili vengono separati."
 
-#: src/options/options_settings.cpp:1439
+#: src/options/options_settings.cpp:1451
 #, fuzzy
 msgid "No green cones: greens and reds that look alike are pushed apart."
 msgstr "Niente coni verdi: verdi e rossi simili vengono separati."
 
-#: src/options/options_settings.cpp:1440
+#: src/options/options_settings.cpp:1452
 #, fuzzy
 msgid "Weak green cones: greens and reds that look alike are pushed apart."
 msgstr "Coni verdi deboli: verdi e rossi simili vengono separati."
 
-#: src/options/options_settings.cpp:1441
+#: src/options/options_settings.cpp:1453
 #, fuzzy
 msgid "No blue cones: blues and yellows that look alike are pushed apart."
 msgstr "Niente coni blu: blu e gialli simili vengono separati."
 
-#: src/options/options_settings.cpp:1442
+#: src/options/options_settings.cpp:1454
 #, fuzzy
 msgid "Weak blue cones: blues and yellows that look alike are pushed apart."
 msgstr "Coni blu deboli: blu e gialli simili vengono separati."
 
-#: src/options/options_settings.cpp:1443
+#: src/options/options_settings.cpp:1455
 #, fuzzy
 msgid "No colour vision: colours of the same brightness get a little lighter or darker."
 msgstr "Niente visione dei colori: i colori con la stessa luminosità diventano un po' più chiari o scuri."
 
-#: src/options/options_settings.cpp:1444
+#: src/options/options_settings.cpp:1456
 #, fuzzy
 msgid "Weak colour vision: colours of the same brightness get a little lighter or darker."
 msgstr "Visione dei colori debole: i colori con la stessa luminosità diventano un po' più chiari o scuri."
 
-#: src/options/options_settings.cpp:1453
+#: src/options/options_settings.cpp:1465
 #, fuzzy
 msgid "Correction Strength"
 msgstr "Intensità della correzione"
 
-#: src/options/options_settings.cpp:1468
+#: src/options/options_settings.cpp:1480
 #, fuzzy
 msgid "How strongly the colours are corrected: 0% keeps the original colours."
 msgstr "Quanto vengono corretti i colori: 0% mantiene i colori originali."
 
-#: src/options/options_settings.cpp:1481
+#: src/options/options_settings.cpp:1493
 #, fuzzy
 msgid "Reduce Screen Flashes"
 msgstr "Riduci i lampi sullo schermo"
 
-#: src/options/options_settings.cpp:1482
+#: src/options/options_settings.cpp:1494
 #, fuzzy
 msgid "The game's flashes and glows are much weaker."
 msgstr "I lampi e i bagliori del gioco sono molto più deboli."
 
-#: src/options/options_settings.cpp:1483
+#: src/options/options_settings.cpp:1495
 #, fuzzy
 msgid "Flashes and glows as in the original game."
 msgstr "Lampi e bagliori come nel gioco originale."
 
-#: src/options/options_settings.cpp:1498
+#: src/options/options_settings.cpp:1510
 #, fuzzy
 msgid "Camera Shake"
 msgstr "Tremolio della telecamera"
 
-#: src/options/options_settings.cpp:1499
+#: src/options/options_settings.cpp:1511
 #, fuzzy
 msgid "The camera doesn't shake in play. Cutscenes keep their own shaking."
 msgstr "La telecamera non trema durante il gioco. I filmati mantengono il loro tremolio."
 
-#: src/options/options_settings.cpp:1500
+#: src/options/options_settings.cpp:1512
 #, fuzzy
 msgid "The camera shakes a little when something heavy lands, explodes or hits. Cutscenes are unchanged."
 msgstr "La telecamera trema un po' quando qualcosa di pesante atterra, esplode o colpisce. I filmati non cambiano."
 
-#: src/options/options_settings.cpp:1501
+#: src/options/options_settings.cpp:1513
 #, fuzzy
 msgid "The camera shakes a bit over half as much as in the original game. Cutscenes are unchanged."
 msgstr "La telecamera trema poco più della metà rispetto al gioco originale. I filmati non cambiano."
 
-#: src/options/options_settings.cpp:1502
+#: src/options/options_settings.cpp:1514
 #, fuzzy
 msgid "The camera shakes as in the original game."
 msgstr "La telecamera trema come nel gioco originale."
 
-#: src/options/options_settings.cpp:1513
+#: src/options/options_settings.cpp:1525
 msgid "Reduce Motion"
 msgstr "Riduci movimento"
 
-#: src/options/options_settings.cpp:1514
+#: src/options/options_settings.cpp:1526
 #, fuzzy
 msgid "Menus appear without sliding or bouncing, nothing pulses, slow-motion moments run at normal speed and motion blur stays off."
 msgstr "I menu appaiono senza scorrere né rimbalzare, niente pulsa, i rallentatori vanno a velocità normale e il motion blur resta disattivato."
 
-#: src/options/options_settings.cpp:1516
+#: src/options/options_settings.cpp:1528
 #, fuzzy
 msgid "Menus, pulses and slow motion as in the original game."
 msgstr "Menu, pulsazioni e rallentatori come nel gioco originale."
 
-#: src/options/options_settings.cpp:1538
+#: src/options/options_settings.cpp:1550
 #, fuzzy
 msgid "Show Subtitles"
 msgstr "Mostra sottotitoli"
 
-#: src/options/options_settings.cpp:1543
+#: src/options/options_settings.cpp:1555
 #, fuzzy
 msgid "The spoken lines as text at the bottom of the screen: the story cartoons, cutscenes, characters and Aku Aku."
 msgstr "I dialoghi come testo in fondo allo schermo: i cartoni animati della storia, le scene di intermezzo, i personaggi e Aku Aku."
 
-#: src/options/options_settings.cpp:1545
+#: src/options/options_settings.cpp:1557
 #, fuzzy
 msgid "No subtitles. The voices play as always."
 msgstr "Nessun sottotitolo. Le voci restano come sempre."
 
-#: src/options/options_settings.cpp:1552
+#: src/options/options_settings.cpp:1564
 #, fuzzy
 msgid "Subtitle Size"
 msgstr "Dimensione sottotitoli"
 
-#: src/options/options_settings.cpp:1554
+#: src/options/options_settings.cpp:1566
 #, fuzzy
 msgid "Small"
 msgstr "Piccola"
 
-#: src/options/options_settings.cpp:1554
+#: src/options/options_settings.cpp:1566
 #, fuzzy
 msgid "Large"
 msgstr "Grande"
 
-#: src/options/options_settings.cpp:1559
+#: src/options/options_settings.cpp:1571
 #, fuzzy
 msgid "How big the subtitles' letters are. Long lines wrap onto a second row."
 msgstr "Quanto sono grandi le lettere dei sottotitoli. Le frasi lunghe vanno su una seconda riga."
 
-#: src/options/options_settings.cpp:1571
+#: src/options/options_settings.cpp:1583
 #, fuzzy
 msgid "Subtitle Background"
 msgstr "Sfondo sottotitoli"
 
-#: src/options/options_settings.cpp:1590
+#: src/options/options_settings.cpp:1602
 #, fuzzy
 msgid "No box behind the subtitles: only the letters and their dark outline."
 msgstr "Nessun riquadro dietro i sottotitoli: solo le lettere e il loro contorno scuro."
 
-#: src/options/options_settings.cpp:1591
+#: src/options/options_settings.cpp:1603
 #, fuzzy
 msgid "A solid black box behind the subtitles."
 msgstr "Un riquadro nero pieno dietro i sottotitoli."
 
-#: src/options/options_settings.cpp:1592
+#: src/options/options_settings.cpp:1604
 #, fuzzy
 msgid "A dark box behind the subtitles; the higher, the less of the picture shows through it."
 msgstr "Un riquadro scuro dietro i sottotitoli; più è alto, meno si vede l'immagine attraverso."
 
-#: src/options/options_settings.cpp:1598
+#: src/options/options_settings.cpp:1610
 #, fuzzy
 msgid "Speaker Names"
 msgstr "Nome di chi parla"
 
-#: src/options/options_settings.cpp:1599
+#: src/options/options_settings.cpp:1611
 #, fuzzy
 msgid "Who is speaking, in front of the line (when it is known)."
 msgstr "Chi parla, davanti alla frase (quando si sa)."
 
-#: src/options/options_settings.cpp:1600
+#: src/options/options_settings.cpp:1612
 #, fuzzy
 msgid "Only the spoken words."
 msgstr "Solo le parole pronunciate."
 
-#: src/options/options_settings.cpp:1608
+#: src/options/options_settings.cpp:1620
 #, fuzzy
 msgid "Character Colours"
 msgstr "Colori dei personaggi"
 
-#: src/options/options_settings.cpp:1609
+#: src/options/options_settings.cpp:1621
 #, fuzzy
 msgid "Each speaker's name in its character's own colour."
 msgstr "Il nome di chi parla nel colore del suo personaggio."
 
-#: src/options/options_settings.cpp:1610
+#: src/options/options_settings.cpp:1622
 #, fuzzy
 msgid "Every speaker's name in yellow."
 msgstr "Tutti i nomi di chi parla in giallo."
 
-#: src/options/options_settings.cpp:1621
+#: src/options/options_settings.cpp:1633
 msgid "Stay on Screen"
 msgstr ""
 
-#: src/options/options_settings.cpp:1641
+#: src/options/options_settings.cpp:1653
 msgid "A subtitle disappears as soon as its line has been spoken."
 msgstr ""
 
-#: src/options/options_settings.cpp:1642
+#: src/options/options_settings.cpp:1654
 msgid "How long a subtitle stays after its line has been spoken, so it can be read to the end."
 msgstr ""
 
-#: src/options/options_settings.cpp:1654
+#: src/options/options_settings.cpp:1666
 #, fuzzy
 msgid "Display"
 msgstr "Schermo"
 
-#: src/options/options_settings.cpp:1657
+#: src/options/options_settings.cpp:1669
 #, fuzzy
 msgid "HUD"
 msgstr "HUD"
 
-#: src/options/options_settings.cpp:1658
+#: src/options/options_settings.cpp:1670
 #, fuzzy
 msgid "Frame Counter"
 msgstr "Contatore fotogrammi"
 
-#: src/options/options_settings.cpp:1662
+#: src/options/options_settings.cpp:1674
 #, fuzzy
 msgid "Graphics"
 msgstr "Grafica"
 
-#: src/options/options_settings.cpp:1663
+#: src/options/options_settings.cpp:1675
 #, fuzzy
 msgid "Quality"
 msgstr "Qualità"
 
-#: src/options/options_settings.cpp:1664
+#: src/options/options_settings.cpp:1676
 #, fuzzy
 msgid "Effects"
 msgstr "Effetti"
 
-#: src/options/options_settings.cpp:1667
+#: src/options/options_settings.cpp:1679
 #, fuzzy
 msgid "Audio"
 msgstr "Audio"
 
-#: src/options/options_settings.cpp:1668
+#: src/options/options_settings.cpp:1680
 #, fuzzy
 msgid "Music"
 msgstr "Musica"
 
-#: src/options/options_settings.cpp:1669
+#: src/options/options_settings.cpp:1681
 #, fuzzy
 msgid "How loud the music plays."
 msgstr "Il volume della musica."
 
-#: src/options/options_settings.cpp:1670
+#: src/options/options_settings.cpp:1682
 #, fuzzy
 msgid "Dialogue"
 msgstr "Dialogo"
 
-#: src/options/options_settings.cpp:1671
+#: src/options/options_settings.cpp:1683
 #, fuzzy
 msgid "How loud the characters talk."
 msgstr "Il volume delle voci dei personaggi."
 
-#: src/options/options_settings.cpp:1672
+#: src/options/options_settings.cpp:1684
 #, fuzzy
 msgid "SFX"
 msgstr "Effetti speciali"
 
-#: src/options/options_settings.cpp:1673
+#: src/options/options_settings.cpp:1685
 #, fuzzy
 msgid "How loud hits, crates, footsteps and the rest are."
 msgstr "Il volume di colpi, casse, passi e tutto il resto."
 
-#: src/options/options_settings.cpp:1674
+#: src/options/options_settings.cpp:1686
 msgid "Movies"
 msgstr ""
 
-#: src/options/options_settings.cpp:1675
+#: src/options/options_settings.cpp:1687
 msgid "How loud the movies play: the intros and the story cartoons."
 msgstr ""
 
-#: src/options/options_settings.cpp:1676
+#: src/options/options_settings.cpp:1688
 #, fuzzy
 msgid "Output"
 msgstr "Uscita"
 
-#: src/options/options_settings.cpp:1677 launcher/settings_page.cpp:532
+#: src/options/options_settings.cpp:1689 launcher/settings_page.cpp:532
 #, fuzzy
 msgid "Controls"
 msgstr "Comandi"
 
-#: src/options/options_settings.cpp:1678
+#: src/options/options_settings.cpp:1690
 #, fuzzy
 msgid "Gameplay"
 msgstr "Gioco"
 
-#: src/options/options_settings.cpp:1679
+#: src/options/options_settings.cpp:1691
 #, fuzzy
 msgid "Language"
 msgstr "Lingua"
 
-#: src/options/options_settings.cpp:1682
+#: src/options/options_settings.cpp:1694
 #, fuzzy
 msgid "Accessibility"
 msgstr "Accessibilità"
 
-#: src/options/options_settings.cpp:1683
+#: src/options/options_settings.cpp:1695
 #, fuzzy
 msgid "Colour Blindness"
 msgstr "Daltonismo"
 
-#: src/options/options_settings.cpp:1684
+#: src/options/options_settings.cpp:1696
 #, fuzzy
 msgid "Visual Sensitivity"
 msgstr "Sensibilità visiva"
 
-#: src/options/options_settings.cpp:1685
+#: src/options/options_settings.cpp:1697
 #, fuzzy
 msgid "Motion"
 msgstr "Movimento"
 
-#: src/options/options_settings.cpp:1686
+#: src/options/options_settings.cpp:1698
 #, fuzzy
 msgid "Subtitles"
 msgstr "Sottotitoli"
 
-#: src/options/options_settings.cpp:1733 launcher/main.cpp:953
+#: src/options/options_settings.cpp:1745 launcher/main.cpp:953
 #, fuzzy
 msgid "None"
 msgstr "Nessuno"
 
-#: src/options/options_settings.cpp:1755
+#: src/options/options_settings.cpp:1767
 #, fuzzy
 msgid "Move Up"
 msgstr "Su"
 
-#: src/options/options_settings.cpp:1755
+#: src/options/options_settings.cpp:1767
 #, fuzzy
 msgid "Move Down"
 msgstr "Giù"
 
-#: src/options/options_settings.cpp:1755
+#: src/options/options_settings.cpp:1767
 #, fuzzy
 msgid "Move Left"
 msgstr "Sinistra"
 
-#: src/options/options_settings.cpp:1755
+#: src/options/options_settings.cpp:1767
 #, fuzzy
 msgid "Move Right"
 msgstr "Destra"
 
-#: src/options/options_settings.cpp:1755
+#: src/options/options_settings.cpp:1767
 #, fuzzy
 msgid "Walk (Hold)"
 msgstr "Cammina (tieni)"
 
-#: src/options/options_settings.cpp:1756
+#: src/options/options_settings.cpp:1768
 #, fuzzy
 msgid "Spin"
 msgstr "Rotazione"
 
-#: src/options/options_settings.cpp:1756
+#: src/options/options_settings.cpp:1768
 #, fuzzy
 msgid "Jump"
 msgstr "Salto"
 
-#: src/options/options_settings.cpp:1756
+#: src/options/options_settings.cpp:1768
 #, fuzzy
 msgid "Light Attack"
 msgstr "Attacco leggero"
 
-#: src/options/options_settings.cpp:1756
+#: src/options/options_settings.cpp:1768
 #, fuzzy
 msgid "Heavy Attack"
 msgstr "Attacco pesante"
 
-#: src/options/options_settings.cpp:1756
+#: src/options/options_settings.cpp:1768
 #, fuzzy
 msgid "Block (Hold)"
 msgstr "Parata (tieni)"
 
-#: src/options/options_settings.cpp:1757
+#: src/options/options_settings.cpp:1769
 #, fuzzy
 msgid "Jack / Use"
 msgstr "Crasha / Usa"
 
-#: src/options/options_settings.cpp:1757
+#: src/options/options_settings.cpp:1769
 #, fuzzy
 msgid "Titan Special Attack"
 msgstr "Attacco speciale titano"
 
-#: src/options/options_settings.cpp:1757
+#: src/options/options_settings.cpp:1769
 #, fuzzy
 msgid "Pocket / Unpocket"
 msgstr "In tasca / Fuori"
 
-#: src/options/options_settings.cpp:1757
+#: src/options/options_settings.cpp:1769
 #, fuzzy
 msgid "Map"
 msgstr "Mappa"
 
-#: src/options/options_settings.cpp:1758
+#: src/options/options_settings.cpp:1770
 #, fuzzy
 msgid "Menu: Confirm"
 msgstr "Menu: conferma"
 
-#: src/options/options_settings.cpp:1758
+#: src/options/options_settings.cpp:1770
 #, fuzzy
 msgid "Menu: Back"
 msgstr "Menu: indietro"
 
-#: src/options/options_settings.cpp:1758
+#: src/options/options_settings.cpp:1770
 #, fuzzy
 msgid "Menu: Previous Tab"
 msgstr "Menu: scheda precedente"
 
-#: src/options/options_settings.cpp:1758
+#: src/options/options_settings.cpp:1770
 #, fuzzy
 msgid "Menu: Next Tab"
 msgstr "Menu: scheda successiva"
 
-#: src/options/options_settings.cpp:1759
+#: src/options/options_settings.cpp:1771
 #, fuzzy
 msgid "Menu: X Action"
 msgstr "Menu: azione X"
 
-#: src/options/options_settings.cpp:1759
+#: src/options/options_settings.cpp:1771
 #, fuzzy
 msgid "Menu: Y Action"
 msgstr "Menu: azione Y"
 
-#: src/options/options_settings.cpp:1759
+#: src/options/options_settings.cpp:1771
 #, fuzzy
 msgid "D-pad Up"
 msgstr "Croce direzionale su"
 
-#: src/options/options_settings.cpp:1759
+#: src/options/options_settings.cpp:1771
 #, fuzzy
 msgid "D-pad Down"
 msgstr "Croce direzionale giù"
 
-#: src/options/options_settings.cpp:1759
+#: src/options/options_settings.cpp:1771
 #, fuzzy
 msgid "D-pad Left"
 msgstr "Croce direzionale sinistra"
 
-#: src/options/options_settings.cpp:1760
+#: src/options/options_settings.cpp:1772
 #, fuzzy
 msgid "D-pad Right"
 msgstr "Croce direzionale destra"
 
-#: src/options/options_settings.cpp:1760
+#: src/options/options_settings.cpp:1772
 #, fuzzy
 msgid "Right Stick Up"
 msgstr "Levetta destra su"
 
-#: src/options/options_settings.cpp:1760
+#: src/options/options_settings.cpp:1772
 #, fuzzy
 msgid "Right Stick Down"
 msgstr "Levetta destra giù"
 
-#: src/options/options_settings.cpp:1760
+#: src/options/options_settings.cpp:1772
 #, fuzzy
 msgid "Right Stick Left"
 msgstr "Levetta destra sinistra"
 
-#: src/options/options_settings.cpp:1761
+#: src/options/options_settings.cpp:1773
 #, fuzzy
 msgid "Right Stick Right"
 msgstr "Levetta destra destra"
 
-#: src/options/options_settings.cpp:1761
+#: src/options/options_settings.cpp:1773
 #, fuzzy
 msgid "Left Bumper"
 msgstr "Dorsale sinistro"
 
-#: src/options/options_settings.cpp:1761
+#: src/options/options_settings.cpp:1773
 #, fuzzy
 msgid "Left Stick Click"
 msgstr "Clic levetta sinistra"
 
-#: src/options/options_settings.cpp:1761
+#: src/options/options_settings.cpp:1773
 #, fuzzy
 msgid "Right Stick Click"
 msgstr "Clic levetta destra"

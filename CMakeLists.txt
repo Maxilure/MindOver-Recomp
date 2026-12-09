@@ -358,6 +358,7 @@ set(CRASHMOM_SHADER_INCLUDES
     src/native/shaders/dof_params.glsl
     src/native/shaders/lighting.glsl
     src/native/shaders/palette.glsl
+    src/native/shaders/movie_sides.glsl
 )
 set(_shader_headers)
 foreach(_shader ${CRASHMOM_SHADERS})

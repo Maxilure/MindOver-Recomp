@@ -42,9 +42,14 @@ void main() {
   // movie's corners (its uv 0..1) go to the picture's corners, and the uv is
   // cropped top and bottom by the wide factor so nothing is stretched (the
   // movie zoomed in until it covers the width). bink.frag blurs and darkens it.
+  // AURORA (screen_size.w = 2, 2026-12-09): the same whole-picture quad, uv
+  // left as the picture's 0..1: across, only the side matters; down, the
+  // movie fills the picture's height, so the picture's v IS the movie's v.
   if (params.screen_size.w > 0.5) {
     clip = in_uv * 2.0 - 1.0;
-    out_uv = vec2(in_uv.x, 0.5 + (in_uv.y - 0.5) / params.screen_size.z);
+    out_uv = params.screen_size.w > 1.5
+                 ? in_uv
+                 : vec2(in_uv.x, 0.5 + (in_uv.y - 0.5) / params.screen_size.z);
   }
   out_clip_x = clip.x;
   gl_Position = vec4(clip, in_position.z, 1.0);
