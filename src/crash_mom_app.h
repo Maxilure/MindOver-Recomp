@@ -48,6 +48,7 @@
 #include "audio_trace.h"
 #include "subtitles/subtitles.h"
 #include "subtitles/voice_trace.h"
+#include "players/dummy_menu.h"
 #include "cheats/cheat_menu.h"
 #include "cheats/free_camera.h"
 #include "debug_frame_capture.h"
@@ -261,6 +262,10 @@ class CrashMomApp : public rex::ReXApp {
                           "Open / close the Cheats menu (level ups, mojo, god mode, game speed, "
                           "free camera; for testing)",
                           [] { cheat_menu::Toggle(); });
+    // The Dummy Players window (players/dummy_menu.h): Tools menu, no key.
+    rex::ui::RegisterBind("bind_dummy_players", "" /* Tools menu */,
+                          "Open / close the Dummy Players window (fake controllers for co-op tests)",
+                          [] { dummy_menu::Toggle(); });
     // The Controls menu (input/controls_menu.h), keyboard + mouse keys: Tools menu.
     rex::ui::RegisterBind("bind_controls_menu", "" /* Tools menu (was F6) */,
                           "Open / close the Controls menu (keyboard and mouse keys)",
@@ -459,6 +464,8 @@ class CrashMomApp : public rex::ReXApp {
     controls_menu::Create(drawer);
     // F5: the Cheats menu (cheats/cheat_menu.h), closed at first.
     cheat_menu::Create(drawer);
+    // The Dummy Players window (players/dummy_menu.h), closed at first.
+    dummy_menu::Create(drawer);
     // F1: the Tools menu (ui/tools_menu.h), closed at first.
     tools_menu::Create(drawer);
     // The save library's rename / delete box (saves/save_library.h).

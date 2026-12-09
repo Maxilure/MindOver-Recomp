@@ -79,6 +79,11 @@ constexpr Tool kTools[] = {
      "to user/saves/Deleted saves, never really deleted.",
      true},
 
+    {"Testing", "Dummy players...", "bind_dummy_players", "F5 (was in Cheats)",
+     "Fake controllers 2-4 for testing co-op alone: how many (needs a restart),\n"
+     "who each plays as, follow / copy a player, buttons and a stick pad.\n"
+     "Not a cheat: achievements are untouched.",
+     true},
     {"Testing", "Mark this spot (for a test replay)", "bind_mark_spot", "-",
      "Writes a mark with every player's position into this session's input\n"
      "recording (user/logs/<session>-inputs.txt), so a moment (a rope, a climb)\n"
