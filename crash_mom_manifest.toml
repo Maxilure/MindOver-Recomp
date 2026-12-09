@@ -2384,3 +2384,15 @@ registers = ["r10"]
 address = 0x822F2B98
 name = "CrashMomStatePropCullBox"
 registers = ["r31", "r1"]
+
+# SEE-THROUGH CHARACTER PARTS (src/game_bugs/glass_depth_pass.cpp, flag
+# fix_glass_depth_pass; findings/61 s.5). CCharacterObject slot 6 sub_822AFE80:
+# r29 = 1 when the character's +5648 blend is 0 (0x822AFEB8-0x822AFEC8), then
+# 0x822AFEE4 `clrlwi r9,r29,24` + bne skips SetCullMode(3) = no depth-only
+# pass for its see-through pieces (a Stinky's helmet breaks into triangles).
+# r29 is overwritten at 0x822AFEE8 (mr r29,r3), so it is read only here.
+# Checked with xexdis.
+[[entrypoint.midasm_hook]]
+address = 0x822AFEE4
+name = "CrashMomGlassDepthPass"
+registers = ["r29"]

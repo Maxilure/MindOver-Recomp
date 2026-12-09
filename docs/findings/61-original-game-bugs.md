@@ -11,6 +11,8 @@ original behaviour can still be compared. Code: `src/game_bugs/`.
 | Spike's jacking sound plays twice | `fix_spike_jack_sound` | 1 |
 | A new hint line cuts off the one being spoken | `fix_speech_cut_off` | 2 |
 | Coco's wrench swings out of her hand | `fix_held_props` | 3 |
+| Buried mojo orbs blink when another one appears | `fix_buried_fade` | 4 |
+| A Stinky's glass helmet breaks into triangle patches | `fix_glass_depth_pass` | 5 |
 
 ## 1. Spike's jacking sound plays twice
 
@@ -290,3 +292,62 @@ the picture's edge is a suspect.
 draw (object, fade, speed, position), the buried fade steps, the
 underground slots, and the orbs' palette animation (ruled out: its time
 only loops).
+
+## 5. A Stinky's glass helmet breaks into triangle patches
+
+The Stinky titans wear a big glass helmet. On enemy Stinkies and the
+Stinkies in cutscenes, the glass shows uneven patches: lighter and darker
+triangles, and the back of the dome smeared over the face inside. It is
+most visible in cutscene close-ups. The Stinky a player rides has a clean
+helmet. The emulated renderer shows the same, so it is in the original
+game.
+
+![The same frozen frame, without and with the fix](../images/stinky-helmet-depth-pass.jpg)
+
+### How see-through character parts are drawn
+
+* The helmet is a two-sided, alpha-blended mesh (972 indices, lit simple
+  material) that also writes depth. Drawn in one pass, whether a pixel
+  shows the dome's front, its back or both depends on the order of its
+  triangles.
+* See-through pieces wait in the `TranslucentTraversal` (vtable
+  `0x8200D658`; entries added by slot 6 `sub_823AD538`). Each entry keeps
+  the context's cull mode from the moment it was added (entry +92, top two
+  bits, read through context slot 57) and a fade (+89, x 1/64).
+* The traversal's draw (around `0x823AD370`) first draws an entry with
+  colour writes off (context slot 58) when that cull mode is 3, or when its
+  fade is between 0 and 1. That depth-only pass leaves the nearest surface
+  in the depth buffer, and the real pass then shows only that surface: a
+  clean dome.
+* The character draw, `CCharacterObject` slot 6 (`sub_822AFE80`, vtable
+  `0x82041734`), sets cull mode 3 around its pieces only when the
+  character's float +5648 is not 0 (`0x822AFEB4`-`0x822AFF08`). The
+  character render behaviour's Update (`sub_821858C0`, setter
+  `sub_822AFC30`) writes that float from the behaviour's +228 / +236: the
+  jacked look, 1 on a titan a player rides and 0 on enemies and cutscene
+  actors.
+
+So only a ridden titan's see-through parts get the depth-only pass.
+
+### How it was found
+
+A PDDI trace of one frame with two Stinkies: the ridden one's helmet was
+drawn twice (colour writes off, then on), the enemy's once. The
+translucent list's debug dump (`translucent_sort.cpp`, now also printing
++89 / +92 / +96) showed +92 = `C0000000` for the ridden helmet and 0 for
+the enemy's. The only `SetCullMode(3)` calls came from `0x822AFF0C`.
+
+### The fix
+
+`src/game_bugs/glass_depth_pass.cpp` (setting `fix_glass_depth_pass`, on
+by default): the midasm hook `CrashMomGlassDepthPass` at `0x822AFEE4`
+clears r29 (the "blend is 0" flag) so every character's see-through pieces
+get the depth-only pass, as a ridden titan's already do.
+
+Tested with the game frozen and the free camera placed in front of an
+enemy Stinky (`cheat freecam_face last <distance> <height> <look height>`,
+new for close-ups): the setting switched live, the dome turns from patches
+into one smooth surface (2,876 pixels differ at the closest angle). On
+Wumpa Island (Crash, Coco, the island) the setting changes nothing: two
+photos with the same setting differ in the same moving leaves.
+

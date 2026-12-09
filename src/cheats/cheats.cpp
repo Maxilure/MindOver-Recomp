@@ -941,6 +941,17 @@ bool DebugCommand(std::string_view command) {
   else if (verb == "freecam") free_camera::SetEnabled(on);
   else if (verb == "freecam_keys") free_camera::SetKeysMoveCamera(on);
   else if (verb == "freecam_reset") free_camera::ResetToGameCamera();
+  else if (verb == "freecam_face") {
+    // freecam_face <actor hex | last> [distance 3] [height 2] [look height = height]:
+    // a close-up of an actor (negative distance = from behind).
+    std::istringstream words(std::string(original.substr(original.find("freecam_face") + 12)));
+    std::string who;
+    float distance = 3.0f, height = 2.0f, look_height = -1e9f;
+    words >> who >> distance >> height >> look_height;
+    if (look_height < -1e8f) look_height = height;
+    const uint32_t actor = who == "last" ? spawn::LastSpawned() : uint32_t(std::strtoul(who.c_str(), nullptr, 16));
+    if (!free_camera::PlaceFacing(actor, distance, height, look_height)) return false;
+  }
   else if (verb == "platform") {
     // platform <actor hex | last> <NEXT_WAIT_POINT | PAUSE | CONTINUE | ...> (spawn.h)
     std::istringstream words(std::string(original.substr(original.find("platform") + 8)));

@@ -106,6 +106,12 @@ and put back when an update fails).
 
 **Fixes**
 
+- **Clean glass helmets on every Stinky.** Enemy Stinkies and the Stinkies
+  in cutscenes had patchy helmets: the glass broke into lighter and darker
+  triangles. A bug of the original game: only the Stinky a player rides got
+  the extra drawing step that keeps the glass one smooth surface. Every
+  character gets it now. `fix_glass_depth_pass = false` in `settings.toml`
+  brings the old look back.
 - **No more tripping on bumpy slopes above 30 fps.** Running down uneven
   ground at a high frame rate, Crash kept dropping into his fall animation for
   a split second. The game remembers which triangle of the ground it is
