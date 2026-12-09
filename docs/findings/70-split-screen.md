@@ -85,8 +85,11 @@ The HUD Size setting (findings/53) already draws each player's corner pieces
 (portrait, health, mojo count, combo meter, counter prompt, their texts)
 through one extra matrix: shrunk toward that player's screen corner. In split
 screen `hud_scale::CornerMove` adds the view: shrink by HUD Size x the view's
-share (`split_screen::HudScaleFor`: 70 % in a half, which is still full
-height; 50 % in a quarter), then move the screen corner onto the same corner
+share (`split_screen::HudScaleFor`: 90 % in a side-by-side half, which is
+still full height; 70 % in a quarter or a top / bottom band; at first 70 % /
+50 %, which with the default HUD Size of 80 % left a quarter's portrait about
+30 pixels tall at 720p; the four-player "at most 80 %" ceiling of HUD Size is
+not applied in split screen, since each player has a view of their own), then move the screen corner onto the same corner
 of the player's view (`x' = S (x - a) + b`, a = screen corner, b = view
 corner, in the 2D stack's output space). Player 3's corner (bottom left)
 lands at the bottom left of the centred bottom view. The views of this frame
@@ -922,3 +925,51 @@ elsewhere (not found yet).
 * Zones and streaming when players are far apart (zones near every player
   already run: findings/28 s.6).
 * The emulated renderer (split screen is off there).
+
+## 18. Four views: every frame dropped
+
+With four players the picture turned to one flat colour a second or two after
+the fourth view came on. The log said why: "frame N has too much immediate
+geometry (8.8 MB)". The native renderer uploads the whole frame's immediate
+vertices (skinned characters, particles, 2D) as ONE request into an upload
+pool whose pages were 8 MiB; each view draws every character again, so four
+views on Wumpa Island with four Crashes passed the page size and the frame was
+skipped. Pages are 32 MiB now (`native_renderer.cpp`, the vertex pool). Four
+views checked again: no warnings, each player's HUD in the screen's outer
+corner of their own quarter.
+
+## 19. Three players: the lone view's row
+
+With three players, players 1-2 share one row (two quarters) and player 3 has
+the other row alone. At first player 3 was a quarter in the middle of the
+bottom row with black on both sides: half of that row showed nothing. Two
+settings now (Options -> Gameplay):
+
+* `split_screen_three_view` "Three Players View": **Wide** (default: player
+  3's view covers the whole row as a 32:9 band, the same crop as the
+  two-player top / bottom halves, with the halves' wider lens), **Blurred
+  Sides** (the quarter in the middle; beside it the same view zoomed to the
+  row's width, blurred and darkened, the cutscene sides' look) or **Black
+  Sides** (the first layout).
+* `split_screen_three_alone` "Third Player's Row": **Bottom** (default) or
+  **Top** (players 1-2 at the bottom).
+
+One description serves everything: `split_screen::Layout` (read once per
+frame by the world draw) + `ViewArea` (where a view sits) + `ViewShape` (what
+part of its picture it shows: a side-by-side half, a band, or the whole
+picture at half size). The composing (`RenderTargets::ComposeViews`, now one
+loop over the views' shapes), the HUD corners (`HudScaleFor(shape)`), a mask's
+reticle limits (`ReticleRange`), the lens (crops widened, quarters not) and
+the mojo flight's camera all ask it. The blurred sides are drawn INTO THE FRAME
+right after the views are put together (`RenderTargets::DrawBlurredSides`,
+`shaders/split_sides.frag`: the saved 3rd view sampled, a colour-only 1x
+pass, one scissor per side), so the game's HUD and menus drawn afterwards sit
+on top. A first version drew them in the present pass, after everything:
+they covered the pause menu and Options where those reached the sides.
+Brightness 0.7 (0.5 at the view's edge): the cutscenes' 0.45 / 0.35 read as
+near black beside a busy game view.
+
+With the lone view on top, player 3's HUD keeps its bottom-left corner, so it
+sits at the bottom left of the top row; players 1-2's corners are at the top
+of the bottom row.
+

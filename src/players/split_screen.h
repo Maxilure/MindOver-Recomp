@@ -27,17 +27,41 @@ namespace split_screen {
 // Game main thread.
 bool DrawingExtraView();
 
+// THIS FRAME's arrangement of the views (settings read once per frame by the
+// world draw, so the picture, the HUD and the reticle agree within a frame).
+struct Layout {
+  bool stacked = false;    // 2 views: top / bottom (split_screen_layout 1), else side by side
+  int three = 0;           // 3 views, the lone one (split_screen_three_view): kThreeWide / kThreeBlurred / kThreeBlack
+  bool three_top = false;  // 3 views: the lone view on the TOP row (split_screen_three_alone 1), else the bottom
+};
+constexpr int kThreeWide = 0, kThreeBlurred = 1, kThreeBlack = 2;
+
+// What part of its own picture a view shows (each view is drawn as a whole
+// 16:9 picture, then put on the screen):
+//   kSideHalf -- the middle half of its WIDTH, full height (side by side);
+//   kBand     -- the middle half of its HEIGHT, full width (a 32:9 band: the
+//                top / bottom halves, and three players' wide lone view);
+//   kQuarter  -- the whole picture at half size.
+// The two crops (kSideHalf, kBand) see less of the world, so they get the
+// wider lens (split_screen_wider_view).
+enum class Shape { kSideHalf, kBand, kQuarter };
+
 // Where view `v` of `count` sits on the picture, in 0..1 (x right, y DOWN):
 //   2 views: left / right halves (full height), or with `stacked` (setting
 //            split_screen_layout = 1, "Top and Bottom") top / bottom halves
 //            (full width);
-//   3 views: top left, top right, and the 3rd CENTRED at the bottom;
+//   3 views: views 0-1 = quarters side by side on one row, view 2 alone on
+//            the other row (the bottom one, or the top with three_top): a
+//            band over the whole row (kThreeWide), or a quarter in the
+//            middle of it (kThreeBlurred: the renderer's present pass fills
+//            the sides with it blurred; kThreeBlack: black sides);
 //   4 views: quarters (top left, top right, bottom left, bottom right).
-// Shared by the renderer's composing (native/render_targets.cpp) and the
-// HUD's placement (ui/hud_scale.cpp), so both always agree.
-inline bool ViewArea(int count, int v, float& x0, float& y0, float& x1, float& y1, bool stacked = false) {
+// Shared by the renderer's composing (native/render_targets.cpp), the
+// present pass (native_renderer.cpp, blurred sides) and the HUD's placement
+// (ui/hud_scale.cpp), so they always agree.
+inline bool ViewArea(int count, int v, const Layout& l, float& x0, float& y0, float& x1, float& y1) {
   if (count < 2 || count > 4 || v < 0 || v >= count) return false;
-  if (count == 2 && stacked) {
+  if (count == 2 && l.stacked) {
     x0 = 0.0f, x1 = 1.0f, y0 = 0.5f * float(v), y1 = y0 + 0.5f;
     return true;
   }
@@ -45,21 +69,43 @@ inline bool ViewArea(int count, int v, float& x0, float& y0, float& x1, float& y
     x0 = 0.5f * float(v), x1 = x0 + 0.5f, y0 = 0.0f, y1 = 1.0f;
     return true;
   }
+  if (count == 3) {
+    const float pair_row = l.three_top ? 0.5f : 0.0f, lone_row = l.three_top ? 0.0f : 0.5f;
+    if (v < 2) {
+      x0 = 0.5f * float(v), y0 = pair_row;
+    } else if (l.three == kThreeWide) {
+      x0 = 0.0f, x1 = 1.0f, y0 = lone_row, y1 = lone_row + 0.5f;
+      return true;
+    } else {
+      x0 = 0.25f, y0 = lone_row;  // the 3rd player's view in the middle of its row
+    }
+    x1 = x0 + 0.5f, y1 = y0 + 0.5f;
+    return true;
+  }
   x0 = 0.5f * float(v & 1), y0 = 0.5f * float(v >> 1);
-  if (count == 3 && v == 2) x0 = 0.25f;  // the 3rd player's view in the middle
   x1 = x0 + 0.5f, y1 = y0 + 0.5f;
   return true;
 }
+inline Shape ViewShape(int count, int v, const Layout& l) {
+  if (count == 2) return l.stacked ? Shape::kBand : Shape::kSideHalf;
+  if (count == 3 && v == 2 && l.three == kThreeWide) return Shape::kBand;
+  return Shape::kQuarter;
+}
 
 // How big a player's HUD is in their view, times the HUD Size setting: a
-// side-by-side half is still full height (70 %); a top / bottom half is half
-// height like a quarter (50 %).
-inline float HudScaleFor(int count, bool stacked = false) { return count == 2 && !stacked ? 0.7f : 0.5f; }
+// side-by-side half is still full height (90 %: only its width is halved,
+// and the corner pieces take about a third of it); a band or a quarter is
+// half height (70 %). 2026-12-09: was 70 % / 50 %, which with
+// the default HUD Size (80 %) left 40 % of the original in a quarter: the
+// portrait about 30 pixels tall at 720p, hard to read from a couch. Each
+// player has their own view, so the four-player ceiling of hud_scale.h does
+// not apply on top of this (hud_scale::Scale).
+inline float HudScaleFor(Shape shape) { return shape == Shape::kSideHalf ? 0.9f : 0.7f; }
 
-// THIS FRAME's two views are top / bottom (split_screen_layout = 1, read once
-// per frame by the world draw so the picture, HUD and reticle agree). Game
-// main thread.
-bool TwoViewsStacked();
+// THIS FRAME's layout (above). Game main thread.
+const Layout& CurrentLayout();
+// Player p's view's shape this frame; false when p has no view.
+bool ShapeOfPlayer(int player, Shape& shape);
 
 // THIS FRAME's views (set by the world draw, read by the HUD drawn after it):
 // how many (0 = no split screen this frame) and player p's view area, false
@@ -84,8 +130,8 @@ float HoldJumpHeight(int p, float y);
 bool CameraDirectionOf(int p, float out[3]);
 // The canvas range (640 x 480 reticle canvas, y up) a player's reticle must
 // stay in so it stays inside their view (side-by-side halves show the middle
-// half of their picture's width, top / bottom halves the middle half of its
-// height); false = no limit. (input/mouse_reticle.cpp)
+// half of their picture's width, bands (top / bottom halves, three players'
+// wide view) the middle half of its height); false = no limit (quarters). (input/mouse_reticle.cpp)
 bool ReticleRange(int player, float& x_min, float& x_max, float& y_min, float& y_max);
 // While the volume camera runs for one player (split screen: once per
 // player per frame), that player (0-3), else -1. Every player's camera

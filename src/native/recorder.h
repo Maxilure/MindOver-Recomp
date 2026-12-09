@@ -60,6 +60,7 @@ bool Recording();
 // SPLIT SCREEN (frame.h ViewCommand): the view `view` of the world just ended
 // (compose = false: save its picture), or the last of `count` views did
 // (compose = true: put them all on the bound colour surface). Main thread.
-void MarkView(bool compose, int view, int count, bool stacked = false);  // stacked: 2 views top / bottom
+// stacked: 2 views top / bottom; three / three_top: 3 views' lone view (split_screen::Layout)
+void MarkView(bool compose, int view, int count, bool stacked = false, uint8_t three = 0, bool three_top = false);
 
 }  // namespace native::recorder

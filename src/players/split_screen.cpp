@@ -72,11 +72,33 @@ REXCVAR_DEFINE_DOUBLE(split_screen_wider_view, 1.5, "CrashMoM",
 // 1 = top and bottom (each half the middle half of its picture's HEIGHT, full
 // width: a 32:9 band). Both are crops of the same picture, so the game's lens
 // and HUD maths stay the same; the halves' wider lens above applies to both.
-// Read once per frame by the world draw (g_stacked) so the composed picture,
+// Read once per frame by the world draw (g_layout) so the composed picture,
 // the HUD corners and the reticle limits agree within a frame. 3-4 players:
 // quarters either way. Options -> Gameplay "Two Players View".
 REXCVAR_DEFINE_INT32(split_screen_layout, 0, "CrashMoM",
                      "Split screen with two players: 0 = side by side, 1 = top and bottom")
+    .range(0, 1);
+// THREE PLAYERS (2026-12-09, a player's request: "three players: how does
+// the third screen look?"): players 1-2 share one row (two quarters), player
+// 3 has the other row alone. Until then player 3 was a quarter in the middle
+// of the bottom row with black on both sides. Now a choice:
+//   0 WIDE (default): player 3's view covers the whole row, a 32:9 band like
+//     the top / bottom halves of two players (the middle half of its
+//     picture's height, the halves' wider lens);
+//   1 BLURRED SIDES: the quarter in the middle, the sides filled with it
+//     zoomed, blurred and darkened (the look of the cutscenes' blurred sides,
+//     movie_sides.glsl; drawn by the native renderer's present pass);
+//   2 BLACK SIDES: the quarter in the middle, black beside it (the first
+//     layout).
+// split_screen_three_alone: which row player 3's view takes: 0 the bottom
+// (players 1-2 on top), 1 the top (players 1-2 at the bottom).
+// Options -> Gameplay "Three Players View" / "Third Player's Row".
+REXCVAR_DEFINE_INT32(split_screen_three_view, 0, "CrashMoM",
+                     "Split screen with three players, the lone view: 0 = wide (whole row), 1 = centred with "
+                     "blurred sides, 2 = centred with black sides")
+    .range(0, 2);
+REXCVAR_DEFINE_INT32(split_screen_three_alone, 0, "CrashMoM",
+                     "Split screen with three players: the third player's view on 0 = the bottom row, 1 = the top row")
     .range(0, 1);
 
 namespace split_screen {
@@ -92,7 +114,7 @@ bool g_extra_view = false;
 // This frame's views: how many, and which player each one shows.
 int g_view_count = 0;
 int g_view_player[4] = {-1, -1, -1, -1};
-bool g_stacked = false;  // this frame's two views are top / bottom (split_screen_layout)
+Layout g_layout;  // this frame's arrangement (split_screen_layout / _three_view / _three_alone)
 
 
 uint8_t* Guest(uint32_t a) { return rex::system::kernel_memory()->TranslateVirtual<uint8_t*>(a); }
@@ -298,7 +320,19 @@ int CameraPositions(float out[4][3], int* who) {
 
 bool ViewOfPlayer(int player, float& x0, float& y0, float& x1, float& y1) {
   for (int v = 0; v < g_view_count; ++v) {
-    if (g_view_player[v] == player) return ViewArea(g_view_count, v, x0, y0, x1, y1, g_stacked);
+    if (g_view_player[v] == player) return ViewArea(g_view_count, v, g_layout, x0, y0, x1, y1);
+  }
+  return false;
+}
+
+const Layout& CurrentLayout() { return g_layout; }
+
+bool ShapeOfPlayer(int player, Shape& shape) {
+  for (int v = 0; v < g_view_count; ++v) {
+    if (g_view_player[v] == player) {
+      shape = ViewShape(g_view_count, v, g_layout);
+      return true;
+    }
   }
   return false;
 }
@@ -627,7 +661,9 @@ void SplitScreenMojoFlightCamera(PPCRegister& r22, PPCRegister& r23, PPCRegister
   for (int i = 0; i < 9; ++i) WriteFloat(g_flight_camera + kPosition + 4 * i, c.view[i]);
   // The lens it's drawn with: the halves' wider one (split_screen_wider_view),
   // so the portrait aim (more_players_hud.cpp) lands where the half shows it.
-  const double widen = g_view_count == 2 ? REXCVAR_GET(split_screen_wider_view) : 1.0;
+  Shape shape = Shape::kQuarter;
+  const double widen =
+      ShapeOfPlayer(p, shape) && shape != Shape::kQuarter ? REXCVAR_GET(split_screen_wider_view) : 1.0;
   const float fov = ReadFloat(g_flight_camera + 16);
   if (widen > 1.0001 && fov > 0.1f && fov < 2.8f) {
     WriteFloat(g_flight_camera + 16, float(2.0 * std::atan(widen * std::tan(0.5 * double(fov)))));
@@ -733,7 +769,9 @@ extern "C" REX_FUNC(sub_822B37D0) {
     REXLOG_INFO("Split screen: {} views (manager {:08X}, camera {:08X})", count, manager, camera);
   }
   g_view_count = count;
-  g_stacked = count == 2 && REXCVAR_GET(split_screen_layout) == 1;
+  g_layout.stacked = count == 2 && REXCVAR_GET(split_screen_layout) == 1;
+  g_layout.three = std::clamp(int(REXCVAR_GET(split_screen_three_view)), 0, 2);
+  g_layout.three_top = REXCVAR_GET(split_screen_three_alone) == 1;
   for (int v = 0; v < 4; ++v) g_view_player[v] = v < count ? players[v] : -1;
   for (int v = 0; v < count; ++v) {
     // This view's camera: the player's own (the volume camera run for them
@@ -777,7 +815,9 @@ extern "C" REX_FUNC(sub_822B37D0) {
     // This player's lens (THE LENS PER PLAYER, above).
     uint32_t lens_before[2] = {};
     const bool own_lens = g_settings && own.lens_valid && own.view_frame == g_camera_frame;
-    const double widen = count == 2 ? REXCVAR_GET(split_screen_wider_view) : 1.0;
+    // (the crops: halves and three players' wide band; quarters show the whole picture)
+    const double widen =
+        ViewShape(count, v, g_layout) != Shape::kQuarter ? REXCVAR_GET(split_screen_wider_view) : 1.0;
     const bool lens = own_lens || (g_settings && widen > 1.0001);
     if (lens) {
       lens_before[0] = Read32(g_settings + 4), lens_before[1] = Read32(g_settings + 0xC);
@@ -843,7 +883,8 @@ extern "C" REX_FUNC(sub_822B37D0) {
     g_drawing_player = -1;
     g_view_zone = 0;
     g_extra_view = false;
-    native::recorder::MarkView(v == count - 1, v, count, g_stacked);
+    native::recorder::MarkView(v == count - 1, v, count, g_layout.stacked, uint8_t(g_layout.three),
+                               g_layout.three_top);
   }
   // The game's own camera back (rebuilt on its next use).
   for (int i = 0; i < 9; ++i) WriteFloat(camera + kPosition + 4 * i, saved[i]);
@@ -2313,12 +2354,15 @@ int AimPlayerOf(PPCContext& ctx, uint8_t* base, uint32_t object) {
 
 bool ReticleRange(int player, float& x_min, float& x_max, float& y_min, float& y_max) {
   float vx0, vy0, vx1, vy1;
-  if (g_view_count != 2 || !ViewOfPlayer(player, vx0, vy0, vx1, vy1)) return false;
+  Shape shape = Shape::kQuarter;
+  if (!ViewOfPlayer(player, vx0, vy0, vx1, vy1) || !ShapeOfPlayer(player, shape) || shape == Shape::kQuarter) {
+    return false;
+  }
   // The canvas is drawn 4:3 in the middle of the 1280 x 720 picture: screen
   // x = 160 + 1.5 x, screen y = 720 - 1.5 y (findings/30).
   x_min = 0.0f, x_max = 640.0f, y_min = 0.0f, y_max = 480.0f;
-  if (g_stacked) {
-    // A top / bottom half shows picture y 0.25 .. 0.75 (720 tall).
+  if (shape == Shape::kBand) {
+    // A band (top / bottom half, three players' wide view) shows picture y 0.25 .. 0.75 (720 tall).
     y_min = (720.0f - 0.75f * 720.0f) / 1.5f;
     y_max = (720.0f - 0.25f * 720.0f) / 1.5f;
   } else {
@@ -2329,7 +2373,6 @@ bool ReticleRange(int player, float& x_min, float& x_max, float& y_min, float& y
   return true;
 }
 
-bool TwoViewsStacked() { return g_stacked; }
 }  // namespace split_screen
 
 // The reticle's drawing (sub_822AD4D0, r3 = the aim object + 28: how

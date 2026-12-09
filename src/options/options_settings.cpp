@@ -1234,7 +1234,7 @@ std::vector<Row> GameplayRows() {
   NeedsNative(split_screen);
   // TWO PLAYERS' VIEW (2026-12-03, players/split_screen.cpp split_screen_layout):
   // side by side (the first layout) or top and bottom. Only matters with split
-  // screen on (greyed otherwise); 3-4 players always get quarters.
+  // screen on (greyed otherwise); 3 players: the rows below, 4: quarters.
   Row split_layout;
   split_layout.label = tr(u"Two Players View");
   split_layout.values = [](Env&) {
@@ -1285,6 +1285,35 @@ std::vector<Row> GameplayRows() {
                   : std::u16string(tr(u"Each player's half sees more of the world around them (a wider lens)."));
   };
   split_lens.unavailable = split_layout.unavailable;
+  // THREE PLAYERS (2026-12-09, players/split_screen.cpp split_screen_three_view /
+  // split_screen_three_alone): players 1-2 share a row, player 3 has the other
+  // one alone: over the whole row, or a quarter in its middle with blurred or
+  // black sides; and which row that is.
+  Row split_three;
+  split_three.label = tr(u"Three Players View");
+  split_three.values = [](Env&) {
+    return std::vector<std::u16string>{tr(u"Wide"), tr(u"Blurred Sides"), tr(u"Black Sides")};
+  };
+  split_three.get = [](Env&) { return std::clamp(int(rex::cvar::Query<int32_t>("split_screen_three_view")), 0, 2); };
+  split_three.set = [](Env&, int i) { SetFlag("split_screen_three_view", std::to_string(i)); };
+  split_three.describe = [](Env&, int i) -> std::u16string {
+    if (i == 0) return tr(u"With three players, the third player's view stretches across its whole row: a wide view.");
+    if (i == 1) {
+      return tr(u"With three players, the third player's view is as big as the others, with its own picture blurred beside it.");
+    }
+    return tr(u"With three players, the third player's view is as big as the others, with black beside it.");
+  };
+  split_three.unavailable = split_layout.unavailable;
+  Row split_three_row;
+  split_three_row.label = tr(u"Third Player's Row");
+  split_three_row.values = [](Env&) { return std::vector<std::u16string>{tr(u"Bottom"), tr(u"Top")}; };
+  split_three_row.get = [](Env&) { return std::clamp(int(rex::cvar::Query<int32_t>("split_screen_three_alone")), 0, 1); };
+  split_three_row.set = [](Env&, int i) { SetFlag("split_screen_three_alone", std::to_string(i)); };
+  split_three_row.describe = [](Env&, int i) -> std::u16string {
+    return i == 0 ? std::u16string(tr(u"With three players, players 1 and 2 share the top of the screen, player 3 has the bottom."))
+                  : std::u16string(tr(u"With three players, player 3 has the top of the screen, players 1 and 2 share the bottom."));
+  };
+  split_three_row.unavailable = split_layout.unavailable;
   // Co-op first (the camera rows were a tab of their own until 2026-10-24:
   // both only matter with partners), then spinning.
   return {Heading(tr(u"Co-op")),
@@ -1296,6 +1325,8 @@ std::vector<Row> GameplayRows() {
           split_screen,
           split_layout,
           split_lens,
+          split_three,
+          split_three_row,
           Heading(tr(u"Spinning")),
           simple_spinning,
           keep_spinning};

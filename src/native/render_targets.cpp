@@ -53,6 +53,13 @@ constexpr uint32_t kDepthCopyFs[] =
 constexpr uint32_t kDepthCopySingleFs[] =
 #include "depth_copy_single.frag.h"
     ;
+// Split screen, three players' blurred sides (shaders/split_sides.frag).
+constexpr uint32_t kSplitSidesFs[] =
+#include "split_sides.frag.h"
+    ;
+struct SplitSidesParams {  // = SidesPush in split_sides.frag
+  float frame_width, row_top, row_height, view_left, view_right;
+};
 
 // Push constants of the depth copy (shaders/depth_copy.frag): xy = source
 // pixel minus destination pixel, z = the Vulkan sample to read.
@@ -173,6 +180,12 @@ RenderTargets::~RenderTargets() {
   if (copy_set_layout_) dfn.vkDestroyDescriptorSetLayout(device, copy_set_layout_, nullptr);
   if (copy_sampler_) dfn.vkDestroySampler(device, copy_sampler_, nullptr);
   if (copy_pass_) dfn.vkDestroyRenderPass(device, copy_pass_, nullptr);
+  if (sides_pipeline_) dfn.vkDestroyPipeline(device, sides_pipeline_, nullptr);
+  if (sides_layout_) dfn.vkDestroyPipelineLayout(device, sides_layout_, nullptr);
+  if (sides_pool_) dfn.vkDestroyDescriptorPool(device, sides_pool_, nullptr);
+  if (sides_set_layout_) dfn.vkDestroyDescriptorSetLayout(device, sides_set_layout_, nullptr);
+  if (sides_sampler_) dfn.vkDestroySampler(device, sides_sampler_, nullptr);
+  if (sides_pass_) dfn.vkDestroyRenderPass(device, sides_pass_, nullptr);
   if (allocator_) vmaDestroyAllocator(allocator_);
 }
 
@@ -267,6 +280,9 @@ bool RenderTargets::Initialize() {
   if (msaa_supported_ != VK_SAMPLE_COUNT_1_BIT && !CreateDepthCopyPipeline()) {
     REXLOG_WARN("NativeRenderer: no depth copy shader: surfaces drawn without MSAA");
     msaa_supported_ = VK_SAMPLE_COUNT_1_BIT;
+  }
+  if (!CreateSidesPipeline()) {
+    REXLOG_WARN("NativeRenderer: no blurred-sides shader: split screen's three-player sides stay black");
   }
   int max_samples = 1;
   for (int n : {2, 4, 8}) {
@@ -422,6 +438,180 @@ bool RenderTargets::CreateDepthCopyPipeline() {
   }
   if (vs) dfn.vkDestroyShaderModule(device, vs, nullptr);
   return copy_pipeline_ != VK_NULL_HANDLE;
+}
+
+bool RenderTargets::CreateSidesPipeline() {
+  const VulkanDevice::Functions& dfn = device_->functions();
+  const VkDevice device = device_->device();
+  // The pass: a surface's colour alone (1x), loaded and stored, kept in
+  // COLOR_ATTACHMENT_OPTIMAL like the surfaces' own passes.
+  VkAttachmentDescription attachment{};
+  attachment.format = colour_format_;
+  attachment.samples = VK_SAMPLE_COUNT_1_BIT;
+  attachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+  attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+  attachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+  attachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+  attachment.initialLayout = attachment.finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+  const VkAttachmentReference ref{0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+  VkSubpassDescription subpass{};
+  subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+  subpass.colorAttachmentCount = 1;
+  subpass.pColorAttachments = &ref;
+  VkRenderPassCreateInfo pass_info{VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO};
+  pass_info.attachmentCount = 1;
+  pass_info.pAttachments = &attachment;
+  pass_info.subpassCount = 1;
+  pass_info.pSubpasses = &subpass;
+  if (dfn.vkCreateRenderPass(device, &pass_info, nullptr, &sides_pass_) != VK_SUCCESS) return false;
+  VkSamplerCreateInfo sampler_info{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+  sampler_info.magFilter = sampler_info.minFilter = VK_FILTER_LINEAR;
+  sampler_info.addressModeU = sampler_info.addressModeV = sampler_info.addressModeW =
+      VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+  if (dfn.vkCreateSampler(device, &sampler_info, nullptr, &sides_sampler_) != VK_SUCCESS) return false;
+  VkDescriptorSetLayoutBinding binding{};
+  binding.binding = 0;
+  binding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+  binding.descriptorCount = 1;
+  binding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+  VkDescriptorSetLayoutCreateInfo set_info{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+  set_info.bindingCount = 1;
+  set_info.pBindings = &binding;
+  if (dfn.vkCreateDescriptorSetLayout(device, &set_info, nullptr, &sides_set_layout_) != VK_SUCCESS) {
+    return false;
+  }
+  const VkDescriptorPoolSize pool_size{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 32};
+  VkDescriptorPoolCreateInfo pool_info{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+  pool_info.maxSets = 32;
+  pool_info.poolSizeCount = 1;
+  pool_info.pPoolSizes = &pool_size;
+  if (dfn.vkCreateDescriptorPool(device, &pool_info, nullptr, &sides_pool_) != VK_SUCCESS) return false;
+  const VkPushConstantRange push{VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(SplitSidesParams)};
+  VkPipelineLayoutCreateInfo layout_info{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+  layout_info.setLayoutCount = 1;
+  layout_info.pSetLayouts = &sides_set_layout_;
+  layout_info.pushConstantRangeCount = 1;
+  layout_info.pPushConstantRanges = &push;
+  if (dfn.vkCreatePipelineLayout(device, &layout_info, nullptr, &sides_layout_) != VK_SUCCESS) return false;
+  // depth_copy.vert's full-screen triangle; the scissor picks each side.
+  VkShaderModule vs = rex::ui::vulkan::util::CreateShaderModule(device_, kDepthCopyVs, sizeof(kDepthCopyVs));
+  VkShaderModule fs = rex::ui::vulkan::util::CreateShaderModule(device_, kSplitSidesFs, sizeof(kSplitSidesFs));
+  if (vs && fs) {
+    VkPipelineShaderStageCreateInfo stages[2]{};
+    for (uint32_t i = 0; i < 2; ++i) {
+      stages[i].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+      stages[i].stage = i == 0 ? VK_SHADER_STAGE_VERTEX_BIT : VK_SHADER_STAGE_FRAGMENT_BIT;
+      stages[i].module = i == 0 ? vs : fs;
+      stages[i].pName = "main";
+    }
+    VkPipelineVertexInputStateCreateInfo vertex_input{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
+    VkPipelineInputAssemblyStateCreateInfo input_assembly{
+        VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
+    input_assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+    VkPipelineViewportStateCreateInfo viewport{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
+    viewport.viewportCount = 1;
+    viewport.scissorCount = 1;
+    VkPipelineRasterizationStateCreateInfo raster{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
+    raster.polygonMode = VK_POLYGON_MODE_FILL;
+    raster.cullMode = VK_CULL_MODE_NONE;
+    raster.lineWidth = 1.0f;
+    VkPipelineMultisampleStateCreateInfo multisample{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
+    multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+    VkPipelineColorBlendAttachmentState blend_attachment{};
+    blend_attachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
+                                      VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+    VkPipelineColorBlendStateCreateInfo blend{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
+    blend.attachmentCount = 1;
+    blend.pAttachments = &blend_attachment;
+    const VkDynamicState dynamic_states[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+    VkPipelineDynamicStateCreateInfo dynamic{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
+    dynamic.dynamicStateCount = 2;
+    dynamic.pDynamicStates = dynamic_states;
+    VkGraphicsPipelineCreateInfo info{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
+    info.stageCount = 2;
+    info.pStages = stages;
+    info.pVertexInputState = &vertex_input;
+    info.pInputAssemblyState = &input_assembly;
+    info.pViewportState = &viewport;
+    info.pRasterizationState = &raster;
+    info.pMultisampleState = &multisample;
+    info.pColorBlendState = &blend;
+    info.pDynamicState = &dynamic;
+    info.layout = sides_layout_;
+    info.renderPass = sides_pass_;
+    if (dfn.vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &info, nullptr, &sides_pipeline_) != VK_SUCCESS) {
+      sides_pipeline_ = VK_NULL_HANDLE;
+    }
+  }
+  if (fs) dfn.vkDestroyShaderModule(device, fs, nullptr);
+  if (vs) dfn.vkDestroyShaderModule(device, vs, nullptr);
+  return sides_pipeline_ != VK_NULL_HANDLE;
+}
+
+void RenderTargets::DrawBlurredSides(Image& out, Image& view, float row_top, float row_height,
+                                     float view_left, float view_right, VkCommandBuffer cmd) {
+  if (!sides_pipeline_ || out.samples != VK_SAMPLE_COUNT_1_BIT || view.samples != VK_SAMPLE_COUNT_1_BIT) {
+    return;  // (black sides)
+  }
+  const VulkanDevice::Functions& dfn = device_->functions();
+  const VkDevice device = device_->device();
+  if (sides_set_view_ != view.view) {
+    VkDescriptorSetAllocateInfo alloc{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+    alloc.descriptorPool = sides_pool_;
+    alloc.descriptorSetCount = 1;
+    alloc.pSetLayouts = &sides_set_layout_;
+    VkDescriptorSet set = VK_NULL_HANDLE;
+    if (dfn.vkAllocateDescriptorSets(device, &alloc, &set) != VK_SUCCESS) return;
+    const VkDescriptorImageInfo image_info{sides_sampler_, view.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+    VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+    write.dstSet = set;
+    write.descriptorCount = 1;
+    write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    write.pImageInfo = &image_info;
+    dfn.vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
+    sides_set_ = set, sides_set_view_ = view.view;
+  }
+  // Framebuffer: the surface's colour alone (kept in framebuffers_ with no
+  // second attachment, retired with the surface like its other ones).
+  VkFramebuffer framebuffer = VK_NULL_HANDLE;
+  for (Framebuffer& fb : framebuffers_) {
+    if (fb.colour == out.image && fb.depth == VK_NULL_HANDLE) {
+      fb.last_submission = recording_submission_;
+      framebuffer = fb.framebuffer;
+    }
+  }
+  if (!framebuffer) {
+    VkFramebufferCreateInfo info{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
+    info.renderPass = sides_pass_;
+    info.attachmentCount = 1;
+    info.pAttachments = &out.view;
+    info.width = out.width, info.height = out.height, info.layers = 1;
+    if (dfn.vkCreateFramebuffer(device, &info, nullptr, &framebuffer) != VK_SUCCESS) return;
+    framebuffers_.push_back({out.image, VK_NULL_HANDLE, framebuffer, recording_submission_});
+  }
+  Transition(view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, cmd);
+  Transition(out, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, cmd);
+  VkRenderPassBeginInfo begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
+  begin.renderPass = sides_pass_;
+  begin.framebuffer = framebuffer;
+  begin.renderArea = {{0, 0}, {out.width, out.height}};
+  dfn.vkCmdBeginRenderPass(cmd, &begin, VK_SUBPASS_CONTENTS_INLINE);
+  dfn.vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, sides_pipeline_);
+  dfn.vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, sides_layout_, 0, 1, &sides_set_, 0, nullptr);
+  const VkViewport viewport{0.0f, 0.0f, float(out.width), float(out.height), 0.0f, 1.0f};
+  dfn.vkCmdSetViewport(cmd, 0, 1, &viewport);
+  const SplitSidesParams params{float(out.width), row_top, row_height, view_left, view_right};
+  dfn.vkCmdPushConstants(cmd, sides_layout_, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(params), &params);
+  const int32_t top = int32_t(row_top + 0.5f), height = int32_t(row_height + 0.5f);
+  const int32_t sides[2][2] = {{0, int32_t(view_left + 0.5f)},
+                               {int32_t(view_right + 0.5f), int32_t(out.width)}};
+  for (const auto& side : sides) {
+    if (side[1] <= side[0] || height <= 0) continue;
+    const VkRect2D scissor{{side[0], top}, {uint32_t(side[1] - side[0]), uint32_t(height)}};
+    dfn.vkCmdSetScissor(cmd, 0, 1, &scissor);
+    dfn.vkCmdDraw(cmd, 3, 1, 0, 0);
+  }
+  dfn.vkCmdEndRenderPass(cmd);
 }
 
 VkSampleCountFlagBits RenderTargets::SamplesFor(uint8_t msaa) const {
@@ -998,7 +1188,8 @@ void RenderTargets::SaveView(uint32_t surface, int view, VkCommandBuffer cmd) {
                   VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
 }
 
-void RenderTargets::ComposeViews(uint32_t surface, int count, bool stacked, VkCommandBuffer cmd) {
+void RenderTargets::ComposeViews(uint32_t surface, int count, const split_screen::Layout& layout,
+                                 VkCommandBuffer cmd) {
   EndPass(cmd);
   auto it = surfaces_.find(surface);
   if (count < 2 || count > 4 || it == surfaces_.end() || !it->second.image ||
@@ -1015,6 +1206,21 @@ void RenderTargets::ComposeViews(uint32_t surface, int count, bool stacked, VkCo
         saved.format != out.format || saved.samples != out.samples) {
       return;
     }
+  }
+  // A quarter is a filtered shrink (blit), which can't read a multisampled
+  // image; the crops (halves, bands) are plain copies, fine with any samples
+  // (copied as they are; the game's own resolve averages them later).
+  bool any_quarter = false;
+  for (int v = 0; v <= last; ++v) {
+    any_quarter |= split_screen::ViewShape(count, v, layout) == split_screen::Shape::kQuarter;
+  }
+  if (any_quarter && (out.samples != VK_SAMPLE_COUNT_1_BIT || !cmd_blit_image_)) {
+    static bool told = false;
+    if (!told) {
+      told = true;
+      REXLOG_WARN("Split screen: quarters need a 1x surface; this one is multisampled");
+    }
+    return;
   }
   // The last view: copied out first (the surface becomes the canvas).
   Image* copy = EnsureView(last, out, cmd);
@@ -1033,56 +1239,52 @@ void RenderTargets::ComposeViews(uint32_t surface, int count, bool stacked, VkCo
   }
   Transition(out, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, cmd);
   const int32_t w = int32_t(out.width), h = int32_t(out.height);
-  if (count == 2) {
-    // Halves: the middle half of each picture, side by side (x w/4 .. 3w/4,
-    // full height) or `stacked` top / bottom (y h/4 .. 3h/4, full width:
-    // split_screen_layout 1). A plain copy works for multisampled surfaces
-    // too (samples copied as they are; the game's own resolve averages them
-    // later).
-    for (int v = 0; v < 2; ++v) {
-      VkImageCopy half{};
-      half.srcSubresource = half.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-      if (stacked) {
-        half.srcOffset = {0, h / 4, 0};
-        half.dstOffset = {0, v * (h / 2), 0};
-        half.extent = {uint32_t(w), uint32_t(h / 2), 1};
-      } else {
-        half.srcOffset = {w / 4, 0, 0};
-        half.dstOffset = {v * (w / 2), 0, 0};
-        half.extent = {uint32_t(w / 2), uint32_t(h), 1};
-      }
-      cmd_copy_image_(cmd, views_[v].image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, out.image,
-                      VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &half);
-    }
-    return;
+  if (count > 2) {
+    // Black under everything (parts no view covers).
+    const VkClearColorValue black{{0.0f, 0.0f, 0.0f, 1.0f}};
+    const VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    device_->functions().vkCmdClearColorImage(cmd, out.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                                              &black, 1, &range);
   }
-  // Quarters: each whole picture at half size (blit = filtered shrink; a
-  // blit can't read a multisampled image).
-  if (out.samples != VK_SAMPLE_COUNT_1_BIT || !cmd_blit_image_) {
-    static bool told = false;
-    if (!told) {
-      told = true;
-      REXLOG_WARN("Split screen: quarters need a 1x surface; this one is multisampled");
-    }
-    return;
-  }
-  const VkClearColorValue black{{0.0f, 0.0f, 0.0f, 1.0f}};
-  const VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-  device_->functions().vkCmdClearColorImage(cmd, out.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                                            &black, 1, &range);
   for (int v = 0; v <= last; ++v) {
-    // Where it goes (split_screen::ViewArea: with 3 views the 3rd sits
-    // centred at the bottom).
     float x0, y0, x1, y1;
-    if (!split_screen::ViewArea(count, v, x0, y0, x1, y1)) continue;
+    if (!split_screen::ViewArea(count, v, layout, x0, y0, x1, y1)) continue;
     const int32_t qx = int32_t(x0 * float(w) + 0.5f), qy = int32_t(y0 * float(h) + 0.5f);
-    VkImageBlit blit{};
-    blit.srcSubresource = blit.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-    blit.srcOffsets[1] = {w, h, 1};
-    blit.dstOffsets[0] = {qx, qy, 0};
-    blit.dstOffsets[1] = {qx + w / 2, qy + h / 2, 1};
-    cmd_blit_image_(cmd, views_[v].image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, out.image,
-                    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR);
+    switch (split_screen::ViewShape(count, v, layout)) {
+      case split_screen::Shape::kSideHalf:
+      case split_screen::Shape::kBand: {
+        // The middle half of the picture's width (x w/4 .. 3w/4, full
+        // height) or of its height (y h/4 .. 3h/4, full width).
+        const bool band = split_screen::ViewShape(count, v, layout) == split_screen::Shape::kBand;
+        VkImageCopy half{};
+        half.srcSubresource = half.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        half.srcOffset = band ? VkOffset3D{0, h / 4, 0} : VkOffset3D{w / 4, 0, 0};
+        half.dstOffset = {qx, qy, 0};
+        half.extent = band ? VkExtent3D{uint32_t(w), uint32_t(h / 2), 1} : VkExtent3D{uint32_t(w / 2), uint32_t(h), 1};
+        cmd_copy_image_(cmd, views_[v].image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, out.image,
+                        VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &half);
+        break;
+      }
+      case split_screen::Shape::kQuarter: {
+        // The whole picture at half size (blit = filtered shrink).
+        VkImageBlit blit{};
+        blit.srcSubresource = blit.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        blit.srcOffsets[1] = {w, h, 1};
+        blit.dstOffsets[0] = {qx, qy, 0};
+        blit.dstOffsets[1] = {qx + w / 2, qy + h / 2, 1};
+        cmd_blit_image_(cmd, views_[v].image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, out.image,
+                        VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR);
+        break;
+      }
+    }
+  }
+  // Three players, "Blurred Sides": beside the lone view, that view blurred
+  // (split_sides.frag), drawn now, before the game's HUD and menus.
+  if (count == 3 && layout.three == split_screen::kThreeBlurred) {
+    float x0, y0, x1, y1;
+    if (split_screen::ViewArea(count, 2, layout, x0, y0, x1, y1)) {
+      DrawBlurredSides(out, views_[2], y0 * float(h), (y1 - y0) * float(h), x0 * float(w), x1 * float(w), cmd);
+    }
   }
 }
 

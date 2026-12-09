@@ -346,6 +346,7 @@ set(CRASHMOM_SHADERS
     src/native/shaders/depth_copy.vert   # one sample of a multisampled depth/stencil surface -> copies
     src/native/shaders/depth_copy.frag
     src/native/shaders/depth_copy_single.frag  # the same for a 1x surface (anti-aliasing off)
+    src/native/shaders/split_sides.frag  # split screen, 3 players: blurred sides beside the lone view
     src/native/shaders/present.vert      # our frame -> the window's picture
     src/native/shaders/present.frag
 )

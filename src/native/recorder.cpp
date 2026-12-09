@@ -1719,7 +1719,7 @@ bool Recording() { return g.recording; }
 // SPLIT SCREEN (players/split_screen.cpp, frame.h ViewCommand): a view of the
 // world ended here. Held-back resolve clears go in first, so the command sits
 // after everything the view did.
-void MarkView(bool compose, int view, int count, bool stacked) {
+void MarkView(bool compose, int view, int count, bool stacked, uint8_t three, bool three_top) {
   if (!g.recording) {
     return;
   }
@@ -1730,6 +1730,8 @@ void MarkView(bool compose, int view, int count, bool stacked) {
   v.count = uint8_t(count);
   v.compose = compose;
   v.stacked = stacked;
+  v.three = three;
+  v.three_top = three_top;
   g.frame.commands.push_back({Command::Type::kView, uint32_t(g.frame.views.size())});
   g.frame.views.push_back(v);
 }

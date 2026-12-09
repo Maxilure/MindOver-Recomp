@@ -5,6 +5,7 @@
 #include "native_renderer.h"
 #include "d3d_draw_skip.h"
 #include "widescreen.h"
+#include "../players/split_screen.h"
 
 
 #include <algorithm>
@@ -221,7 +222,7 @@ constexpr uint32_t kPresentFs[] =
     ;
 
 // The present pass's push constants (shaders/present.frag, PresentPush):
-// std430-style layout, three 4-byte values in this order.
+// std430-style layout, six 4-byte values in this order.
 struct PresentPushConstants {
   float sharpness = 0.0f;   // 0 off .. 1 strongest
   int32_t cvd_mode = 0;     // colourblindness_mode: 0 off, 1-8
@@ -693,12 +694,17 @@ bool NativeRenderer::Initialize() {
   buffer_cache_ = std::make_unique<native::BufferCache>(device_);
   // Immediate vertices and indices; also the staging source of the gamma
   // ramp (TRANSFER_SRC).
-  // Pages of 8 MiB: skinned characters are ~130 KB of vertices per draw.
+  // Pages of 32 MiB: skinned characters are ~130 KB of vertices per draw,
+  // and the whole frame's vertices go up as ONE request (PrepareScene), which
+  // must fit in a page. 2026-12-09: 8 MiB was too small for four split-screen
+  // views (each view draws every character again: ~8.8 MB on Wumpa Island
+  // with four Crashes) -> every frame dropped, the picture a flat colour.
+  // Pages are only made as needed (one or two in flight per frame).
   vertex_pool_ = std::make_unique<rex::ui::vulkan::VulkanUploadBufferPool>(
       device_,
       VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT |
           VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-      8u << 20);
+      32u << 20);
   uniform_pool_ = std::make_unique<rex::ui::vulkan::VulkanUploadBufferPool>(
       device_, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
   if (!CreateGammaImage()) {
@@ -2356,7 +2362,9 @@ void NativeRenderer::RecordPasses(VkCommandBuffer cmd) {
       // Split screen (frame.h ViewCommand): save a view / put them together.
       const native::ViewCommand& v = frame.views[command.index];
       if (v.compose) {
-        render_targets_->ComposeViews(v.surface, v.count, v.stacked, cmd);
+        split_screen::Layout layout;
+        layout.stacked = v.stacked, layout.three = v.three, layout.three_top = v.three_top;
+        render_targets_->ComposeViews(v.surface, v.count, layout, cmd);
       } else {
         render_targets_->SaveView(v.surface, v.view, cmd);
       }

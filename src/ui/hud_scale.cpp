@@ -139,7 +139,11 @@ bool Fresh(const Noted& n, Clock::time_point now) { return now - n.when < std::c
 
 float Scale() {
   float s = std::clamp(REXCVAR_GET(hud_size), 30, 100) / 100.0f;
-  if (REXCVAR_GET(hud_smaller_four_players) && more_players::FourPlayerLayout()) {
+  // The four-player ceiling is for four corners sharing ONE picture; in
+  // split screen each player's corner sits in their own view (sized by
+  // split_screen::HudScaleFor instead).
+  if (REXCVAR_GET(hud_smaller_four_players) && more_players::FourPlayerLayout() &&
+      split_screen::ViewCount() < 2) {
     s = std::min(s, kFourPlayerMaxSize);
   }
   return s;
@@ -160,7 +164,9 @@ bool CornerMove(int where, float* s_out, float* sx_out, float* dx_out, float* dy
     float vx0, vy0, vx1, vy1;
     if (!split_screen::ViewOfPlayer(where - kWholeView, vx0, vy0, vx1, vy1)) return false;
     const float hh = ViewHalfHeight();
-    const float scale = split_screen::ViewCount() == 2 ? 1.0f : 0.5f;  // halves are crops
+    split_screen::Shape shape = split_screen::Shape::kQuarter;
+    split_screen::ShapeOfPlayer(where - kWholeView, shape);
+    const float scale = shape == split_screen::Shape::kQuarter ? 0.5f : 1.0f;  // halves and bands are crops
     *s_out = scale, *sx_out = scale;
     *dx_out = (vx0 + vx1) * 0.5f - 0.5f;
     *dy_out = (0.5f - (vy0 + vy1) * 0.5f) * 2.0f * hh;
@@ -179,7 +185,9 @@ bool CornerMove(int where, float* s_out, float* sx_out, float* dx_out, float* dy
     // View area (0..1, y down) -> output space (x -0.5 .. 0.5, y up).
     const float bx = ((where & 1) ? vx1 : vx0) - 0.5f;
     const float by = (0.5f - (where >= 2 ? vy1 : vy0)) * 2.0f * hh;
-    const float total = s * split_screen::HudScaleFor(split_screen::ViewCount(), split_screen::TwoViewsStacked());
+    split_screen::Shape shape = split_screen::Shape::kQuarter;
+    split_screen::ShapeOfPlayer(where, shape);
+    const float total = s * split_screen::HudScaleFor(shape);
     *s_out = total, *sx_out = total;
     *dx_out = bx - total * ax;
     *dy_out = by - total * ay;
