@@ -29,9 +29,9 @@
 #include <rex/ui/imgui_drawer.h>
 #include <rex/ui/immediate_drawer.h>
 
-#include "../data/data_patcher.h"
 #include "../guest_memory.h"
-#include "../data/pure3d.h"
+#include "../cheats/cheats.h"
+#include "../data/fight_tree.h"
 #include "../input/keyboard_mouse.h"
 #include "../input/mouse_menus.h"
 #include "../input/mouse_reticle.h"
@@ -40,18 +40,12 @@
 #include "../pddi/intercept.h"
 #include "../players/more_players.h"
 
-// stb_image (from the SDK's source tree), private to this file.
-#define STB_IMAGE_STATIC
-#define STB_IMAGE_IMPLEMENTATION
-#define STBI_ONLY_PNG
-#include "stb_image.h"
-
 // THE BUBBLE SLEEPS (2026-11-08, playtest: it sat in every menu and cutscene
 // for a player on a controller). It wakes when the MOUSE MOVES and goes away
 // again: at once when a controller is used after it (the keyboard's socket),
 // or faded out after this long without a mouse move. Index into kFadeAfterMs.
 REXCVAR_DEFINE_INT32(wii_cursor_fade, 2, "CrashMoM",
-                     "Wii cursor (the mouse bubble) fades out when the mouse stops: 0 = never, "
+                     "Wii cursor (the mouse pointer in the game) fades out when the mouse stops: 0 = never, "
                      "1 = after 1 s, 2 = after 3 s, 3 = after 5 s. A controller press hides it at once")
     .range(0, 3);
 
@@ -62,43 +56,61 @@ namespace {
 
 using Clock = std::chrono::steady_clock;
 
-// Where the bubble is (wii_cursor.h), and its glow: glow01.bmp, a soft round
-// 64 x 64 glow of the game's effects, in the same package.
-constexpr const char* kPackage = "package\\bca1bc0b.p3d";
-constexpr const char* kBubbleTexture = "bubble01.bmp";
-constexpr const char* kGlowTexture = "glow01.bmp";
-constexpr uint32_t kChunkTexture = 0x19000, kChunkImage = 0x19001, kChunkImageData = 0x19002;
-
-// The look, at the game's 720p (scaled with the picture): size, colour, and
-// the trail (copies of the last positions, only while the mouse moves fast).
-// Like the Wii cursor (its screenshots): a cyan ring with a whiter inner edge
-// and a soft cyan halo. Drawn in three layers: the GLOW (glow01, kGlowScale x
-// the bubble's size, faint cyan), the BUBBLE in cyan, and the bubble again in
-// near-white, fainter (its bright rim = the whiter edge).
-constexpr float kSize = 22.0f;                            // pixels across (34, then 28: still a bit big)
-constexpr ImU32 kColour = IM_COL32(120, 235, 255, 255);   // the Wii cursor's cyan
-constexpr float kGlowScale = 2.6f;
-constexpr ImU32 kGlowColour = IM_COL32(90, 220, 255, 120);
-constexpr ImU32 kRimColour = IM_COL32(235, 255, 255, 140);
-// THE OUTLINE: the bubble again, kOutlineScale x larger, in dark blue, UNDER
-// everything: without it the light cyan bubble vanished over the menus' light
-// cyan glass (playtest photo, Options screen). Two dark passes = a denser edge.
-constexpr float kOutlineScale = 1.22f;
-constexpr ImU32 kOutlineColour = IM_COL32(5, 25, 70, 235);
-constexpr auto kTrailLife = std::chrono::milliseconds(100);
-constexpr float kTrailSpeed = 1600.0f;  // 720p pixels per second before a trail shows
-constexpr float kTrailAlpha = 60.0f;    // the newest copy's alpha (fainter: the stretch shows motion now)
-// THE STRETCH: the bubble is drawn longer along its motion and thinner across
-// it (same area), like a drop flying: length x (1 + speed / kStretchSpeed),
-// at most kMaxStretch, width / sqrt(length). The speed is smoothed over
-// ~kSmoothSeconds so a still mouse relaxes it and frame jitter doesn't shake it.
-constexpr float kStretchSpeed = 2500.0f;  // 720p pixels per second for +100% length
-constexpr float kMaxStretch = 1.8f;
-constexpr float kSmoothSeconds = 0.05f;
-// Over something to break the bubble grows by kGrow, eased in and out
-// (1.5 first: the jump looked too big next to the smaller bubble).
-constexpr float kGrow = 1.3f;
-constexpr float kGrowSeconds = 0.06f;
+// THE LOOK (2026-12-09, measured frame by frame in Wii gameplay footage): a
+// hollow, glowing "guitar pick": a rounded triangle, point DOWN, its sides
+// bowed outward (a Reuleaux triangle: three arcs, each centred on the
+// opposite corner) with softened corners; a near-white ring fading into a
+// cyan glow, empty inside. It never turns or stretches. Moving, it leaves a
+// trail of smaller, fading copies of itself. The picture is the PORT'S OWN
+// drawing, made at start-up from that description (MakePickRgba, below): no
+// Wii file is used, the 360 disc has none (findings/47 s.3).
+// Its shape, in a square from -1 to 1 (y down): the Reuleaux triangle's
+// corners at kPickCorner from the middle (one straight down), its outline
+// pushed out by kPickRound (rounds the corners), the ring kPickCore wide
+// around that line with a soft edge, the glow fading over kPickGlow beyond it.
+// kPickTall stretches it a little taller (the footage is about as tall as
+// wide; the plain shape is a bit squat). Tuned against footage crops at the
+// same size.
+constexpr int kPickTexels = 128;
+constexpr float kPickCorner = 0.31f, kPickRound = 0.22f, kPickCore = 0.075f, kPickGlow = 0.30f;
+// The texture covers kPickExtent x the shape's square, so the wide glow isn't
+// cut at its edges. (Round 2, same day: the glow was too thin and the white
+// line too thick next to footage crops on the same backgrounds: core 0.11 ->
+// 0.075, glow 0.19 -> 0.30, a little smaller overall, ring a touch cyan.)
+constexpr float kPickExtent = 1.35f;
+constexpr float kPickTall = 1.06f, kPickDown = 0.02f;  // taller by, moved down by (shape units)
+constexpr float kPickGlowAlpha = 1.0f;                  // the glow's strength at the ring
+constexpr uint8_t kCoreColour[3] = {205, 250, 255};     // the ring: white with a touch of cyan
+constexpr uint8_t kGlowColour[3] = {40, 215, 255};      // the glow: the Wii cursor's cyan
+// THE SIZE: in play the cursor is as big as a thing of fixed size lying at
+// the pointed spot (the Wii cursor was an object in the world, the MOJO_VAC
+// collector placed where the pointer's ray lands: findings/47 s.5), so it is
+// SMALLER pointed far away and BIGGER pointed close (footage at 720p: ~10
+// pixels across on the far wall, ~30 on the floor in front of the camera).
+// Pixels across at 720p = kSizeAtUnit / distance (world units, from the game
+// cursor's ray), kept within kMinSize..kMaxSize and eased over kSizeSeconds
+// (a pointer crossing an edge jumps between near and far: eased, it doesn't
+// pop). In MENUS (no world to point at) and before the first measure: kMenuSize.
+constexpr float kSizeAtUnit = 440.0f;  // = 20 pixels at 22 units (pointing at Crash: measured on Wumpa Island)
+constexpr float kMinSize = 10.0f, kMaxSize = 32.0f, kMenuSize = 22.0f;
+constexpr float kSizeSeconds = 0.05f;
+// A measure older than this (the game's cursor stopped: a menu, a mask) is
+// forgotten: the size goes back to kMenuSize.
+constexpr auto kAimFresh = std::chrono::milliseconds(200);
+// THE TRAIL (Wii footage, frame by frame): while the pointer moves, the
+// cursor leaves a copy where it was EVERY GAME FRAME (the footage's 30 a
+// second: kTrailEvery), each copy staying put, a plain cyan ring (no white
+// core), starting at kTrailStart x the cursor's size and kTrailAlpha, then
+// shrinking to kTrailEnd and fading out over kTrailLife (about 8 frames).
+// Still or slow (moved under kTrailMinMove x its size since the last copy):
+// no copy, it would sit under the cursor. Timed by the clock, so the trail
+// looks the same at any frame rate.
+constexpr auto kTrailEvery = std::chrono::microseconds(33333);
+constexpr auto kTrailLife = std::chrono::milliseconds(270);
+constexpr float kTrailStart = 0.8f, kTrailEnd = 0.3f;
+constexpr float kTrailAlpha = 0.5f;
+constexpr float kTrailMinMove = 0.35f;
+constexpr ImU32 kTrailTint = IM_COL32(110, 225, 255, 255);  // the white ring tinted cyan
 
 constexpr int kMaxPlayers = 4;
 
@@ -106,24 +118,20 @@ constexpr int kMaxPlayers = 4;
 // long the fade itself takes.
 constexpr int kFadeAfterMs[] = {0, 1000, 3000, 5000};
 constexpr float kFadeSeconds = 0.35f;
-// The socket the keyboard plays on (its controller presses put the bubble
+// The socket the keyboard plays on (its controller presses put the cursor
 // to sleep); -1 = none. Written per game frame, read by the overlay.
 std::atomic<int> g_keyboard_socket{0};
 
-// A colour with its alpha scaled by k (0..1): the fade.
-ImU32 Faded(ImU32 c, float k) {
-  const uint32_t a = (c >> IM_COL32_A_SHIFT) & 0xFF;
-  return (c & ~IM_COL32_A_MASK) | (ImU32(float(a) * k + 0.5f) << IM_COL32_A_SHIFT);
-}
-
-// Decided per game frame (OnFrameEnd), read by the overlay (UI thread).
+// Decided per game frame (OnFrameEnd), read by the overlay (UI thread): show
+// it at all, and whether a menu is up (the menu size, not the distance's).
 std::atomic<bool> g_show{false};
+std::atomic<bool> g_in_menu{true};
 // An ImGui window of ours (F5 cheats...) wants the mouse: the system pointer
 // stays itself there (written by the overlay, UI thread).
 std::atomic<bool> g_imgui_mouse{false};
 // One of our INTERACTIVE ImGui windows is open (F5, F6, F2, the SDK's F4 /
 // console / achievements...), hovered or not: the system pointer shows and
-// the bubble steps aside (two pointers at once looked wrong). Overlays that
+// the cursor steps aside (two pointers at once looked wrong). Overlays that
 // take no input (banners, toasts, the build stamp) all carry NoInputs and
 // don't count. Written by the overlay (UI thread).
 std::atomic<bool> g_imgui_window{false};
@@ -151,11 +159,18 @@ constexpr uint32_t kCoOpState = 0x8259B11C;  // per player: 2 = in a level, on f
 std::unordered_map<uint32_t, uint32_t> g_cursor_of;
 // The behaviours WE switched on (only those get switched off again).
 std::unordered_map<uint32_t, bool> g_switched_on;
-// The cursor's ray hit something that isn't plain scenery (an object: a prop,
-// a crate, an enemy) this frame: the bubble grows (the Wii cursor did over
-// things to break). Written by the ray wrapper (game thread), read by the
-// overlay; steady clock ticks of the last such hit.
-std::atomic<int64_t> g_over_target{0};
+// HOW FAR the pointed spot is (world units from the camera's near point),
+// from the game cursor's ray, and when it was last measured (steady clock
+// ticks): the cursor's size in play (THE SIZE above). Written by the ray
+// wrapper (game thread), read by the overlay.
+std::atomic<float> g_aim_distance{0.0f};
+// NO PICKUPS WHILE HIDDEN (playtest, 2026-12-09): the cursor drew this frame
+// (awake, not faded out, allowed to show). While it doesn't (asleep after the
+// mouse stopped, a controller press, death, a cutscene), the game cursor's
+// mojo vacuum is parked out of the world (the ray wrapper below), so nothing
+// is picked up by a pointer nobody sees. Written by the overlay (UI thread).
+std::atomic<bool> g_drawn{false};
+std::atomic<int64_t> g_aim_when{0};
 
 uint32_t Read32(uint32_t a) {
   const uint8_t* p = rex::system::kernel_memory()->TranslateVirtual<uint8_t*>(a);
@@ -182,14 +197,35 @@ int KeyboardPlayerOnFoot() {
 }
 
 
+// GONE WHILE THE PLAYER CAN'T PLAY (Wii footage, 2026-12-09): the cursor
+// vanished at once, no fade, the moment Crash died, and came back as he
+// beamed back in; and at the cut into a cutscene, back two frames after
+// play resumed. Dead = no hitpoints left (CDamageableBehaviour +64, read for
+// the F5 menu's copy every frame: cheats.h PlayerInfo): from the killing
+// blow, through the death animation, until the respawn refills them; or the
+// game object's alive byte +36 + player at 0 (more_players.cpp,
+// CRequirementActorIsDead sub_822A01E8 reads it; tested: it is 0 only for
+// ~1 s at the END of the death, so hitpoints are the main test); a
+// cutscene = the front end in its cutscene / camera-shot states 517..729
+// (Frontend.bfig, as split_screen.cpp's InCinematic).
+constexpr uint32_t kGameObject = 0x825B0008;  // sub_82270608's singleton
+constexpr uint32_t kGameObjectAlive = 36;     // byte per player: 0 = dead
+bool PlayingNow(int p) {
+  const uint8_t alive = *rex::system::kernel_memory()->TranslateVirtual<uint8_t*>(kGameObject + kGameObjectAlive + p);
+  const int32_t state = fight_tree::CurrentFrontEnd().state;
+  const cheats::PlayerInfo info = cheats::GetSnapshot().players[p];
+  const bool no_hitpoints = info.max_hitpoints > 0 && info.hitpoints <= 0;
+  return alive != 0 && !no_hitpoints && !(state >= 517 && state <= 729);
+}
+
 // Should the cursor show (game thread)? In MENUS always, whatever Mouse Aiming
-// says (on the Wii the menus are pointed at with the same bubble): the front
+// says (on the Wii the menus are pointed at with the same cursor): the front
 // end, and in a level any of the game's menus on screen (pause, totem, save
 // list...). In PLAY only in crosshair mode, only for the keyboard's player
 // ON FOOT and playing on the keyboard right now: not as a mask (they aim:
 // the reticle shows, the Wii version hid its cursor then), not while out of
 // the game, not while player 1 plays on a controller (2026-10-30, playtest:
-// the bubble floated over play for nobody); back as soon as the keyboard or
+// the cursor floated over play for nobody); back as soon as the keyboard or
 // mouse is used again. Never while our own ImGui windows (F6 Controls, F5
 // cheats) want the pointer.
 bool ShouldShow() {
@@ -207,7 +243,7 @@ bool ShouldShow() {
     // keyboard's player on foot (2) on the keyboard; not joined (0), a mask
     // (or getting there), or on a controller = none.
     if (menu) return true;
-    return Read32(kCoOpState + 4 * p) == 2 && OnKeyboardNow(p);
+    return Read32(kCoOpState + 4 * p) == 2 && OnKeyboardNow(p) && PlayingNow(p);
   }
   return false;
 }
@@ -215,7 +251,8 @@ bool ShouldShow() {
 void OnFrameEnd(void*) {
   const bool show = ShouldShow();
   g_show.store(show);
-  // Whose controller presses put the bubble to sleep: the socket the keyboard
+  g_in_menu.store(!more_players::InPlay() || menu_input::MenuOnScreen());
+  // Whose controller presses put the cursor to sleep: the socket the keyboard
   // answers for (player 1 normally; outside play every device is socket 0).
   int socket = 0;
   if (const kbm::PlayerAssignment* players = kbm::PlayerAssignment::Get()) {
@@ -229,7 +266,7 @@ void OnFrameEnd(void*) {
   // The system pointer's rule (keyboard_mouse.h SetPointerRule): shown while
   // an ImGui window of ours is open, hidden in play (whatever Mouse Aiming
   // says: Off had it back with every move), and hidden in a menu the mouse
-  // doesn't work in (another player's: mouse_menus MouseBlocked). The bubble
+  // doesn't work in (another player's: mouse_menus MouseBlocked). The cursor
   // hides there too; the system pointer took its place (2026-10-30, playtest:
   // player 1 out, player 2 paused = the plain pointer over player 2's menu).
   if (kbm::KeyboardMouseDriver* driver = kbm::KeyboardMouseDriver::Get()) {
@@ -237,61 +274,41 @@ void OnFrameEnd(void*) {
     const bool hide = !menu || mouse_menus::MouseBlocked();
     driver->SetPointerRule(g_imgui_window.load(), hide);
   }
-  // The bubble stands in for the system pointer: hidden while it shows (it
+  // The cursor stands in for the system pointer: hidden while it shows (it
   // comes back ~0.2 s after the last frame that asked, keyboard_mouse.h).
   if (show) {
     if (kbm::KeyboardMouseDriver* driver = kbm::KeyboardMouseDriver::Get()) driver->HidePointerWhileAiming();
   }
 }
 
-// The bubble as RGBA (white, alpha = its brightness, scaled so its brightest
-// pixel is opaque): the game adds it onto the picture; alpha blending a
-// tinted white with that alpha looks the same over the world.
-bool LoadTexture(const char* name, std::vector<uint8_t>* rgba, int* w, int* h) {
-  pure3d::Bytes d;
-  std::string error;
-  if (!data_patcher::ReadArchiveFile(kPackage, &d, &error)) {
-    REXLOG_WARN("Wii cursor: can't read {} ({})", kPackage, error);
-    return false;
-  }
-  pure3d::Chunk root;
-  std::vector<pure3d::Chunk> top;
-  if (!pure3d::Parse(d, &root, &top)) return false;
-  // The texture chunk named kTexture, anywhere in the package.
-  std::vector<pure3d::Chunk> todo = top;
-  while (!todo.empty()) {
-    const pure3d::Chunk c = todo.back();
-    todo.pop_back();
-    if (c.id == kChunkTexture && pure3d::NameOf(d, c) == name) {
-      for (const pure3d::Chunk& image : pure3d::ChildrenOf(d, c)) {
-        if (image.id != kChunkImage) continue;
-        for (const pure3d::Chunk& data : pure3d::ChildrenOf(d, image)) {
-          if (data.id != kChunkImageData || data.data_size < 16) continue;
-          const uint32_t size = pure3d::Le32(&d[data.offset + 12]);
-          if (16 + size_t(size) > data.data_size) continue;
-          int n = 0;
-          stbi_uc* px = stbi_load_from_memory(&d[data.offset + 16], int(size), w, h, &n, 4);
-          if (!px) continue;
-          int brightest = 1;
-          for (int i = 0; i < *w * *h; ++i) {
-            brightest = std::max({brightest, int(px[4 * i]), int(px[4 * i + 1]), int(px[4 * i + 2])});
-          }
-          rgba->assign(size_t(*w) * *h * 4, 255);
-          for (int i = 0; i < *w * *h; ++i) {
-            const int v = std::max({int(px[4 * i]), int(px[4 * i + 1]), int(px[4 * i + 2])});
-            (*rgba)[4 * i + 3] = uint8_t(std::min(255, v * 255 / brightest));
-          }
-          stbi_image_free(px);
-          REXLOG_INFO("Wii cursor: {} ({} x {}) from {}", name, *w, *h, kPackage);
-          return true;
-        }
-      }
+// The pick (THE LOOK, above) as straight-alpha RGBA, kPickTexels square.
+// Signed distance to the shape's outline: the Reuleaux triangle = the
+// intersection of three discs (radius = its side, each centred on a corner),
+// so the distance is the largest of the three "distance to that circle"
+// values; minus kPickRound = the rounded outline. The ring is |that| < half
+// of kPickCore (1.5 texels of soft edge), the glow a Gaussian beyond it.
+std::vector<uint8_t> MakePickRgba() {
+  const int n = kPickTexels;
+  const float a = kPickCorner, side = kPickCorner * std::sqrt(3.0f);
+  const float corners[3][2] = {{0.0f, a}, {-a * std::sqrt(3.0f) / 2, -a / 2}, {a * std::sqrt(3.0f) / 2, -a / 2}};
+  const float soft = 1.5f * 2.0f / n * kPickExtent;  // 1.5 texels, in shape units
+  std::vector<uint8_t> rgba(size_t(n) * n * 4, 0);
+  for (int py = 0; py < n; ++py) {
+    for (int px = 0; px < n; ++px) {
+      const float x = ((px + 0.5f) / n * 2 - 1) * kPickExtent;
+      const float y = (((py + 0.5f) / n * 2 - 1) * kPickExtent - kPickDown) / kPickTall;  // y down: corner 0 = bottom
+      float outline = -1e9f;
+      for (const auto& c : corners) outline = std::max(outline, std::hypot(x - c[0], y - c[1]) - side);
+      const float d = std::fabs(outline - kPickRound) - kPickCore * 0.5f;  // < 0 = inside the ring
+      const float core = std::clamp(1.0f - d / soft, 0.0f, 1.0f);
+      const float beyond = std::max(d, 0.0f) / kPickGlow;
+      const float glow = kPickGlowAlpha * std::exp(-2.2f * beyond * beyond);
+      uint8_t* o = &rgba[(size_t(py) * n + px) * 4];
+      for (int i = 0; i < 3; ++i) o[i] = uint8_t(kCoreColour[i] * core + kGlowColour[i] * (1 - core) + 0.5f);
+      o[3] = uint8_t(std::max(core, glow) * 255 + 0.5f);
     }
-    const std::vector<pure3d::Chunk> kids = pure3d::ChildrenOf(d, c);
-    todo.insert(todo.end(), kids.begin(), kids.end());
   }
-  REXLOG_WARN("Wii cursor: no {} in {}", name, kPackage);
-  return false;
+  return rgba;
 }
 
 // Is one of our interactive ImGui windows open? Asked while drawing: a window
@@ -358,11 +375,12 @@ class CursorDialog : public rex::ui::ImGuiDialog {
       if (idle > 0) alpha = std::max(0.0f, 1.0f - idle / kFadeSeconds);
       if (alpha <= 0) awake_ = false;
     }
-    if (!g_show.load() || !TextureReady() || !pointer || alpha <= 0) {
+    const bool drawn = g_show.load() && pointer && alpha > 0 && TextureReady();
+    g_drawn.store(drawn);
+    if (!drawn) {
       trail_.clear();
-      have_last_ = false;  // it comes back round, not flung from where it was
-      velocity_ = ImVec2(0, 0);
-      grow_ = 1.0f;
+      size_ = 0.0f;  // it comes back at its size, not grown from the last one
+      have_spot_ = false;
       return;
     }
 
@@ -372,125 +390,85 @@ class CursorDialog : public rex::ui::ImGuiDialog {
     const float window_w = io.DisplaySize.x, window_h = io.DisplaySize.y;
     if (window_w <= 0 || window_h <= 0) return;
     const widescreen::Rect game = widescreen::Game(window_w, window_h);
-    const float pic_x = game.x, pic_y = game.y, pic_w = game.w, pic_h = game.h;
-    const float unit = pic_h / 720.0f;
-    const ImVec2 at(pic_x + px * pic_w, pic_y + py * pic_h);
+    const float unit = game.h / 720.0f;
+    const ImVec2 at(game.x + px * game.w, game.y + py * game.h);
 
-    // The trail: the last positions while the mouse moves fast.
-    if (trail_.empty() || trail_.back().at.x != at.x || trail_.back().at.y != at.y) {
-      trail_.push_back({now, at});
+    // THE SIZE (above): from the pointed spot's distance while the game's
+    // cursor measures it (play, crosshair mode), else the menu size; eased.
+    float want = kMenuSize;
+    const int64_t when = g_aim_when.load();
+    const bool fresh = when != 0 && now.time_since_epoch().count() - when <
+                                        std::chrono::duration_cast<Clock::duration>(kAimFresh).count();
+    const bool in_menu = g_in_menu.load();
+    if (fresh && !in_menu) {
+      const float distance = g_aim_distance.load();
+      if (distance > 0) want = std::clamp(kSizeAtUnit / distance, kMinSize, kMaxSize);
+    }
+    const float frame_s = last_when_.time_since_epoch().count() ? std::chrono::duration<float>(now - last_when_).count() : 0.0f;
+    last_when_ = now;
+    size_ = size_ <= 0 ? want : size_ + (want - size_) * (1.0f - std::exp(-frame_s / kSizeSeconds));
+    const float half = size_ * unit * 0.5f;
+
+    // THE TRAIL (above): one copy per kTrailEvery while moving.
+    if (now - last_copy_ >= kTrailEvery) {
+      const float moved = std::hypot(at.x - last_at_.x, at.y - last_at_.y);
+      if (have_spot_ && moved >= kTrailMinMove * 2 * half) trail_.push_back({now, last_at_, half});
+      if (!have_spot_ || moved >= kTrailMinMove * 2 * half || now - last_copy_ > kTrailEvery * 2) {
+        last_at_ = at;  // where the next copy goes: this game-frame's spot
+        have_spot_ = true;
+      }
+      last_copy_ = now;
     }
     while (!trail_.empty() && now - trail_.front().when > kTrailLife) trail_.pop_front();
 
     ImDrawList* list = ImGui::GetForegroundDrawList();
     const ImTextureID id = ImTextureID(reinterpret_cast<uintptr_t>(texture_.get()));
-    const ImTextureID glow = ImTextureID(reinterpret_cast<uintptr_t>(glow_.get()));
-    // Over a target (the game cursor's ray hit an object in the last ~0.1 s):
-    // grow to kGrow, eased (~kGrowSeconds) both ways.
-    const int64_t hit = g_over_target.load();
-    const bool over = hit != 0 && (now.time_since_epoch().count() - hit) <
-                                      std::chrono::duration_cast<Clock::duration>(std::chrono::milliseconds(100)).count();
-    const float frame_s = have_last_ ? std::chrono::duration<float>(now - last_when_).count() : 0.0f;
-    grow_ += ((over ? kGrow : 1.0f) - grow_) * (1.0f - std::exp(-frame_s / kGrowSeconds));
-    const float half = kSize * unit * 0.5f * grow_;
-    for (size_t i = 1; i < trail_.size(); ++i) {
-      const Point& a = trail_[i - 1];
-      const Point& b = trail_[i];
-      const float seconds = std::chrono::duration<float>(b.when - a.when).count();
-      const float dx = (b.at.x - a.at.x) / unit, dy = (b.at.y - a.at.y) / unit;
-      if (seconds <= 0 || std::sqrt(dx * dx + dy * dy) / seconds < kTrailSpeed) continue;
-      // Older = smaller and fainter.
-      const float age = std::chrono::duration<float>(now - b.when).count() /
-                        std::chrono::duration<float>(kTrailLife).count();
-      const float k = std::clamp(1.0f - age, 0.0f, 1.0f);
-      const float r = half * (0.45f + 0.4f * k);
-      const ImU32 c = (kColour & 0x00FFFFFFu) | (ImU32(kTrailAlpha * k * alpha) << IM_COL32_A_SHIFT);
-      list->AddImage(id, ImVec2(b.at.x - r, b.at.y - r), ImVec2(b.at.x + r, b.at.y + r), ImVec2(0, 0),
-                     ImVec2(1, 1), c);
-    }
-
-    // The smoothed velocity (720p pixels per second) from this draw's move.
-    if (have_last_) {
-      const float dt = std::chrono::duration<float>(now - last_when_).count();
-      if (dt > 0) {
-        const float vx = (at.x - last_at_.x) / unit / dt, vy = (at.y - last_at_.y) / unit / dt;
-        const float blend = 1.0f - std::exp(-dt / kSmoothSeconds);
-        velocity_.x += (vx - velocity_.x) * blend;
-        velocity_.y += (vy - velocity_.y) * blend;
-      }
-    }
-    have_last_ = true;
-    last_at_ = at;
-    last_when_ = now;
-
-    // The bubble, stretched along that velocity WITHOUT turning: the square
-    // stays upright (its highlight where the picture has it) and goes through
-    // a pure stretch, M = stretch x d d^T + (1 / sqrt(stretch)) x n n^T (d
-    // the direction, n across it): symmetric, so no rotation. (A first
-    // version turned the square to face the motion: the highlight spun.)
-    const float speed = std::sqrt(velocity_.x * velocity_.x + velocity_.y * velocity_.y);
-    const float stretch = std::min(1.0f + speed / kStretchSpeed, kMaxStretch);
-    const float dx = speed > 1.0f ? velocity_.x / speed : 1.0f, dy = speed > 1.0f ? velocity_.y / speed : 0.0f;
-    const float thin = 1.0f / std::sqrt(stretch);
-    const float m00 = stretch * dx * dx + thin * dy * dy, m11 = stretch * dy * dy + thin * dx * dx;
-    const float m01 = (stretch - thin) * dx * dy;  // = m10
-    auto corner = [&](float sx, float sy) {  // sx, sy = -1 / +1: the upright square's corner
-      return ImVec2(at.x + (m00 * sx + m01 * sy) * half, at.y + (m01 * sx + m11 * sy) * half);
+    // The picture's square is drawn kPickSquare x the cursor's size (its
+    // glow included, as measured in the footage): 1.55 (ring + glow) x
+    // kPickExtent (the wider texture) x 0.87 (round 2: ours was a bit big).
+    constexpr float kPickSquare = 1.55f * kPickExtent * 0.87f;
+    auto pick = [&](ImVec2 c, float h, float a, ImU32 tint) {
+      const float r = h * kPickSquare;
+      const ImU32 col = (tint & ~IM_COL32_A_MASK) | (ImU32(std::clamp(a, 0.0f, 1.0f) * 255 + 0.5f) << IM_COL32_A_SHIFT);
+      list->AddImage(id, ImVec2(c.x - r, c.y - r), ImVec2(c.x + r, c.y + r), ImVec2(0, 0), ImVec2(1, 1), col);
     };
-    // The halo (round, a little stretched too), the bubble, its whiter rim.
-    const float g = half * kGlowScale;
-    list->AddImage(glow, ImVec2(at.x - g * std::sqrt(stretch), at.y - g * std::sqrt(stretch)),
-                   ImVec2(at.x + g * std::sqrt(stretch), at.y + g * std::sqrt(stretch)), ImVec2(0, 0), ImVec2(1, 1),
-                   Faded(kGlowColour, alpha));
-    auto bubble = [&](float scale, ImU32 colour) {
-      auto c = [&](float sx, float sy) {
-        const ImVec2 v = corner(sx, sy);
-        return ImVec2(at.x + (v.x - at.x) * scale, at.y + (v.y - at.y) * scale);
-      };
-      list->AddImageQuad(id, c(-1, -1), c(1, -1), c(1, 1), c(-1, 1), ImVec2(0, 0), ImVec2(1, 0), ImVec2(1, 1),
-                         ImVec2(0, 1), colour);
-    };
-    bubble(kOutlineScale, Faded(kOutlineColour, alpha));
-    bubble(kOutlineScale, Faded(kOutlineColour, alpha));
-    bubble(1.0f, Faded(kColour, alpha));
-    bubble(1.0f, Faded(kRimColour, alpha));
+    for (const Point& t : trail_) {
+      const float k = 1.0f - std::chrono::duration<float>(now - t.when).count() /
+                                 std::chrono::duration<float>(kTrailLife).count();  // 1 new .. 0 gone
+      pick(t.at, t.half * (kTrailEnd + (kTrailStart - kTrailEnd) * k), kTrailAlpha * k * alpha, kTrailTint);
+    }
+    pick(at, half, alpha, IM_COL32_WHITE);
   }
 
  private:
-  // The bubble's texture, made the first time it's needed (UI thread; the
-  // archive is read then: the runtime exists). A failure is final.
+  // The pick's texture, drawn the first time it's needed (UI thread).
   bool TextureReady() {
-    if (texture_ && glow_) return true;
-    if (failed_ || !immediate_ || !rex::Runtime::instance()) return false;
-    auto make = [&](const char* name) -> std::unique_ptr<rex::ui::ImmediateTexture> {
-      std::vector<uint8_t> rgba;
-      int w = 0, h = 0;
-      if (!LoadTexture(name, &rgba, &w, &h)) return nullptr;
-      return immediate_->CreateTexture(uint32_t(w), uint32_t(h),
-                                       rex::ui::ImmediateTextureFilter::kLinear, false, rgba.data());
-    };
-    texture_ = make(kBubbleTexture);
-    glow_ = make(kGlowTexture);
-    failed_ = !texture_ || !glow_;
+    if (texture_) return true;
+    if (failed_ || !immediate_) return false;
+    const std::vector<uint8_t> rgba = MakePickRgba();
+    texture_ = immediate_->CreateTexture(uint32_t(kPickTexels), uint32_t(kPickTexels),
+                                         rex::ui::ImmediateTextureFilter::kLinear, false, rgba.data());
+    failed_ = !texture_;
+    if (failed_) REXLOG_WARN("Wii cursor: couldn't make the cursor's texture");
     return !failed_;
   }
 
   struct Point {
     Clock::time_point when;
     ImVec2 at;
+    float half;  // the cursor's half size when the copy was left
   };
   rex::ui::ImmediateDrawer* immediate_;
-  std::unique_ptr<rex::ui::ImmediateTexture> texture_, glow_;
+  std::unique_ptr<rex::ui::ImmediateTexture> texture_;
   bool failed_ = false;
   std::deque<Point> trail_;
-  // The stretch's motion: the last draw's spot and time, the smoothed velocity.
-  bool have_last_ = false;
-  ImVec2 last_at_{0, 0};
-  Clock::time_point last_when_;
-  ImVec2 velocity_{0, 0};
-  float grow_ = 1.0f;  // the size over targets, eased
+  float size_ = 0.0f;  // pixels across at 720p, eased; 0 = not shown last draw
+  bool have_spot_ = false;
+  ImVec2 last_at_{0, 0};          // the spot the next trail copy goes to
+  Clock::time_point last_copy_{};  // when the trail last took a step
+  Clock::time_point last_when_{};
   // Sleeping: the pointer's move counter last seen, when it last changed,
-  // and whether the bubble is awake (only the overlay touches these).
+  // and whether the cursor is awake (only the overlay touches these).
   bool seen_moves_ = false;
   uint32_t last_moves_ = 0;
   Clock::time_point last_move_{};
@@ -559,19 +537,16 @@ extern "C" REX_FUNC(sub_8213FE40) {
 }
 
 // The ray: when the game's cursor casts it (its Update, call at 0x82140120,
-// returns to 0x82140124), a SECOND ray from the same spot asks for targets:
-// the cursor's own query tests only the scenery (flags +0x1C = 0x90, mask
-// +0x14 = 0), enough to place its mojo collector, so it never reports what
-// it points at. Ours is the aiming reticle's kind (sub_822AC668: flags 0xA0 =
-// scenery + TARGETABLES, the nearest in front of the scenery wins), every
-// target type (mask ~0, sub_8216EB88's "all"), the keyboard player's own Crash
-// ignored (list at +0, its end at +0x10). A target in the result (+0x1C, the
-// targetable; sub_8224C7F8) = the bubble grows. (A first try read the
-// cursor's own result: only scenery, never an object.)
-constexpr uint32_t kQueryBytes = 0x24, kResultBytes = 0x20;
-constexpr uint32_t kQueryEnd = 0x10, kQueryMask = 0x14, kQueryFlags = 0x1C;
-constexpr uint8_t kScenery = 0x80, kTargets = 0x20;
-constexpr uint32_t kResultTarget = 0x1C;
+// returns to 0x82140124), its answer also says HOW FAR the pointed spot is,
+// which sizes the overlay (THE SIZE, above). sub_8224C6C0 (Ghidra): the
+// camera unprojects the screen spot into a near point and a UNIT direction;
+// the test (sub_8224C7F8) writes the hit's distance along it, in world units,
+// to result +0 and returns 1; the spot (+0x10..+0x18) = near + direction x
+// that. A miss returns 0 and puts the spot at the query's reach (+0x20, 60
+// for the cursor). (Until 2026-12-09 a SECOND ray here looked for targets to
+// grow the bubble over: not how the Wii cursor behaved, removed.)
+constexpr uint32_t kQueryReach = 0x20;
+constexpr uint32_t kResultDistance = 0x00;
 
 // THE "ALL MOJO AT ONCE" BUG (playtest, 2026-10-24): now and then, leaving
 // Crash's house, the keyboard player picked up EVERY mojo in the level the
@@ -629,31 +604,25 @@ void KeepSpotSane(uint8_t* base, uint32_t result) {
 
 extern "C" REX_FUNC(sub_8224C6C0) {
   const bool cursor = uint32_t(ctx.lr) == 0x82140124;
-  const uint32_t world = ctx.r3.u32, spot = ctx.r4.u32, query = ctx.r5.u32, cursor_result = ctx.r6.u32;
+  const uint32_t query = ctx.r5.u32, cursor_result = ctx.r6.u32;
   __imp__sub_8224C6C0(ctx, base);
   if (!cursor) return;
   KeepSpotSane(base, cursor_result);  // before the Update places its vacuum there
-  static uint32_t room = 0;  // our query + result, guest memory, made once
-  if (!room) room = rex::system::kernel_memory()->SystemHeapAlloc(kQueryBytes + kResultBytes);
-  if (!room) return;
-  const uint32_t ours = room, result = room + kQueryBytes;
-  std::memcpy(GuestPtr(base, ours), GuestPtr(base, query), kQueryBytes);
-  std::memset(GuestPtr(base, result), 0, kResultBytes);
-  auto put32 = [&](uint32_t a, uint32_t v) {
-    uint8_t* p = GuestPtr(base, a);
-    p[0] = uint8_t(v >> 24); p[1] = uint8_t(v >> 16); p[2] = uint8_t(v >> 8); p[3] = uint8_t(v);
-  };
-  // Ignore list: the keyboard player's Crash (the cursor's own player).
-  const int p = wii_cursor::KeyboardPlayerOnFoot();
-  const uint32_t self = p >= 0 ? more_players::CharacterOfPlayer(p) : 0;
-  put32(ours, self);
-  put32(ours + kQueryEnd, self ? ours + 4 : ours);
-  put32(ours + kQueryMask, 0xFFFFFFFFu);
-  *GuestPtr(base, ours + kQueryFlags) = uint8_t(*GuestPtr(base, ours + kQueryFlags) | kScenery | kTargets);
-  const PPCContext saved = ctx;
-  ctx.r3.u64 = world; ctx.r4.u64 = spot; ctx.r5.u64 = ours; ctx.r6.u64 = result;
-  __imp__sub_8224C6C0(ctx, base);
-  ctx = saved;
-  const uint32_t target = wii_cursor::Read32(result + kResultTarget);
-  if (target) wii_cursor::g_over_target.store(std::chrono::steady_clock::now().time_since_epoch().count());
+  const bool hit = (ctx.r3.u32 & 0xFF) != 0;
+  const float distance = ReadFloat(base, hit ? cursor_result + kResultDistance : query + kQueryReach);
+  if (std::isfinite(distance) && distance > 0.0f) {
+    wii_cursor::g_aim_distance.store(distance);
+    wii_cursor::g_aim_when.store(std::chrono::steady_clock::now().time_since_epoch().count());
+  }
+  // Hidden cursor = no pickups (g_drawn above): the spot the Update puts its
+  // vacuum on is parked where it touches nothing, as for a bad spot.
+  const bool drawn = wii_cursor::g_drawn.load();
+  static bool was_drawn = true;
+  if (drawn != was_drawn) {  // one line per change (log: when pickups stopped / started)
+    was_drawn = drawn;
+    REXLOG_INFO("Wii cursor: mojo pull {} (cursor {})", drawn ? "on" : "paused", drawn ? "shown" : "hidden");
+  }
+  if (!drawn) {
+    for (int i = 0; i < 3; ++i) WriteFloat(base, cursor_result + kResultSpot + 4 * i, kParked[i]);
+  }
 }

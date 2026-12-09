@@ -28,7 +28,7 @@
 REXCVAR_DEFINE_INT32(mouse_reticle, 2, "CrashMoM",
                      "Aiming reticle on keyboard and mouse (a masked player aiming): 0 = moves with "
                      "WASD (original), 1 = follows the mouse, 2 = follows the mouse + the gameplay "
-                     "cursor (the Wii version's pointer: a bubble that follows the mouse in play, ui/wii_cursor.h)")
+                     "cursor (the Wii version's pointer: the Wii cursor follows the mouse in play, ui/wii_cursor.h)")
     .range(0, 2);
 
 extern "C" REX_FUNC(__imp__sub_82255160);  // CReticleController: Update (r3 it, f1 dt)

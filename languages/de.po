@@ -1685,9 +1685,8 @@ msgid "As a mask, the aiming reticle follows the mouse."
 msgstr "Als Maske folgt das Fadenkreuz der Maus."
 
 #: src/options/options_settings.cpp:1071
-#, fuzzy
-msgid "Like the Wii version: your mouse pointer becomes the Wii cursor, a glowing bubble that grows over targets and pulls in mojo, and as a mask the reticle follows it."
-msgstr "Wie in der Wii-Version: Der Mauszeiger wird zum Wii-Cursor, einer leuchtenden Blase, die über Zielen größer wird und Mojo anzieht, und als Maske folgt ihm das Fadenkreuz."
+msgid "Like the Wii version: your mouse pointer becomes the Wii cursor, smaller when it points far away and bigger up close. It pulls in mojo, and as a mask the reticle follows it."
+msgstr ""
 
 #: src/options/options_settings.cpp:1081
 msgid "Cursor Fades"
@@ -5010,6 +5009,10 @@ msgstr ""
 #: launcher/update.cpp:521
 msgid "Starting the new version's installer"
 msgstr ""
+
+#, fuzzy
+#~ msgid "Like the Wii version: your mouse pointer becomes the Wii cursor, a glowing bubble that grows over targets and pulls in mojo, and as a mask the reticle follows it."
+#~ msgstr "Wie in der Wii-Version: Der Mauszeiger wird zum Wii-Cursor, einer leuchtenden Blase, die über Zielen größer wird und Mojo anzieht, und als Maske folgt ihm das Fadenkreuz."
 
 #, fuzzy
 #~ msgid "In development"

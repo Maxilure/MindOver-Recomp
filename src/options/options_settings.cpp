@@ -1068,13 +1068,13 @@ Row MouseAimingRow() {
   Row r = LevelRow(tr(u"Mouse Aiming"), "mouse_reticle", {tr(u"Off"), tr(u"Reticle"), tr(u"Crosshair")},
                    {tr(u"As a mask, the aiming reticle moves with the movement keys, like the original game."),
                     tr(u"As a mask, the aiming reticle follows the mouse."),
-                    tr(u"Like the Wii version: your mouse pointer becomes the Wii cursor, a glowing bubble that "
-                    u"grows over targets and pulls in mojo, and as a mask the reticle follows it.")});
+                    tr(u"Like the Wii version: your mouse pointer becomes the Wii cursor, smaller when it points "
+                    u"far away and bigger up close. It pulls in mojo, and as a mask the reticle follows it.")});
   r.unavailable = NoKeyboard;
   return r;
 }
 
-// CURSOR FADES (ui/wii_cursor.cpp, 2026-11-08): the mouse bubble shows only
+// CURSOR FADES (ui/wii_cursor.cpp, 2026-11-08): the mouse cursor shows only
 // after the mouse moves, hides at once on a controller press, and fades out
 // after this long without a move.
 Row CursorFadeRow() {
