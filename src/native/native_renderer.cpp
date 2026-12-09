@@ -14,6 +14,9 @@
 #include <cstdlib>
 #include <string>
 #include <chrono>
+#if defined(__x86_64__) || defined(_M_X64)
+#include <immintrin.h>  // __rdtsc (TickTimer)
+#endif
 #include <cstddef>
 #include <cstring>
 #include <initializer_list>
@@ -420,6 +423,38 @@ struct CostTimer {
   double& sum;
   CostClock::time_point start;
 };
+
+// The same for the PER-DRAW timings (each texture and mesh-buffer lookup,
+// ~2,000 a frame on Wumpa Island): two clock_gettime calls each were 1.3% of
+// the game thread uncapped (findings/57 s.16), only to fill the cost line. So
+// these count the CPU's time-stamp counter (one instruction, no system call)
+// into a tick sum, which LogCost turns into ms with the counter's rate as
+// measured against the steady clock since the first tick (TicksToMs). CPUs of
+// the last ~15 years run that counter at a fixed rate whatever the clock speed
+// ("invariant TSC"); elsewhere the steady clock in ns stands in for it.
+#if defined(__x86_64__) || defined(_M_X64)
+inline uint64_t Ticks() { return __rdtsc(); }
+#else
+inline uint64_t Ticks() {
+  return uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                      CostClock::now().time_since_epoch()).count());
+}
+#endif
+struct TickTimer {
+  explicit TickTimer(uint64_t& sum_ticks) : sum(sum_ticks), start(Ticks()) {}
+  ~TickTimer() { sum += Ticks() - start; }
+  uint64_t& sum;
+  uint64_t start;
+};
+// Ticks -> ms: the counter's rate since the program started (both clocks
+// read once here per log line, ~every 300 frames).
+const uint64_t g_tick0 = Ticks();
+const CostClock::time_point g_clock0 = CostClock::now();
+double TicksToMs(uint64_t ticks) {
+  const double ms = MsSince(g_clock0);
+  const uint64_t elapsed = Ticks() - g_tick0;
+  return ms > 0 && elapsed > 0 ? double(ticks) * ms / double(elapsed) : 0.0;
+}
 
 }  // namespace
 
@@ -1030,6 +1065,7 @@ void NativeRenderer::DestroyVulkanObjects() {
     dfn.vkDestroySampler(device, sampler, nullptr);
   }
   samplers_.clear();
+  sampler_slots_.fill(SamplerSlot{});
   DestroyAndNullHandle(dfn.vkDestroyImageView, device, white_view_);
   DestroyAndNullHandle(dfn.vkDestroyImage, device, white_image_);
   DestroyAndNullHandle(dfn.vkFreeMemory, device, white_memory_);
@@ -1371,8 +1407,13 @@ VkSampler NativeRenderer::GetSampler(const native::SamplerState& game_state) {
                        uint64_t(state.mip & 3) << 8 | uint64_t(state.anisotropy & 31) << 10 |
                        uint64_t(state.min_level & 15) << 15 |
                        uint64_t(uint16_t(state.lod_bias)) << 19;
+  SamplerSlot& slot = sampler_slots_[(key * 0x9E3779B97F4A7C15ull) >> 58];
+  if (slot.key == key) {
+    return slot.sampler;
+  }
   auto it = samplers_.find(key);
   if (it != samplers_.end()) {
+    slot = {key, it->second};
     return it->second;
   }
   // As the emulator builds its samplers (the SDK's VulkanTextureCache::
@@ -1400,6 +1441,7 @@ VkSampler NativeRenderer::GetSampler(const native::SamplerState& game_state) {
   VkSampler sampler = VK_NULL_HANDLE;
   device_->functions().vkCreateSampler(device_->device(), &info, nullptr, &sampler);
   samplers_[key] = sampler;
+  slot = {key, sampler};
   return sampler;
 }
 
@@ -1773,6 +1815,9 @@ void NativeRenderer::LogCost(double frame_ms, double thread_ms) {
   if (++cost_.frames < kCostFrames) {
     return;
   }
+  // The per-draw lookups' ticks (TickTimer) join the ms sums.
+  cost_.textures_ms += TicksToMs(cost_.texture_ticks);
+  cost_.buffers_ms += TicksToMs(cost_.buffer_ticks);
   const double n = cost_.frames;
   const double rest =
       cost_.total_ms - cost_.gpu_wait_ms - cost_.textures_ms - cost_.buffers_ms;
@@ -1866,9 +1911,18 @@ void NativeRenderer::PrepareScene(VkCommandBuffer cmd, uint64_t submission,
   if (uint8_t* mapping =
           uniform_pool_->Request(submission, (block_count + 1) * sizeof(native::MaterialBlock),
                                  kUniformAlignment, block_buffer, block_base)) {
-    blocks = reinterpret_cast<native::MaterialBlock*>(mapping);
-    std::memcpy(blocks, frame_.blocks.data(), block_count * sizeof(native::MaterialBlock));
-    std::memset(&blocks[block_count], 0, sizeof(native::MaterialBlock));
+    // The blocks are COPIED AT SUBMIT too, like the geometry above (1 KB per
+    // draw, a few hundred KB a frame: ~1.5% of the game thread uncapped,
+    // findings/57 s.16). So the zeroed spare block joins the frame's own
+    // array, and the per-draw touches further down (texture sizes, flags)
+    // write into that array, which is what gets copied: `blocks` points at
+    // frame_.blocks, not at the mapping. The array's storage moves into
+    // pass_frame_ at the hand-over and lives until the copy.
+    frame_.blocks.emplace_back();
+    std::memset(&frame_.blocks.back(), 0, sizeof(native::MaterialBlock));
+    blocks = frame_.blocks.data();
+    scene_.copies.push_back(
+        {mapping, blocks, (block_count + 1) * sizeof(native::MaterialBlock)});
   } else {
     // No draw can be set up without it (every set fills binding 9): the
     // frame keeps only its clears and resolves.
@@ -1893,7 +1947,7 @@ void NativeRenderer::PrepareScene(VkCommandBuffer cmd, uint64_t submission,
     if (resolved.view) {
       return native::TextureCache::View{resolved.view, resolved.width, resolved.height};
     }
-    CostTimer timer(cost_.textures_ms);
+    TickTimer timer(cost_.texture_ticks);
     // A palette copied at its draw (frame.h GuestTexture::snapshot).
     const size_t at = texture.snapshot - 1;  // (wraps for 0 = none: fails the check)
     if (texture.snapshot != 0 && at < frame_.snapshots.size()) {
@@ -1931,7 +1985,7 @@ void NativeRenderer::PrepareScene(VkCommandBuffer cmd, uint64_t submission,
     }
     p.has_depth = d.targets.depth != 0;
     if (d.mesh) {
-      CostTimer timer(cost_.buffers_ms);
+      TickTimer timer(cost_.buffer_ticks);
       p.vertex_buffer = buffer_cache_->Get(d.vertex_buffer, cmd, submission);
       if (d.index_buffer.present()) {
         p.index_buffer = buffer_cache_->Get(d.index_buffer, cmd, submission);

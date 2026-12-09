@@ -38,6 +38,8 @@
 
 #pragma once
 
+#include <array>
+#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <unordered_map>
@@ -106,6 +108,7 @@ class BufferCache {
     Buffer buffer;
     uint64_t content_hash = 0;
     uint64_t checked_round = 0;  // BeginFrame round when the hash was last compared
+    uint64_t used_tick = 0;      // verify_tick_ when last used (the cleanup's clock: real time)
     // Write watch: armed at the last hash with this ticket (write_watch.h).
     uint64_t ticket = 0;
     bool watched = false;
@@ -120,8 +123,24 @@ class BufferCache {
   VmaAllocator allocator_ = VK_NULL_HANDLE;
   std::unique_ptr<rex::ui::vulkan::VulkanUploadBufferPool> upload_pool_;
   std::unordered_map<uint64_t, Entry> entries_;  // key: address, size, endian
+  // Direct-mapped copy of recent lookups in front of entries_ (Get runs ~2x
+  // per mesh draw; the map's find was ~0.9% of the game thread uncapped,
+  // findings/57 s.16). Map nodes don't move, so the pointers stay good until
+  // an erase, which empties this (BeginFrame's cleanup). Key ~0 = empty.
+  struct Recent {
+    uint64_t key = ~uint64_t(0);
+    Entry* entry = nullptr;
+  };
+  std::array<Recent, 1024> recent_{};
   std::vector<Buffer> graveyard_;                // replaced buffers, freed when unused
   uint64_t round_ = 0;
+  // The safety net's clock, as in texture_cache.h: at most one VERIFY TICK
+  // per 1/60 s, so each watched buffer is re-hashed about every 0.5 s at any
+  // frame rate (per frame it was ~11 hashes a frame at 300 fps on Wumpa
+  // Island, ~2 at 60; findings/57 s.16). verify_this_round_ = this round got one.
+  uint64_t verify_tick_ = 0;
+  bool verify_this_round_ = false;
+  std::chrono::steady_clock::time_point last_verify_tick_{};
   bool uploaded_this_frame_ = false;
   uint64_t bytes_uploaded_ = 0;
   WriteWatch watch_;

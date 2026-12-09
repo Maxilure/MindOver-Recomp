@@ -467,3 +467,80 @@ Result, Wumpa Island, uncapped, V-sync off, same spot (with section 14's
 texture cache): **~260 -> ~283 fps**, game work per frame 3.31 -> 3.17 ms,
 our frame end on the game thread 0.55 -> 0.34 ms; 0 errors, the picture
 (HUD, skinned characters, particles) checked in a photo.
+
+## 16. Small costs of our own that grew with the frame rate
+
+A profile after section 15 (Wumpa Island, uncapped, V-sync off, same spot;
+~277 fps) had no single big item left outside the skinning loop, but a few
+of OUR costs per draw or per frame:
+
+- **Clock reads for the cost log line.** The renderer timed every texture
+  and every mesh-buffer lookup (two `clock_gettime` calls each, ~2,000 a
+  frame) only to fill its "textures / mesh buffers" log numbers: 1.3% of the
+  game thread. Those per-lookup timers (`TickTimer`) now count the CPU's
+  time-stamp counter (`rdtsc`, one instruction) and the log line converts
+  the ticks to ms with the counter's rate measured against the steady clock
+  since the start (fixed-rate "invariant TSC" on CPUs of the last ~15 years;
+  other CPUs fall back to the clock).
+- **The material blocks.** `PrepareScene` still copied the frame's
+  `MaterialBlock`s (1 KB per draw that has one, ~90 a frame) into the GPU
+  upload pool on the game thread. They now join section 15's copies made at
+  submit on the record thread; the per-draw touches `PrepareScene` makes
+  (texture sizes, feature flags) go into the frame's own array, which is what
+  gets copied, so the bytes the GPU reads are the same.
+- **The mesh buffers' safety net ran per frame.** As section 14 found for
+  textures, each watched mesh buffer was re-hashed every 32 FRAMES: ~11
+  hashes a frame at ~300 fps against ~2 at 60. The buffer cache now uses the
+  same verify ticks (at most one per 1/60 s); its "unused for 10 s" cleanup
+  is counted in those ticks too (in frames it was 2 s at 300 fps). Hashed
+  per frame: 10.9 -> 2.4.
+- **Lookups.** `GetSampler` (per texture bind) and `BufferCache::Get` (per
+  mesh draw) went to `std::unordered_map::find` every time; both now have a
+  small direct-mapped table of recent keys in front (the buffer cache's
+  holds pointers to map nodes, which don't move; the cleanup empties it
+  before it erases).
+
+Our frame end on the game thread: 0.34 -> 0.25 ms per frame; the game
+thread's whole frame work 3.27 -> 3.01 ms (277 -> ~300 fps, within this
+spot's run-to-run noise of about +-10 fps). 0 errors.
+
+Looked at and LEFT: the per-frame name lookups of menu pages and texts by
+our prompt-picture hooks (`prompt_icons` FrontEndFrame / HudFrame, ~14 page
+and ~34 text lookups a frame through the game's own search, ~2%). Caching
+them would need a reliable way to know a page is still loaded (a stale page
+pointer would be a write into freed memory), which the game doesn't give.
+The skinning loop (~11%) is at the limit of the bit-identical rules
+(section 11), and the vertex-stream writer (~2%) is a plain memory copy.
+
+## 17. The small code model
+
+On Linux x86-64 the SDK compiles everything with `-mcmodel=large`
+(`rexglue_helpers.cmake`, "for very large recompiled executables"). Under
+that model the compiler can't assume code or static data within 2 GB of the
+instruction using it, so every call between functions and every access to a
+global is a 64-bit absolute address loaded with `movabs` plus an indirect
+call or load through it. This game's whole exe holds ~23 MB of code and
+~2 MB of static data, far inside the small model's 2 GB, and the Windows
+build (MSVC ABI) has always used the small model.
+
+`CMakeLists.txt` now adds `-mcmodel=small` to our two targets (`crash_mom`
+and the recompiled `crash_mom_recomp`; it comes after the SDK's flag, so it
+wins); CMake option `CRASHMOM_SMALL_CODE_MODEL` (default ON) turns it off.
+An image that ever outgrew it would fail at LINK time (relocation overflow),
+never silently. Code size: 23.1 -> 21.4 MB.
+
+Measured on the same spot as above, the two builds alternated (each run =
+15 s of `profile`):
+
+| run | large model | small model |
+|---|---|---|
+| 1 | 302.3 fps, 3.04 ms | 326.4 fps, 2.81 ms |
+| 2 | 316.5 fps, 2.90 ms | 316.9 fps, 2.90 ms |
+| 3 | 302.2 fps, 3.04 ms | 318.3 fps, 2.89 ms |
+
+About 4% less game work per frame (2.99 -> 2.87 ms on average), never
+slower in a pair. The code model changes how addresses are reached, not
+what is computed: with `--debug_native_skin_check`, `_matrix_check` and
+`_vertex_check` on, 7.7 million skinned vertices, ~2 million matrix calls
+and 7 million stream vertices compared, 0 differed; the picture checked in a
+photo, 0 errors.

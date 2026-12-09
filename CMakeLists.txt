@@ -269,6 +269,27 @@ foreach(_target crash_mom crash_mom_recomp)
         target_compile_options(${_target} PRIVATE ${_no_perf_counters})
     endif()
 endforeach()
+
+# THE SMALL CODE MODEL (2026-12-09, docs/findings/57 s.17). On Linux x86-64
+# the SDK compiles everything with -mcmodel=large "for very large recompiled
+# executables (35MB+)": then EVERY call and every global access is a 64-bit
+# absolute address loaded into a register (movabs) and an indirect call /
+# load through it. The small model's limit is 2 GB of code + static data;
+# this game's whole exe has ~23 MB of code and ~2 MB of static data, and the
+# Windows build (MSVC ABI) has always used the small model. If a future
+# image ever outgrew it, the LINKER would refuse (relocation overflow), it
+# couldn't break silently. Ours + the recompiled code only (the SDK's own
+# libraries are shared objects, built by its own settings); the flag comes
+# after the SDK's -mcmodel=large on the command line, so it wins.
+# CRASHMOM_SMALL_CODE_MODEL=OFF = the SDK's large model, as before.
+option(CRASHMOM_SMALL_CODE_MODEL "Build the game and the recompiled code with -mcmodel=small" ON)
+if(CRASHMOM_SMALL_CODE_MODEL AND UNIX AND NOT APPLE AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+    foreach(_target crash_mom crash_mom_recomp)
+        if(TARGET ${_target})
+            target_compile_options(${_target} PRIVATE -mcmodel=small)
+        endif()
+    endforeach()
+endif()
 # EXCEPT rex_app.cpp: the SDK ships ReXApp's source (share/rexglue/rex_app.cpp)
 # and rexglue_setup_target compiles it INTO OUR EXE, and it does
 # make_unique<DebugOverlayDialog>. With the switch undefined there, the object
