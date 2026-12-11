@@ -4,6 +4,7 @@
 #include "achievements.h"
 
 #include <algorithm>
+#include <cctype>
 #include <atomic>
 #include <cstring>
 #include <chrono>
@@ -34,6 +35,7 @@
 #include "../ui/marquee.h"
 #include "../ui/menu_pictures.h"
 #include "../ui/voodoo_card.h"
+#include "../ui/level_up_screen.h"
 #include "../ui/scrooby.h"
 #include "../ui/font_letters.h"
 #include "../language/game_text_banks.h"
@@ -393,7 +395,14 @@ struct Notice {
   std::u16string heading, line;
   uint32_t picture = 0;    // an achievement whose picture the card shows (0 = none: test cards)
   bool game_look = false;  // the bar's OWN wide look (glass, title, message, counter) instead of our card
-  std::u16string counter;  // game look: the counter's text ("2/5"), empty = hidden
+  std::u16string counter;  // the counter's text ("2/5"), empty = hidden (game look; our card too since 2026-12-11)
+  std::string cue;         // a sound of its own (FE_SFX cue), played even with achievement_sound off
+  bool level_up = false;   // a level-up card (ShowLevelUp): a newer one replaces it while it waits
+  int frame = -1;          // the card picture's FRAME itself (Crash's portrait on a level-up), -1 = by `picture`
+  int portrait = -1;       // a mutant's portrait: frame of AchBarPortrait (options_page.h), -1 = none
+  uint32_t model = 0;      // a character drawn on the card instead (voodoo_card ShowCharacter), 0 = none
+  uint32_t model_object = 0;  // its CCharacterObject
+  float model_height = 0;  // its height in world units
 };
 std::deque<Notice> g_notices;  // asked for, not yet in the bar's queue
 Notice g_notice_up;            // the one the bar shows (or showed last)
@@ -412,6 +421,7 @@ std::deque<TestGameMessage> g_test_game;
 // bar's own glass (hidden while ours shows).
 struct Card {
   uint32_t glass = 0, icon = 0, ring = 0, title = 0, name = 0, count = 0;
+  uint32_t portrait = 0;  // AchBarPortrait: a mutant's portrait, in the icon's box (level-ups)
 };
 // GAME MESSAGES ON THE CARD (message_bar_card, 2026-11-08): the bar's own
 // messages (a voodoo doll picked up, a mission done) shown on the same card
@@ -534,6 +544,15 @@ void Count(int* earned, int* total, int* score, int* max_score) {
 namespace {
 void QueueNotice(Notice n) {
   std::lock_guard lock(g_mutex);
+  // A LEVEL-UP while another still waits (the cheat "max level": one a
+  // frame): the waiting card shows the newest instead of a row of cards.
+  if (n.level_up) {
+    for (Notice& w : g_notices) {
+      if (!w.level_up) continue;
+      w = std::move(n);
+      return;
+    }
+  }
   // The same words already waiting (a key pressed twice): once is enough.
   for (const Notice& w : g_notices) {
     if (w.heading == n.heading && w.line == n.line && w.game_look == n.game_look) return;
@@ -544,7 +563,11 @@ void QueueNotice(Notice n) {
 }
 // The card's picture for a bar entry of ours (-1 = none).
 int PictureFrame(uint32_t id) {
-  if (id == kNoticeId) return g_notice_up.picture ? SpriteFrame(g_notice_up.picture) : -1;
+  if (id == kNoticeId) {
+    if (g_notice_up.portrait >= 0) return g_notice_up.portrait;  // (a frame of AchBarPortrait)
+    if (g_notice_up.frame >= 0) return g_notice_up.frame;
+    return g_notice_up.picture ? SpriteFrame(g_notice_up.picture) : -1;
+  }
   return SpriteFrame(id);
 }
 }  // namespace
@@ -553,6 +576,43 @@ void ShowNotice(std::u16string heading, std::u16string line) {
   Notice n;
   n.heading = std::move(heading), n.line = std::move(line);
   QueueNotice(std::move(n));
+}
+
+void ShowLevelUp(std::u16string heading, std::u16string line, std::u16string counter, uint32_t picture,
+                 int frame, int portrait, uint32_t model, uint32_t model_object, float model_height) {
+  Notice n;
+  n.heading = std::move(heading), n.line = std::move(line), n.counter = std::move(counter);
+  n.picture = picture;
+  n.frame = frame;
+  n.portrait = portrait;
+  n.model = model;
+  n.model_object = model_object;
+  n.model_height = model_height;
+  n.cue = "objective4";  // FE_SFX: upgrade_reveal, the level-up screen's own sound
+  n.level_up = true;
+  QueueNotice(std::move(n));
+}
+
+bool LevelUpModelWanted(uint32_t model) {
+  std::lock_guard lock(g_mutex);
+  if (g_showing_id == kNoticeId && g_notice_up.model == model) return true;
+  for (const Notice& n : g_notices) {
+    if (n.model == model) return true;
+  }
+  return false;
+}
+
+uint32_t AchievementWithDescription(std::string_view words) {
+  auto lower = [](std::string_view t) {
+    std::string out(t);
+    for (char& c : out) c = char(std::tolower(uint8_t(c)));
+    return out;
+  };
+  const std::string want = lower(words);
+  for (const Info& i : List()) {
+    if (lower(i.description).find(want) != std::string::npos) return i.id;
+  }
+  return 0;
 }
 
 void ShowTestCard(bool long_name) {
@@ -664,6 +724,7 @@ int64_t NowMs() {
 }  // namespace
 
 void FrontEndFrame(PPCContext& ctx, uint8_t* base) {
+  level_up_screen::Tick(ctx, base);  // the level-up models on (or waiting for) the card
   g_bar_seen_ms.store(NowMs(), std::memory_order_relaxed);
   const uint32_t bar = Bar(base);
   if (!bar) {
@@ -764,7 +825,7 @@ void FrontEndFrame(PPCContext& ctx, uint8_t* base) {
     auto pic = [&](const char* n) { return page ? scrooby::FindPicture(ctx, base, page, n) : 0u; };
     auto text = [&](const char* n) { return page ? scrooby::FindTextElement(ctx, base, page, n) : 0u; };
     g_card = {pic("AchPopGlass"), pic("AchBarIcon"), pic("AchBarRing"),
-              text("AchPopTitle"), text("AchPopName"),  text("AchPopCount")};
+              text("AchPopTitle"), text("AchPopName"),  text("AchPopCount"), pic("AchBarPortrait")};
     g_bar_glass = pic("Glass");
   }
   const uint32_t id = OursUp(base, bar);
@@ -794,10 +855,38 @@ void FrontEndFrame(PPCContext& ctx, uint8_t* base) {
           name = Utf16(info->name);
         }
       }
-      CardTexts(ctx, base, heading, name, PictureFrame(id) >= 0, u"");
+      std::u16string counter;
+      std::string own_cue;
+      if (id == kNoticeId) {
+        std::lock_guard lock(g_mutex);
+        counter = g_notice_up.counter;
+        own_cue = g_notice_up.cue;
+      }
+      CardTexts(ctx, base, heading, name, PictureFrame(id) >= 0, counter);
       const int frame = PictureFrame(id);
-      if (g_card.icon && frame >= 0) scrooby::SetFrame(ctx, base, g_card.icon, uint32_t(frame));
-      if (REXCVAR_GET(achievement_sound)) {
+      bool portrait = false;
+      if (id == kNoticeId) {
+        std::lock_guard lock(g_mutex);
+        portrait = g_notice_up.portrait >= 0;
+      }
+      const uint32_t shows = portrait ? g_card.portrait : g_card.icon;
+      if (shows && frame >= 0) scrooby::SetFrame(ctx, base, shows, uint32_t(frame));
+      // A LEVEL-UP'S CHARACTER (ui/level_up_screen.h): drawn standing on the
+      // card in the icon's place, like a voodoo doll (its picture is the
+      // fallback if it can't be).
+      uint32_t model = 0, model_object = 0;
+      float model_height = 0;
+      if (id == kNoticeId) {
+        std::lock_guard lock(g_mutex);
+        model = g_notice_up.model;
+        model_object = g_notice_up.model_object;
+        model_height = g_notice_up.model_height;
+      }
+      voodoo_card::HideCharacter();
+      if (model) voodoo_card::ShowCharacter(model, model_object, model_height, g_card.icon);
+      if (!own_cue.empty()) {
+        scrooby::PlayCue(ctx, base, own_cue);  // (a level-up's: the game's own sound, always)
+      } else if (REXCVAR_GET(achievement_sound)) {
         std::string cue;
         {
           std::lock_guard lock(g_mutex);
@@ -853,6 +942,7 @@ void FrontEndFrame(PPCContext& ctx, uint8_t* base) {
     g_showing_id = 0;
   }
   if (g_showing_id != kGameMessageId || !page_shown) voodoo_card::Hide();
+  if (g_showing_id != kNoticeId || !page_shown) voodoo_card::HideCharacter();
   voodoo_card::FrontEndFrame(ctx, base);
   // Every frame (the bar's Update shows its own texts again each frame):
   // our card while ours is up or sliding away, else the bar's own.
@@ -875,14 +965,31 @@ void FrontEndFrame(PPCContext& ctx, uint8_t* base) {
                         std::memory_order_relaxed);
   for (const uint32_t e : {g_card.glass, g_card.title, g_card.name}) scrooby::SetVisible(base, e, ours);
   const bool game_message = ours && g_showing_id == kGameMessageId;
+  // (A counter: a game message's "2/5", or a notice of ours that has one: a
+  // level-up's "3/32", level_up_screen.h.)
+  bool notice_counter = false;
+  if (ours && g_showing_id == kNoticeId) {
+    std::lock_guard lock(g_mutex);
+    notice_counter = !g_notice_up.counter.empty();
+  }
   scrooby::SetVisible(base, g_card.count,
-                      game_message && int32_t(g_game_up.value) >= 0 && int32_t(g_game_up.max) > 0);
+                      notice_counter ||
+                          (game_message && int32_t(g_game_up.value) >= 0 && int32_t(g_game_up.max) > 0));
   // A game message's picture: a voodoo doll's 3D model, drawn in the icon's
   // place (the icon element shown, its draw replaced: voodoo_card.cpp).
   const bool doll = game_message && voodoo_card::Showing() >= 0;
   const bool picture = ours && !game_message && PictureFrame(g_showing_id) >= 0;
-  scrooby::SetVisible(base, g_card.icon, picture || doll);
-  scrooby::SetVisible(base, g_card.ring, picture);
+  bool portrait = false;  // (a level-up's mutant portrait: its own element)
+  if (picture && g_showing_id == kNoticeId) {
+    std::lock_guard lock(g_mutex);
+    portrait = g_notice_up.portrait >= 0;
+  }
+  // A level-up's character stands on the card instead (the icon element
+  // shown, its draw replaced: voodoo_card.cpp), no frame round it.
+  const bool character = ours && g_showing_id == kNoticeId && voodoo_card::ShowingCharacter();
+  scrooby::SetVisible(base, g_card.icon, (picture && !portrait) || doll || character);
+  scrooby::SetVisible(base, g_card.portrait, portrait && !character);
+  scrooby::SetVisible(base, g_card.ring, picture && !character);
   if (ours) {
     for (const uint32_t e : {Read32(base, bar + kBarTitle), Read32(base, bar + kBarMessage),
                              Read32(base, bar + kBarCounter)}) {
@@ -958,8 +1065,8 @@ bool DebugCommand(std::string_view command) {
   auto number = [](std::string_view s) { return uint32_t(std::strtoul(std::string(s).c_str(), nullptr, 10)); };
   if (command == "list") {
     for (const Info& i : List()) {
-      REXLOG_INFO("Achievements: {:3} {:3}G {} \"{}\" image {}", i.id, i.gamerscore,
-                  i.unlocked ? IsoDate(i.unlocked_at) : std::string("locked"), i.name, i.image_id);
+      REXLOG_INFO("Achievements: {:3} {:3}G {} \"{}\" image {} ({})", i.id, i.gamerscore,
+                  i.unlocked ? IsoDate(i.unlocked_at) : std::string("locked"), i.name, i.image_id, i.description);
     }
     return true;
   }

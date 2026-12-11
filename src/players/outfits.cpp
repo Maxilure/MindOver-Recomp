@@ -1147,6 +1147,25 @@ extern "C" REX_FUNC(sub_820E57A0) {
       p = c;
     }
   }
+  // THE GAME'S PICK LEFT THE GAME (2026-12-11, GitHub issue #40's logs): the
+  // game always picks player 1's Crash, also after player 1 dropped out (co-op
+  // state 0). That Crash is parked out of play: no render Update ran for it
+  // lately, so the copy was unlit (the fallback greys) and wore no outfit,
+  // while player 2 alone had levelled up. The first player in the game on
+  // foot is shown instead (a mask or a titan rider keeps the game's pick:
+  // nobody better to show).
+  if (p >= 0 && Read32(kCoOpState + 4 * uint32_t(p)) == 0) {
+    for (int q = 0; q < kMaxPlayers; ++q) {
+      const uint32_t theirs = more_players::CharacterOfPlayer(q);
+      if (q == p || !theirs || Read32(kCoOpState + 4 * uint32_t(q)) != 2 || more_players::TitanOfPlayer(q)) continue;
+      REXLOG_INFO("Outfits: level-up screen: player {} isn't in the game: player {}'s character shown instead",
+                  p + 1, q + 1);
+      character = theirs;
+      ctx.r4.u64 = theirs;
+      p = q;
+      break;
+    }
+  }
   g_levelup_screen = screen;
   g_levelup_player = p;
   g_levelup_outfit = p >= 0 ? OutfitOf(p) : -1;
@@ -2061,3 +2080,6 @@ extern "C" REX_FUNC(sub_822665B0) {
   }
   ctx = call;
 }
+
+uint32_t outfits::LevelUpModelObject() { return g_levelup_render ? Read32(g_levelup_render + kRenderObject) : 0; }
+uint32_t outfits::LevelUpSourceObject() { return g_levelup_source ? Read32(g_levelup_source + kRenderObject) : 0; }

@@ -35,5 +35,19 @@ int Showing();
 // doll has left the card.
 void FrontEndFrame(PPCContext& ctx, uint8_t* base);
 
+// A CHARACTER ON THE CARD (2026-12-11, ui/level_up_screen.h): `actor` (the
+// level-up screen's model of the character) with its CCharacterObject
+// `object`, drawn in its current pose in place of the card's icon element
+// `icon`, facing the viewer (no turning), standing out over the card's top
+// edge like a doll. `height` = its height in world units (Crash ~1.35). False = it has
+// no character object seen lately (nothing changes). Game thread.
+bool ShowCharacter(uint32_t actor, uint32_t object, float height, uint32_t icon);
+void HideCharacter();
+// A turn (radians about y, model space) taken off the character when drawn:
+// level_up_screen.cpp's model, minus its turn from the camera at the build,
+// faces the card's viewer as it faced the camera on the game's screen.
+void SetCharacterTurn(uint32_t actor, float radians);
+bool ShowingCharacter();
+
 
 }  // namespace voodoo_card

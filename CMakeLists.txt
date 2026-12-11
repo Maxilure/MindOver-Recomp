@@ -73,6 +73,7 @@ set(CRASHMOM_SOURCES
     src/overlay_banner.cpp       # the short on-screen message when F9 / F8 switch pictures
     src/achievements/achievements_screen.cpp  # the Achievements screen: main / pause menu items, the pause decision
     src/ui/menu_pictures.cpp     # pictures of our own as the menu pages' sprites (palette TGA)
+    src/ui/level_up_screen.cpp   # the level-up screen reworked: upgrade + progress cards
     src/achievements/achievements.cpp  # the Xbox 360 achievements: our own record + the notification (findings/51)
     src/ui/quit_game.cpp         # main menu "Quit Game": the game's own question, then the game closes
     src/native/quit_launch.cpp   # PC implementations of Xbox title-lifecycle imports (findings/58)

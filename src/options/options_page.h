@@ -55,6 +55,8 @@
 // =============================================================================
 #pragma once
 
+#include <string_view>
+
 namespace options_page {
 
 // Rows shown at a time (the page has this many; unused ones are hidden). A
@@ -110,6 +112,12 @@ bool PauseNoSaveDropOutRemoved();
 // Whether the pages have the Players screen's cards (the device pictures
 // were made: players/players_setup.h MenuSprites).
 bool PlayersCardsAvailable();
+// CHARACTER PORTRAITS on the message bar's card (options_page.cpp CHARACTER
+// PORTRAITS; the game's own, copied from the disc): Crash's = a frame of the
+// card picture AchBarIcon (-1 = none); a mutant's EI_<name>.tga (any case) =
+// a frame of its own element AchBarPortrait (-1 = none).
+int CrashPortraitFrame();
+int PortraitFrame(std::string_view sprite);
 // THE ACHIEVEMENTS LIST (options_page.cpp; options_menu.cpp fills it), in
 // page units, y up: kAchCards glass cards INSIDE the game's glass panel,
 // which stays centred for the list (x 70-570, y 34-388: the Options screen

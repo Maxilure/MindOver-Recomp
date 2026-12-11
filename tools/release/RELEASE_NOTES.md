@@ -67,6 +67,12 @@ Activision or the game's other owners.
 - **Resolutions in pixels.** **Options → Graphics → Resolution** lists real
   sizes at the shape in use (for example 2560 x 1080 at 21:9), plus Match
   Window.
+- **Level-ups on a card.** A level-up no longer pauses the game on the
+  "Level Up!" screen: it shows on the same card as the achievements, with
+  the upgrade's name, the count ("3/32", or "2/5" for a titan) and the
+  game's own upgrade sound, while the character who levelled up stands on
+  the card playing the screen's level-up animation, and play goes on. **Options → Display
+  → HUD → Level Ups: Screen** brings back the original screen.
 - **Voodoo dolls get their own card.** The game's messages at the bottom of
   the screen (voodoo dolls, missions, concept art unlocked) now use the
   same card as the achievements, and a voodoo doll you pick up turns on the
@@ -106,6 +112,14 @@ and put back when an update fails).
 
 **Fixes**
 
+- **Co-op: the game closed when the level-up screen opened after player 1
+  had dropped out** (GitHub issue #40). The screen asked the player who
+  had left for an answer. Fixed; a dropped-out player 1 also no longer
+  owns menus' button pictures, and the level-up screen shows the player
+  who is still in.
+- **Sharper card glass.** The achievement card and the Achievements list's
+  cards use the game's larger glass picture: thin, clean edges instead of
+  a thick, blurry rim.
 - **Clean glass helmets on every Stinky.** Enemy Stinkies and the Stinkies
   in cutscenes had patchy helmets: the glass broke into lighter and darker
   triangles. A bug of the original game: only the Stinky a player rides got

@@ -143,9 +143,20 @@ int PlayerOfActor(PPCContext& ctx, uint8_t* base, uint32_t actor) {
   return actor ? int(int32_t(CallGame(__imp__sub_8226FCD8, ctx, base, kGameObject, actor))) : -1;
 }
 
-// Does player p play right now? (Player 1 always does.)
+// Does player p play right now? Player 1 does, unless player 1 DROPPED OUT
+// while another player stays in (2026-12-11, GitHub issue #40: "player 1
+// always does" made the level-up screen ask the dropped-out player 1 and
+// their menus' prompts show player 1's buttons; co-op state 0 for player 1
+// with nobody else in = the front end / a lone player between states, who
+// still counts).
 bool Plays(int p) {
-  return p == 0 || (p > 0 && p < 4 && Read32(kCoOpState + 4 * p) != 0);
+  if (p < 0 || p >= 4) return false;
+  if (Read32(kCoOpState + 4 * uint32_t(p)) != 0) return true;
+  if (p != 0) return false;
+  for (uint32_t q = 1; q < 4; ++q) {
+    if (Read32(kCoOpState + 4 * q) != 0) return false;
+  }
+  return true;
 }
 
 // Who the menu on screen belongs to (rules in the header), -1 = anyone.
@@ -207,6 +218,8 @@ int MenuOwner(PPCContext& ctx, uint8_t* base, uint32_t fe, const char** why) {
 
 }  // namespace
 
+bool CanAskAs(PPCContext& ctx, uint8_t* base, uint32_t fe, int p);  // below (global namespace)
+
 namespace menu_input {
 int CurrentMenuOwner(PPCContext& ctx, uint8_t* base) {
   const uint32_t game = Read32(kGameGlobal);
@@ -214,7 +227,16 @@ int CurrentMenuOwner(PPCContext& ctx, uint8_t* base) {
   const uint32_t fe = Read32(game + 52);
   if (!fe) return -1;
   const char* why = "";
-  const int owner = MenuOwner(ctx, base, fe, &why);
+  int owner = MenuOwner(ctx, base, fe, &why);
+  // THE LEVEL-UP SCREEN WHOSE OWNER LEFT (2026-12-11, issue #40's case: player
+  // 1 dropped out, player 2 levelled up): the screen is everyone's, but its
+  // prompts (Back) are drawn in one player's look: the first player still in
+  // the game with a controller entry, not player 1's keys.
+  if (owner < 0 && g_upgrade_screen.load() && more_players::InPlay()) {
+    for (int p = 0; p < 4 && owner < 0; ++p) {
+      if (Plays(p) && ::CanAskAs(ctx, base, fe, p)) owner = p;
+    }
+  }
   // An owner WITHOUT A DEVICE (their controller unplugged, or moved on the
   // Players screen, while their menu was up; 2026-10-30): anyone. The
   // callers read the save list's X / Y, the name screen and the mouse by

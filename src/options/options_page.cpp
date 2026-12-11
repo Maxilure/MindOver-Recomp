@@ -4,6 +4,7 @@
 #include "options_page.h"
 
 #include <algorithm>
+#include <cctype>
 #include <atomic>
 #include <functional>
 #include <string>
@@ -16,6 +17,7 @@
 #include "../data/data_patcher.h"
 #include "../data/fight_tree.h"
 #include "../data/pure3d.h"
+#include "../ui/menu_pictures.h"
 #include "../achievements/achievements.h"
 #include "../players/players_setup.h"
 
@@ -256,6 +258,15 @@ constexpr uint32_t kAchGlassColour = 0xDCFFFFFF;  // as the save list's panels (
 
 // The sprites themselves (top-level chunks for RebuildProject's `extra`),
 // and their names into `parts`.
+// THE CARDS' GLASS (2026-12-11): the game's LARGE glass picture
+// (FE_Common_GlassPanel_Rectangle_Large.tga, 256 x 128, 2:1), not the small
+// one (256 x 64, 4:1) the cards had: stretched to a card (~520 x 100 pixels at
+// 720p, ~780 x 150 at 1080p, 5:1 / 6:1) the small one's 64 rows drew a thick,
+// blurry rim and stair-stepped corners. The large one has twice the rows for
+// the same height: its rim and edges stay thin and sharp; its shape doesn't
+// match the cards (squeezed in height), which shows less than the blur did.
+// (The game's own pictures only: no glass of the port's own.)
+constexpr std::string_view kCardGlass = kCardSprites[1];
 std::vector<Bytes> AchievementSprites(Parts* parts) {
   std::vector<Bytes> chunks;
   for (const achievements::MenuSprite& s : achievements::MenuSprites()) {
@@ -465,7 +476,7 @@ std::vector<Node> BuildElements(const Parts& p) {
     }
     for (int k = 0; k < kAchCards; ++k) {
       const int top = kAchCardsTop - kAchCardStep * k, bottom = top - kAchCardH;
-      picture(fmt::format("AchCard{}", k), {std::string(kCardSprites[0])}, kAchCardX, bottom, kAchCardW, kAchCardH,
+      picture(fmt::format("AchCard{}", k), {std::string(kCardGlass)}, kAchCardX, bottom, kAchCardW, kAchCardH,
               kAchGlassColour);
       const int icon_y = bottom + (kAchCardH - kAchIconSide) / 2;
       const int ring_off = (kAchRingSide - kAchIconSide) / 2;
@@ -669,7 +680,7 @@ std::atomic<bool> g_drop_out_removed{false}, g_drop_out_removed_no_save{false};
 // hidden while one of ours is up and this card shows instead, so it is drawn
 // by the game and slides with the bar's page (canvas units, y up; at 720p
 // x = 160 + 1.5 u, y = 720 - 1.5 u: 520 x 100 pixels, 30 above the bottom):
-//   AchPopGlass  the save list's glass (FE_Common_GlassPanel_Rectangle_Small),
+//   AchPopGlass  the game's large glass (FE_Common_GlassPanel_Rectangle_Large: kCardGlass),
 //                white at 78 %, x 147-493, y 20-87
 //   AchBarIcon   the achievement's picture, one FRAME each (SetFrame), 45 x 45
 //   AchBarRing   its dark frame, 49 x 49
@@ -742,6 +753,70 @@ bool AddPauseAchievements(Node& page) {
   return true;
 }
 
+// CHARACTER PORTRAITS ON THE CARD (2026-12-11, ui/level_up_screen.h: a
+// level-up card shows who levelled up). The game's own pictures, copied once
+// a run from the player's own disc (never shipped):
+//   * the mutants' = the enemy-info portraits of Crash's house (the tiki
+//     face's screen): menu SPRITES EI_<name>.tga, 128 x 128 with a
+//     see-through background, in the main menus' package (cdd70a8c): the
+//     titans, the bosses and some ordinary enemies. A picture element sizes
+//     every frame by its first one's picture (the achievements' are 64 x 64:
+//     a 128 x 128 frame drew twice too big and off its box), so they get an
+//     element of their own, AchBarPortrait, in the same box as AchBarIcon;
+//   * Crash's = his HUD portrait MugshotCrash.tga, a TEXTURE (0x19000, not a
+//     sprite: 0x19001 image > 0x19002 = u32 size + a palettized TGA, 64 x 64)
+//     in the in-game menus packages: its TGA is wrapped as a sprite of our
+//     own name (menu_pictures::MakeSprite) and becomes a frame of AchBarIcon
+//     after the achievements' pictures (same size).
+constexpr std::string_view kPortraitPrefix = "EI_";
+constexpr std::string_view kCrashTexture = "MugshotCrash.tga";
+constexpr std::string_view kCrashSprite = "PortMugshotCrash.tga";
+constexpr std::string_view kMugshotPackage = "package\\7a8185b0.p3d";  // an in-game menus package
+struct Portraits {
+  std::vector<std::string> names;  // the EI sprites' names = AchBarPortrait's frames, in order
+  std::vector<Bytes> chunks;       // their whole 0x19005 chunks
+  Bytes crash;                     // Crash's portrait as a sprite (kCrashSprite; empty = none)
+};
+const Portraits& CutPortraits() {
+  static Portraits p;
+  static bool cut = false;
+  if (cut) return p;
+  cut = true;
+  std::string error;
+  Bytes bytes;
+  pure3d::Chunk root;
+  std::vector<pure3d::Chunk> top;
+  if (data_patcher::ReadArchiveFile(kMenusPackage, &bytes, &error) && pure3d::Parse(bytes, &root, &top)) {
+    for (const pure3d::Chunk& c : top) {
+      const std::string name(pure3d::NameOf(bytes, c));
+      if (c.id != pure3d::kChunkSprite || name.rfind(kPortraitPrefix, 0) != 0) continue;
+      p.names.push_back(name);
+      p.chunks.push_back(pure3d::Copy(bytes, c));
+    }
+  }
+  if (data_patcher::ReadArchiveFile(kMugshotPackage, &bytes, &error) && pure3d::Parse(bytes, &root, &top)) {
+    for (const pure3d::Chunk& c : top) {
+      if (c.id != 0x19000 || pure3d::NameOf(bytes, c) != kCrashTexture) continue;
+      for (const pure3d::Chunk& image : pure3d::ChildrenOf(bytes, c)) {
+        for (const pure3d::Chunk& data : pure3d::ChildrenOf(bytes, image)) {
+          if (data.id != 0x19002 || data.data_size < 16) continue;
+          const uint32_t size = pure3d::Le32(&bytes[data.offset + 12]);
+          if (16 + size > data.data_size) continue;
+          const Bytes tga(bytes.begin() + long(data.offset + 16), bytes.begin() + long(data.offset + 16 + size));
+          // (the TGA's own size: u16 width / height at 12 / 14)
+          const uint32_t w = uint32_t(tga[12] | tga[13] << 8), h = uint32_t(tga[14] | tga[15] << 8);
+          p.crash = menu_pictures::MakeSprite(kCrashSprite, w, h, tga);
+        }
+      }
+    }
+  }
+  REXLOG_INFO("Level-up card: {} mutant portraits{} from the disc", p.names.size(),
+              p.crash.empty() ? ", no Crash portrait" : " and Crash's");
+  return p;
+}
+std::atomic<int> g_crash_portrait_frame{-1};  // AchBarIcon's frame of Crash's portrait (-1 = none)
+std::atomic<bool> g_portraits_added{false};   // AchBarPortrait exists
+
 bool PatchInGameMenus(const Bytes& original, Bytes* patched) {
   Node options, map;
   if (!FindInGamePages(original, &options, &map)) return false;  // another package
@@ -770,6 +845,24 @@ bool PatchInGameMenus(const Bytes& original, Bytes* patched) {
   if (!guide_sprite.empty()) extra.push_back(guide_sprite);
   for (Bytes& b : AchievementSprites(&parts)) extra.push_back(std::move(b));
   for (Bytes& b : PlayersSprites(&parts)) extra.push_back(std::move(b));
+  // The character portraits (only those this package doesn't have already).
+  const Portraits& portraits = CutPortraits();
+  if (!parts.ach_icons.empty() && !portraits.names.empty()) {
+    pure3d::Chunk root;
+    std::vector<pure3d::Chunk> top;
+    std::vector<std::string> present;
+    if (pure3d::Parse(original, &root, &top)) {
+      for (const pure3d::Chunk& c : top) {
+        if (c.id == pure3d::kChunkSprite) present.emplace_back(pure3d::NameOf(original, c));
+      }
+    }
+    for (size_t i = 0; i < portraits.names.size(); ++i) {
+      if (std::find(present.begin(), present.end(), portraits.names[i]) == present.end()) {
+        extra.push_back(portraits.chunks[i]);
+      }
+    }
+  }
+  if (!parts.ach_icons.empty() && !portraits.crash.empty()) extra.push_back(portraits.crash);
   // The pause pages that this package has (RebuildProject wants every page
   // it's given; a package without one keeps its pause menu as it was).
   std::vector<std::string_view> pages{kPageName};
@@ -820,7 +913,7 @@ bool PatchInGameMenus(const Bytes& original, Bytes* patched) {
           {
             Node glass = parts.arrow;
             pure3d::SetNodeName(glass, "AchPopGlass");
-            if (SetPictureSprite(glass, kCardSprites[0])) {
+            if (SetPictureSprite(glass, kCardGlass)) {
               SetBox(glass, kPopX, kPopY, kPopW, kPopH);
               pure3d::SetNodeLe32(glass, pure3d::NameEnd(glass) + 29, kPopGlassColour);
               pure3d::SetNodeLe32(glass, pure3d::NameEnd(glass) + 20, kStretchToBox);
@@ -828,7 +921,20 @@ bool PatchInGameMenus(const Bytes& original, Bytes* patched) {
             }
           }
           const int off = (kBarRingSide - kBarIconSide) / 2;
-          picture("AchBarIcon", parts.ach_icons, kBarIconX, kBarIconY, kBarIconSide, 0xFFFFFFFF);
+          {
+            // The achievements' pictures, then Crash's portrait (same size).
+            std::vector<std::string> frames = parts.ach_icons;
+            if (!portraits.crash.empty()) {
+              g_crash_portrait_frame = int(frames.size());
+              frames.emplace_back(kCrashSprite);
+            }
+            picture("AchBarIcon", frames, kBarIconX, kBarIconY, kBarIconSide, 0xFFFFFFFF);
+            // The mutants' portraits: their own element, same box.
+            if (!portraits.names.empty()) {
+              picture("AchBarPortrait", portraits.names, kBarIconX, kBarIconY, kBarIconSide, 0xFFFFFFFF);
+              g_portraits_added = true;
+            }
+          }
           picture("AchBarRing", {parts.ach_ring}, kBarIconX - off, kBarIconY - off, kBarRingSide, kAchRingColour);
           const int text_x = kBarIconX + kBarIconSide + 11, text_w = kPopX + kPopW - 11 - text_x;
           layer->children.push_back(
@@ -1160,5 +1266,18 @@ bool PauseAchievementsAvailable() { return g_pause_patched.load(); }
 bool PauseDropOutRemoved() { return g_drop_out_removed.load(); }
 bool PauseNoSaveDropOutRemoved() { return g_drop_out_removed_no_save.load(); }
 bool PlayersCardsAvailable() { return g_players_cards.load(); }
+int CrashPortraitFrame() { return g_crash_portrait_frame.load(); }
+int PortraitFrame(std::string_view sprite) {
+  if (!g_portraits_added.load()) return -1;
+  const Portraits& p = CutPortraits();
+  for (size_t i = 0; i < p.names.size(); ++i) {
+    if (p.names[i].size() == sprite.size() &&
+        std::equal(sprite.begin(), sprite.end(), p.names[i].begin(),
+                   [](char a, char b) { return std::tolower(uint8_t(a)) == std::tolower(uint8_t(b)); })) {
+      return int(i);
+    }
+  }
+  return -1;
+}
 
 }  // namespace options_page

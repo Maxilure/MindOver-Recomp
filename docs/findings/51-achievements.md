@@ -327,7 +327,109 @@ Console: `achievement game <title key> <message key> <value> <max> [s]`
 adds a message of the game's own kind with real keys (a Crash doll =
 `achievement game 8802 17129 1 13`).
 
-## 8. Not done yet
+## 8. Level-ups on the card, and the sharper glass
+
+**Level-ups as a card** (`ui/level_up_screen.*`, setting `level_up_card`,
+Options > Display > HUD "Level Ups": Card / Screen). The original pauses the
+game on its "Level Up!" screen until a player closes it. How it gets there:
+
+* a level-up is posted by Crash's level script action (`sub_8229F368`) or a
+  titan's upgrade (`sub_82178088`): both set a "level-up waiting" byte
+  (setter `sub_822635F8`, getter `sub_822635E8`; byte 126 of the co-op
+  block that more_players moved, so the original address `0x8259B126`
+  never changes) and fill an UPGRADE RECORD at `*(*(0x8259B190) +0x74)`;
+* the front end's in-play decision (GameRunning, node 489, `sub_8211E850`)
+  sees the byte and takes exit 495 ExitUpgrade to state 839 UpgradeScreen
+  (`CUpgradeScreenAction`, vtable `0x82025AA4`);
+* the screen's Enter (`sub_820E5350`) reads the record: `sub_82248EA8` =
+  the titan's upgrade info (0 = Crash; `+4` 0 Strength, 1 Special Attack;
+  out of 5), `sub_820C04B0` = which of Crash's upgrades (1-7 Spin Attack,
+  8-18 Strength, 19-32 Health; the game's script mixes them: Max Level
+  goes Spin, Strength, Spin...), `sub_820F9938` = the count ("%d/%d" out of
+  32), and at 32 sets stat 20 (`sub_822E0FE0(stats, 0x14, 1)`). Names =
+  "ingame" bank keys 26401 / 52760 / 24418 / 27646, title 37349, sound
+  FE_SFX `objective4` (upgrade_reveal);
+* closing: the Exit (`sub_820E5F20`) resets the record (`sub_822FFEF8`)
+  and exit 840 ExitDone's action clears the waiting byte (traced by
+  wrapping the setter: `lr 0x82266FD0`, a fight-tree action thunk).
+
+The port's wrapper of the decision now does the screen's part itself when
+the game picks exit 495: the record reset, the byte cleared, stat 20 at
+32, and a card queued (`achievements::ShowLevelUp`: "Level Up!", the
+upgrade's name, the count on the card's right, the sound); the decision
+becomes "stay".
+
+**The character on the card, with the screen's animation.** The screen
+showed a COPY of the character playing a level-up animation (Spin Attack: a
+spin with arms out; Strength: laughing and flexing; a titan: its roar), built
+by `sub_820E57A0(screen, character)`: a fresh actor from the character's
+template at screen `+0x34`, its animation player at `+0x3C`, the animation
+picked from the upgrade record, placed in front of the camera
+(`sub_820E5B18`), added to the world (`sub_822E6B60`). The screen's Update
+advanced it (`sub_82350F88(player, f1 = seconds)` + `sub_82351710`); its Exit
+let it go (`sub_823516D0`, then `sub_820B0C58` = DESTROY the actor).
+
+The card does the same with a stand-in screen (0x80 zeroed bytes) at the
+level-up, while the record still names the animation; the copy stays in the
+world but is parked 500 units under the level every frame (out of every
+camera's sight), its animation advanced every front-end frame, and it is let
+go the Exit's way when no card wants it. On the card it is DRAWN BY THE
+GAME, like the voodoo doll: a CCharacterObject (render behaviour `+0x98`)
+draws itself at once with its slot 6 (`sub_822AFE80` -> `sub_822B6FB8`:
+skinned with its current pose, lit, its outfit), multiplying its actor's
+world matrix into the context's stack; inside the card picture's draw, the
+inverse of that matrix x the angle it had from the camera on the screen
+(measured at the build: 0 degrees for Crash, 35 for the Ratcicle = the
+screen's three-quarter view) x a scale x the icon's spot puts it standing on
+the card, its head above the top edge. Its own draw tests are passed for that
+one draw: `+0x10` bit 0 (shown), `+0x194` bit 0x40 (culled by the level's
+camera: skipped unless r4 is non-zero) and the product of three fades
+`+0x170 x +0x180 x +0x188` (0 = skipped). No turning of the port's: the
+animation's own turns stay (the Spin Attack's IS a spin, as on the screen).
+
+**Its look: jacked, not enemy.** A character object's float `+5648` blends
+its look: 1 on a titan a player rides, 0 on enemies and cutscene actors
+(findings/61 s.5: the render behaviour's per-frame Update `sub_821858C0`
+writes it through the setter `sub_822AFC30`, which also marks the object to
+refresh on a change). The copy's Update never runs, so it kept 0: a ridden
+Ratcicle showed on the card in the darker enemy (dark mojo) look; the game's
+own screen showed its copy that way too. The copied character's value is
+read at the build and set on the copy every frame with the same setter.
+
+Dead ends on the way: `sub_820B0C58` right after the build (it destroys the
+actor: the next animation step read a freed driver); skipping the world add
+(the actor sets up its skeleton only when it joins the world: the builder's
+own puppet set-up read 0); taking it off the world's list (`sub_822E6D68`: its
+draw then called through an empty pointer); the game's hide message (hides
+its own draw too); undoing the hips' turn each frame (the Strength animation's
+hips start turned: Crash showed his back).
+
+If no copy can be built, the card shows a portrait instead: Crash's HUD
+portrait `MugshotCrash.tga` (a texture, wrapped as a sprite of the port's) or
+a titan's enemy-info portrait `EI_<name>.tga` (main menus' package, own
+element `AchBarPortrait`: a picture element sizes every frame by its first),
+else an upgrade achievement's picture. A level-up arriving while another
+still waits replaces it, so Max Level (one a frame) ends in one card.
+
+![Level-up cards: Crash and a ridden Ratcicle](../images/level-up-card.jpg)
+
+**The cards' glass.** The card on the bar and the list's cards stretched
+the game's small glass (`FE_Common_GlassPanel_Rectangle_Small.tga`, 256 x
+64, made for the save list's 4:1 panels) to ~520 x 100 pixels at 720p and
+a 5:1 / 6:1 shape: a thick blurry rim, stepped corners. They now use the
+game's large glass (`FE_Common_GlassPanel_Rectangle_Large.tga`, 256 x 128,
+in every in-game menus package): twice the rows for the same height, so
+the rim stays thin and sharp; its 2:1 shape is squeezed, which shows far
+less than the blur did.
+
+Tested with the debug console on a copy of the saves: Crash level-ups
+(card, counter, his model with the Spin Attack and Strength animations, compared with the game's screen, play goes on: the player walked while it showed),
+a titan's (save 10, the Ratcicle roaring at three-quarter view as on the screen, 2/5), Max Level (18 models built and let go), Max Level for player 2 after
+player 1 dropped out (18/32, one card, no crash), the setting off (the
+game's screen again), the Achievements list's cards. Not checked: other
+titans in play, a level-up earned by real mojo, Crash's 32nd, a real controller, Windows.
+
+## 9. Not done yet
 
 * The SDK's own F7 achievements window still shows the SDK's old record.
 * "Going native": achievements were one of several users of Xbox system

@@ -2903,3 +2903,35 @@ Crash gets the spawn's own number. Tested with fake controllers: player 3
 unplugged and player 4 plugged in mid-level (spawned as player 4, joined,
 then player 3 plugged in = its own slot); player 3 unplugged at the level
 load (player 4 spawned at once as player 4, joined, killed, rejoined).
+
+## 71. The level-up screen crash in co-op (GitHub issue #40)
+
+**Seen** (0.2.2-alpha.5, Windows, two players, five times): the game closes
+about a second after the level-up screen opens; read of guest `0x14` in
+`sub_822652B0` (IsButtonPressed), called from the port's level-up loop.
+
+**Cause**, from the report's logs: in all three logged sessions player 1
+(keyboard) had dropped out ("Lost controller: player 1 ... drops out",
+states `0 2 0 0`) and player 2 played alone. The level-up loop asks every
+playing player as the screen's owner, and "playing" counted player 1
+ALWAYS: player 1's controller is -1 once out, the game reads entry -1 of
+the input manager's list (`[[0x8259B190]+56]+8`) = 0, then its `+0x14`:
+the same crash as section 66. Section 66's check (`CanAskAs`: controller
+>= 0 and a list entry) was added to main the day 0.2.2-alpha.5 was cut from
+the release branch, so no release had it.
+
+**Reproduced on main** with fake pads (player 2 joins, player 1 drops out
+with Tab in the pause menu = controller -1, `cheat levelup 2`): the log
+says "player 1 has no controller entry, not asked" at the moment of the
+old crash and player 2 closes the screen. Two more things in that state:
+
+* `Plays()` (`menu_input.cpp`) now counts player 1 only while player 1 is
+  in, or nobody else is: a dropped-out player 1 no longer owns menus
+  (prompts in player 1's keys), jacks titans or shows coins;
+* the level-up screen's model was player 1's parked Crash (unlit grey, no
+  outfit): the game always picks player 1's; when that player is out, the
+  first player in the game on foot is shown (`outfits.cpp` 3a).
+
+Level-ups are now a card by default (findings/51 s.8): no screen, no owner,
+nothing to answer.
+

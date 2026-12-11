@@ -91,6 +91,25 @@ bool Unlock(uint32_t id, const char* why);
 // a level is played (the bar only works there), even with
 // achievement_popups off.
 void ShowNotice(std::u16string heading, std::u16string line);
+// A LEVEL-UP on the same card (ui/level_up_screen.h, 2026-12-11): heading
+// ("Level Up!"), the upgrade's name, a counter on the card's right ("3/32"),
+// a picture: a mutant's portrait (`portrait` = frame of AchBarPortrait,
+// options_page::PortraitFrame), else frame `frame` of the card's picture
+// (Crash's portrait: options_page::CrashPortraitFrame), else when both are -1
+// the picture of achievement `picture` (0 = none); `model` = a character
+// actor drawn standing on the card INSTEAD, live (voodoo_card ShowCharacter;
+// `model_height` = its height in world units), the picture its fallback; and the game's own upgrade sound (FE_SFX objective4)
+// whatever achievement_sound says. A newer level-up replaces one still
+// waiting. Any thread; shown even with achievement_popups off.
+void ShowLevelUp(std::u16string heading, std::u16string line, std::u16string counter, uint32_t picture,
+                 int frame = -1, int portrait = -1, uint32_t model = 0, uint32_t model_object = 0,
+                 float model_height = 0);
+// Is level-up model `model` (an actor) on the card or waiting for it?
+// (level_up_screen.cpp lets it go when not.) Any thread.
+bool LevelUpModelWanted(uint32_t model);
+// The first achievement whose description contains `words` (any case; the
+// title data's own words, e.g. "fully upgraded ratcicle"), 0 = none.
+uint32_t AchievementWithDescription(std::string_view words);
 // Notices not shown yet are dropped (cheats.h: a load cleared the cheats,
 // so "Cheats Enabled" would come too late to be true).
 void DropWaitingNotices();

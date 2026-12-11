@@ -1464,6 +1464,14 @@ Row MessageBarRow() {
                   tr(u"The game's own wide message bar."));
 }
 
+// LEVEL-UPS (ui/level_up_screen.h, 2026-12-11): a card on the same message
+// bar instead of the game's paused "Level Up!" screen.
+Row LevelUpCardRow() {
+  return OnOffRow(tr(u"Level Ups"), "level_up_card", tr(u"Card"), tr(u"Screen"),
+                  tr(u"A level-up shows as a card at the bottom, with its sound: play goes on."),
+                  tr(u"The game's own \"Level Up!\" screen, which pauses the game until it is closed."));
+}
+
 // ---------------------------------------------------------------------------
 // Accessibility: colour blindness (findings/64)
 // ---------------------------------------------------------------------------
@@ -1697,7 +1705,7 @@ std::vector<Tab> Build() {
   tabs.push_back({tr(u"Display"),
                   {WindowModeRow(), MonitorRow(), VsyncRow(), FrameRateRow(), BrightnessRow(),
                    AspectRatioRow(), MovieSidesRow(),
-                   Heading(tr(u"HUD")), HudSizeRow(), HudFourPlayersRow(), WidescreenHudRow(), MessageBarRow(),
+                   Heading(tr(u"HUD")), HudSizeRow(), HudFourPlayersRow(), WidescreenHudRow(), MessageBarRow(), LevelUpCardRow(),
                    Heading(tr(u"Frame Counter")), FpsCounterRow(), FpsPositionRow(),
                    // achievements/achievements.h: the card at the bottom centre.
                    Heading(tr(u"Achievements")), AchievementPopupsRow(), AchievementJingleRow()}});

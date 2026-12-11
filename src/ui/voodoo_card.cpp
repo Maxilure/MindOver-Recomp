@@ -358,8 +358,143 @@ void FrontEndFrame(PPCContext& ctx, uint8_t* base) {
 
 // Sprite@frontend slot 6: a Scrooby picture draws itself. The card's icon
 // while a doll shows: the doll instead.
+namespace voodoo_card {
+namespace {
+// A CHARACTER ON THE CARD (2026-12-11, ui/level_up_screen.h: who levelled up
+// stands on the level-up card like the dolls, playing the level-up screen's
+// animation). FOUND BY A PROTOTYPE: a character's CCharacterObject (render
+// behaviour +0x98) draws itself AT ONCE with its vtable slot 6 (sub_822AFE80
+// -> sub_822B6FB8: skinned with its current pose, lit, its outfit's
+// textures), multiplying its actor's world matrix (actor +44: rows x / y / z
+// axes, +48 position at the feet) into the context's stack top. So inside the
+// icon's draw, with L = the inverse of that world matrix (the character back
+// to its own feet) x a turn about y (the angle it had from the camera on the
+// game's screen: SetCharacterTurn) x a scale x the icon's spot, it stands on
+// the card in its current pose. No turning of ours. Same depth rule as the
+// doll. Its own "should I draw" tests are passed for that one draw (below).
+std::atomic<uint32_t> g_char_actor{0};  // the character asked for (0 = none)
+std::atomic<uint32_t> g_char_object{0};  // its CCharacterObject
+std::atomic<uint32_t> g_turn_actor{0};   // the character whose animation turn is g_turn
+std::atomic<float> g_turn{0.0f};          // that turn (radians about y), undone when drawn
+std::atomic<float> g_char_height{1.35f};  // its height in world units (scales it to kCharHeight on the card)
+uint32_t g_char_on_card = 0;            // the one drawn now (its turn starts when it comes)
+// On the card: about as tall as a doll, feet 6 units under the icon's box
+// (5 over the card's bottom), the head standing out over the card's top.
+constexpr float kCharHeight = 72.0f, kCharBelowIcon = 6.0f;
+constexpr float kCharFacing = 3.14159265f;  // about y, from its own facing (characters look down -z)
+
+bool DrawCharacter(PPCContext& ctx, uint8_t* base, uint32_t actor) {
+  const uint32_t object = g_char_object.load();
+  const uint32_t helper = Read32(kHelperGlobal);
+  const uint32_t context = helper ? Read32(helper) : 0;
+  const uint32_t world = actor ? Read32(actor + 44) : 0;
+  if (!object || !context || !world || !Scratch()) return false;
+  if (g_char_on_card != actor) {
+    g_char_on_card = actor;
+    REXLOG_INFO("Level-up card: character {:08X} on the card (object {:08X})", actor, object);
+  }
+  // The world matrix's inverse (a turn + a place: transposed turn, moved back).
+  float r[3][3], p[3];
+  for (int i = 0; i < 3; ++i) {
+    for (int j = 0; j < 3; ++j) r[i][j] = ReadFloat(world + 16 * i + 4 * j);
+    p[i] = ReadFloat(world + 48 + 4 * i);
+  }
+  float inv[16] = {};
+  for (int i = 0; i < 3; ++i) {
+    for (int j = 0; j < 3; ++j) inv[i * 4 + j] = r[j][i];
+  }
+  for (int j = 0; j < 3; ++j) inv[12 + j] = -(p[0] * r[j][0] + p[1] * r[j][1] + p[2] * r[j][2]);
+  inv[15] = 1;
+  CallSlot(ctx, base, context, kSlotPush);
+  const uint32_t top = CallSlot(ctx, base, context, kSlotGetTop);
+  float t[16];
+  for (int i = 0; i < 16; ++i) t[i] = ReadFloat(top + 4 * i);
+  const float unit = ReadFloat(kUnitConstant);
+  const uint32_t icon = g_icon.load();
+  const float ex = ReadFloat(icon + 92), ey = ReadFloat(icon + 96);
+  const float s = kCharHeight * unit / g_char_height.load();
+  // FACING THE VIEWER, NOT TURNING (the dolls turn as they do in the levels;
+  // a character on its level-up card just plays its animation).
+  // (minus the turn its animation gave it: level_up_screen.cpp)
+  const float facing = kCharFacing - (g_turn_actor.load() == actor ? g_turn.load() : 0.0f);
+  const float c = std::cos(facing), sn = std::sin(facing);
+  const float spot[16] = {c * s, 0, -sn * s, 0,  //
+                          0, s, 0, 0,             //
+                          sn * s, 0, c * s, 0,    //
+                          ex + (kIconSide / 2 + kDollRight) * unit, ey - kCharBelowIcon * unit, 0, 1};
+  auto mul = [](const float* x, const float* y, float* out) {
+    for (int i = 0; i < 4; ++i) {
+      for (int j = 0; j < 4; ++j) {
+        float v = 0;
+        for (int k = 0; k < 4; ++k) v += x[i * 4 + k] * y[k * 4 + j];
+        out[i * 4 + j] = v;
+      }
+    }
+  };
+  float l[16], m[16];
+  mul(inv, spot, l);
+  mul(l, t, m);
+  for (int i = 0; i < 16; ++i) WriteFloat(g_scratch + kScratchMatrix + 4 * i, m[i]);
+  CallSlot(ctx, base, context, kSlotLoad, 0, g_scratch + kScratchMatrix);
+  const uint32_t state = Read32(context + 140);
+  if (state) {
+    const uint8_t* sp = rex::system::kernel_memory()->TranslateVirtual<const uint8_t*>(state);
+    const uint32_t old_test = sp[8], old_compare = Read32(state + 12), old_write = sp[16];
+    Call(__imp__sub_82430A40, ctx, base, context, 1);
+    Call(__imp__sub_82430A58, ctx, base, context, 3);  // greater-or-equal (reversed depth), as the doll
+    Call(__imp__sub_82430A78, ctx, base, context, 1);
+    // THE CHARACTER'S OWN "SHOULD I DRAW" TESTS (sub_822B6FB8's start): +0x10
+    // bit 0 = shown, +0x194 bit 0x40 = culled by the level's camera (skipped
+    // unless the draw's r4 says "anyway"), and three fades multiplied (+0x170
+    // the zone's, +0x180, +0x188) = 0 skips it. The level-up model is parked
+    // under the level (level_up_screen.cpp): the level culls and fades it out.
+    // For this one draw: shown, faded in, r4 = 1; all put back after.
+    uint8_t* op = rex::system::kernel_memory()->TranslateVirtual<uint8_t*>(object);
+    uint8_t saved[0x20];
+    std::memcpy(saved, op + 0x170, sizeof(saved));  // +0x170..+0x18F (the fades)
+    const uint8_t old_shown = op[0x13], old_culled = op[0x194];
+    for (const uint32_t f : {0x170u, 0x180u, 0x188u}) WriteFloat(object + f, 1.0f);
+    op[0x13] |= 0x01;   // (+0x10 is a big-endian word: bit 0 is in its last byte)
+    op[0x194] &= uint8_t(~0x40);
+    CallSlot(ctx, base, object, kSlotDisplay, 1);
+    std::memcpy(op + 0x170, saved, sizeof(saved));
+    op[0x13] = old_shown;
+    op[0x194] = old_culled;
+    Call(__imp__sub_82430A40, ctx, base, context, old_test);
+    Call(__imp__sub_82430A58, ctx, base, context, old_compare);
+    Call(__imp__sub_82430A78, ctx, base, context, old_write);
+  }
+  CallSlot(ctx, base, context, kSlotPop);
+  return true;
+}
+}  // namespace
+
+bool ShowCharacter(uint32_t actor, uint32_t object, float height, uint32_t icon) {
+  if (!actor || !object || !icon) return false;
+  g_icon = icon;
+  g_char_object = object;
+  g_char_height = height > 0.1f ? height : 1.35f;
+  g_char_actor = actor;
+  return true;
+}
+void HideCharacter() {
+  g_char_actor = 0;
+  g_char_on_card = 0;
+}
+bool ShowingCharacter() { return g_char_actor.load() != 0; }
+void SetCharacterTurn(uint32_t actor, float radians) {
+  g_turn = radians;
+  g_turn_actor = actor;
+}
+}  // namespace voodoo_card
+
 extern "C" REX_FUNC(sub_82374098) {
   using namespace voodoo_card;
+  // A character on the card (level-ups): drawn instead of the picture; if it
+  // can't be (gone), the picture (its portrait) is drawn after all.
+  if (const uint32_t actor = g_char_actor.load(); actor && ctx.r3.u32 == g_icon.load()) {
+    if (DrawCharacter(ctx, base, actor)) return;
+  }
   const int doll = g_wanted.load();
   if (doll >= 0 && doll < kKindCount && ctx.r3.u32 == g_icon.load()) {
     // (Not drawable after all, its section gone: nothing, never the icon's
