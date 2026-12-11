@@ -39,7 +39,8 @@ void FrontEndFrame(PPCContext& ctx, uint8_t* base);
 // level-up screen's model of the character) with its CCharacterObject
 // `object`, drawn in its current pose in place of the card's icon element
 // `icon`, facing the viewer (no turning), standing out over the card's top
-// edge like a doll. `height` = its height in world units (Crash ~1.35). False = it has
+// edge like a doll. `height` = its height in world units (Crash ~1.35); 0 = measured
+// from its skinned shape at its first draw and fitted to the card (titans). False = it has
 // no character object seen lately (nothing changes). Game thread.
 bool ShowCharacter(uint32_t actor, uint32_t object, float height, uint32_t icon);
 void HideCharacter();

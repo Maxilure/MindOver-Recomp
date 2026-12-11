@@ -347,8 +347,12 @@ game on its "Level Up!" screen until a player closes it. How it gets there:
   8-18 Strength, 19-32 Health; the game's script mixes them: Max Level
   goes Spin, Strength, Spin...), `sub_820F9938` = the count ("%d/%d" out of
   32), and at 32 sets stat 20 (`sub_822E0FE0(stats, 0x14, 1)`). Names =
-  "ingame" bank keys 26401 / 52760 / 24418 / 27646, title 37349, sound
-  FE_SFX `objective4` (upgrade_reveal);
+  "ingame" bank keys 26401 / 52760 / 24418 / 27646, title 37349; its
+  opening step plays three FE_SFX cues at once: `back` (lr `0x820E61E0`),
+  `arm_wipe` (`0x820E6204`) and `objective2` (the reward sting,
+  `0x820E6228`), found by logging the front end's sound player
+  `sub_82261800` with the screen up (an earlier guess, `objective4` =
+  upgrade_reveal, sounded nothing like it);
 * closing: the Exit (`sub_820E5F20`) resets the record (`sub_822FFEF8`)
   and exit 840 ExitDone's action clears the waiting byte (traced by
   wrapping the setter: `lr 0x82266FD0`, a fight-tree action thunk).
@@ -379,13 +383,26 @@ draws itself at once with its slot 6 (`sub_822AFE80` -> `sub_822B6FB8`:
 skinned with its current pose, lit, its outfit), multiplying its actor's
 world matrix into the context's stack; inside the card picture's draw, the
 inverse of that matrix x the angle it had from the camera on the screen
-(measured at the build: 0 degrees for Crash, 35 for the Ratcicle = the
-screen's three-quarter view) x a scale x the icon's spot puts it standing on
+(the builder `sub_820E5B18` adds a per-character turn, `f1 = *(r5 +4)`:
+0 degrees for Crash, 35-56 for the titans = the screen's three-quarter
+view; on the small card that looked off to the side, so the card stands
+every character face on, as Crash) x a scale x the icon's spot puts it standing on
 the card, its head above the top edge. Its own draw tests are passed for that
 one draw: `+0x10` bit 0 (shown), `+0x194` bit 0x40 (culled by the level's
 camera: skipped unless r4 is non-zero) and the product of three fades
 `+0x170 x +0x180 x +0x188` (0 = skipped). No turning of the port's: the
 animation's own turns stay (the Spin Attack's IS a spin, as on the screen).
+
+**Its size: measured, then fitted.** Crash is drawn at a set height (1.35
+units = 72 card units). A titan used to be scaled as if every titan stood
+like the Ratcicle (3.2 units), so a Yuktopus spilled far over the card. Now a
+titan is measured once, at its first pose on the card: one draw at a speck's
+size with the skinning's own boxes (`sub_823ED688` writes each skinned
+piece's box, `r6`, in the character's space) joined into one, then it is
+fitted into 58 x 62 card units (the space the Ratcicle filled). Measured:
+Ratcicle 2.56 tall x 2.64 wide, Spike 2.86 x 2.60, Scorporilla 4.63 x 7.55,
+Yuktopus 5.94 x 5.35. The CRenderObject3D's cached box (`+0xA8`) is no
+measure: a loose draw bound (Crash 1.71 tall, the Ratcicle 2.64).
 
 **Its look: jacked, not enemy.** A character object's float `+5648` blends
 its look: 1 on a titan a player rides, 0 on enemies and cutscene actors

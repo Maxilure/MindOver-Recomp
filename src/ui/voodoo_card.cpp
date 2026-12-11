@@ -42,7 +42,9 @@
 // slots 15 push, 16 pop, 18 the top's address, 14 load).
 // =============================================================================
 #include "voodoo_card.h"
+#include "../decomp/skinning.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -376,11 +378,16 @@ std::atomic<uint32_t> g_char_actor{0};  // the character asked for (0 = none)
 std::atomic<uint32_t> g_char_object{0};  // its CCharacterObject
 std::atomic<uint32_t> g_turn_actor{0};   // the character whose animation turn is g_turn
 std::atomic<float> g_turn{0.0f};          // that turn (radians about y), undone when drawn
-std::atomic<float> g_char_height{1.35f};  // its height in world units (scales it to kCharHeight on the card)
+std::atomic<float> g_char_height{1.35f};  // its height in world units (scales it to kCharHeight on the card); 0 = measured
 uint32_t g_char_on_card = 0;            // the one drawn now (its turn starts when it comes)
 // On the card: about as tall as a doll, feet 6 units under the icon's box
 // (5 over the card's bottom), the head standing out over the card's top.
 constexpr float kCharHeight = 72.0f, kCharBelowIcon = 6.0f;
+// A measured character (titans) fits this space on the card (units): the
+// Ratcicle measured 2.55 x 2.64 drawn at 72 / 3.2 = 22.5 per unit = ~58 x 60.
+constexpr float kFitHeight = 58.0f, kFitWidth = 62.0f;
+uint32_t g_fit_actor = 0;  // the character measured (game thread)
+float g_fit = 0;           // its card units per world unit
 constexpr float kCharFacing = 3.14159265f;  // about y, from its own facing (characters look down -z)
 
 bool DrawCharacter(PPCContext& ctx, uint8_t* base, uint32_t actor) {
@@ -412,58 +419,87 @@ bool DrawCharacter(PPCContext& ctx, uint8_t* base, uint32_t actor) {
   const float unit = ReadFloat(kUnitConstant);
   const uint32_t icon = g_icon.load();
   const float ex = ReadFloat(icon + 92), ey = ReadFloat(icon + 96);
-  const float s = kCharHeight * unit / g_char_height.load();
-  // FACING THE VIEWER, NOT TURNING (the dolls turn as they do in the levels;
-  // a character on its level-up card just plays its animation).
-  // (minus the turn its animation gave it: level_up_screen.cpp)
-  const float facing = kCharFacing - (g_turn_actor.load() == actor ? g_turn.load() : 0.0f);
-  const float c = std::cos(facing), sn = std::sin(facing);
-  const float spot[16] = {c * s, 0, -sn * s, 0,  //
-                          0, s, 0, 0,             //
-                          sn * s, 0, c * s, 0,    //
-                          ex + (kIconSide / 2 + kDollRight) * unit, ey - kCharBelowIcon * unit, 0, 1};
-  auto mul = [](const float* x, const float* y, float* out) {
-    for (int i = 0; i < 4; ++i) {
-      for (int j = 0; j < 4; ++j) {
-        float v = 0;
-        for (int k = 0; k < 4; ++k) v += x[i * 4 + k] * y[k * 4 + j];
-        out[i * 4 + j] = v;
+  // One draw at scale s (units on the card per world unit); measure = its
+  // skinned box joined into lo / hi (decomp/skinning.h).
+  float lo[3] = {}, hi[3] = {};
+  bool measured = false;
+  auto draw = [&](float s, bool measure) {
+    // FACING THE VIEWER, NOT TURNING (the dolls turn as they do in the levels;
+    // a character on its level-up card just plays its animation).
+    // (minus the turn its animation gave it: level_up_screen.cpp)
+    const float facing = kCharFacing - (g_turn_actor.load() == actor ? g_turn.load() : 0.0f);
+    const float c = std::cos(facing), sn = std::sin(facing);
+    const float spot[16] = {c * s, 0, -sn * s, 0,  //
+                            0, s, 0, 0,             //
+                            sn * s, 0, c * s, 0,    //
+                            ex + (kIconSide / 2 + kDollRight) * unit, ey - kCharBelowIcon * unit, 0, 1};
+    auto mul = [](const float* x, const float* y, float* out) {
+      for (int i = 0; i < 4; ++i) {
+        for (int j = 0; j < 4; ++j) {
+          float v = 0;
+          for (int k = 0; k < 4; ++k) v += x[i * 4 + k] * y[k * 4 + j];
+          out[i * 4 + j] = v;
+        }
       }
+    };
+    float l[16], m[16];
+    mul(inv, spot, l);
+    mul(l, t, m);
+    for (int i = 0; i < 16; ++i) WriteFloat(g_scratch + kScratchMatrix + 4 * i, m[i]);
+    CallSlot(ctx, base, context, kSlotLoad, 0, g_scratch + kScratchMatrix);
+    const uint32_t state = Read32(context + 140);
+    if (state) {
+      const uint8_t* sp = rex::system::kernel_memory()->TranslateVirtual<const uint8_t*>(state);
+      const uint32_t old_test = sp[8], old_compare = Read32(state + 12), old_write = sp[16];
+      Call(__imp__sub_82430A40, ctx, base, context, 1);
+      Call(__imp__sub_82430A58, ctx, base, context, 3);  // greater-or-equal (reversed depth), as the doll
+      Call(__imp__sub_82430A78, ctx, base, context, 1);
+      // THE CHARACTER'S OWN "SHOULD I DRAW" TESTS (sub_822B6FB8's start): +0x10
+      // bit 0 = shown, +0x194 bit 0x40 = culled by the level's camera (skipped
+      // unless the draw's r4 says "anyway"), and three fades multiplied (+0x170
+      // the zone's, +0x180, +0x188) = 0 skips it. The level-up model is parked
+      // under the level (level_up_screen.cpp): the level culls and fades it out.
+      // For this one draw: shown, faded in, r4 = 1; all put back after.
+      uint8_t* op = rex::system::kernel_memory()->TranslateVirtual<uint8_t*>(object);
+      uint8_t saved[0x20];
+      std::memcpy(saved, op + 0x170, sizeof(saved));  // +0x170..+0x18F (the fades)
+      const uint8_t old_shown = op[0x13], old_culled = op[0x194];
+      for (const uint32_t f : {0x170u, 0x180u, 0x188u}) WriteFloat(object + f, 1.0f);
+      op[0x13] |= 0x01;   // (+0x10 is a big-endian word: bit 0 is in its last byte)
+      op[0x194] &= uint8_t(~0x40);
+      if (measure) skinning::BeginMeasure();
+      CallSlot(ctx, base, object, kSlotDisplay, 1);
+      if (measure) measured = skinning::EndMeasure(lo, hi);
+      std::memcpy(op + 0x170, saved, sizeof(saved));
+      op[0x13] = old_shown;
+      op[0x194] = old_culled;
+      Call(__imp__sub_82430A40, ctx, base, context, old_test);
+      Call(__imp__sub_82430A58, ctx, base, context, old_compare);
+      Call(__imp__sub_82430A78, ctx, base, context, old_write);
     }
   };
-  float l[16], m[16];
-  mul(inv, spot, l);
-  mul(l, t, m);
-  for (int i = 0; i < 16; ++i) WriteFloat(g_scratch + kScratchMatrix + 4 * i, m[i]);
-  CallSlot(ctx, base, context, kSlotLoad, 0, g_scratch + kScratchMatrix);
-  const uint32_t state = Read32(context + 140);
-  if (state) {
-    const uint8_t* sp = rex::system::kernel_memory()->TranslateVirtual<const uint8_t*>(state);
-    const uint32_t old_test = sp[8], old_compare = Read32(state + 12), old_write = sp[16];
-    Call(__imp__sub_82430A40, ctx, base, context, 1);
-    Call(__imp__sub_82430A58, ctx, base, context, 3);  // greater-or-equal (reversed depth), as the doll
-    Call(__imp__sub_82430A78, ctx, base, context, 1);
-    // THE CHARACTER'S OWN "SHOULD I DRAW" TESTS (sub_822B6FB8's start): +0x10
-    // bit 0 = shown, +0x194 bit 0x40 = culled by the level's camera (skipped
-    // unless the draw's r4 says "anyway"), and three fades multiplied (+0x170
-    // the zone's, +0x180, +0x188) = 0 skips it. The level-up model is parked
-    // under the level (level_up_screen.cpp): the level culls and fades it out.
-    // For this one draw: shown, faded in, r4 = 1; all put back after.
-    uint8_t* op = rex::system::kernel_memory()->TranslateVirtual<uint8_t*>(object);
-    uint8_t saved[0x20];
-    std::memcpy(saved, op + 0x170, sizeof(saved));  // +0x170..+0x18F (the fades)
-    const uint8_t old_shown = op[0x13], old_culled = op[0x194];
-    for (const uint32_t f : {0x170u, 0x180u, 0x188u}) WriteFloat(object + f, 1.0f);
-    op[0x13] |= 0x01;   // (+0x10 is a big-endian word: bit 0 is in its last byte)
-    op[0x194] &= uint8_t(~0x40);
-    CallSlot(ctx, base, object, kSlotDisplay, 1);
-    std::memcpy(op + 0x170, saved, sizeof(saved));
-    op[0x13] = old_shown;
-    op[0x194] = old_culled;
-    Call(__imp__sub_82430A40, ctx, base, context, old_test);
-    Call(__imp__sub_82430A58, ctx, base, context, old_compare);
-    Call(__imp__sub_82430A78, ctx, base, context, old_write);
+  // ITS SIZE ON THE CARD (2026-12-11, a playtest: a Yuktopus spilled far over
+  // the card; every titan was scaled as if it were the Ratcicle's height). A
+  // height given = that (Crash). None = the character's own shape, measured
+  // ONCE (its first pose on the card): a first draw at a speck's size, its
+  // skinned box read on the way (the CRenderObject3D's cached box is a loose
+  // draw bound, not the shape: findings/51 s.8), then it fits kFitHeight x
+  // kFitWidth (the space the Ratcicle filled, which looked right).
+  float s = 0;
+  if (const float height = g_char_height.load(); height > 0) {
+    s = kCharHeight * unit / height;
+  } else {
+    if (g_fit_actor != actor) {
+      draw(1e-4f * unit, true);
+      const float h = hi[1] - lo[1], w = hi[0] - lo[0];
+      g_fit = measured && h > 0.2f && w > 0.2f ? std::min(kFitHeight / h, kFitWidth / w) : kCharHeight / 3.2f;
+      g_fit_actor = actor;
+      REXLOG_INFO("Level-up card: character {:08X} measures {:.2f} tall, {:.2f} wide: {:.1f} card units per unit",
+                  actor, measured ? h : 0.0f, measured ? w : 0.0f, g_fit);
+    }
+    s = g_fit * unit;
   }
+  draw(s, false);
   CallSlot(ctx, base, context, kSlotPop);
   return true;
 }
@@ -473,7 +509,7 @@ bool ShowCharacter(uint32_t actor, uint32_t object, float height, uint32_t icon)
   if (!actor || !object || !icon) return false;
   g_icon = icon;
   g_char_object = object;
-  g_char_height = height > 0.1f ? height : 1.35f;
+  g_char_height = height > 0.1f ? height : 0.0f;  // (0 = measure it: DrawCharacter)
   g_char_actor = actor;
   return true;
 }

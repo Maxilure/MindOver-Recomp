@@ -129,7 +129,7 @@ int MutantPortraitFor(uint32_t character) {
 // 1's Crash, or the titan that levelled up). When that is a player who isn't
 // in the game (player 1 dropped out: their Crash is parked out of play), the
 // first player in the game on foot (as outfits.cpp does for the screen).
-constexpr float kCrashHeight = 1.35f, kTitanHeight = 3.2f;  // world units (Crash, Ratcicle: measured on the card; titans differ a little)
+constexpr float kCrashHeight = 1.35f;  // world units (Crash: measured on the card; titans are measured as drawn)
 constexpr uint32_t kCoOpState = 0x8259B11C;  // co-op state per player (2 = in the game on foot; menu_input reads it too)
 uint32_t CardCharacter(uint32_t character, bool titan) {
   if (titan) return character;
@@ -245,11 +245,19 @@ Copy BuildCopy(PPCContext& ctx, uint8_t* base, uint32_t fe, uint32_t character) 
       const float camera_turn = std::atan2(ReadFloat(camera + 228), ReadFloat(camera + 236));
       // (+ half a turn: the card's view looks the other way along z from the
       // camera's, voodoo_card.cpp kCharFacing; measured: 0 degrees from the
-      // camera for Crash, 35 for the Ratcicle = the screen's three-quarter
-      // view, both then face the viewer as on the screen)
-      c.facing = copy_turn - camera_turn + kPi;
-      REXLOG_INFO("Level-up card: model faces {:.0f} degrees from the camera, jacked look {}", c.facing * 57.2958f,
-                  c.jacked);
+      // camera for Crash, 35-56 for the titans = the screen's three-quarter
+      // view)
+      // FACING THE VIEWER (2026-12-11, a playtest: the mutants on the card
+      // "look somewhere weird"): the builder adds a per-character turn of
+      // its own (f1 = *(r5 +4) in sub_820E5B18): 0 for Crash, ~35-55 degrees
+      // for the titans, a three-quarter view that suited the full screen but
+      // on the small card looks off to the side. Every character now faces
+      // the viewer straight on, as Crash did (his measured turn = this).
+      const float screen_turn = copy_turn - camera_turn + kPi;
+      c.facing = kPi;
+      REXLOG_INFO("Level-up card: the screen turned it {:.0f} degrees from the camera (the card: face on), jacked "
+                  "look {}",
+                  std::remainder(screen_turn - kPi, 2 * kPi) * 57.2958f, c.jacked);
     }
   }
   // Out of sight in the level: parked far under it, every frame (Tick).
@@ -337,7 +345,7 @@ bool TakeInstead(PPCContext& ctx, uint8_t* base) {
   achievements::ShowLevelUp(heading.empty() ? u"Level Up!" : heading, name, counter,
                             PictureFor(character, titan != 0, name_key == kHealth),
                             titan ? -1 : options_page::CrashPortraitFrame(), titan ? MutantPortraitFor(character) : -1,
-                            copy.actor, copy.object, titan ? kTitanHeight : kCrashHeight);
+                            copy.actor, copy.object, titan ? 0.0f : kCrashHeight);  // (titans: measured, voodoo_card)
   REXLOG_INFO("Level-up: shown as a card ({}, key {}, {}/{}): no screen, play goes on",
               titan ? "titan" : "Crash", name_key, int32_t(count), max);
   return true;

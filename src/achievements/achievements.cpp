@@ -396,7 +396,7 @@ struct Notice {
   uint32_t picture = 0;    // an achievement whose picture the card shows (0 = none: test cards)
   bool game_look = false;  // the bar's OWN wide look (glass, title, message, counter) instead of our card
   std::u16string counter;  // the counter's text ("2/5"), empty = hidden (game look; our card too since 2026-12-11)
-  std::string cue;         // a sound of its own (FE_SFX cue), played even with achievement_sound off
+  std::string cue;         // sounds of its own (FE_SFX cues, comma-separated), played even with achievement_sound off
   bool level_up = false;   // a level-up card (ShowLevelUp): a newer one replaces it while it waits
   int frame = -1;          // the card picture's FRAME itself (Crash's portrait on a level-up), -1 = by `picture`
   int portrait = -1;       // a mutant's portrait: frame of AchBarPortrait (options_page.h), -1 = none
@@ -588,7 +588,13 @@ void ShowLevelUp(std::u16string heading, std::u16string line, std::u16string cou
   n.model = model;
   n.model_object = model_object;
   n.model_height = model_height;
-  n.cue = "objective4";  // FE_SFX: upgrade_reveal, the level-up screen's own sound
+  // The level-up screen's own sounds (2026-12-11, a playtest: "sounds nothing
+  // like the original"): its opening step plays three FE_SFX cues at once,
+  // "back" (lr 0x820E61E0), "arm_wipe" (0x820E6204) and "objective2" (the
+  // reward sting, 0x820E6228), heard by logging the front end's sound player
+  // sub_82261800 with the screen up. (Was "objective4" = upgrade_reveal, a
+  // guess from the cue names.)
+  n.cue = "back,arm_wipe,objective2";
   n.level_up = true;
   QueueNotice(std::move(n));
 }
@@ -885,7 +891,12 @@ void FrontEndFrame(PPCContext& ctx, uint8_t* base) {
       voodoo_card::HideCharacter();
       if (model) voodoo_card::ShowCharacter(model, model_object, model_height, g_card.icon);
       if (!own_cue.empty()) {
-        scrooby::PlayCue(ctx, base, own_cue);  // (a level-up's: the game's own sound, always)
+        // (a level-up's: the game's own sounds, always; a list = played together)
+        for (size_t at = 0; at <= own_cue.size();) {
+          const size_t comma = std::min(own_cue.find(',', at), own_cue.size());
+          if (comma > at) scrooby::PlayCue(ctx, base, std::string_view(own_cue).substr(at, comma - at));
+          at = comma + 1;
+        }
       } else if (REXCVAR_GET(achievement_sound)) {
         std::string cue;
         {

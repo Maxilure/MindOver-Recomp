@@ -64,6 +64,7 @@
 #include <rex/hook.h>
 #include <rex/logging.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -77,6 +78,7 @@
 #include "../guest_memory.h"
 
 #include "cpu_features.h"  // decomp::CpuHasFma (the CPUID check)
+#include "skinning.h"
 
 extern "C" REX_FUNC(__imp__sub_823ED688);  // the recompiled original (fallback + answer key)
 
@@ -637,7 +639,11 @@ void CheckedCall(PPCContext& ctx, uint8_t* base, SkinFn ours) {
 
 }  // namespace
 
-extern "C" REX_FUNC(sub_823ED688) {
+// skinning.h: the boxes joined while measuring (game thread only).
+namespace {
+bool g_measuring = false, g_measured = false;
+float g_measure_min[3], g_measure_max[3];
+void Skin(PPCContext& ctx, uint8_t* base) {
   static const SkinFn scalar = PickSkin();
   const SkinFn ours = CurrentSkin(scalar);
   if (!REXCVAR_GET(native_skinning)) {
@@ -652,4 +658,32 @@ extern "C" REX_FUNC(sub_823ED688) {
   // so do we, so code after this sees the same state.
   ctx.fpscr.disableFlushMode();
   ours(base, ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r6.u32);
+}
+}  // namespace
+
+void skinning::BeginMeasure() {
+  g_measuring = true;
+  g_measured = false;
+}
+bool skinning::EndMeasure(float min[3], float max[3]) {
+  g_measuring = false;
+  for (int k = 0; k < 3; ++k) min[k] = g_measure_min[k], max[k] = g_measure_max[k];
+  return g_measured;
+}
+
+extern "C" REX_FUNC(sub_823ED688) {
+  const uint32_t box = ctx.r6.u32;  // (the call may change r6)
+  Skin(ctx, base);
+  if (!g_measuring || !box) return;
+  const uint8_t* b = GuestPtr(base, box);
+  for (int k = 0; k < 3; ++k) {
+    const float lo = LoadF(b + 4 * k), hi = LoadF(b + 12 + 4 * k);
+    if (!(lo <= hi) || std::fabs(lo) > 1e4f || std::fabs(hi) > 1e4f) return;  // (an empty piece: the start values)
+  }
+  for (int k = 0; k < 3; ++k) {
+    const float lo = LoadF(b + 4 * k), hi = LoadF(b + 12 + 4 * k);
+    g_measure_min[k] = g_measured ? std::min(g_measure_min[k], lo) : lo;
+    g_measure_max[k] = g_measured ? std::max(g_measure_max[k], hi) : hi;
+  }
+  g_measured = true;
 }
