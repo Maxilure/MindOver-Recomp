@@ -812,6 +812,9 @@ uint32_t LastSpawned() {
   return g_last_spawned;
 }
 
+// (spawn.h) A titan's CJackingBehaviour, 0 = none found.
+uint32_t JackingBehaviourOf(uint32_t actor) { return actor ? FindJacking(actor) : 0; }
+
 }  // namespace spawn
 
 // -----------------------------------------------------------------------------

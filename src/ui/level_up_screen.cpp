@@ -2,6 +2,8 @@
 // ui/level_up_screen.cpp -- see level_up_screen.h
 // =============================================================================
 #include "level_up_screen.h"
+#include "../cheats/spawn.h"
+#include "../guest_memory.h"
 
 #include <algorithm>
 #include <cctype>
@@ -125,6 +127,21 @@ int MutantPortraitFor(uint32_t character) {
   return -1;
 }
 
+// A TITAN'S HUD PORTRAIT (2026-12-12, a playtest: the titan models looked
+// small on the card; the round face of the HUD reads better): the texture its
+// jacking behaviour names (CJackingBehaviour +0x460 = the name key of the
+// template's jackable_icon_texture, e.g. "MugshotRatcicle.bmp"), as a frame of
+// the card picture (options_page MugshotFrame); -1 = none (the model then).
+constexpr uint32_t kJackingIconKey = 0x460;
+int TitanHudPortraitFrame(uint32_t titan_actor) {
+  const uint32_t jacking = spawn::JackingBehaviourOf(titan_actor);
+  if (!jacking || !guest_memory::Readable(jacking + kJackingIconKey, 8)) return -1;
+  const uint64_t key = uint64_t(Read32(jacking + kJackingIconKey)) << 32 | Read32(jacking + kJackingIconKey + 4);
+  const int frame = options_page::MugshotFrame(key);
+  REXLOG_INFO("Level-up card: titan {:08X}'s HUD portrait key {:016X} -> frame {}", titan_actor, key, frame);
+  return frame;
+}
+
 // WHO STANDS ON THE CARD: the record's character (the game's pick: player
 // 1's Crash, or the titan that levelled up). When that is a player who isn't
 // in the game (player 1 dropped out: their Crash is parked out of play), the
@@ -145,6 +162,23 @@ uint32_t CardCharacter(uint32_t character, bool titan) {
     }
   }
   return character;
+}
+
+// CRASH OR COCO: their HUD face too (2026-12-12, the playtest's pick: the
+// faces read better than the models), chosen as the HUD chooses
+// (sub_822687xx: sub_8229F908(skin) = Coco for skins 9 / 10, else Crash):
+// the player whose character is on the card, their outfit's look. -1 = no
+// face on the disc (the model then).
+int CrashHudPortraitFrame(uint32_t on_card) {
+  int owner = 0;
+  for (int p = 0; p < 4; ++p) {
+    if (more_players::CharacterOfPlayer(p) == on_card) owner = p;
+  }
+  const int look = outfits::LookOfOutfit(outfits::OutfitOf(owner));
+  const bool coco = look == 9 || look == 10;
+  const int frame = coco ? options_page::CocoPortraitFrame() : options_page::CrashPortraitFrame();
+  REXLOG_INFO("Level-up card: player {}'s {} HUD face -> frame {}", owner + 1, coco ? "Coco" : "Crash", frame);
+  return frame;
 }
 
 // THE CHARACTER ON THE CARD = THE SCREEN'S OWN MODEL (2026-12-11): the
@@ -332,9 +366,12 @@ bool TakeInstead(PPCContext& ctx, uint8_t* base) {
       scrooby::Call(__imp__sub_822E0FE0, ctx, base, Read32(uber + kUberStats), kStatFullyUpgraded, 1);
     }
   }
-  // The screen's model, with its level-up animation (while the record
-  // still says which).
-  const Copy copy = BuildCopy(ctx, base, fe, CardCharacter(character, titan != 0));
+  // A titan: its HUD portrait when the disc has one. Else (and for Crash)
+  // the screen's model, with its level-up animation (while the record still
+  // says which).
+  const uint32_t on_card = CardCharacter(character, titan != 0);
+  const int hud_portrait = titan ? TitanHudPortraitFrame(character) : CrashHudPortraitFrame(on_card);
+  const Copy copy = hud_portrait >= 0 ? Copy{} : BuildCopy(ctx, base, fe, on_card);
   if (copy.actor) g_copies.push_back(copy);
   // What closing it would have done: the record reset, the waiting byte off.
   scrooby::Call(__imp__sub_822FFEF8, ctx, base, record);
@@ -344,7 +381,8 @@ bool TakeInstead(PPCContext& ctx, uint8_t* base) {
   const std::u16string counter = Ascii16(fmt::format("{}/{}", int32_t(count), max));
   achievements::ShowLevelUp(heading.empty() ? u"Level Up!" : heading, name, counter,
                             PictureFor(character, titan != 0, name_key == kHealth),
-                            titan ? -1 : options_page::CrashPortraitFrame(), titan ? MutantPortraitFor(character) : -1,
+                            hud_portrait >= 0 ? hud_portrait : titan ? -1 : options_page::CrashPortraitFrame(),
+                            titan && hud_portrait < 0 ? MutantPortraitFor(character) : -1,
                             copy.actor, copy.object, titan ? 0.0f : kCrashHeight);  // (titans: measured, voodoo_card)
   REXLOG_INFO("Level-up: shown as a card ({}, key {}, {}/{}): no screen, play goes on",
               titan ? "titan" : "Crash", name_key, int32_t(count), max);

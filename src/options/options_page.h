@@ -55,6 +55,7 @@
 // =============================================================================
 #pragma once
 
+#include <cstdint>
 #include <string_view>
 
 namespace options_page {
@@ -117,6 +118,11 @@ bool PlayersCardsAvailable();
 // card picture AchBarIcon (-1 = none); a mutant's EI_<name>.tga (any case) =
 // a frame of its own element AchBarPortrait (-1 = none).
 int CrashPortraitFrame();
+// Coco's HUD face (MugshotCoco.tga), the same way; -1 = none.
+int CocoPortraitFrame();
+// A titan's HUD portrait as an AchBarIcon frame, by its texture name's key
+// (CJackingBehaviour +0x460); -1 = none on the disc / not added.
+int MugshotFrame(uint64_t key);
 int PortraitFrame(std::string_view sprite);
 // THE ACHIEVEMENTS LIST (options_page.cpp; options_menu.cpp fills it), in
 // page units, y up: kAchCards glass cards INSIDE the game's glass panel,

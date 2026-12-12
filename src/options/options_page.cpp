@@ -4,6 +4,7 @@
 #include "options_page.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cctype>
 #include <atomic>
 #include <functional>
@@ -768,15 +769,58 @@ bool AddPauseAchievements(Node& page) {
 //     in the in-game menus packages: its TGA is wrapped as a sprite of our
 //     own name (menu_pictures::MakeSprite) and becomes a frame of AchBarIcon
 //     after the achievements' pictures (same size).
+//   * the TITANS' HUD portraits (2026-12-12: the card's 3D titan looked
+//     small; the round HUD face reads better) = textures "Mugshot<Name>.bmp"
+//     (64 x 64, a 32-bit TGA, type 2) in each titan's own package (one per
+//     template, spread over default.rcf: package\<hash>.p3d, Ratcicle's in
+//     image\<hash>.p3d). Gathered once a run by name from every .p3d (about a
+//     second), wrapped as sprites "PortMugshot<Name>.bmp" and added as more
+//     AchBarIcon frames after Crash's. A titan's jacking behaviour holds its
+//     portrait's NAME KEY (CJackingBehaviour +0x460, set by the template's
+//     jackable_icon_texture, setter sub_8214E578; key = sub_82356F08: h = h x
+//     0x1003F ^ char from 0), the very texture its HUD shows
+//     (level_up_screen.cpp asks MugshotFrame(key)).
 constexpr std::string_view kPortraitPrefix = "EI_";
+constexpr std::string_view kMugshotPrefix = "Mugshot";
+constexpr std::string_view kMugshotSpritePrefix = "Port";
 constexpr std::string_view kCrashTexture = "MugshotCrash.tga";
 constexpr std::string_view kCrashSprite = "PortMugshotCrash.tga";
+constexpr std::string_view kCocoTexture = "MugshotCoco.tga";  // (2026-12-12) Coco's HUD face, same package, same kind
+constexpr std::string_view kCocoSprite = "PortMugshotCoco.tga";
 constexpr std::string_view kMugshotPackage = "package\\7a8185b0.p3d";  // an in-game menus package
 struct Portraits {
   std::vector<std::string> names;  // the EI sprites' names = AchBarPortrait's frames, in order
   std::vector<Bytes> chunks;       // their whole 0x19005 chunks
   Bytes crash;                     // Crash's portrait as a sprite (kCrashSprite; empty = none)
+  Bytes coco;                      // Coco's (kCocoSprite; empty = none)
+  // The titans' HUD portraits: sprite name, its chunk, the texture name's key.
+  struct Mugshot {
+    std::string sprite;
+    Bytes chunk;
+    uint64_t key;
+  };
+  std::vector<Mugshot> mugshots;
 };
+// The game's name key (sub_82356F08 with a start of 0): what a jacking
+// behaviour keeps of its jackable_icon_texture.
+uint64_t NameKey(std::string_view name) {
+  uint64_t h = 0;
+  for (char c : name) h = h * 0x1003F ^ uint64_t(int64_t(int8_t(c)));
+  return h;
+}
+// A 0x19000 texture chunk's picture as a TGA (its 0x19001 image > 0x19002 =
+// u32 size + the TGA file); empty if it has none.
+Bytes TextureTga(const Bytes& bytes, const pure3d::Chunk& texture) {
+  for (const pure3d::Chunk& image : pure3d::ChildrenOf(bytes, texture)) {
+    for (const pure3d::Chunk& data : pure3d::ChildrenOf(bytes, image)) {
+      if (data.id != 0x19002 || data.data_size < 16) continue;
+      const uint32_t size = pure3d::Le32(&bytes[data.offset + 12]);
+      if (size < 18 || 16 + size > data.data_size) continue;
+      return Bytes(bytes.begin() + long(data.offset + 16), bytes.begin() + long(data.offset + 16 + size));
+    }
+  }
+  return {};
+}
 const Portraits& CutPortraits() {
   static Portraits p;
   static bool cut = false;
@@ -796,25 +840,49 @@ const Portraits& CutPortraits() {
   }
   if (data_patcher::ReadArchiveFile(kMugshotPackage, &bytes, &error) && pure3d::Parse(bytes, &root, &top)) {
     for (const pure3d::Chunk& c : top) {
-      if (c.id != 0x19000 || pure3d::NameOf(bytes, c) != kCrashTexture) continue;
-      for (const pure3d::Chunk& image : pure3d::ChildrenOf(bytes, c)) {
-        for (const pure3d::Chunk& data : pure3d::ChildrenOf(bytes, image)) {
-          if (data.id != 0x19002 || data.data_size < 16) continue;
-          const uint32_t size = pure3d::Le32(&bytes[data.offset + 12]);
-          if (16 + size > data.data_size) continue;
-          const Bytes tga(bytes.begin() + long(data.offset + 16), bytes.begin() + long(data.offset + 16 + size));
-          // (the TGA's own size: u16 width / height at 12 / 14)
-          const uint32_t w = uint32_t(tga[12] | tga[13] << 8), h = uint32_t(tga[14] | tga[15] << 8);
-          p.crash = menu_pictures::MakeSprite(kCrashSprite, w, h, tga);
-        }
+      const std::string_view name = pure3d::NameOf(bytes, c);
+      if (c.id != 0x19000 || (name != kCrashTexture && name != kCocoTexture)) continue;
+      if (const Bytes tga = TextureTga(bytes, c); !tga.empty()) {
+        // (the TGA's own size: u16 width / height at 12 / 14)
+        const uint32_t w = uint32_t(tga[12] | tga[13] << 8), h = uint32_t(tga[14] | tga[15] << 8);
+        const bool crash = name == kCrashTexture;
+        (crash ? p.crash : p.coco) = menu_pictures::MakeSprite(crash ? kCrashSprite : kCocoSprite, w, h, tga);
       }
     }
   }
-  REXLOG_INFO("Level-up card: {} mutant portraits{} from the disc", p.names.size(),
-              p.crash.empty() ? ", no Crash portrait" : " and Crash's");
+  // The titans' HUD portraits, from whichever package holds each (the first
+  // copy of a name wins; only 64 x 64 ones, the size of AchBarIcon's frames).
+  const auto started = std::chrono::steady_clock::now();
+  data_patcher::ReadArchiveFiles(
+      [](std::string_view name) { return name.size() > 4 && name.substr(name.size() - 4) == ".p3d"; },
+      [&](std::string_view, const Bytes& file) {
+        if (std::search(file.begin(), file.end(), kMugshotPrefix.begin(), kMugshotPrefix.end()) == file.end()) return;
+        pure3d::Chunk file_root;
+        std::vector<pure3d::Chunk> file_top;
+        if (!pure3d::Parse(file, &file_root, &file_top)) return;
+        for (const pure3d::Chunk& c : file_top) {
+          const std::string_view name = pure3d::NameOf(file, c);
+          if (c.id != 0x19000 || name.rfind(kMugshotPrefix, 0) != 0 || name.size() < 5 ||
+              name.substr(name.size() - 4) != ".bmp") {
+            continue;
+          }
+          const uint64_t key = NameKey(name);
+          if (std::any_of(p.mugshots.begin(), p.mugshots.end(), [&](const auto& m) { return m.key == key; })) continue;
+          const Bytes tga = TextureTga(file, c);
+          if (tga.empty() || (tga[12] | tga[13] << 8) != 64 || (tga[14] | tga[15] << 8) != 64) continue;
+          const std::string sprite = std::string(kMugshotSpritePrefix) + std::string(name);
+          p.mugshots.push_back({sprite, menu_pictures::MakeSprite(sprite, 64, 64, tga), key});
+        }
+      });
+  REXLOG_INFO("Level-up card: {} mutant portraits, {} titan HUD portraits ({} ms){} from the disc", p.names.size(),
+              p.mugshots.size(),
+              std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count(),
+              p.crash.empty() ? ", no Crash portrait" : p.coco.empty() ? " and Crash's" : " and Crash's + Coco's");
   return p;
 }
+std::atomic<int> g_mugshot_first_frame{-1};  // AchBarIcon's frame of the first titan HUD portrait (-1 = none)
 std::atomic<int> g_crash_portrait_frame{-1};  // AchBarIcon's frame of Crash's portrait (-1 = none)
+std::atomic<int> g_coco_portrait_frame{-1};   // ... of Coco's
 std::atomic<bool> g_portraits_added{false};   // AchBarPortrait exists
 
 bool PatchInGameMenus(const Bytes& original, Bytes* patched) {
@@ -863,6 +931,10 @@ bool PatchInGameMenus(const Bytes& original, Bytes* patched) {
     }
   }
   if (!parts.ach_icons.empty() && !portraits.crash.empty()) extra.push_back(portraits.crash);
+  if (!parts.ach_icons.empty() && !portraits.coco.empty()) extra.push_back(portraits.coco);
+  if (!parts.ach_icons.empty()) {
+    for (const auto& m : portraits.mugshots) extra.push_back(m.chunk);
+  }
   // The pause pages that this package has (RebuildProject wants every page
   // it's given; a package without one keeps its pause menu as it was).
   std::vector<std::string_view> pages{kPageName};
@@ -927,6 +999,15 @@ bool PatchInGameMenus(const Bytes& original, Bytes* patched) {
             if (!portraits.crash.empty()) {
               g_crash_portrait_frame = int(frames.size());
               frames.emplace_back(kCrashSprite);
+            }
+            if (!portraits.coco.empty()) {
+              g_coco_portrait_frame = int(frames.size());
+              frames.emplace_back(kCocoSprite);
+            }
+            // The titans' HUD portraits (MugshotFrame), same size.
+            if (!portraits.mugshots.empty()) {
+              g_mugshot_first_frame = int(frames.size());
+              for (const auto& m : portraits.mugshots) frames.push_back(m.sprite);
             }
             picture("AchBarIcon", frames, kBarIconX, kBarIconY, kBarIconSide, 0xFFFFFFFF);
             // The mutants' portraits: their own element, same box.
@@ -1267,6 +1348,16 @@ bool PauseDropOutRemoved() { return g_drop_out_removed.load(); }
 bool PauseNoSaveDropOutRemoved() { return g_drop_out_removed_no_save.load(); }
 bool PlayersCardsAvailable() { return g_players_cards.load(); }
 int CrashPortraitFrame() { return g_crash_portrait_frame.load(); }
+int CocoPortraitFrame() { return g_coco_portrait_frame.load(); }
+int MugshotFrame(uint64_t key) {
+  const int first = g_mugshot_first_frame.load();
+  if (first < 0 || !key) return -1;
+  const Portraits& p = CutPortraits();
+  for (size_t i = 0; i < p.mugshots.size(); ++i) {
+    if (p.mugshots[i].key == key) return first + int(i);
+  }
+  return -1;
+}
 int PortraitFrame(std::string_view sprite) {
   if (!g_portraits_added.load()) return -1;
   const Portraits& p = CutPortraits();

@@ -76,4 +76,11 @@ std::string OriginalPath(std::string_view path);
 // e.g. "package\\cdd70a8c.p3d").
 bool ReadArchiveFile(std::string_view name, Bytes* out, std::string* error);
 
+// Every file of default.rcf whose name `wanted` accepts, read one at a time
+// (in the archive's data order) and handed to `use`; returns how many. Used
+// once a run to gather pictures spread over many packages (the titans' HUD
+// portraits, options_page.cpp); ~600 MB of packages read in about a second.
+int ReadArchiveFiles(const std::function<bool(std::string_view)>& wanted,
+                     const std::function<void(std::string_view, const Bytes&)>& use);
+
 }  // namespace data_patcher

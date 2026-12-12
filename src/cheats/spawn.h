@@ -88,6 +88,11 @@ void RequestWithPath(const std::string& template_name, const float at[3], const 
 // The last actor a spawn made (0 = none yet). Any thread.
 uint32_t LastSpawned();
 
+// A titan's jacking behaviour (CJackingBehaviour, vtable 0x8202EF0C: among
+// the actor's members or its AI controller's); 0 = none. The level-up card
+// reads its HUD portrait's name key at +0x460 (ui/level_up_screen.cpp).
+uint32_t JackingBehaviourOf(uint32_t actor);
+
 // Game thread, once per frame (cheats.cpp's tick).
 void Tick(PPCContext& ctx, uint8_t* base, bool in_level);
 

@@ -991,16 +991,18 @@ void FrontEndFrame(PPCContext& ctx, uint8_t* base) {
   const bool doll = game_message && voodoo_card::Showing() >= 0;
   const bool picture = ours && !game_message && PictureFrame(g_showing_id) >= 0;
   bool portrait = false;  // (a level-up's mutant portrait: its own element)
+  bool level_up = false;  // a level-up: a character's face, no square frame (2026-12-12: the HUD faces are round)
   if (picture && g_showing_id == kNoticeId) {
     std::lock_guard lock(g_mutex);
     portrait = g_notice_up.portrait >= 0;
+    level_up = g_notice_up.level_up;
   }
   // A level-up's character stands on the card instead (the icon element
   // shown, its draw replaced: voodoo_card.cpp), no frame round it.
   const bool character = ours && g_showing_id == kNoticeId && voodoo_card::ShowingCharacter();
   scrooby::SetVisible(base, g_card.icon, (picture && !portrait) || doll || character);
   scrooby::SetVisible(base, g_card.portrait, portrait && !character);
-  scrooby::SetVisible(base, g_card.ring, picture && !character);
+  scrooby::SetVisible(base, g_card.ring, picture && !character && !level_up);
   if (ours) {
     for (const uint32_t e : {Read32(base, bar + kBarTitle), Read32(base, bar + kBarMessage),
                              Read32(base, bar + kBarCounter)}) {

@@ -92,6 +92,11 @@ REXCVAR_DEFINE_BOOL(coop_any_player_triggers, true, "CrashMoM",
 REXCVAR_DEFINE_BOOL(debug_coop_trace, true, "CrashMoM",
                     "Debug: log every change of the players' co-op states, each join "
                     "decision and controller assignment (findings/26)");
+// Off by default: a test tool (2026-12-12, timing Crash's spin at each spin
+// upgrade): every node a player's fight tree enters, with the time, so how
+// long a move lasts is read straight from the log.
+REXCVAR_DEFINE_BOOL(debug_player_tree_trace, false, "CrashMoM",
+                    "Debug: log every fight-tree node each player's character enters (move timings)");
 
 namespace more_players {
 namespace {
@@ -2510,6 +2515,9 @@ extern "C" REX_FUNC(sub_820C1578) {
         for (int q = 0; q < LocalPlayers(); ++q) {
           if (q != p && Underground(q)) g_snap_to_host[p] = q;
         }
+      }
+      if (REXCVAR_GET(debug_player_tree_trace)) {
+        REXLOG_INFO("Tree: player {} enters node {}", p + 1, number);
       }
       g_tree_node[p] = number;
       g_tree_node_sets[p] = PlayerSetsMade();

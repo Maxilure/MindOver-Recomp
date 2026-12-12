@@ -446,6 +446,43 @@ player 1 dropped out (18/32, one card, no crash), the setting off (the
 game's screen again), the Achievements list's cards. Not checked: other
 titans in play, a level-up earned by real mojo, Crash's 32nd, a real controller, Windows.
 
+### 8.1 Titans show their HUD face
+
+On the card, the titans' 3D models came out small: they had to fit the
+card's height, and a wide titan shrinks a lot. A titan's card now shows the
+round face of its HUD instead, the very picture the HUD draws while riding
+it. Crash's and Coco's cards show their HUD faces too (`MugshotCrash.tga` /
+`MugshotCoco.tga`, chosen as the HUD chooses: `sub_8229F908(skin)` = Coco
+for skins 9 and 10), for the player whose character is on the card; the
+model stays as the fallback when a face is missing.
+
+* **Where the faces are:** textures `Mugshot<Name>.bmp` (64 x 64, a 32-bit
+  TGA inside, see-through outside the face), one in each titan's own package,
+  spread over `default.rcf` (21 of them: Ratcicle, Spike, Scorporilla,
+  Stinky, Yuktopus, TK, the "Hero" versions, bosses...). They are gathered
+  once a run by name from every `.p3d` (about 0.6 s), wrapped as sprites and
+  added as more frames of the card picture `AchBarIcon`. Nothing is shipped:
+  they are read from the player's own disc.
+* **Which face:** each titan template sets `jackable_icon_texture` (for
+  example "MugshotRatcicle.bmp"); its setter (`sub_8214E578`) keeps the
+  name's KEY in the titan's `CJackingBehaviour` at +0x460. The key is
+  `sub_82356F08`'s name hash (start 0, h = h x 0x1003F xor each signed char).
+  The card hashes each face's texture name the same way and picks the match.
+  A titan without one falls back to the model, then the enemy-info portrait.
+* The achievements' square frame round the picture is left off for
+  level-ups (the faces are round).
+
+Tested on copies of the saves: a ridden Ratcicle (save 10) and a jacked
+Spike (Wumpa Island), both cards with their HUD face; Crash's face, and
+Coco's for a save whose player 1 picked Coco.
+
+The upgrades take effect at once, as with the game's screen. Measured with
+a held spin (Keep Spinning on), from the new `--debug_player_tree_trace`
+(every fight-tree node a player's character enters, timed): every spin
+upgrade adds one more 1-second stage (nodes 624, 622, 620, 618, 616) before
+the spin ends (641 -> 646): 2 s at level 0, 3 s after the first upgrade, up
+to 6 s at level 7, each at the next hold right after the card.
+
 ## 9. Not done yet
 
 * The SDK's own F7 achievements window still shows the SDK's old record.
