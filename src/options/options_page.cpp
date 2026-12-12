@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cctype>
 #include <atomic>
 #include <functional>
@@ -885,6 +886,160 @@ std::atomic<int> g_crash_portrait_frame{-1};  // AchBarIcon's frame of Crash's p
 std::atomic<int> g_coco_portrait_frame{-1};   // ... of Coco's
 std::atomic<bool> g_portraits_added{false};   // AchBarPortrait exists
 
+// THE CARD'S DRAWN GLASS (2026-12-12, a playtest: the game's glass panels
+// are 2:1 / 4:1 pictures with a big curved highlight; squeezed onto the 5:1
+// card they look odd). A glass of the port's own, DRAWN BY THESE FORMULAS at
+// start (no picture file, nothing of the game's): a rounded rectangle at the
+// card's own shape, pale aqua and see-through, lighter toward the top, a soft
+// wide light band over the upper part, two faint diagonal streaks, and a thin
+// white rim with a softer glow inside it, like the game's glass. The texture
+// is 512 x 128 (4:1) and the card box 346 x 67 units (5.16:1): it is drawn
+// pre-squeezed (in the box's own proportions, sampled kGlassStretch wider) so
+// the stretch puts every corner and rim back round and even.
+constexpr std::string_view kDrawnGlassSprite = "PortCardGlass.tga";
+constexpr int kGlassTexW = 512, kGlassTexH = 128;
+constexpr float kGlassStretch = (float(kPopW) / float(kPopH)) / (float(kGlassTexW) / float(kGlassTexH));
+Bytes DrawnGlassSprite() {
+  const float W = kGlassTexW * kGlassStretch, H = kGlassTexH;  // the drawing's own space (box proportions)
+  const float radius = 9.0f;                                     // corners, in texels of height (as the game glass)
+  auto smooth = [](float a, float b, float x) {
+    const float t = std::clamp((x - a) / (b - a), 0.0f, 1.0f);
+    return t * t * (3 - 2 * t);
+  };
+  // 32-bit TGA, rows top to bottom (descriptor 0x28), pixels B G R A.
+  Bytes tga(18, 0);
+  tga[2] = 2;
+  tga[12] = uint8_t(kGlassTexW), tga[13] = uint8_t(kGlassTexW >> 8);
+  tga[14] = uint8_t(kGlassTexH), tga[15] = uint8_t(kGlassTexH >> 8);
+  tga[16] = 32;
+  tga[17] = 0x28;
+  for (int ty = 0; ty < kGlassTexH; ++ty) {
+    for (int tx = 0; tx < kGlassTexW; ++tx) {
+      const float x = (tx + 0.5f) * kGlassStretch, y = ty + 0.5f;
+      // Distance to the rounded rectangle's edge (negative inside), in texels.
+      const float qx = std::abs(x - W / 2) - (W / 2 - radius), qy = std::abs(y - H / 2) - (H / 2 - radius);
+      const float d = std::hypot(std::max(qx, 0.0f), std::max(qy, 0.0f)) + std::min(std::max(qx, qy), 0.0f) - radius;
+      const float cover = 1 - smooth(-0.8f, 0.8f, d);  // the anti-aliased outline
+      // Colours and widths MEASURED off the game's own glass
+      // (FE_Common_GlassPanel_Rectangle_Large at its own size, texels of its
+      // 128-row height): a faint dark outline 1 texel, a bright rim 3
+      // (232, 254, 255), near-white 2 (246, 255, 255): the SAME widths on every
+      // side here (on the card the game's picture is stretched 2.6x sideways,
+      // so its left / right rims came out thick and its top / bottom thin).
+      // Inside: light (228, 248, 246) above a shallow arc (in the game's at
+      // y 0.33 of the height in the middle, 0.45 at the sides), then a darker
+      // aqua from (190, 238, 234) down to (144, 226, 218); faint diagonal
+      // streaks. Solid like the game's (the card's colour makes it 78 % see-through).
+      float r = 0, g = 0, b = 0, a = 0;
+      if (cover > 0) {
+        const float v = y / H, u = x / W;
+        auto mix = [](float p, float q, float t) { return p + (q - p) * t; };
+        const float arc = 0.33f + 0.12f * (u - 0.5f) * (u - 0.5f) * 4;
+        const float upper = 1 - smooth(arc - 0.012f, arc + 0.012f, v);  // (the game's edge: ~2 texels)
+        const float down = smooth(arc, 0.78f, v);
+        r = mix(mix(190, 144, down), 228, upper);
+        g = mix(mix(238, 226, down), 248, upper);
+        b = mix(mix(234, 218, down), 246, upper);
+        // the streaks: soft diagonal bands toward the light colour
+        const float sl = (x - 0.45f * y) / W;
+        const float streak = 0.35f * std::exp(-std::pow((sl - 0.22f) / 0.030f, 2.0f)) +
+                             0.25f * std::exp(-std::pow((sl - 0.30f) / 0.012f, 2.0f)) +
+                             0.20f * std::exp(-std::pow((sl - 0.71f) / 0.025f, 2.0f));
+        r = mix(r, 228, streak), g = mix(g, 248, streak), b = mix(b, 246, streak);
+        a = 1;
+        // the rim, by distance inside the edge (d is negative inside)
+        const float in = -d;
+        if (in < 1.0f) {
+          r = 100, g = 110, b = 110, a = 0.30f;  // faint dark outline
+        } else if (in < 4.0f) {
+          r = 232, g = 254, b = 255;  // bright rim
+        } else if (in < 6.0f) {
+          r = 246, g = 255, b = 255;  // near-white inner line
+        }
+        a *= cover;
+      }
+      tga.push_back(uint8_t(std::lround(b)));
+      tga.push_back(uint8_t(std::lround(g)));
+      tga.push_back(uint8_t(std::lround(r)));
+      tga.push_back(uint8_t(std::lround(255 * a)));
+    }
+  }
+  return menu_pictures::MakeSprite(kDrawnGlassSprite, kGlassTexW, kGlassTexH, tga);
+}
+
+// THE CARD'S GLASS FROM THE GAME'S OWN PICTURE (2026-12-12, "replicate it
+// with almost 100% accuracy"): the large glass (kCardGlass, 256 x 128, a
+// palettized TGA in every in-game menus package) read from the package being
+// patched, i.e. from the player's own disc, and laid out for the card's
+// shape. Its EDGE BANDS (rims + corners, kGlassBorder texels) are copied at
+// their true size and only the middle is widened: the result is drawn
+// pre-squeezed (the box stretches it kGlassStretch sideways), so the left
+// and right bands take kGlassBorder / kGlassStretch texels here and come out
+// on screen exactly as wide as the top and bottom ones. Sampling is bilinear
+// on the source's texel centres. Empty = the picture isn't there (the drawn
+// glass above then).
+constexpr float kGlassBorder = 12.0f;  // rims (6 texels) + the corners' curve (radius ~9), with room
+Bytes GlassFromGame(const Bytes& package) {
+  pure3d::Chunk root;
+  std::vector<pure3d::Chunk> top;
+  if (!pure3d::Parse(package, &root, &top)) return {};
+  Bytes tga;
+  for (const pure3d::Chunk& c : top) {
+    if (c.id == pure3d::kChunkSprite && pure3d::NameOf(package, c) == kCardGlass) tga = TextureTga(package, c);
+  }
+  // The TGA: type 1 = 8-bit indices + a 256-entry 32-bit B G R A palette.
+  if (tga.size() < 18 || tga[2] != 1 || tga[16] != 8 || tga[7] != 32) return {};
+  const int sw = tga[12] | tga[13] << 8, sh = tga[14] | tga[15] << 8;
+  const size_t map_entries = size_t(tga[5] | tga[6] << 8), id_length = tga[0];
+  const size_t palette_at = 18 + id_length, pixels_at = palette_at + 4 * map_entries;
+  if (sw <= 2 * kGlassBorder || sh <= 2 * kGlassBorder || tga.size() < pixels_at + size_t(sw) * sh) return {};
+  const bool top_down = (tga[17] & 0x20) != 0;
+  auto texel = [&](int x, int y, int ch) -> float {  // channel 0 B, 1 G, 2 R, 3 A
+    x = std::clamp(x, 0, sw - 1), y = std::clamp(y, 0, sh - 1);
+    const int row = top_down ? y : sh - 1 - y;
+    const uint8_t index = tga[pixels_at + size_t(row) * sw + x];
+    return float(tga[palette_at + 4 * size_t(index) + ch]);
+  };
+  // Output column -> source x (texel units, continuous).
+  const float out_band = kGlassBorder / kGlassStretch;  // the side bands here
+  auto source_x = [&](float ox) {
+    if (ox < out_band) return ox * kGlassStretch;
+    if (ox > kGlassTexW - out_band) return float(sw) - (kGlassTexW - ox) * kGlassStretch;
+    const float t = (ox - out_band) / (kGlassTexW - 2 * out_band);
+    return kGlassBorder + t * (float(sw) - 2 * kGlassBorder);
+  };
+  const float ys = float(sh) / kGlassTexH;  // (1 for the 128-row glass)
+  Bytes out(18, 0);
+  out[2] = 2;
+  out[12] = uint8_t(kGlassTexW), out[13] = uint8_t(kGlassTexW >> 8);
+  out[14] = uint8_t(kGlassTexH), out[15] = uint8_t(kGlassTexH >> 8);
+  out[16] = 32;
+  out[17] = 0x28;
+  for (int oy = 0; oy < kGlassTexH; ++oy) {
+    const float sy = (oy + 0.5f) * ys - 0.5f;
+    const int y0 = int(std::floor(sy));
+    const float fy = sy - y0;
+    for (int ox = 0; ox < kGlassTexW; ++ox) {
+      const float sx = source_x(ox + 0.5f) - 0.5f;
+      const int x0 = int(std::floor(sx));
+      const float fx = sx - x0;
+      // Bilinear, colour weighted by alpha (no dark fringe from the
+      // transparent corners' black), then alpha.
+      float c[4] = {0, 0, 0, 0}, alpha = 0;
+      for (int k = 0; k < 4; ++k) {
+        const int dx = k & 1, dy = k >> 1;
+        const float w = (dx ? fx : 1 - fx) * (dy ? fy : 1 - fy);
+        const float a = texel(x0 + dx, y0 + dy, 3) * w;
+        for (int ch = 0; ch < 3; ++ch) c[ch] += texel(x0 + dx, y0 + dy, ch) * a;
+        alpha += a;
+      }
+      for (int ch = 0; ch < 3; ++ch) out.push_back(uint8_t(std::lround(alpha > 0 ? c[ch] / alpha : 0)));
+      out.push_back(uint8_t(std::lround(alpha)));
+    }
+  }
+  return menu_pictures::MakeSprite(kDrawnGlassSprite, kGlassTexW, kGlassTexH, out);
+}
+
 bool PatchInGameMenus(const Bytes& original, Bytes* patched) {
   Node options, map;
   if (!FindInGamePages(original, &options, &map)) return false;  // another package
@@ -932,6 +1087,17 @@ bool PatchInGameMenus(const Bytes& original, Bytes* patched) {
   }
   if (!parts.ach_icons.empty() && !portraits.crash.empty()) extra.push_back(portraits.crash);
   if (!parts.ach_icons.empty() && !portraits.coco.empty()) extra.push_back(portraits.coco);
+  {
+    // The game's glass laid out for the card (once a run, from the first
+    // package that has it); the drawn one if it can't be read.
+    static Bytes card_glass;
+    if (card_glass.empty()) {
+      card_glass = GlassFromGame(original);
+      if (!card_glass.empty()) REXLOG_INFO("Message card: glass built from the game's {}", kCardGlass);
+    }
+    static const Bytes drawn_glass = DrawnGlassSprite();  // (drawn once a run)
+    extra.push_back(card_glass.empty() ? drawn_glass : card_glass);
+  }
   if (!parts.ach_icons.empty()) {
     for (const auto& m : portraits.mugshots) extra.push_back(m.chunk);
   }
@@ -985,7 +1151,11 @@ bool PatchInGameMenus(const Bytes& original, Bytes* patched) {
           {
             Node glass = parts.arrow;
             pure3d::SetNodeName(glass, "AchPopGlass");
-            if (SetPictureSprite(glass, kCardGlass)) {
+            // The port's drawn glass (DrawnGlassSprite: the game's look, the
+            // rim even on every side). (A picture element sizes every frame
+            // by its first: this 512-wide glass can't share one with the
+            // game's 256-wide ones.)
+            if (SetPictureSprite(glass, kDrawnGlassSprite)) {
               SetBox(glass, kPopX, kPopY, kPopW, kPopH);
               pure3d::SetNodeLe32(glass, pure3d::NameEnd(glass) + 29, kPopGlassColour);
               pure3d::SetNodeLe32(glass, pure3d::NameEnd(glass) + 20, kStretchToBox);

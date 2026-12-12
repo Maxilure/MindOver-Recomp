@@ -472,6 +472,21 @@ model stays as the fallback when a face is missing.
 * The achievements' square frame round the picture is left off for
   level-ups (the faces are round).
 
+**The card's glass, rebuilt.** The game's large glass (256 x 128, 2:1)
+stretched onto the 5:1 card made its left and right rims about 2.6 times
+thicker than its top and bottom. The card's glass is now that same picture
+laid out for the card at start (`GlassFromGame`), read from the package
+being patched (the player's own disc; nothing shipped): its edge bands
+(12 texels: the 6-texel rim and the corners' curve) are copied at their true
+size and only the middle is widened, the whole drawn pre-squeezed for the
+box's sideways stretch (512 x 128 for a 346 x 67 box). Measured on a 720p
+photo: the rim is ~4 pixels on all four sides. Bilinear sampling weights
+colour by alpha (no dark fringe at the see-through corners). It is the
+element's only frame: a Scrooby picture sizes every frame by its first, so
+a 512-wide frame next to the game's 256-wide glass was cut in half. If the
+picture can't be read, a glass drawn by formulas (`DrawnGlassSprite`, the
+same colours and widths measured off it) takes its place.
+
 Tested on copies of the saves: a ridden Ratcicle (save 10) and a jacked
 Spike (Wumpa Island), both cards with their HUD face; Crash's face, and
 Coco's for a save whose player 1 picked Coco.
