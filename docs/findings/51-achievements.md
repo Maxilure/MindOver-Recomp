@@ -470,7 +470,12 @@ model stays as the fallback when a face is missing.
   The card hashes each face's texture name the same way and picks the match.
   A titan without one falls back to the model, then the enemy-info portrait.
 * The achievements' square frame round the picture is left off for
-  level-ups (the faces are round).
+  level-ups (the faces are round). Behind the face instead: the disc the
+  HUD draws behind a pocketed titan's face (`CStoredActorDisplay` set-up
+  `sub_8226E530` looks up `HUD_MIP_Icon.tga`, a 64 x 64 glass disc with a
+  light rim, a texture in the in-game menus packages), wrapped as a sprite,
+  element `AchBarDisc`, 1.38 times the face's box (the face fills about
+  70 % of it, as on the pocket display).
 
 **The card's glass, rebuilt.** The game's large glass (256 x 128, 2:1)
 stretched onto the 5:1 card made its left and right rims about 2.6 times

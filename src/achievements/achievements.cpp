@@ -422,6 +422,7 @@ std::deque<TestGameMessage> g_test_game;
 struct Card {
   uint32_t glass = 0, icon = 0, ring = 0, title = 0, name = 0, count = 0;
   uint32_t portrait = 0;  // AchBarPortrait: a mutant's portrait, in the icon's box (level-ups)
+  uint32_t disc = 0;      // AchBarDisc: the pocket display's disc behind a level-up's face
 };
 // GAME MESSAGES ON THE CARD (message_bar_card, 2026-11-08): the bar's own
 // messages (a voodoo doll picked up, a mission done) shown on the same card
@@ -831,7 +832,8 @@ void FrontEndFrame(PPCContext& ctx, uint8_t* base) {
     auto pic = [&](const char* n) { return page ? scrooby::FindPicture(ctx, base, page, n) : 0u; };
     auto text = [&](const char* n) { return page ? scrooby::FindTextElement(ctx, base, page, n) : 0u; };
     g_card = {pic("AchPopGlass"), pic("AchBarIcon"), pic("AchBarRing"),
-              text("AchPopTitle"), text("AchPopName"),  text("AchPopCount"), pic("AchBarPortrait")};
+              text("AchPopTitle"), text("AchPopName"),  text("AchPopCount"), pic("AchBarPortrait"),
+              pic("AchBarDisc")};
     g_bar_glass = pic("Glass");
   }
   const uint32_t id = OursUp(base, bar);
@@ -960,7 +962,7 @@ void FrontEndFrame(PPCContext& ctx, uint8_t* base) {
   // (A message in the game's own look keeps the bar as it is, plus its counter.)
   const bool own_look = g_showing_id == kNoticeId && g_notice_up.game_look;
   if (g_showing_id != 0 && page_shown && own_look) {
-    for (const uint32_t e : {g_card.glass, g_card.title, g_card.name, g_card.icon, g_card.ring, g_card.count}) {
+    for (const uint32_t e : {g_card.glass, g_card.title, g_card.name, g_card.icon, g_card.ring, g_card.count, g_card.disc}) {
       scrooby::SetVisible(base, e, false);
     }
     scrooby::SetVisible(base, Read32(base, bar + kBarCounter), !g_notice_up.counter.empty());
@@ -1003,6 +1005,7 @@ void FrontEndFrame(PPCContext& ctx, uint8_t* base) {
   scrooby::SetVisible(base, g_card.icon, (picture && !portrait) || doll || character);
   scrooby::SetVisible(base, g_card.portrait, portrait && !character);
   scrooby::SetVisible(base, g_card.ring, picture && !character && !level_up);
+  scrooby::SetVisible(base, g_card.disc, picture && !character && level_up);
   if (ours) {
     for (const uint32_t e : {Read32(base, bar + kBarTitle), Read32(base, bar + kBarMessage),
                              Read32(base, bar + kBarCounter)}) {

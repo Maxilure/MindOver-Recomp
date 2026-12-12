@@ -694,6 +694,10 @@ std::atomic<bool> g_drop_out_removed{false}, g_drop_out_removed_no_save{false};
 // screen's edge; title at y 90, message at y 55.)
 constexpr std::string_view kMessageBarPage = "InGame_MessageBar.pag";
 constexpr int kPopX = 147, kPopY = 20, kPopW = 346, kPopH = 67;
+// The disc behind a level-up's face, as a share of the face's box (the
+// pocket display: the face fills ~70-75 % of its disc; 1.38 x 45 = 62 units
+// still fits the 67-unit card).
+constexpr float kDiscScale = 1.38f;
 constexpr int kBarIconSide = 45, kBarRingSide = 49, kBarIconX = kPopX + 11, kBarIconY = kPopY + (kPopH - 45) / 2;
 constexpr uint32_t kPopGlassColour = 0xC8FFFFFF;  // white at 78 %, as the in-game glass panel
 constexpr int kPauseTopY = 280, kPauseLowestY = 70, kPauseStep = 35;
@@ -788,12 +792,19 @@ constexpr std::string_view kCrashTexture = "MugshotCrash.tga";
 constexpr std::string_view kCrashSprite = "PortMugshotCrash.tga";
 constexpr std::string_view kCocoTexture = "MugshotCoco.tga";  // (2026-12-12) Coco's HUD face, same package, same kind
 constexpr std::string_view kCocoSprite = "PortMugshotCoco.tga";
+// (2026-12-12) The disc the HUD draws behind a POCKETED titan's face
+// (CStoredActorDisplay set-up sub_8226E530: HUD_MIP_Icon.tga, a 64 x 64 glass
+// disc with a light rim; same package, a texture): behind the face on a
+// level-up card, element AchBarDisc.
+constexpr std::string_view kDiscTexture = "HUD_MIP_Icon.tga";
+constexpr std::string_view kDiscSprite = "PortHUD_MIP_Icon.tga";
 constexpr std::string_view kMugshotPackage = "package\\7a8185b0.p3d";  // an in-game menus package
 struct Portraits {
   std::vector<std::string> names;  // the EI sprites' names = AchBarPortrait's frames, in order
   std::vector<Bytes> chunks;       // their whole 0x19005 chunks
   Bytes crash;                     // Crash's portrait as a sprite (kCrashSprite; empty = none)
   Bytes coco;                      // Coco's (kCocoSprite; empty = none)
+  Bytes disc;                      // the pocket display's disc (kDiscSprite; empty = none)
   // The titans' HUD portraits: sprite name, its chunk, the texture name's key.
   struct Mugshot {
     std::string sprite;
@@ -842,10 +853,14 @@ const Portraits& CutPortraits() {
   if (data_patcher::ReadArchiveFile(kMugshotPackage, &bytes, &error) && pure3d::Parse(bytes, &root, &top)) {
     for (const pure3d::Chunk& c : top) {
       const std::string_view name = pure3d::NameOf(bytes, c);
-      if (c.id != 0x19000 || (name != kCrashTexture && name != kCocoTexture)) continue;
+      if (c.id != 0x19000 || (name != kCrashTexture && name != kCocoTexture && name != kDiscTexture)) continue;
       if (const Bytes tga = TextureTga(bytes, c); !tga.empty()) {
         // (the TGA's own size: u16 width / height at 12 / 14)
         const uint32_t w = uint32_t(tga[12] | tga[13] << 8), h = uint32_t(tga[14] | tga[15] << 8);
+        if (name == kDiscTexture) {
+          p.disc = menu_pictures::MakeSprite(kDiscSprite, w, h, tga);
+          continue;
+        }
         const bool crash = name == kCrashTexture;
         (crash ? p.crash : p.coco) = menu_pictures::MakeSprite(crash ? kCrashSprite : kCocoSprite, w, h, tga);
       }
@@ -1087,6 +1102,7 @@ bool PatchInGameMenus(const Bytes& original, Bytes* patched) {
   }
   if (!parts.ach_icons.empty() && !portraits.crash.empty()) extra.push_back(portraits.crash);
   if (!parts.ach_icons.empty() && !portraits.coco.empty()) extra.push_back(portraits.coco);
+  if (!parts.ach_icons.empty() && !portraits.disc.empty()) extra.push_back(portraits.disc);
   {
     // The game's glass laid out for the card (once a run, from the first
     // package that has it); the drawn one if it can't be read.
@@ -1164,6 +1180,12 @@ bool PatchInGameMenus(const Bytes& original, Bytes* patched) {
           }
           const int off = (kBarRingSide - kBarIconSide) / 2;
           {
+            // The pocket display's disc behind a level-up's face (drawn
+            // first = under it), kDiscScale times the face's box, centred.
+            if (!portraits.disc.empty()) {
+              const int side = int(std::lround(kBarIconSide * kDiscScale)), d = (side - kBarIconSide) / 2;
+              picture("AchBarDisc", {std::string(kDiscSprite)}, kBarIconX - d, kBarIconY - d, side, 0xFFFFFFFF);
+            }
             // The achievements' pictures, then Crash's portrait (same size).
             std::vector<std::string> frames = parts.ach_icons;
             if (!portraits.crash.empty()) {
