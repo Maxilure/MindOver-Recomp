@@ -13,6 +13,7 @@
 #include <ctime>
 #include <deque>
 #include <filesystem>
+#include <vector>
 #include <fstream>
 #include <memory>
 #include <mutex>
@@ -43,6 +44,7 @@
 
 
 extern "C" REX_FUNC(__imp__sub_8226C5E8);  // the game's message bar: add a message (the game's)
+extern "C" REX_FUNC(sub_8226C5E8);         // the same through our wrapper (end of file: the game's adds wait for ours)
 
 REXCVAR_DEFINE_BOOL(achievement_popups, true, "CrashMoM",
                     "A notification at the bottom of the screen when an achievement is earned");
@@ -405,6 +407,21 @@ struct Notice {
   float model_height = 0;  // its height in world units
 };
 std::deque<Notice> g_notices;  // asked for, not yet in the bar's queue
+// THE GAME'S MESSAGES WAIT FOR OURS (2026-12-13, a playtest: a level-up card
+// turned into a game message and back, its sound played twice). The game's
+// add (sub_8226C5E8) with a non-zero flag byte r5 puts its message at the
+// FRONT of the queue (the others shifted back, 0x8226C630..): in front of a
+// card of ours that was already up = a swap without animation; when it was
+// done, our entry was first again = shown again, its sound again. Without the
+// flag it goes behind ours and swaps in statically when ours ends. So while
+// an entry of ours is in the queue the game's adds are HELD here (game
+// thread only) and made once the bar is idle, in order, at the back: each
+// then slides in as the game's own.
+struct HeldGameMessage {
+  uint32_t front = 0, message = 0, title = 0, value = 0, max = 0;
+  double seconds = 0;
+};
+std::vector<HeldGameMessage> g_held;
 Notice g_notice_up;            // the one the bar shows (or showed last)
 uint32_t g_showing_id = 0;          // the achievement the bar shows now (0 = none)
 std::atomic<double> g_test_bar_seconds{0};  // console "achievement bar <s>"
@@ -761,7 +778,20 @@ void FrontEndFrame(PPCContext& ctx, uint8_t* base) {
     while (!g_test_game.empty()) {
       const TestGameMessage t = g_test_game.front();
       g_test_game.pop_front();
-      add(t.message, t.title, t.value, t.max, t.seconds);
+      // Through the GAME'S route (the wrapper, HoldGameMessage), asking for
+      // the front as the game's interrupting messages do: a test of the hold.
+      {
+        const PPCContext saved = ctx;
+        ctx.r3.u64 = bar;
+        ctx.r5.u64 = 1;
+        ctx.r6.u64 = t.message;
+        ctx.r7.u64 = t.title;
+        ctx.r8.u64 = t.value;
+        ctx.r9.u64 = t.max;
+        ctx.f1.f64 = t.seconds;
+        sub_8226C5E8(ctx, base);
+        ctx = saved;
+      }
       REXLOG_INFO("Achievements: game message {} / {} ({}/{}) added to the bar ({} s)", t.title, t.message,
                   int32_t(t.value), int32_t(t.max), t.seconds);
     }
@@ -778,6 +808,19 @@ void FrontEndFrame(PPCContext& ctx, uint8_t* base) {
   const bool bar_idle = (*GuestPtr(base, bar + kBarFlags) & 0x80) &&
                       Read32(base, bar + kBarQueueEnd) == bar + kBarQueue &&
                       !(idle_page && scrooby::Visible(base, idle_page));
+  // 0. The game's messages held while ours was in the queue (g_held) come
+  //    first, once the bar is idle (and ours wait a frame more).
+  bool flushed = false;
+  if (!(*GuestPtr(base, bar + kBarFlags) & 0x80)) {
+    g_held.clear();  // (out of play: the game's add would ignore them too)
+  } else if (bar_idle && !g_held.empty()) {
+    for (const HeldGameMessage& h : g_held) {
+      add(h.message, h.title, h.value, h.max, h.seconds);
+      REXLOG_INFO("Achievements: the game's held message {} / {} added to the bar", h.title, h.message);
+    }
+    g_held.clear();
+    flushed = true;  // (the bar isn't idle any more: ours wait)
+  }
   uint32_t next = 0;
   {
     std::lock_guard lock(g_mutex);
@@ -791,12 +834,12 @@ void FrontEndFrame(PPCContext& ctx, uint8_t* base) {
         notice_queued = true;
       }
     }
-    if (bar_idle && queued < kBarCapacity && !g_notices.empty() && !notice_queued &&
+    if (bar_idle && !flushed && queued < kBarCapacity && !g_notices.empty() && !notice_queued &&
         g_showing_id != kNoticeId) {
       next = kNoticeId;
       g_notice_up = std::move(g_notices.front());
       g_notices.pop_front();
-    } else if (bar_idle && !g_waiting.empty() && queued < kBarCapacity) {
+    } else if (bar_idle && !flushed && !g_waiting.empty() && queued < kBarCapacity) {
       next = g_waiting.front();
       g_waiting.pop_front();
     }
@@ -1141,7 +1184,35 @@ bool DebugCommand(std::string_view command) {
   return false;
 }
 
+// The game's add while an entry of ours is in the bar's queue: held (g_held
+// above). True = held (the wrapper below skips the original).
+bool HoldGameMessage(PPCContext& ctx, uint8_t* base) {
+  const uint32_t bar = ctx.r3.u32;
+  if (!(*GuestPtr(base, bar + kBarFlags) & 0x80)) return false;  // (not set up: the original ignores it)
+  const uint32_t end = Read32(base, bar + kBarQueueEnd);
+  bool ours = false;
+  for (uint32_t e = bar + kBarQueue; e < end && e < bar + kBarQueue + kBarCapacity * kEntrySize; e += kEntrySize) {
+    ours |= (Read32(base, e + kEntryCounterMax) & kMarkerMask) == kMarker;
+  }
+  if (!ours) return false;
+  HeldGameMessage h;
+  h.front = ctx.r5.u32 & 0xFF;
+  h.message = ctx.r6.u32, h.title = ctx.r7.u32, h.value = ctx.r8.u32, h.max = ctx.r9.u32;
+  h.seconds = ctx.f1.f64;
+  g_held.push_back(h);
+  REXLOG_INFO("Achievements: the game's message {} / {} held while a card of ours is up (it asked for the {})",
+              h.title, h.message, h.front ? "front" : "back");
+  return true;
+}
+
 }  // namespace achievements
+
+// The game's message bar add (sub_8226C5E8, see HoldGameMessage). The port's
+// own adds call __imp__sub_8226C5E8 and never come here.
+extern "C" REX_FUNC(sub_8226C5E8) {
+  if (achievements::HoldGameMessage(ctx, base)) return;
+  __imp__sub_8226C5E8(ctx, base);
+}
 
 // =============================================================================
 // THE GAME'S ACHIEVEMENT WRITER (sub_82292938), replaced (achievements.h)
