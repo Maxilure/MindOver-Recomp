@@ -7,8 +7,6 @@
 
 #include <algorithm>
 #include <cctype>
-#include <chrono>
-#include <cmath>
 #include <string>
 #include <vector>
 
@@ -26,8 +24,6 @@
 #include "../options/options_page.h"
 #include "../players/more_players.h"
 #include "../players/outfits.h"
-#include "voodoo_card.h"
-#include "../gameplay/reduce_motion.h"
 #include "scrooby.h"
 
 REXCVAR_DEFINE_BOOL(level_up_card, true, "CrashMoM",
@@ -41,13 +37,6 @@ extern "C" REX_FUNC(__imp__sub_820B01C8);  // record -> its character
 extern "C" REX_FUNC(__imp__sub_822FFEF8);  // record: reset (the screen's Exit)
 extern "C" REX_FUNC(sub_822635F8);         // the "level-up waiting" byte: set (more_players' own)
 extern "C" REX_FUNC(__imp__sub_822E0FE0);  // stats: set stat r4 to r5 (the Enter, at Crash's 32nd)
-extern "C" REX_FUNC(sub_820E57A0);         // the screen's model builder (outfits.cpp's wrapper: outfit, lights)
-extern "C" REX_FUNC(sub_82350F88);         // animation player (choreo puppet): advance (r3, f1 seconds); Reduce Motion's wrapper
-extern "C" REX_FUNC(__imp__sub_82351710);  // animation player: apply to the pose
-extern "C" REX_FUNC(__imp__sub_823516D0);  // animation player: let go of the pose (r3 player, r4 pose, r5 0)
-extern "C" REX_FUNC(__imp__sub_820B0C58);  // actor: DESTROY (taken off the world, released; r4 0)
-extern "C" REX_FUNC(__imp__sub_82102F28);
-extern "C" REX_FUNC(__imp__sub_822AFC30);  // CCharacterObject: set the jacked look (+5648, f1; refreshes on a change)  // the screen's controller call (build and close)
 
 namespace level_up_screen {
 namespace {
@@ -60,24 +49,9 @@ constexpr uint32_t kSpinAttack = 26401, kStrength = 52760, kHealth = 24418, kSpe
 constexpr int kCrashMax = 32, kTitanMax = 5;
 constexpr uint32_t kStatFullyUpgraded = 0x14;  // set at Crash's 32nd, as the Enter does
 
-float ReadFloat(uint32_t a);
-void WriteFloat(uint32_t a, float f);
 uint32_t Read32(uint32_t a) {
   const uint8_t* p = rex::system::kernel_memory()->TranslateVirtual<const uint8_t*>(a);
   return uint32_t(p[0]) << 24 | uint32_t(p[1]) << 16 | uint32_t(p[2]) << 8 | p[3];
-}
-
-float ReadFloat(uint32_t a) {
-  const uint32_t b = Read32(a);
-  float f;
-  std::memcpy(&f, &b, 4);
-  return f;
-}
-void WriteFloat(uint32_t a, float f) {
-  uint32_t b;
-  std::memcpy(&b, &f, 4);
-  uint8_t* p = rex::system::kernel_memory()->TranslateVirtual<uint8_t*>(a);
-  p[0] = uint8_t(b >> 24), p[1] = uint8_t(b >> 16), p[2] = uint8_t(b >> 8), p[3] = uint8_t(b);
 }
 
 std::u16string Ascii16(const std::string& s) { return std::u16string(s.begin(), s.end()); }
@@ -146,7 +120,6 @@ int TitanHudPortraitFrame(uint32_t titan_actor) {
 // 1's Crash, or the titan that levelled up). When that is a player who isn't
 // in the game (player 1 dropped out: their Crash is parked out of play), the
 // first player in the game on foot (as outfits.cpp does for the screen).
-constexpr float kCrashHeight = 1.35f;  // world units (Crash: measured on the card; titans are measured as drawn)
 constexpr uint32_t kCoOpState = 0x8259B11C;  // co-op state per player (2 = in the game on foot; menu_input reads it too)
 uint32_t CardCharacter(uint32_t character, bool titan) {
   if (titan) return character;
@@ -181,167 +154,17 @@ int CrashHudPortraitFrame(uint32_t on_card) {
   return frame;
 }
 
-// THE CHARACTER ON THE CARD = THE SCREEN'S OWN MODEL (2026-12-11): the
-// level-up screen showed a COPY of the character playing a level-up
-// animation (arms out, a leg up...), built by sub_820E57A0(screen r3,
-// character r4): a fresh actor from the character's template, kept at
-// screen +0x34, its animation player at +0x3C (+0x38 = what it drives, +0x40
-// a controller), the animation picked from the UPGRADE RECORD (sub_820E5DB0
-// -> sub_820E7818(record)), placed in front of the camera (sub_820E5B18) and
-// added to the world (sub_822E6B60); it also sets front end +0x2190 bit 0x10.
-// The screen's Update advanced the animation every frame (sub_82350F88(player,
-// f1 = seconds), then sub_82351710(player)); its close called
-// sub_82102F28(+0x40, copy, 0), its Exit let go (sub_823516D0(+0x3C, +0x38,
-// 0), +0x38's slot 1), took the copy out of the world (sub_820B0C58(copy, 0))
-// and released it (slot 1).
-// Here: the builder runs on a STAND-IN SCREEN (0x80 zeroed bytes of ours) at
-// the level-up, while the record still says which animation; it stays in
-// the world (see TRIED) but is parked 500 units under the level every frame
-// (its world matrix, actor +44, y at +52), out of every camera's sight; the
-// bit 0x10 is cleared; every front-end frame its
-// animation is advanced as the screen did; the card draws it (voodoo_card
-// ShowCharacter); when no card wants it any more it is let go as the Exit
-// did. TRIED: (1) sub_820B0C58 right after the build: it isn't
-// "out of the world", it DESTROYS the actor (its last step a release): the
-// next advance read a freed driver (0x24); (2) skipping the world add: the
-// actor sets up its skeleton only when it joins the world (behaviour
-// variable 0x26 empty: the builder's own puppet set-up read 0); (3) taking it
-// off the world's list after the build (sub_822E6D68): its draw on the card
-// then called through an empty pointer (the character's draw goes through
-// its zone); (4) the game's HIDE message (kind 0, what hides the Crashes of
-// players not in the game): it hides the character's own draw too, so the
-// card showed nothing.
-using Clock = std::chrono::steady_clock;
-struct Copy {
-  uint32_t screen = 0, actor = 0, object = 0;
-  float below = 0;  // its parking height (world y)
-  float facing = 0;     // its turn relative to the camera at the build (radians)
-  float jacked = 0;     // the jacked look of the character it copies (CCharacterObject +5648)
-};
-constexpr float kPi = 3.14159265f;
-constexpr float kParkBelow = 500.0f;
-std::vector<Copy> g_copies;
-Clock::time_point g_last_tick;
-constexpr uint32_t kScreenSize = 0x80;
-constexpr uint32_t kScreenModel = 0x34, kScreenDriven = 0x38, kScreenPlayer = 0x3C, kScreenController = 0x40;
-
-void Write8And(uint32_t a, uint8_t mask) {
-  uint8_t* p = rex::system::kernel_memory()->TranslateVirtual<uint8_t*>(a);
-  *p &= mask;
-}
-uint32_t CallSlot1(PPCContext& ctx, uint8_t* base, uint32_t self) {
-  PPCFunc* f = rex::runtime::ResolveIndirectFunction(Read32(Read32(self) + 4));
-  return f ? scrooby::Call(f, ctx, base, self) : 0;
-}
-
-void ReleaseCopy(PPCContext& ctx, uint8_t* base, const Copy& c);  // below
-
-Copy BuildCopy(PPCContext& ctx, uint8_t* base, uint32_t fe, uint32_t character) {
-  Copy c;
-  c.screen = rex::system::kernel_memory()->SystemHeapAlloc(kScreenSize);
-  if (!c.screen) return {};
-  std::memset(rex::system::kernel_memory()->TranslateVirtual<uint8_t*>(c.screen), 0, kScreenSize);
-  scrooby::Call(sub_820E57A0, ctx, base, c.screen, character);
-  Write8And(fe + 0x2190, uint8_t(~0x10));  // (the builder's "screen model up" bit; the Exit clears it)
-  c.actor = Read32(c.screen + kScreenModel);
-  c.object = outfits::LevelUpModelObject();
-  if (!c.actor || !c.object || !Read32(c.screen + kScreenPlayer)) {
-    REXLOG_WARN("Level-up card: the level-up model couldn't be built (actor {:08X}, object {:08X})", c.actor,
-                c.object);
-    if (c.actor) {
-      ReleaseCopy(ctx, base, c);  // (frees the stand-in screen too)
-    } else {
-      rex::system::kernel_memory()->SystemHeapFree(c.screen);
-    }
-    return {};
-  }
-  // THE JACKED LOOK (2026-12-11, a playtest: titans on the card looked like
-  // ENEMIES, darker, the dark-mojo look). A character object's float +5648
-  // blends its look: 1 = a titan a player rides, 0 = enemies and cutscene
-  // actors (findings/61 s.5); the render behaviour's per-frame Update
-  // (sub_821858C0 -> setter sub_822AFC30) writes it, and the copy's Update
-  // never runs, so it kept 0. (The game's own screen showed its titan copy
-  // dark too.) The copied character's value is read now and set on the copy
-  // every frame (Tick) by the same setter.
-  if (const uint32_t source = outfits::LevelUpSourceObject()) c.jacked = ReadFloat(source + 5648);
-  // FACING: the builder turned the copy to face the game camera (sub_820E5B18,
-  // the camera = *(*(game +0x4C) +0x1BC), a VectorCamera: direction at +228).
-  // Its turn relative to that camera is kept, so on the card it faces the
-  // viewer as the screen showed it, whichever way its model faces in its own
-  // space (Crash's and the Ratcicle's face opposite ways there). Turns about y
-  // as (cos, 0, -sin) x rows: a forward vector f has turn atan2(f.x, f.z).
-  {
-    const uint32_t world = Read32(c.actor + 44);
-    const uint32_t render = Read32(Read32(kGameGlobal) + 0x4C);
-    const uint32_t camera = render ? Read32(render + 0x1BC) : 0;
-    if (world && camera) {
-      const float copy_turn = std::atan2(-ReadFloat(world + 8), ReadFloat(world));
-      const float camera_turn = std::atan2(ReadFloat(camera + 228), ReadFloat(camera + 236));
-      // (+ half a turn: the card's view looks the other way along z from the
-      // camera's, voodoo_card.cpp kCharFacing; measured: 0 degrees from the
-      // camera for Crash, 35-56 for the titans = the screen's three-quarter
-      // view)
-      // FACING THE VIEWER (2026-12-11, a playtest: the mutants on the card
-      // "look somewhere weird"): the builder adds a per-character turn of
-      // its own (f1 = *(r5 +4) in sub_820E5B18): 0 for Crash, ~35-55 degrees
-      // for the titans, a three-quarter view that suited the full screen but
-      // on the small card looks off to the side. Every character now faces
-      // the viewer straight on, as Crash did (his measured turn = this).
-      const float screen_turn = copy_turn - camera_turn + kPi;
-      c.facing = kPi;
-      REXLOG_INFO("Level-up card: the screen turned it {:.0f} degrees from the camera (the card: face on), jacked "
-                  "look {}",
-                  std::remainder(screen_turn - kPi, 2 * kPi) * 57.2958f, c.jacked);
-    }
-  }
-  // Out of sight in the level: parked far under it, every frame (Tick).
-  c.below = ReadFloat(Read32(c.actor + 44) + 52) - kParkBelow;
-  return c;
-}
-
-void ReleaseCopy(PPCContext& ctx, uint8_t* base, const Copy& c) {
-  reduce_motion::UpgradeScreenClosing(base, c.screen);  // (it froze this model's animation, if on)
-  const uint32_t player = Read32(c.screen + kScreenPlayer), driven = Read32(c.screen + kScreenDriven);
-  if (const uint32_t controller = Read32(c.screen + kScreenController)) {
-    scrooby::Call(__imp__sub_82102F28, ctx, base, controller, c.actor, 0);
-  }
-  // (the Exit's order: the animation lets go, its driven object released,
-  // then the actor destroyed: sub_820B0C58 ends with its release)
-  if (player) scrooby::Call(__imp__sub_823516D0, ctx, base, player, driven, 0);
-  if (driven) CallSlot1(ctx, base, driven);
-  scrooby::Call(__imp__sub_820B0C58, ctx, base, c.actor, 0);
-  rex::system::kernel_memory()->SystemHeapFree(c.screen);
-  REXLOG_INFO("Level-up card: model {:08X} let go", c.actor);
-}
+// NO 3D MODEL ON THE CARD (2026-12-13, a playtest: a spinning Crash model still
+// showed up once): the card used to carry a copy of the level-up screen's
+// own model playing its animation (built by sub_820E57A0 on a stand-in
+// screen, parked under the level, drawn in the card; findings/51 s.8) when no
+// HUD face was found. That way was dropped for the faces / portraits: every
+// card now shows a picture (the HUD face, else Crash's portrait or the
+// titan's enemy-info portrait). The model code is gone (git history: 4a72d0b).
 
 }  // namespace
 
-void Tick(PPCContext& ctx, uint8_t* base) {
-  const auto now = Clock::now();
-  const float dt = std::clamp(std::chrono::duration<float>(now - g_last_tick).count(), 0.0f, 0.1f);
-  g_last_tick = now;
-  for (size_t i = 0; i < g_copies.size();) {
-    Copy& c = g_copies[i];
-    if (!achievements::LevelUpModelWanted(c.actor)) {
-      ReleaseCopy(ctx, base, c);
-      g_copies.erase(g_copies.begin() + long(i));
-      continue;
-    }
-    // Parked far under the level (out of every camera's sight; the card
-    // undoes the world position when it draws it).
-    if (const uint32_t world = Read32(c.actor + 44)) WriteFloat(world + 52, c.below);
-    const uint32_t player = Read32(c.screen + kScreenPlayer);
-    scrooby::CallF(sub_82350F88, ctx, base, player, dt);
-    scrooby::Call(__imp__sub_82351710, ctx, base, player);
-    scrooby::CallF(__imp__sub_822AFC30, ctx, base, c.object, c.jacked);  // its character's look (BuildCopy)
-    // Facing the card's viewer as the screen showed it (its turn from the
-    // camera at the build, BuildCopy). The animation's own turns are kept:
-    // the Spin Attack's animation IS a spin (the screen's model spun too);
-    // the others face front.
-    voodoo_card::SetCharacterTurn(c.actor, -c.facing);
-    ++i;
-  }
-}
+void Tick(PPCContext&, uint8_t*) {}  // (nothing per frame since the 3D model went: see above)
 
 bool TakeInstead(PPCContext& ctx, uint8_t* base) {
   if (!REXCVAR_GET(level_up_card)) return false;
@@ -366,13 +189,10 @@ bool TakeInstead(PPCContext& ctx, uint8_t* base) {
       scrooby::Call(__imp__sub_822E0FE0, ctx, base, Read32(uber + kUberStats), kStatFullyUpgraded, 1);
     }
   }
-  // A titan: its HUD portrait when the disc has one. Else (and for Crash)
-  // the screen's model, with its level-up animation (while the record still
-  // says which).
+  // The HUD face when the disc has one; else (ShowLevelUp's arguments)
+  // Crash's portrait or the titan's enemy-info portrait. Never a 3D model.
   const uint32_t on_card = CardCharacter(character, titan != 0);
   const int hud_portrait = titan ? TitanHudPortraitFrame(character) : CrashHudPortraitFrame(on_card);
-  const Copy copy = hud_portrait >= 0 ? Copy{} : BuildCopy(ctx, base, fe, on_card);
-  if (copy.actor) g_copies.push_back(copy);
   // What closing it would have done: the record reset, the waiting byte off.
   scrooby::Call(__imp__sub_822FFEF8, ctx, base, record);
   scrooby::Call(sub_822635F8, ctx, base, fe, 0);
@@ -383,7 +203,7 @@ bool TakeInstead(PPCContext& ctx, uint8_t* base) {
                             PictureFor(character, titan != 0, name_key == kHealth),
                             hud_portrait >= 0 ? hud_portrait : titan ? -1 : options_page::CrashPortraitFrame(),
                             titan && hud_portrait < 0 ? MutantPortraitFor(character) : -1,
-                            copy.actor, copy.object, titan ? 0.0f : kCrashHeight);  // (titans: measured, voodoo_card)
+                            0, 0, 0.0f);  // (no 3D model: actor, object, height)
   REXLOG_INFO("Level-up: shown as a card ({}, key {}, {}/{}): no screen, play goes on",
               titan ? "titan" : "Crash", name_key, int32_t(count), max);
   return true;
