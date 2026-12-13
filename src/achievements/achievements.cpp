@@ -716,11 +716,40 @@ static void CardTexts(PPCContext& ctx, uint8_t* base, const std::u16string& head
   };
   scrooby::SetText(ctx, base, g_card.title, heading);
   place(g_card.title, 81, 0.6f);
-  scrooby::SetText(ctx, base, g_card.name, name);
-  // A long name: smaller, down to 0.6; longer still, it SCROLLS inside the
-  // card (ui/marquee.h) instead of running out of the glass.
-  place(g_card.name, heading.empty() ? 53.5f + l.scale * 18 : 63, l.scale);
-  marquee::Fit(g_card.name, l.width, l.room);
+  // TWO ROWS (2026-12-13, a playtest: a long line shrank to 0.6 and
+  // scrolled, small, with empty glass under it): a line that doesn't fit at
+  // the usual 0.9 is broken at the space nearest its middle into two rows of
+  // up to kTwoRowScale, inside the card's lower part, when both rows then
+  // fit at kMinTwoRowScale or more. Else as before: smaller, down to 0.6,
+  // then SCROLLING inside the card (ui/marquee.h).
+  // (0.65: at 0.75 the second row's letters reached the glass's bottom edge;
+  // the rows now end ~11 720p-pixels above it, measured in a photo)
+  constexpr float kTwoRowScale = 0.65f, kMinTwoRowScale = 0.55f;
+  std::u16string first, second;
+  float two_scale = 0;
+  if (l.scale < 0.9f) {
+    size_t best = std::u16string::npos;
+    for (size_t i = 0; i < name.size(); ++i) {
+      if (name[i] != u' ') continue;
+      const auto off = [&](size_t at) { return at > name.size() / 2 ? at - name.size() / 2 : name.size() / 2 - at; };
+      if (best == std::u16string::npos || off(i) < off(best)) best = i;
+    }
+    if (best != std::u16string::npos) {
+      first = name.substr(0, best), second = name.substr(best + 1);
+      const float widest = std::max(scrooby::TextWidth(first, 1.0f), scrooby::TextWidth(second, 1.0f));
+      two_scale = widest > 0 ? std::min(kTwoRowScale, l.room / widest) : 0;
+      if (two_scale < kMinTwoRowScale) two_scale = 0;
+    }
+  }
+  if (two_scale > 0) {
+    scrooby::SetText(ctx, base, g_card.name, first + u"\n" + second);
+    place(g_card.name, heading.empty() ? 70.0f : 66.0f, two_scale);
+    marquee::Fit(g_card.name, 0, l.room);  // (fits: no scrolling)
+  } else {
+    scrooby::SetText(ctx, base, g_card.name, name);
+    place(g_card.name, heading.empty() ? 53.5f + l.scale * 18 : 63, l.scale);
+    marquee::Fit(g_card.name, l.width, l.room);
+  }
   if (g_card.count) {
     // Right-aligned in a box ending 11 units inside the card's right edge;
     // scaled around the box's centre, so the box moves right by what the
