@@ -230,8 +230,10 @@ struct PresentPushConstants {
   float sides_wide = 1.0f;  // 3D CUTSCENE SIDES: aspect / 16:9
   int32_t sides_style = 0;  // movie_sides: 0 none, 1 blurred, 2 aurora
   float sides_amount = 0.0f;  // 0 wide picture .. 1 sides covered
+  float sides_top = 0.0f;     // CINEMA FRAME: its top in our frame (v 0..1)
+  float sides_height = 1.0f;  //   and its height (1 = the whole frame)
 };
-static_assert(sizeof(PresentPushConstants) == 24, "matches PresentPush in present.frag");
+static_assert(sizeof(PresentPushConstants) == 32, "matches PresentPush in present.frag");
 
 // Push constants of the simple material: same layout as SimpleParams in
 // shaders/simple_params.glsl.
@@ -2686,6 +2688,52 @@ bool NativeRenderer::PrepareFrame() {
 // original 16:9 framing. The sides fade in / out over kSidesFadeS (no hard
 // cut when a cutscene starts mid-play). Decided here, on the game thread,
 // with the frame; the record thread reads the pass_* copies.
+// THE CINEMA BARS of a 3D cutscene (2026-12-13, a playtest: in a wide
+// picture the narrowed cutscene still had the game's black bars above and
+// below): the game draws them as two black, untextured 6-vertex quads of the
+// simple material, each the full width and 360 game pixels tall, sliding in
+// from off screen until 60 px of each show (draw list: rects -5 -300 1285 60
+// and -5 660 1285 1020). Their inner edges in `frame` (v 0..1), or 0 / 1
+// when a bar isn't drawn.
+static void CinemaBars(const native::Frame& frame, float* top, float* bottom) {
+  *top = 0.0f;
+  *bottom = 1.0f;
+  const uint8_t* bytes = reinterpret_cast<const uint8_t*>(frame.vertex_data.data());
+  const size_t size = frame.vertex_data.size() * 4;
+  for (const native::DrawCommand& d : frame.draws) {
+    if (d.mesh || d.textured || d.material != native::Material::kSimple || d.vertex_count != 6 ||
+        !d.layout.stride || d.layout.colour == native::VertexLayout::kAbsent) {
+      continue;
+    }
+    float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+    bool black = true;
+    for (uint32_t v = 0; v < 6 && black; ++v) {
+      const size_t at = size_t(d.vertex_offset) + size_t(v) * d.layout.stride;
+      if (at + d.layout.stride > size) {
+        black = false;
+        break;
+      }
+      float p[3];
+      uint32_t colour = 0;
+      std::memcpy(p, bytes + at, 12);
+      std::memcpy(&colour, bytes + at + d.layout.colour, 4);
+      black = colour == 0xFF000000u || colour == 0x000000FFu;  // opaque black (either byte order)
+      float c[4];
+      for (int r = 0; r < 4; ++r) c[r] = d.mvp[r] * p[0] + d.mvp[4 + r] * p[1] + d.mvp[8 + r] * p[2] + d.mvp[12 + r];
+      if (c[3] <= 0.0f) {
+        black = false;
+        break;
+      }
+      const float sx = 0.5f + 0.5f * c[0] / c[3], sy = 0.5f - 0.5f * c[1] / c[3];  // 0..1 of our frame
+      x0 = std::min(x0, sx), y0 = std::min(y0, sy), x1 = std::max(x1, sx), y1 = std::max(y1, sy);
+    }
+    // Full width, one edge off screen, the other within the outer quarter.
+    if (!black || x0 > 0.0f || x1 < 1.0f) continue;
+    if (y0 <= 0.0f && y1 > 0.0f && y1 < 0.25f) *top = std::max(*top, y1);
+    if (y1 >= 1.0f && y0 < 1.0f && y0 > 0.75f) *bottom = std::min(*bottom, y0);
+  }
+}
+
 void NativeRenderer::UpdateCutsceneSides() {
   constexpr float kSidesFadeS = 0.25f;
   const int32_t state = fight_tree::CurrentFrontEnd().state;
@@ -2710,9 +2758,26 @@ void NativeRenderer::UpdateCutsceneSides() {
                   state, style == 2 ? "aurora" : style == 1 ? "blurred" : "off (wide picture)");
     }
   }
+  // THE CINEMA FRAME: the part between the game's black bars, scaled up to
+  // the picture's height (present.frag), so the bars aren't shown and the
+  // cutscene fills more of the wide picture; the blurred / aurora sides
+  // cover the rest. Never wider than the picture (its height then kept a
+  // little taller, a sliver of bar shown). Eased with the sides' fade; the
+  // bars' own slide in / out is followed frame by frame.
+  float top = 0.0f, bottom = 1.0f;
+  if (cinematic && style > 0) CinemaBars(frame_, &top, &bottom);
+  if (cinematic) {
+    cinema_top_ = top;
+    cinema_bottom_ = bottom;
+  }
+  float height = std::max(cinema_bottom_ - cinema_top_, 1.0f / std::max(frame_wide_, 1.0f));
+  const float centre = (cinema_top_ + cinema_bottom_) * 0.5f;
+  height = 1.0f + (height - 1.0f) * sides_amount_;
   pass_sides_wide_ = frame_wide_;
   pass_sides_style_ = sides_style_;
   pass_sides_amount_ = sides_amount_;
+  pass_sides_height_ = height;
+  pass_sides_top_ = std::clamp(0.5f + (centre - 0.5f) * sides_amount_ - height * 0.5f, 0.0f, 1.0f - height);
 }
 
 bool NativeRenderer::RecordAndSubmit(VulkanPresenter::VulkanGuestOutputRefreshContext& context) {
@@ -2756,6 +2821,8 @@ bool NativeRenderer::RecordAndSubmit(VulkanPresenter::VulkanGuestOutputRefreshCo
   push.sides_wide = pass_sides_wide_;
   push.sides_style = pass_sides_style_;
   push.sides_amount = pass_sides_amount_;
+  push.sides_top = pass_sides_top_;
+  push.sides_height = pass_sides_height_;
   dfn.vkCmdPushConstants(slot.cmd, present_layout_, VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                          sizeof(push), &push);
   dfn.vkCmdDraw(slot.cmd, 3, 1, 0, 0);

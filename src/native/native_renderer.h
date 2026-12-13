@@ -364,6 +364,8 @@ class NativeRenderer {
   float pass_sides_wide_ = 1.0f;
   int pass_sides_style_ = 0;
   float pass_sides_amount_ = 0.0f;
+  float pass_sides_top_ = 0.0f, pass_sides_height_ = 1.0f;  // the cinema frame (UpdateCutsceneSides)
+  float cinema_top_ = 0.0f, cinema_bottom_ = 1.0f;          // the bars' last measured inner edges
   uint32_t out_width_ = kWidth, out_height_ = kHeight;  // The game's surfaces and resolved textures (render_targets.h).
   VkFormat depth_format_ = VK_FORMAT_UNDEFINED;
   // The GPU can bilinear-filter R32_SFLOAT images (the depth copies).

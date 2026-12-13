@@ -18,8 +18,9 @@
 //      textured quads of the game font's letters on ImGui's foreground draw
 //      list, which the SDK paints over the guest picture in either renderer.
 //
-// THE PICTURE'S RECTANGLE: the game's 16:9 picture fitted into the window
-// (the presenter letterboxes it the same way). The subtitle is centred in
+// THE PICTURE'S RECTANGLE: the game's 16:9 screen = widescreen::Game(), the
+// middle of the picture the presenter fits into the window (bars at the
+// sides, or above and below a picture wider than the window). The subtitle is centred in
 // it, so a wider window (ultrawide, the widescreen option) keeps it in the
 // middle, where the eye is, and never under the HUD's corners.
 // =============================================================================
@@ -58,6 +59,7 @@
 #include "language/language.h"
 #include "language/texts.h"
 #include "input/prompt_icons.h"
+#include "native/widescreen.h"
 #include "subtitles/button_tags.h"
 #include "ui/font_letters.h"
 #include "options/options_menu.h"
@@ -858,17 +860,19 @@ class SubtitleDialog : public rex::ui::ImGuiDialog {
  protected:
   void OnDraw(ImGuiIO& io) override {
     if (!FontReady()) return;
-    // The game's 16:9 picture in the window.
+    // The game's 16:9 screen in the window: the middle of the picture,
+    // which itself may be wider than 16:9 (widescreen) and fitted with bars
+    // above and below (a picture shape wider than the window, e.g. 32:9 on a
+    // 16:9 monitor). Assuming a 16:9 picture filling the window's width put
+    // the lines in the black bar UNDER a 32:9 picture.
     const float window_w = io.DisplaySize.x, window_h = io.DisplaySize.y;
     if (window_w <= 0 || window_h <= 0) return;
-    pic_w_ = window_w;
-    pic_h_ = window_w * 9.0f / 16.0f;
-    if (pic_h_ > window_h) {
-      pic_h_ = window_h;
-      pic_w_ = window_h * 16.0f / 9.0f;
-    }
-    pic_x_ = (window_w - pic_w_) * 0.5f;
-    pic_y_ = (window_h - pic_h_) * 0.5f;
+    const widescreen::Rect game = widescreen::Game(window_w, window_h);
+    if (game.w <= 0 || game.h <= 0) return;
+    pic_x_ = game.x;
+    pic_y_ = game.y;
+    pic_w_ = game.w;
+    pic_h_ = game.h;
     unit_ = pic_h_ / 720.0f;  // one pixel of the game's 720p picture
     ImDrawList* list = ImGui::GetForegroundDrawList();
 
