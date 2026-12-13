@@ -514,7 +514,7 @@ std::string g_cue = "objective1";
 
 // The card's second line: its width box and scale (FrontEndFrame places it
 // with these; the queue asks too, for how long the card must stay). A long
-// line gets smaller down to 0.6, then scrolls (ui/marquee.h).
+// line gets smaller down to 0.75, then scrolls (ui/marquee.h).
 struct NameLayout {
   float x, room, scale, width;  // width = drawn width at `scale`
 };
@@ -524,7 +524,8 @@ NameLayout LayoutName(const std::u16string& name, bool has_picture, float cut = 
   l.x = has_picture ? 214.0f : 160.0f;  // a notice has no picture: its words start there
   l.room = (has_picture ? 268.0f : 320.0f) - cut;
   const float w = scrooby::TextWidth(name, 1.0f);
-  l.scale = w * 0.9f > l.room && w > 0 ? std::max(0.6f, l.room / w) : 0.9f;
+  constexpr float kMinNameScale = 0.75f;  // (was 0.6: too small on the card; longer lines scroll)
+  l.scale = w * 0.9f > l.room && w > 0 ? std::max(kMinNameScale, l.room / w) : 0.9f;
   l.width = w * l.scale;
   return l;
 }
@@ -716,40 +717,18 @@ static void CardTexts(PPCContext& ctx, uint8_t* base, const std::u16string& head
   };
   scrooby::SetText(ctx, base, g_card.title, heading);
   place(g_card.title, 81, 0.6f);
-  // TWO ROWS (2026-12-13, a playtest: a long line shrank to 0.6 and
-  // scrolled, small, with empty glass under it): a line that doesn't fit at
-  // the usual 0.9 is broken at the space nearest its middle into two rows of
-  // up to kTwoRowScale, inside the card's lower part, when both rows then
-  // fit at kMinTwoRowScale or more. Else as before: smaller, down to 0.6,
-  // then SCROLLING inside the card (ui/marquee.h).
-  // (0.65: at 0.75 the second row's letters reached the glass's bottom edge;
-  // the rows now end ~11 720p-pixels above it, measured in a photo)
-  constexpr float kTwoRowScale = 0.65f, kMinTwoRowScale = 0.55f;
-  std::u16string first, second;
-  float two_scale = 0;
-  if (l.scale < 0.9f) {
-    size_t best = std::u16string::npos;
-    for (size_t i = 0; i < name.size(); ++i) {
-      if (name[i] != u' ') continue;
-      const auto off = [&](size_t at) { return at > name.size() / 2 ? at - name.size() / 2 : name.size() / 2 - at; };
-      if (best == std::u16string::npos || off(i) < off(best)) best = i;
-    }
-    if (best != std::u16string::npos) {
-      first = name.substr(0, best), second = name.substr(best + 1);
-      const float widest = std::max(scrooby::TextWidth(first, 1.0f), scrooby::TextWidth(second, 1.0f));
-      two_scale = widest > 0 ? std::min(kTwoRowScale, l.room / widest) : 0;
-      if (two_scale < kMinTwoRowScale) two_scale = 0;
-    }
-  }
-  if (two_scale > 0) {
-    scrooby::SetText(ctx, base, g_card.name, first + u"\n" + second);
-    place(g_card.name, heading.empty() ? 70.0f : 66.0f, two_scale);
-    marquee::Fit(g_card.name, 0, l.room);  // (fits: no scrolling)
-  } else {
-    scrooby::SetText(ctx, base, g_card.name, name);
-    place(g_card.name, heading.empty() ? 53.5f + l.scale * 18 : 63, l.scale);
-    marquee::Fit(g_card.name, l.width, l.room);
-  }
+  // ONE LINE, centred in the glass under the title (2026-12-13, a playtest:
+  // a long line shrank to 0.6, small, with empty glass under it; two rows
+  // were tried and dropped): a long name gets smaller only down to
+  // kMinNameScale, then SCROLLS inside the card (ui/marquee.h); its middle
+  // stays at kNameCentre whatever its size (with a heading; a notice without
+  // one keeps the old place).
+  // (kMinNameScale lives in LayoutName: the queue's time for a scrolling
+  // line is measured there too.)
+  constexpr float kNameCentre = 44.0f;
+  scrooby::SetText(ctx, base, g_card.name, name);
+  place(g_card.name, heading.empty() ? 53.5f + l.scale * 18 : kNameCentre + l.scale * 18, l.scale);
+  marquee::Fit(g_card.name, l.width, l.room);
   if (g_card.count) {
     // Right-aligned in a box ending 11 units inside the card's right edge;
     // scaled around the box's centre, so the box moves right by what the
@@ -757,7 +736,8 @@ static void CardTexts(PPCContext& ctx, uint8_t* base, const std::u16string& head
     constexpr float kRight = 147 + 346 - 11, kW = 80;
     const float box_x = kRight - kW + (1 - kCountScale) * kW / 2;
     scrooby::SetText(ctx, base, g_card.count, counter);
-    scrooby::SetBox(base, g_card.count, box_x, 53.5f - 18, kW, 36);
+    // (its middle level with the name's: kNameCentre; 53.5 without a heading)
+    scrooby::SetBox(base, g_card.count, box_x, (heading.empty() ? 53.5f : kNameCentre) - 18, kW, 36);
     scrooby::SetScale(ctx, base, g_card.count, kCountScale);
   }
 }
