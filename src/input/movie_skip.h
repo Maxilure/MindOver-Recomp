@@ -49,4 +49,11 @@ namespace movie_skip {
 // movie's Update within the last quarter second). Any thread.
 bool WaitsForAnyButton();
 
+// SKIP PROMPT ON SCREEN (2026-12-13, for the subtitles: a line stood over the
+// prompt): a movie's Skip prompt (page InGame_MovieSkip: text "Skip" + A at
+// canvas x 400, y 40-76 = 720p rows ~606-660, bottom right) is shown, by the
+// movie player's flag (+296 bit 0x20) seen by its Update within the last
+// quarter second. (The page's own visible flags stay set all level long:
+// not a sign.) Any thread.
+bool PromptShown();
 }  // namespace movie_skip

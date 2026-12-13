@@ -47,14 +47,18 @@ uint32_t Read32(const uint8_t* base, uint32_t a) {
 // When the last Update saw a movie in play with its prompt hidden (steady
 // clock ticks; 0 = never). Written on the main thread, read by input polls.
 std::atomic<int64_t> g_hidden_seen{0};
+// When the Skip prompt was last seen shown (PromptShown; 0 = never).
+std::atomic<int64_t> g_shown_seen{0};
+int64_t Now() { return Clock::now().time_since_epoch().count(); }
+bool Fresh(int64_t seen) {
+  return seen != 0 && Now() - seen < std::chrono::duration_cast<Clock::duration>(kFresh).count();
+}
 
 }  // namespace
 
-bool WaitsForAnyButton() {
-  const int64_t seen = g_hidden_seen.load(std::memory_order_relaxed);
-  return seen != 0 && Clock::now().time_since_epoch().count() - seen <
-                          std::chrono::duration_cast<Clock::duration>(kFresh).count();
-}
+bool PromptShown() { return Fresh(g_shown_seen.load(std::memory_order_relaxed)); }
+
+bool WaitsForAnyButton() { return Fresh(g_hidden_seen.load(std::memory_order_relaxed)); }
 
 }  // namespace movie_skip
 
@@ -122,4 +126,5 @@ extern "C" REX_FUNC(sub_82187EF0) {
     was_shown = shown;
   }
   g_hidden_seen.store(shown ? 0 : Clock::now().time_since_epoch().count(), std::memory_order_relaxed);
+  if (shown) g_shown_seen.store(Now(), std::memory_order_relaxed);
 }

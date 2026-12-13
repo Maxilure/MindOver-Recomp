@@ -19,6 +19,7 @@
 #include <immintrin.h>  // __rdtsc (TickTimer)
 #endif
 #include <cstddef>
+#include <atomic>
 #include <cstring>
 #include <initializer_list>
 
@@ -2695,6 +2696,11 @@ bool NativeRenderer::PrepareFrame() {
 // from off screen until 60 px of each show (draw list: rects -5 -300 1285 60
 // and -5 660 1285 1020). Their inner edges in `frame` (v 0..1), or 0 / 1
 // when a bar isn't drawn.
+namespace {
+std::atomic<bool> g_cinema_frame_shown{false};
+}  // namespace
+bool native::CinemaFrameShown() { return g_cinema_frame_shown.load(std::memory_order_relaxed); }
+
 static void CinemaBars(const native::Frame& frame, float* top, float* bottom) {
   *top = 0.0f;
   *bottom = 1.0f;
@@ -2777,6 +2783,7 @@ void NativeRenderer::UpdateCutsceneSides() {
   pass_sides_style_ = sides_style_;
   pass_sides_amount_ = sides_amount_;
   pass_sides_height_ = height;
+  g_cinema_frame_shown.store(sides_amount_ > 0.5f && height < 0.99f, std::memory_order_relaxed);
   pass_sides_top_ = std::clamp(0.5f + (centre - 0.5f) * sides_amount_ - height * 0.5f, 0.0f, 1.0f - height);
 }
 

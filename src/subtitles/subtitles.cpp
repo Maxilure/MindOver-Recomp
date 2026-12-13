@@ -58,6 +58,9 @@
 #include "achievements/achievements.h"
 #include "language/language.h"
 #include "language/texts.h"
+#include "data/fight_tree.h"
+#include "input/movie_skip.h"
+#include "native/native_renderer.h"
 #include "input/prompt_icons.h"
 #include "native/widescreen.h"
 #include "subtitles/button_tags.h"
@@ -827,6 +830,12 @@ constexpr ImU32 kOutlineColour = IM_COL32(0, 0, 0, 220);
 // over kLiftSeconds so the text doesn't jump.
 constexpr float kCardTop720 = 589.5f, kWideBarTop720 = 517.5f, kBarGap720 = 10.0f;
 constexpr float kLiftSeconds = 0.2f;
+// THE SKIP PROMPT (input/movie_skip.h PromptShown, 2026-12-13: a cartoon
+// cutscene's line covered it): "Skip" + its button at the bottom right, its
+// letters from 720p row ~615 (page InGame_MovieSkip, text box canvas y
+// 40-76). While it shows, the lines stand above it, the same eased way.
+constexpr float kSkipTop720 = 612.0f;
+constexpr int32_t kFirstCutsceneState = 517, kLastCutsceneState = 729;  // front end: 3D cutscenes (native_renderer.cpp)
 // THE STACK (SubtitleDialog::StackLines): a line fades in over
 // kFadeInSeconds and out over kFadeOutSeconds (slower, so the eye can
 // finish it); blocks stand kStackGap720 (720p pixels) apart and slide to a
@@ -1069,6 +1078,14 @@ class SubtitleDialog : public rex::ui::ImGuiDialog {
         break;
       case achievements::BarLook::kNone:
         break;
+    }
+    // (3D cutscenes: the prompt's own show / hide isn't readable, so the
+    // lines stand above its place for the whole cutscene; in the wide
+    // cinema frame the prompt lands below them anyway.)
+    const int32_t fe_state = fight_tree::CurrentFrontEnd().state;
+    const bool cutscene = fe_state >= kFirstCutsceneState && fe_state <= kLastCutsceneState;
+    if (movie_skip::PromptShown() || (cutscene && !native::CinemaFrameShown())) {
+      target = std::max(target, base - (pic_y_ + (kSkipTop720 - kBarGap720) * unit_));
     }
     const float step = pic_h_ * 0.25f * std::max(dt, 0.0f) / kLiftSeconds;  // a 25 %-of-picture move takes kLiftSeconds
     if (lifted_ < target) lifted_ = std::min(target, lifted_ + step);

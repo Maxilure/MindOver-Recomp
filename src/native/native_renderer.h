@@ -133,6 +133,13 @@ namespace rex::graphics {
 class CommandProcessor;
 }
 
+namespace native {
+// THE CINEMA FRAME (NativeRenderer::UpdateCutsceneSides): a 3D cutscene in a
+// wide picture shown as the part between the game's bars, scaled up (the
+// Skip prompt then lands below the subtitles). Any thread.
+bool CinemaFrameShown();
+}  // namespace native
+
 class NativeRenderer {
  public:
   // Returns null (and logs why) if the presenter isn't a Vulkan one or setup
