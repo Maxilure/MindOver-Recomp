@@ -59,7 +59,10 @@ char RunningLetter();
 // Brazilian Portuguese): a data patch on every menu package rebuilds the
 // running language's copy of each bank with the translated strings (keys
 // kept, offsets and the string area made again, chunk sizes follow).
-// Untranslated strings stay as they are. From CrashMomApp at start-up.
+// Untranslated strings stay as they are. The same patch also gives the
+// original's bare "X" control hint (ingame 13042) words: "Press X" in the
+// running language (game_text_banks.cpp FixBareButtons). From CrashMomApp
+// at start-up.
 void Install();
 
 // The "ingame" bank's string `key` in language `letter` (0 = the running
