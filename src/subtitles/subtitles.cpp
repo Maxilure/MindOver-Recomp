@@ -889,6 +889,12 @@ class SubtitleDialog : public rex::ui::ImGuiDialog {
     // chosen size, box and speaker setting, in the usual place, shown even
     // with the subtitles off so their look can be judged before turning
     // them on. Nothing else is drawn meanwhile.
+    // THE OPTIONS SCREEN'S DESCRIPTIONS (2026-12-14, options_menu.h
+    // Description): the selected row's description, its warning under it
+    // ("Note" in front), drawn as subtitles for as long as the row is
+    // selected, whatever the subtitles setting (they replace the screen's
+    // old side card). The sample above them on a subtitle row.
+    std::vector<Line> options_lines;
     if (options_menu::SubtitlePreview()) {
       Line sample;
       if (REXCVAR_GET(subtitles_speakers)) {
@@ -897,7 +903,24 @@ class SubtitleDialog : public rex::ui::ImGuiDialog {
         sample.speaker_colour = ColourOf(*g_data, sample.speaker);
       }
       sample.text = tr(u"This is how the subtitles look.");
-      DrawLines({sample}, list, BaseBottom());
+      options_lines.push_back(std::move(sample));
+    }
+    if (std::u16string description, warning; options_menu::Description(&description, &warning)) {
+      if (!description.empty()) {
+        Line line;
+        line.text = std::move(description);
+        options_lines.push_back(std::move(line));
+      }
+      if (!warning.empty()) {
+        Line line;
+        // TR: in front of a warning under an option's description (Options screen).
+        line.speaker = tr(u"Note");
+        line.text = std::move(warning);
+        options_lines.push_back(std::move(line));
+      }
+    }
+    if (!options_lines.empty()) {
+      DrawLines(options_lines, list, BaseBottom());
       return;
     }
 

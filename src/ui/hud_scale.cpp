@@ -42,7 +42,8 @@ REXCVAR_DEFINE_BOOL(hud_smaller_four_players, true, "CrashMoM",
 namespace hud_scale {
 
 float ViewHalfHeight() { return 0.5f / widescreen::CurrentAspect(); }
-float ViewHalfWidth() { return 0.5f * widescreen::kGameAspect / widescreen::CurrentAspect(); }
+// (4:3 mode: the game's screen is the whole picture: 0.5.)
+float ViewHalfWidth() { return 0.5f / widescreen::Wide(); }
 
 namespace {
 
@@ -86,6 +87,19 @@ float AnnouncementY() {
   return (kAnnouncementCanvasY - 240.0f) / (480.0f * widescreen::CurrentAspect());
 }
 uint32_t g_matrix = 0;  // guest scratch: the matrix we load (64 bytes)
+// The canvas width the announcement's set-up (sub_8225B5E8, wrapped below)
+// placed it for: 50 units in from the visible LEFT edge, x = (W - 640) x -0.5
+// + 50, asked once when the level's HUD is built. After a 4:3 <-> 16:9 switch
+// in play (2026-12-14: started at 16:9, then 4:3 = "Attack" cut in half at
+// the picture's left edge) it moves by -0.5 x the width's change.
+// 0 = not set up yet.
+float g_announcement_width = 0.0f;
+// That move in the stack's output space (canvas units are 1 / (480 x aspect)).
+float AnnouncementFix() {
+  if (g_announcement_width <= 0.0f) return 0.0f;
+  const float d = -0.5f * (widescreen::GameCanvasWidth() - g_announcement_width);
+  return d / (480.0f * widescreen::CurrentAspect());
+}
 
 uint32_t Read32(uint8_t* base, uint32_t a) {
   const uint8_t* p = rex::system::kernel_memory()->TranslateVirtual<uint8_t*>(a);
@@ -153,10 +167,23 @@ bool CornerMove(int where, float* s_out, float* sx_out, float* dx_out, float* dy
   if (where == kNone) return false;
   // The stretched kind: x times the picture's width over the game's 16:9
   // (around the screen's centre, x = 0 in the stack's output space).
-  const float wide = widescreen::CurrentAspect() / widescreen::kGameAspect;
+  const float wide = widescreen::Wide();
   if (where == kStretchWide) {
     if (wide < 1.001f) return false;
     *s_out = 1.0f, *sx_out = wide, *dx_out = 0.0f, *dy_out = 0.0f;
+    return true;
+  }
+  // The message bar in the game's 4:3 mode with players 3-4's corners up
+  // (kMessageBarLift, hud_scale.h): moved up by kMessageBarLiftPx of a
+  // 720-high picture (the card was 584..688 of 720, their health bars at
+  // 650..680; photo 2026-12-14), a little more than the bars' height.
+  if (where == kMessageBarLift) {
+    constexpr float kMessageBarLiftPx = 64.0f;
+    if (!widescreen::Original43() || !more_players::FourPlayerLayout() || split_screen::Active()) {
+      return false;
+    }
+    *s_out = 1.0f, *sx_out = 1.0f, *dx_out = 0.0f;
+    *dy_out = kMessageBarLiftPx / 720.0f * 2.0f * ViewHalfHeight();
     return true;
   }
   // SPLIT SCREEN, a whole-screen drawing into a player's view (kWholeView).
@@ -201,6 +228,7 @@ bool CornerMove(int where, float* s_out, float* sx_out, float* dx_out, float* dy
     const float room = 0.5f - ViewHalfWidth();
     shift = where == kAnnouncement ? -room : (where & 1) ? room : -room;
   }
+  if (where == kAnnouncement) shift += s * AnnouncementFix();  // placed for another canvas width
   if (s >= 0.999f && shift == 0.0f) return false;
   // The anchor in the stack's OUTPUT space (x -0.5 .. 0.5 across the
   // picture, y -0.28 .. 0.28 bottom to top at 16:9: see ViewHalf*).
@@ -319,3 +347,11 @@ void ShowTestParts(PPCContext& ctx, uint8_t* base, int what) {
 }
 
 }  // namespace hud_scale
+
+// The announcement's set-up (r3 = its object; see g_announcement_width): the
+// canvas width it placed the text for.
+extern "C" REX_FUNC(__imp__sub_8225B5E8);
+extern "C" REX_FUNC(sub_8225B5E8) {
+  __imp__sub_8225B5E8(ctx, base);
+  hud_scale::g_announcement_width = widescreen::GameCanvasWidth();
+}

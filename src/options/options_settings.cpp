@@ -539,12 +539,26 @@ void NeedsNativeOnly(Row& r) {
 // ASPECT RATIO (native/widescreen.h): the picture's shape. Wider than 16:9
 // = more of the world at the sides (the top and bottom stay the game's).
 Row AspectRatioRow() {
+  // Shown NARROWEST FIRST (2026-12-14): Match Window, 4:3, 16:9, 21:9, 32:9.
+  // The flag keeps its numbers (0 window, 1 16:9, 2 21:9, 3 32:9, 4 4:3: 4:3
+  // came last, and settings files already hold the others), so the row maps
+  // its places to them.
+  static constexpr int kFlagOf[5] = {0, 4, 1, 2, 3};
   Row r = LevelRow(tr(u"Aspect Ratio"), "aspect_ratio",
-                   {tr(u"Match Window"), tr(u"16:9 (original)"), tr(u"21:9"), tr(u"32:9")},
+                   {tr(u"Match Window"), tr(u"4:3"), tr(u"16:9 (original)"), tr(u"21:9"), tr(u"32:9")},
                    {tr(u"The picture takes the window's shape: a wider window shows more of the world at the sides. Nothing is stretched."),
+                    tr(u"The game's own mode for old 4:3 TVs: the menus and HUD fill a square-ish screen."),
                     tr(u"The game's own picture shape. A wider window gets black bars at the sides."),
                     tr(u"Ultrawide: more of the world at the sides. Nothing is stretched."),
                     tr(u"Super ultrawide, like two screens side by side: much more of the world at the sides.")});
+  r.get = [](Env&) {
+    const int flag = int(rex::cvar::Query<int32_t>("aspect_ratio"));
+    for (int i = 0; i < 5; ++i) {
+      if (kFlagOf[i] == flag) return i;
+    }
+    return 0;
+  };
+  r.set = [](Env&, int i) { SetFlag("aspect_ratio", std::to_string(kFlagOf[std::clamp(i, 0, 4)])); };
   NeedsNativeOnly(r);
   return r;
 }

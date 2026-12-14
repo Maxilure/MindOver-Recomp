@@ -46,6 +46,7 @@
 #include "../ui/hud_hide.h"
 #include "more_players.h"
 #include "../ui/hud_scale.h"
+#include "../native/widescreen.h"
 #include "players_setup.h"
 #include "../input/prompt_icons.h"
 
@@ -118,6 +119,26 @@ uint32_t CallVirtual(PPCContext& ctx, uint8_t* base, uint32_t object, int slot, 
   return result;
 }
 
+// --- the HUD's corners after a 4:3 <-> 16:9 switch (2026-12-14) ------------------
+// The corner helpers (left x sub_82265AE8, right x sub_82265B48) answer from
+// the VISIBLE CANVAS WIDTH, sub_820C4D60: 853.3 when xnDisplay +1656 bit 0x40
+// ("the TV is widescreen") is set, 640 for the game's own 4:3 TV mode
+// (native/widescreen.cpp Aspect Ratio "4:3"). Left x = 0.05 W - 0.5 (W - 640)
+// = 320 - 0.45 W (0x8201F41C = 0.05, 0x8201EF7C = 0.5), right = 640 - left.
+// The displays' set-up (sub_82267B18) and the counter prompts' (sub_8225E3E8)
+// ask them ONCE, when the level's HUD is built: a level started at 16:9 kept
+// its corners 96 units out (x -64 instead of 32) after a switch to 4:3, the
+// portrait half off the 4:3 picture (playtest 2026-12-14; a test that STARTED
+// in 4:3 looked right). Now the corners move by the width's change when it
+// flips: left by -0.45 dW, right by +0.45 dW (a corner's side = its x against
+// the canvas centre 320).
+float CanvasWidth() { return widescreen::GameCanvasWidth(); }
+// How far a corner piece at x moves when the canvas goes from `from` to `to` wide.
+float CornerShift(float x, float from, float to) {
+  const float left = -0.45f * (to - from);
+  return x < 320.0f ? left : -left;
+}
+
 // --- the names of players 3-4's parts -------------------------------------------
 // Kinds, in the order of their hooks in the set-up.
 enum Kind { kCoOpPage, kMultiplier, kMultiplierFx, kMojoCount, kCounterButton, kKinds };
@@ -149,6 +170,9 @@ void MakeNames(PPCContext& ctx, uint8_t* base) {
 
 // --- the displays of players 3-4, per HUD controller ----------------------------
 std::map<uint32_t, std::vector<uint32_t>> g_extra;  // controller -> displays of players 3..N
+// controller -> the canvas width its displays' corners were set up for
+// (CanvasWidth above; FollowCanvasWidth below).
+std::map<uint32_t, float> g_corner_width;
 uint32_t g_player2_display = 0;                     // for player 4's x (the last controller made)
 
 // --- Layout ----------------------------------------------------------------------
@@ -411,12 +435,14 @@ extern "C" REX_FUNC(sub_8226A770) {
     for (uint32_t display : *extra) CallVirtual(ctx, base, display, 0, 1);
     g_extra.erase(controller);
   }
+  g_corner_width.erase(controller);
   __imp__sub_8226A770(ctx, base);
 }
 // Set up (slot 1 of each) + show (slot 5 with 1).
 extern "C" REX_FUNC(sub_8226A800) {
   const uint32_t controller = ctx.r3.u32;
   __imp__sub_8226A800(ctx, base);
+  g_corner_width[controller] = CanvasWidth();  // what the set-ups just asked
   if (auto* extra = ExtraOf(controller)) {
     for (uint32_t d : *extra) CallVirtual(ctx, base, d, 1);
     for (uint32_t d : *extra) CallVirtual(ctx, base, d, 5, 1);
@@ -467,6 +493,28 @@ namespace more_players_frontend {
 uint32_t ObjectOf(int kind, uint32_t front_end, int player);  // more_players_frontend.cpp
 }
 void UpdateCounterLayout(PPCContext& ctx, uint8_t* base);  // below (counter prompts)
+void FollowCounterWidth(PPCContext& ctx, uint8_t* base);   // below (counter prompts)
+// The canvas width changed since this controller's set-up (a 4:3 <-> 16:9
+// switch in play): every display's base x moves by the corner shift. The
+// display draws everything from +252 each frame (bars, portrait, icons, the
+// combo meter beside it: sub_8225D798 reads it too).
+void FollowCanvasWidth(uint32_t controller) {
+  const auto it = g_corner_width.find(controller);
+  if (it == g_corner_width.end()) return;
+  const float now = CanvasWidth();
+  if (now == it->second) return;
+  std::vector<uint32_t> displays = {Read32(controller + kControllerDisplays),
+                                    Read32(controller + kControllerDisplays + 4)};
+  if (auto* extra = ExtraOf(controller)) displays.insert(displays.end(), extra->begin(), extra->end());
+  for (uint32_t d : displays) {
+    if (!d) continue;
+    const float x = ReadFloat(d + kDisplayX);
+    WriteFloat(d + kDisplayX, x + CornerShift(x, it->second, now));
+  }
+  REXLOG_INFO("More players: HUD corners moved for a canvas {:.1f} -> {:.1f} units wide",
+              it->second, now);
+  it->second = now;
+}
 extern "C" REX_FUNC(sub_8226A998) {
   // (every frame in play, HUD hidden or not: not a HUD job, just a per-frame spot)
   more_players::ReparkHiddenCrashes(ctx, base);
@@ -476,6 +524,8 @@ extern "C" REX_FUNC(sub_8226A998) {
   hud_hide::Frame(ctx, base);  // the HUD pages hidden with it (ui/hud_hide.h)
   if (cheats::HudHidden()) return;
   const uint32_t controller = ctx.r3.u32;
+  FollowCanvasWidth(controller);
+  FollowCounterWidth(ctx, base);
   __imp__sub_8226A998(ctx, base);
   if (auto* extra = ExtraOf(controller)) {
     for (uint32_t d : *extra) {
@@ -745,7 +795,7 @@ void MorePlayersCounterStarSize(PPCRegister& half_size) {
 
 // A prompt's base place as the game's set-up chose it (x, y, mirror at +24 /
 // +28 / +32), kept so the game's own place can come back.
-struct CounterBase { float x, y, mirror; };
+struct CounterBase { float x, y, mirror, width; };  // width = the canvas width x came from
 std::map<uint32_t, CounterBase> g_counter_base;
 
 void PlaceCounter(uint32_t d, bool ours) {
@@ -780,7 +830,7 @@ void MorePlayersCounterPosition(PPCRegister& prompt) {
   const uint32_t d = prompt.u32;
   const uint32_t player = Read32(d + 8);
   if (player >= 4) return;
-  g_counter_base[d] = {ReadFloat(d + 24), ReadFloat(d + 28), ReadFloat(d + 32)};
+  g_counter_base[d] = {ReadFloat(d + 24), ReadFloat(d + 28), ReadFloat(d + 32), CanvasWidth()};
   if (CounterIsOurs(player)) PlaceCounter(d, true);
 }
 
@@ -797,6 +847,27 @@ void MorePlayersCounterPosition(PPCRegister& prompt) {
 extern "C" REX_FUNC(__imp__sub_82371198);
 extern "C" REX_FUNC(__imp__sub_82371058);  // element: place at (r4, r5) (ints)
 extern "C" REX_FUNC(__imp__sub_82370A58);  // element: its transform rebuilt
+// A prompt's Y text placed from its star's place (+24 / +28 / +32) as the
+// set-up does (see above), at the layout's size.
+void PlaceCounterText(PPCContext& ctx, uint8_t* base, uint32_t d, bool ours) {
+  const uint32_t text = Read32(d + 16);
+  if (!text) return;
+  const PPCContext saved = ctx;
+  const float x = ReadFloat(d + 24), y = ReadFloat(d + 28), mirror = ReadFloat(d + 32);
+  ctx.r3.u64 = text;
+  ctx.r4.u64 = uint64_t(int64_t(int32_t(mirror * 50.0f + x)));
+  ctx.r5.u64 = uint64_t(int64_t(int32_t(uint32_t(y + 50.0f)) + 5));
+  __imp__sub_82371058(ctx, base);
+  ctx = saved;
+  ctx.r3.u64 = text;
+  __imp__sub_82370A58(ctx, base);
+  ctx = saved;
+  ctx.r3.u64 = text;
+  ctx.f1.f64 = double(ReadFloat(0x82020C28)) * (ours ? kCounterScale : 1.0f);
+  __imp__sub_82371198(ctx, base);
+  ctx = saved;
+}
+
 void UpdateCounterLayout(PPCContext& ctx, uint8_t* base) {
   static int last = -1;
   const int now = more_players::FourPlayerLayout() ? 1 : 0;
@@ -810,23 +881,28 @@ void UpdateCounterLayout(PPCContext& ctx, uint8_t* base) {
     const uint32_t d = more_players_frontend::ObjectOf(2 /*kCounter*/, fe, p);
     if (!d) continue;
     PlaceCounter(d, now == 1);
-    if (const uint32_t text = Read32(d + 16)) {
-      const PPCContext saved = ctx;
-      // Placed as the set-up does (see above).
-      const float x = ReadFloat(d + 24), y = ReadFloat(d + 28), mirror = ReadFloat(d + 32);
-      ctx.r3.u64 = text;
-      ctx.r4.u64 = uint64_t(int64_t(int32_t(mirror * 50.0f + x)));
-      ctx.r5.u64 = uint64_t(int64_t(int32_t(uint32_t(y + 50.0f)) + 5));
-      __imp__sub_82371058(ctx, base);
-      ctx = saved;
-      ctx.r3.u64 = text;
-      __imp__sub_82370A58(ctx, base);
-      ctx = saved;
-      ctx.r3.u64 = text;
-      ctx.f1.f64 = double(ReadFloat(0x82020C28)) * (now == 1 ? kCounterScale : 1.0f);
-      __imp__sub_82371198(ctx, base);
-      ctx = saved;
-    }
+    PlaceCounterText(ctx, base, d, now == 1);
+  }
+}
+
+// The canvas width changed since a prompt's set-up (4:3 <-> 16:9 in play;
+// see CanvasWidth): its base x moves like the HUD's corners, then the prompt
+// is placed again (star + Y text) in whichever layout it uses now.
+void FollowCounterWidth(PPCContext& ctx, uint8_t* base) {
+  const float now = CanvasWidth();
+  const uint32_t game = Read32(0x8259B190);
+  const uint32_t fe = game ? Read32(game + 52) : 0;
+  if (!fe) return;
+  for (int p = 0; p < 4; ++p) {
+    const uint32_t d = more_players_frontend::ObjectOf(2 /*kCounter*/, fe, p);
+    if (!d) continue;
+    const auto it = g_counter_base.find(d);
+    if (it == g_counter_base.end() || it->second.width == now) continue;
+    it->second.x += CornerShift(it->second.x, it->second.width, now);
+    it->second.width = now;
+    const bool ours = CounterIsOurs(uint32_t(p));
+    PlaceCounter(d, ours);
+    PlaceCounterText(ctx, base, d, ours);
   }
 }
 

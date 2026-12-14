@@ -45,6 +45,9 @@ std::chrono::steady_clock::time_point g_last_find{};
 // quads x -110..750 = exactly the 16:9 screen) stretched to the wide picture
 // (hud_scale kStretchWide). Not a HUD page: they stay when the HUD is hidden.
 std::atomic<uint32_t> g_letterbox{0};
+// THE GAME'S 4:3 MODE: the message bar's page, lifted above players 3-4's
+// corners there (hud_scale kMessageBarLift). Also not a HUD page.
+std::atomic<uint32_t> g_message_bar{0};
 
 bool IsHudPage(uint32_t page) {
   for (const auto& p : g_pages) {
@@ -92,6 +95,7 @@ void Frame(PPCContext& ctx, uint8_t* base) {
   g_last_find = now;
   for (size_t i = 0; i < kPageCount; ++i) g_pages[i] = scrooby::FindPage(ctx, base, kPages[i]);
   g_letterbox = scrooby::FindPage(ctx, base, "InGame_LetterBox");
+  g_message_bar = scrooby::FindPage(ctx, base, "InGame_MessageBar");
 }
 
 }  // namespace hud_hide
@@ -115,7 +119,8 @@ extern "C" REX_FUNC(sub_82371270) {
   if (save_screen_waits::HidingPage(page)) return;
   const int where = page == 0                              ? hud_scale::kNone
                     : page == hud_hide::g_letterbox.load() ? hud_scale::kStretchWide
-                                                           : hud_hide::WhereOfPage(page);
+                    : page == hud_hide::g_message_bar.load() ? hud_scale::kMessageBarLift
+                                                             : hud_hide::WhereOfPage(page);
   hud_scale::Scope scale(ctx, base, where);
   // A menu sliding sideways fades on a wide picture (ui/slide_fade.h).
   slide_fade::Scope fade(ctx, base, page);

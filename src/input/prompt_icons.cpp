@@ -2230,10 +2230,16 @@ std::u16string TextForPlayer(std::u16string text, int p) { return ForPlayer(std:
 // --- Prompt pictures for text the port draws itself (PromptPicture, the .h) ---------
 namespace {
 
-// The disc prompt `glyph`'s entry in kBasePrompts (null: not one).
+// The prompt `glyph`'s entry in kBasePrompts (null: not one): a disc prompt,
+// or (2026-12-14) one of the port's: a menu glyph or a KEY / BUTTON SLOT
+// (KeyGlyph / ButtonGlyph: the Options screen's descriptions, now drawn as
+// subtitles, show keys and buttons with those). Player slots are not
+// pictures of their own here (their glyph is: BaseGlyph).
 const Prompt* DiscPrompt(char16_t glyph) {
-  for (size_t k = 0; k < kDiscPrompts; ++k) {
-    if (kBasePrompts[k].character == glyph) return &kBasePrompts[k];
+  for (size_t k = 0; k < std::size(kBasePrompts); ++k) {
+    if (kBasePrompts[k].character != glyph) continue;
+    if (glyph >= kFirstPlayerSlot && glyph < kFirstPlayerSlot + kPlayerSlots) return nullptr;
+    return &kBasePrompts[k];
   }
   return nullptr;
 }

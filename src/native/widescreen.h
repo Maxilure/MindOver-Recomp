@@ -66,10 +66,25 @@ float Update(bool allowed);
 // The aspect the game currently draws with (any thread).
 float CurrentAspect();
 
+// The game is in its OWN 4:3 TV mode (Aspect Ratio "4:3", widescreen.cpp
+// Update): its camera, menus and HUD are laid out for 4:3 by the game.
+bool Original43();
+// The shape the GAME lays its screen out for: 16:9, or 4:3 in its 4:3 mode.
+float GameAspect();
+// How much wider the picture is than the game's own screen (1 = the same):
+// CurrentAspect() / GameAspect().
+float Wide();
+// The game's VISIBLE CANVAS WIDTH as its sub_820C4D60 answers it: 853.3 menu
+// / HUD canvas units when xnDisplay +1656 bit 0x40 ("the TV is widescreen")
+// is set, 640 in the game's own 4:3 mode. HUD pieces placed ONCE from it
+// (corners, the announcement) move by its change when 4:3 <-> 16:9 flips in
+// play (players/more_players_hud.cpp, ui/hud_scale.cpp). Game thread.
+float GameCanvasWidth();
+
 // WHERE THE PICTURE IS in a window of `window_w` x `window_h` pixels: the
 // presenter fits it whole and centred (bars at the sides or top / bottom).
 // Picture() = the whole picture (CurrentAspect wide); Game() = its middle
-// 16:9 part, where the game's own screen is (menus, HUD laid out in 16:9,
+// GameAspect() part (16:9, or all of a 4:3 picture), where the game's own screen is (menus, HUD laid out in 16:9,
 // the mouse's 0..1 coordinates). At 16:9 both are the same. Any thread.
 struct Rect {
   float x = 0, y = 0, w = 0, h = 0;

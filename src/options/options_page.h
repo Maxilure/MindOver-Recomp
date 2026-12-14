@@ -73,7 +73,9 @@ constexpr int kStars = 5;
 //   the pause menu, and the button prompts, while the screen is up)
 //   a gap of 10, then the CARD  kCardWidth wide: x 470-680, its height fitted
 //   to its contents by options_menu.cpp, centred on the glass's centre (y 211)
-constexpr int kGlassShift = -110;
+// 2026-12-14: the card is gone (a description line under the glass,
+// options_menu.cpp LayOutCard): the glass stays CENTRED, shift 0.
+constexpr int kGlassShift = 0;
 constexpr int kCardX = 470, kCardWidth = 210;
 constexpr int kCardCentreY = 211;
 constexpr int kCardPadding = 14;  // text's room from the card's edges (each side)
