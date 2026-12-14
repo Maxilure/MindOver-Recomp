@@ -308,6 +308,28 @@ d = 240 x (A - 16/9) units: 142 at 21:9, 427 at 32:9):
   Checked at 21:9 with the cutscene after Coco's story movie (Wumpa Island):
   both looks, and the wide picture back once play resumes.
 
+## 4c. The game's own 4:3 mode, switched during play
+
+Aspect Ratio "4:3" turns on the 360 build's 4:3 TV mode (section 4b: the
+flag at xnDisplay +1656 bit 0x40 cleared, the SD 4:3 display shape). The
+visible canvas is then 640 units wide instead of 853.3. Some HUD pieces ask
+for that width only ONCE, when a level's HUD is built:
+
+* the players' corners: the displays' set-up (`sub_82267B18`) stores
+  x = 320 - 0.45 W (left corner helper `sub_82265AE8`; the right one is
+  640 minus that) at +252;
+* the "counter now" prompts (`sub_8225E3E8`), the same helpers;
+* the announcement text (`sub_8225B5E8`): 50 units in from the visible left
+  edge, x = (W - 640) x -0.5 + 50.
+
+A level started at 16:9 and switched to 4:3 kept its corners 96 units too far
+out (the portrait half off the picture). A test that starts in 4:3 looks
+right, which hid it at first. Now the corners and prompts move by -/+0.45 x
+the width's change when it flips during play, and the announcement by
+-0.5 x the change (a shift in the HUD's draw transform). The Options row
+lists the shapes narrowest first (Match Window, 4:3, 16:9, 21:9, 32:9); the
+saved values are unchanged.
+
 ## 5. Not done
 
 * The emulated picture stays 16:9 (the rows are greyed out without Native

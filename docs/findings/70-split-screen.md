@@ -973,3 +973,43 @@ With the lone view on top, player 3's HUD keeps its bottom-left corner, so it
 sits at the bottom left of the top row; players 1-2's corners are at the top
 of the bottom row.
 
+## 20. A mask's dig, and other players' collected mojo
+
+**A mask sees its host's dig.** The underground renderer is set up per view
+"as if only this view's player dug" (section 17). A player riding as a mask
+is not a digger, so their view showed no dig circle while their host dug.
+The view now asks as the player whose camera it shows (`CameraSourceOf`:
+the host, for a mask), for the draw and for the buried orbs' fade run.
+
+**Another player's collected mojo is not shown.** A collected mojo flies to
+its collector's portrait in the collector's view (section 15). Other views
+shrank its matrix to nothing, but a pink glow still flew across them. With a
+mask on the collector both views share one camera, so the glow sat exactly
+where the mojo was in the collector's view. Two things are hidden now:
+
+* The mojo's whole drawn object. A mojo actor's behaviours are
+  `CCollectableBehaviour`, `CPhysicsBehaviour`, `CIntersectionBehaviour` and
+  `CStatePropBehaviour` (vtable `0x82033BAC`); the last one's +0x50 is its
+  `CRenderObject3D`. For another player's view, the zone draw's cull test
+  (the hook at `0x822F2B98`, `game_bugs/state_prop_bounds.cpp`) sees an empty
+  box far below the world for it, so the object is skipped.
+* Its glow: a ribbon of additive quads drawn with the simple material and a
+  palettized texture, one batch for every flying mojo, vertices in camera
+  space (z = distance ahead). The recorder blanks (zero vertex colour) each
+  quad of such a batch, and each particle quad, within 1.5 units of a mojo
+  hidden in the view being drawn. The ribbon's nearest quad sat 0.15-0.2
+  units from the mojo; at 0.75 a faint trailing streak was left.
+
+How the glow was found, after the obvious suspects failed one by one
+(moving the mojo's matrix away, point lights, particles, the ice's
+refraction copy, depth of field, leftover pixels of the first view checked
+by filling every colour surface with magenta between views, the shadow
+pass): player 2's draws were left out in ranges until the glow went, then
+the one batch left out alone. Draw lists of the two views were identical
+apart from the mojo's own meshes.
+
+Tested on Ratcicle Kingdom's dig spot (player 2 a mask, player 1 dug in,
+buried orbs picked up at 0.3x speed, photo series): dig circle in both views,
+the flight with its glow in player 1's view only, nothing in player 2's,
+0 errors. Not tested: player 2 on foot with a camera of their own, 3-4
+players.

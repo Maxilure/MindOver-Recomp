@@ -50,7 +50,8 @@ Activision or the game's other owners.
 - **Widescreen at any shape.** With **Renderer: Native Only**, the picture
   can be wider than 16:9, up to 32:9: wider screens show more of the world
   at the sides, and nothing is stretched. **Options → Display → Aspect
-  Ratio**: Match Window, 16:9 (original), 21:9 or 32:9. **Widescreen HUD**
+  Ratio**: Match Window, 4:3, 16:9 (original), 21:9 or 32:9 (4:3 = the
+  game's own mode for 4:3 TVs, menus and HUD included). **Widescreen HUD**
   keeps the HUD where the game has it, or moves its corners to the screen's
   edges.
 - **Sliding menus fade on wide screens.** The pause menu and other panels
@@ -112,6 +113,13 @@ and put back when an update fails).
 
 **Fixes**
 
+- **Split screen: a mask sees the dig.** A player riding as a mask now sees
+  their host's digging circle.
+- **Split screen: other players' mojo.** Mojo collected by another player no
+  longer flies (or glows) across your view; only the collector sees it fly
+  to their portrait.
+- **Messages stay longer.** Every message on the message bar (voodoo dolls,
+  achievements, level-ups...) stays on screen 2 seconds longer.
 - **Co-op: the game closed when the level-up screen opened after player 1
   had dropped out** (GitHub issue #40). The screen asked the player who
   had left for an answer. Fixed; a dropped-out player 1 also no longer
