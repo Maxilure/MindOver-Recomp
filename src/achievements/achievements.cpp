@@ -386,7 +386,12 @@ constexpr uint32_t kBarFlags = 4, kBarQueue = 8, kBarQueueEnd = 108;
 constexpr uint32_t kBarPage = 128, kBarTitle = 132, kBarMessage = 136, kBarCounter = 140;
 constexpr uint32_t kEntrySize = 20, kEntryCounterMax = 16, kBarCapacity = 5;
 constexpr uint32_t kMarker = 0xAC4E0000, kMarkerMask = 0xFFFF0000;
-constexpr double kSeconds = 4.0;
+// LONGER MESSAGES (2026-12-14, a player's request: a voodoo doll's message
+// went by before some people could read it): every message on the bar stays
+// kExtraSeconds longer, the game's own (their time, f1 of the add, gets it in
+// the wrapper at the end of this file) and the port's cards (kSeconds, was 4).
+constexpr double kExtraSeconds = 2.0;
+constexpr double kSeconds = 4.0 + kExtraSeconds;
 
 std::deque<uint32_t> g_waiting;     // earned, not yet in the bar's queue
 // NOTICES (ShowNotice): the port's own messages on the same card. They ride
@@ -1219,6 +1224,14 @@ bool HoldGameMessage(PPCContext& ctx, uint8_t* base) {
 // The game's message bar add (sub_8226C5E8, see HoldGameMessage). The port's
 // own adds call __imp__sub_8226C5E8 and never come here.
 extern "C" REX_FUNC(sub_8226C5E8) {
+  // Longer on screen (kExtraSeconds above), held or not.
+  static double told = -1;
+  if (ctx.f1.f64 != told) {
+    told = ctx.f1.f64;
+    REXLOG_INFO("Achievements: a game message asked for {:.1f} s on the bar, shown {:.1f} s", ctx.f1.f64,
+                ctx.f1.f64 + achievements::kExtraSeconds);
+  }
+  ctx.f1.f64 += achievements::kExtraSeconds;
   if (achievements::HoldGameMessage(ctx, base)) return;
   __imp__sub_8226C5E8(ctx, base);
 }
