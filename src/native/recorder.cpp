@@ -13,6 +13,7 @@
 // =============================================================================
 
 #include "recorder.h"
+#include "../players/split_screen.h"
 #include "../gameplay/reduce_motion.h"  // Reduce Motion keeps motion blur off
 #include "../input/prompt_icons.h"
 #include "../guest_memory.h"
@@ -1371,6 +1372,30 @@ void OnEndPrims(PPCContext& ctx, uint8_t* base, PPCFunc* original) {
                                                                      : !additive;
       if (hit) {
         for (uint32_t v = 0; v < d.vertex_count; ++v) {
+          std::memset(GuestPtr(base, g.pending_vertices + v * d.layout.stride + d.layout.colour), 0, 4);
+        }
+      }
+    }
+    // SPLIT SCREEN: another player's flying mojo trails a GLOW, a ribbon of
+    // additive quads drawn with the simple material in one batch for every
+    // flying mojo (palettized texture; found 2026-12-14 by leaving out player
+    // 2's draws in ranges until the glow went: players/split_screen.cpp "THE
+    // GLOW TOO"). In this view, each quad of such a batch (6 vertices,
+    // position = the first 3 floats, CAMERA space: z = the distance ahead)
+    // centred within reach of a mojo hidden here gets zero colour, in the
+    // game's data (this view's draw only: the stream is written again for
+    // every view). Particles near it the same way.
+    const bool additive_simple = d.material == Material::kSimple && d.blend.enable && d.blend.dst == 1;
+    if ((d.material == Material::kParticle || additive_simple) && d.layout.colour != VertexLayout::kAbsent &&
+        split_screen::HidingFlights() && d.vertex_count % 6 == 0) {
+      constexpr float kFlightGlowReach = 1.5f;  // (its nearest quad 0.15-0.2 from the mojo, the trailing ones farther: 0.75 left a faint streak)
+      for (uint32_t q = 0; q < d.vertex_count; q += 6) {
+        float c[3] = {};
+        for (uint32_t v = q; v < q + 6; ++v) {
+          for (int i = 0; i < 3; ++i) c[i] += LoadFloat(base, g.pending_vertices + v * d.layout.stride + 4 * i) / 6.0f;
+        }
+        if (!split_screen::NearHiddenFlightInView(c[0], c[1], c[2], kFlightGlowReach)) continue;
+        for (uint32_t v = q; v < q + 6; ++v) {
           std::memset(GuestPtr(base, g.pending_vertices + v * d.layout.stride + d.layout.colour), 0, 4);
         }
       }

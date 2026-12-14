@@ -21,6 +21,7 @@
 // =============================================================================
 
 #include "split_screen.h"
+#include "../guest_memory.h"
 
 #include <cmath>
 #include <chrono>
@@ -679,16 +680,63 @@ namespace split_screen {
 namespace {
 // Before view `v`'s world draw: every mojo flying in ANOTHER player's view
 // shrunk to nothing (3x3 saved in `saved`); after it: put back.
+// THE GLOW TOO (2026-12-14, playtest: player 2 riding player 1 as a mask,
+// player 1 picks up mojo: in player 2's half a pink glow flew off toward a
+// spot that meant nothing there). Shrinking the 3x3 hid the mojo's mesh only.
+// For another player's view two more things are hidden now:
+//   * the mojo's whole drawn object: it is drawn through its
+//     CStatePropBehaviour (vtable 0x82033BAC; found with the console on a
+//     spawned c_mojoXL: CCollectableBehaviour, CPhysicsBehaviour,
+//     CIntersectionBehaviour, CStatePropBehaviour in the actor), whose +0x50
+//     is its CRenderObject3D; the zone draw's cull test sees an empty box for
+//     it (CulledInThisView, asked by state_prop_bounds.cpp's hook);
+//   * its GLOW: a ribbon of additive quads (simple material, palettized,
+//     one batch for all flying mojo, vertices in CAMERA space), drawn apart
+//     from the mojo. Found by leaving out player 2's draws in ranges until
+//     the glow went (the batch's quads sat 0.15-0.2 units from the mojo);
+//     the recorder (native/recorder.cpp OnEndPrims) zeroes the colour of
+//     each such quad near a mojo hidden in that view (NearHiddenFlightInView).
+// Ruled out on the way (each tested): moving the mojo's matrix away, point
+// lights (none), particles, the ice's refraction copy, depth of field,
+// leftover pixels of the first view, the shadow pass.
+// In another player's view a collected mojo just vanishes, like a remote
+// player's pickup online; the collector's own view keeps the whole flight.
 struct HiddenFlight {
   uint32_t matrix;
   float m[9];
 };
+std::vector<uint32_t> g_culled_drawables;  // this view's draw: flying mojo of other players
+std::vector<uint32_t> g_culled_positions;  // their world positions (matrix +48: x y z), for their glow
+float g_view_camera[9] = {};  // the drawing view's camera: position, forward, up (for NearHiddenFlightInView)
+constexpr uint32_t kStatePropBehaviourVtable = 0x82033BAC;
+constexpr uint32_t kBehaviourDrawable = 0x50;
+// The actor's CStatePropBehaviour's drawable, or 0. The behaviour pointers
+// sit among the actor's first words (+0xF4.. in a c_mojoXL): scanned, every
+// pointer checked readable first.
+uint32_t FlightDrawableOf(uint32_t actor) {
+  if (!guest_memory::Readable(actor, 0x140)) return 0;
+  for (uint32_t off = 0; off < 0x140; off += 4) {
+    const uint32_t b = Read32(actor + off);
+    if (b < 0x40000000u || !guest_memory::Readable(b, kBehaviourDrawable + 4)) continue;
+    if (Read32(b) != kStatePropBehaviourVtable) continue;
+    const uint32_t d = Read32(b + kBehaviourDrawable);
+    return d >= 0x40000000u ? d : 0;
+  }
+  return 0;
+}
 void HideOthersFlights(int player, std::vector<HiddenFlight>& saved) {
   saved.clear();
+  g_culled_drawables.clear();
+  g_culled_positions.clear();
+  const CameraOf& cam = g_cameras[CameraSourceOf(player)];
+  if (!cam.valid) return;  // (no camera to place their glow with: leave them)
+  for (int i = 0; i < 9; ++i) g_view_camera[i] = cam.view[i];
   for (const Flight& f : g_flights) {
     if (f.frame != g_render_frame || f.player == player) continue;
+    if (const uint32_t d = FlightDrawableOf(f.actor)) g_culled_drawables.push_back(d);
     const uint32_t matrix = Read32(f.actor + 44);
     if (matrix < 0x40000000u) continue;
+    g_culled_positions.push_back(matrix + 48);
     HiddenFlight h{matrix, {}};
     for (uint32_t row = 0; row < 3; ++row) {
       for (uint32_t col = 0; col < 3; ++col) {
@@ -700,6 +748,8 @@ void HideOthersFlights(int player, std::vector<HiddenFlight>& saved) {
   }
 }
 void ShowFlights(const std::vector<HiddenFlight>& saved) {
+  g_culled_drawables.clear();
+  g_culled_positions.clear();
   for (const HiddenFlight& h : saved) {
     for (uint32_t row = 0; row < 3; ++row) {
       for (uint32_t col = 0; col < 3; ++col) WriteFloat(h.matrix + 16 * row + 4 * col, h.m[3 * row + col]);
@@ -707,6 +757,37 @@ void ShowFlights(const std::vector<HiddenFlight>& saved) {
   }
 }
 }  // namespace
+}  // namespace split_screen
+
+namespace split_screen {
+bool HidingFlights() { return !g_culled_positions.empty(); }
+bool NearHiddenFlightInView(float x, float y, float z, float reach) {
+  // (x, y, z) is in the drawing view's CAMERA space (particles: z = ahead,
+  // y = up, x = sideways; the side's sign is not assumed: both tried). Each
+  // hidden mojo is brought there with the view camera's position, forward
+  // and up (g_view_camera, set with the list).
+  const float* c = g_view_camera;
+  const float right[3] = {c[4] * c[8] - c[5] * c[7], c[5] * c[6] - c[3] * c[8], c[3] * c[7] - c[4] * c[6]};
+  for (const uint32_t at : g_culled_positions) {
+    const float d[3] = {ReadFloat(at) - c[0], ReadFloat(at + 4) - c[1], ReadFloat(at + 8) - c[2]};
+    const float fz = d[0] * c[3] + d[1] * c[4] + d[2] * c[5];
+    const float fy = d[0] * c[6] + d[1] * c[7] + d[2] * c[8];
+    const float fx = d[0] * right[0] + d[1] * right[1] + d[2] * right[2];
+    float best = 1e30f;  // the side and up axes' signs are not assumed: all four tried
+    for (const float sx : {1.0f, -1.0f}) {
+      for (const float sy : {1.0f, -1.0f}) {
+        const float dx = x - sx * fx, dy = y - sy * fy, dz = z - fz;
+        best = std::min(best, dx * dx + dy * dy + dz * dz);
+      }
+    }
+    if (best < reach * reach) return true;
+  }
+  return false;
+}
+bool CulledInThisView(uint32_t drawable) {
+  return !g_culled_drawables.empty() &&
+         std::find(g_culled_drawables.begin(), g_culled_drawables.end(), drawable) != g_culled_drawables.end();
+}
 }  // namespace split_screen
 
 // CRenderManager::Render (r3 = the manager, f1 = the time step).
@@ -831,7 +912,11 @@ extern "C" REX_FUNC(sub_822B37D0) {
         WriteFloat(g_settings + 4, float(2.0 * std::atan(widen * std::tan(0.5 * double(fov)))));
       }
     }
-    more_players::HideOtherUndergroundViewers(players[v]);  // a dig shows only in its digger's view
+    // A dig shows only in its digger's view. A MASK's view is its host's
+    // (2026-12-14 playtest: player 2 riding player 1 as a mask saw no dig
+    // circle while player 1 dug; out of the mask = a digger of their own =
+    // it showed): asked as the camera's player, not the view's.
+    more_players::HideOtherUndergroundViewers(cam_player);
     __imp__sub_822B37D0(ctx, base);
     more_players::ShowUndergroundViewersAgain();
     // THE JACKING METERS (2026-11-22, playtest: the stars over a stunned
@@ -1860,7 +1945,7 @@ extern "C" REX_FUNC(sub_822B4B08) {
         BuriedFade& f = BuriedOf(pairs[i]);
         if (f.known[w]) std::memcpy(Guest(pairs[i]), &f.pair[w], 8);
       }
-      more_players::UndergroundViewersForFadeRun(w);
+      more_players::UndergroundViewersForFadeRun(CameraSourceOf(w));  // a mask: its host's (as the draw)
     }
     for (const uint32_t z : zone_list) {  // this view's remembered point (its own camera cuts only)
       ZonePoints& pts = PointsOf(z);

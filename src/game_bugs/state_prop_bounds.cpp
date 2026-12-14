@@ -78,6 +78,7 @@
 #include <rex/system/xmemory.h>
 
 #include "guest_memory.h"
+#include "players/split_screen.h"
 
 REXCVAR_DEFINE_BOOL(fix_state_prop_bounds, true, "CrashMoM",
                     "A prop that changes shape while off camera (a frozen pool) gets its visibility bounds "
@@ -222,8 +223,15 @@ extern "C" REX_FUNC(sub_8218C820) {
 // waiting to be drawn in its new shape gets a copy at least 2 x kWideRadius
 // across; the object's own box (read by the fade, see the header) is untouched.
 void CrashMomStatePropCullBox(PPCRegister& r31, PPCRegister& r1) {
-  if (!REXCVAR_GET(fix_state_prop_bounds) || g_seen.empty()) return;
   uint8_t* base = rex::system::kernel_memory()->TranslateVirtual<uint8_t*>(0);
+  // SPLIT SCREEN: another player's flying mojo, not in this view (players/
+  // split_screen.cpp "THE GLOW TOO"): an empty box far below the world =
+  // the frustum test fails = the whole object (mesh, glow) skipped here.
+  if (split_screen::CulledInThisView(r31.u32)) {
+    for (int i = 0; i < 6; ++i) StoreF(base, r1.u32 + 80 + 4 * i, i % 3 == 1 ? -100000.0f : 0.0f);
+    return;
+  }
+  if (!REXCVAR_GET(fix_state_prop_bounds) || g_seen.empty()) return;
   const uint32_t render = r31.u32;
   if (!guest_memory::Readable(render + kDrawableProp, 4)) return;
   const auto it = g_seen.find(Load32(base, render + kDrawableProp));

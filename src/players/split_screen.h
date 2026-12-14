@@ -20,6 +20,8 @@
 
 #pragma once
 
+#include <cstdint>
+
 namespace split_screen {
 
 // Is the game drawing a view other than the first one right now? (The free
@@ -120,6 +122,16 @@ bool On();
 // While the world is drawn for one player's view (split screen): that player
 // (0-3), else -1. Game main thread. (Floating buttons: input/prompt_icons.cpp.)
 int DrawingPlayer();
+// While a view is drawn: is this CRenderObject3D another player's flying
+// mojo (collected, on its way to THEIR portrait)? Then the zone draw culls
+// it for this view (game_bugs/state_prop_bounds.cpp's cull-box hook).
+bool CulledInThisView(uint32_t drawable);
+// Is a view being drawn with another player's flying mojo hidden in it?
+bool HidingFlights();
+// ...and is the drawing view's CAMERA-space point (x, y, z) within `reach`
+// of such a mojo? (Its glow is a batch of additive quads drawn apart from
+// it: native/recorder.cpp hides those quads.)
+bool NearHiddenFlightInView(float x, float y, float z, float reach);
 // The height player p's camera follows (their own interest's answer y) with
 // the solo camera's jump hold, for players the game's hold doesn't serve
 // (not the focus). coop_camera.cpp, during p's own camera run.
