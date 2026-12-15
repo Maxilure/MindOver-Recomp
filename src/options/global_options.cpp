@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <string>
 
 #include <rex/cvar.h>
 #include <rex/logging.h>
@@ -30,7 +31,7 @@ REXCVAR_DEFINE_INT32(volume_sfx, 3, "CrashMoM",
 // MOVIES (2026-11-13, playtest: the Bink movies ignored every volume): the
 // same 3 of 5 stars as the others, so a movie isn't louder than the game.
 REXCVAR_DEFINE_INT32(volume_movies, 3, "CrashMoM",
-                     "Movie volume in stars, 0-5 (the Bink movies; Options -> Audio)")
+                     "UNUSED since 2026-12-15 (movies follow Music and Dialogue); kept so old settings files still load")
     .range(0, 5);
 REXCVAR_DEFINE_BOOL(invert_axis_player1, false, "CrashMoM",
                     "Player 1: up and down flipped when aiming the reticle (Options -> Controls)");
@@ -124,9 +125,9 @@ const char* InvertAxisFlag(int slot) {
 // Found by reading PlayerBink's vtable (tools/rtti_vtables.py) + xexdis.
 //
 // The port: a handler on slot 11 (the renderer interceptor already wraps
-// every PlayerBink method: pddi/functions.inc) scales f1 by sqrt(stars x
-// 0.2), so the sound itself (f1 squared) ends at stars x 0.2 of the
-// original, the same share as a bus at that many stars. The last player and
+// every PlayerBink method: pddi/functions.inc). Until 2026-12-15 it scaled
+// f1 by sqrt(Movies stars x 0.2); now it sets each track itself (MOVIE AUDIO
+// SPLIT BY TRACK, below). The last player and
 // the game's own f1 are kept, so a change in Options reaches a movie that is
 // playing (ApplyVolumes calls slot 11 again); the close (slot 8 sub_82428FA8:
 // BinkClose, +0x1C = 0) forgets it.
@@ -135,27 +136,58 @@ namespace {
 uint32_t g_movie_player = 0;  // the PlayerBink with a movie open (game thread)
 double g_movie_volume = 1.0;  // the game's own f1 for it
 
-double MovieScale() { return std::sqrt(std::clamp(Stars(Volume::kMovies), 0, 5) * 0.2); }
+// MOVIE AUDIO SPLIT BY TRACK (2026-12-15, a player's request: "if a movie
+// has music, the Music option covers it too, dialogue and such"). Every
+// movie has 4 audio tracks (language.cpp, "Movies: dialogue in the VOICE
+// language"): ids 0 / 2 / 3 = the surround mix of music AND sound effects
+// (front, LFE, back: one premixed bed, music and effects can't be told
+// apart) and ONE dialogue track (1 = English, 4-13 the other languages).
+// So: the dialogue track follows the Dialogue stars, the others the Music
+// stars. The Movies row (volume_movies) is gone from Options; the flag stays
+// defined but is no longer read.
+bool IsDialogueTrack(uint32_t id) { return id == 1 || (id >= 4 && id <= 13); }
+double TrackShare(uint32_t id) {
+  return std::clamp(Stars(IsDialogueTrack(id) ? Volume::kDialogue : Volume::kMusic), 0, 5) * 0.2;
+}
 
-void OnMovieSetVolume(PPCContext& ctx, uint8_t* base, PPCFunc* original) {
-  g_movie_player = ctx.r3.u32;
+// PlayerBink::SetVolume (sub_82428908) REPLACED (read with xexdis): keep f1
+// at +32; with a Bink handle at +0x1C, for each track id (+0xD8 count, ids
+// from +0xDC) BinkSetVolume(handle, id, int(f1 * f1 * 65536)) (sub_824BE190;
+// 65536 = the float at 0x82016088). Ours: the same, times the track's share
+// (the sound itself ends at stars x 0.2 of the original, like a bus).
+extern "C" REX_FUNC(sub_824BE190);  // BinkSetVolume(r3 handle, r4 track, r5 volume)
+void OnMovieSetVolume(PPCContext& ctx, uint8_t* base, PPCFunc* /*original: replaced*/) {
+  const uint32_t player = ctx.r3.u32;
+  g_movie_player = player;
   g_movie_volume = ctx.f1.f64;
-  ctx.f1.f64 = g_movie_volume * MovieScale();
-  // (The movie screen calls it EVERY FRAME while a movie plays, 0.9 in the
-  // boot movies, measured: logged only when what Bink gets changes.)
-  static double s_logged = -1;
-  if (ctx.f1.f64 != s_logged) {
-    s_logged = ctx.f1.f64;
-    REXLOG_INFO("Movies: volume {:.3f} (the game's {:.3f}, {} stars)", ctx.f1.f64, g_movie_volume,
-                Stars(Volume::kMovies));
-  }
-  original(ctx, base);
-  // The player keeps what it was given (+32): its own value back, so the
-  // next open doesn't scale an already scaled volume.
   const float own = float(g_movie_volume);
   uint32_t bits;
   std::memcpy(&bits, &own, 4);
-  Store32(base, g_movie_player + 32, bits);
+  Store32(base, player + 32, bits);  // what the original keeps (+32)
+  const uint32_t handle = Load32(base, player + 0x1C);
+  if (!handle) return;
+  const uint32_t count = std::min<uint32_t>(Load32(base, player + 0xD8), 16);
+  const float loud = float(own * own) * 65536.0f;  // the original's fmuls x2
+  const PPCContext saved = ctx;
+  std::string tracks;
+  for (uint32_t i = 0; i < count; ++i) {
+    const uint32_t id = Load32(base, player + 0xDC + 4 * i);
+    const int32_t volume = int32_t(double(loud) * TrackShare(id));
+    ctx.r3.u64 = handle;
+    ctx.r4.u64 = id;
+    ctx.r5.u64 = uint64_t(int64_t(volume));
+    sub_824BE190(ctx, base);
+    ctx = saved;
+    tracks += fmt::format("{}{}={}", i ? " " : "", id, volume);
+  }
+  // (The movie screen calls it EVERY FRAME while a movie plays, 0.9 in the
+  // boot movies, measured: logged only when what Bink gets changes.)
+  static std::string s_logged;
+  if (tracks != s_logged) {
+    s_logged = tracks;
+    REXLOG_INFO("Movies: track volumes {} (the game's {:.3f}; music {} / dialogue {} stars)", tracks, own,
+                Stars(Volume::kMusic), Stars(Volume::kDialogue));
+  }
 }
 void OnMovieClose(PPCContext& ctx, uint8_t* base, PPCFunc* original) {
   if (ctx.r3.u32 == g_movie_player) g_movie_player = 0;

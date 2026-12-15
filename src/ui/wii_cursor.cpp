@@ -3,6 +3,7 @@
 // =============================================================================
 #include "wii_cursor.h"
 #include "../native/widescreen.h"
+#include "../players/split_screen.h"
 
 #include <algorithm>
 #include <atomic>
@@ -126,6 +127,13 @@ std::atomic<int> g_keyboard_socket{0};
 // it at all, and whether a menu is up (the menu size, not the distance's).
 std::atomic<bool> g_show{false};
 std::atomic<bool> g_in_menu{true};
+// SPLIT SCREEN (2026-12-15, playtest: aiming the cursor at mojo "doesn't work
+// well"): in play the cursor stays inside the keyboard player's own view
+// (0..1 of the game's screen, y down; written each frame end, game thread),
+// the spot their reticle and the mojo pull use (split_screen::PointerInView).
+// Menus: free over the whole screen, like without split screen.
+std::atomic<bool> g_view_held{false};
+std::atomic<float> g_view_x0{0}, g_view_y0{0}, g_view_x1{1}, g_view_y1{1};
 // An ImGui window of ours (F5 cheats...) wants the mouse: the system pointer
 // stays itself there (written by the overlay, UI thread).
 std::atomic<bool> g_imgui_mouse{false};
@@ -263,6 +271,12 @@ void OnFrameEnd(void*) {
     if (socket < 0 || !more_players::InPlay()) socket = 0;
   }
   g_keyboard_socket.store(socket);
+  {
+    float x0 = 0, y0 = 0, x1 = 1, y1 = 1;
+    const bool held = !g_in_menu.load() && split_screen::On() && split_screen::ViewOfPlayer(socket, x0, y0, x1, y1);
+    g_view_x0.store(x0), g_view_y0.store(y0), g_view_x1.store(x1), g_view_y1.store(y1);
+    g_view_held.store(held);
+  }
   // The system pointer's rule (keyboard_mouse.h SetPointerRule): shown while
   // an ImGui window of ours is open, hidden in play (whatever Mouse Aiming
   // says: Off had it back with every move), and hidden in a menu the mouse
@@ -391,6 +405,14 @@ class CursorDialog : public rex::ui::ImGuiDialog {
     if (window_w <= 0 || window_h <= 0) return;
     const widescreen::Rect game = widescreen::Game(window_w, window_h);
     const float unit = game.h / 720.0f;
+    if (!g_in_menu.load() && g_view_held.load()) {  // split screen, in play: held in its view (above)
+      // by the pointer's movement, the same spot the reticle uses (no sticky
+      // edges: split_screen.h HoldInView)
+      float hx = px, hy = py;
+      split_screen::HoldInView(g_keyboard_socket.load(), g_view_x0.load(), g_view_y0.load(), g_view_x1.load(),
+                               g_view_y1.load(), px, py, hx, hy);
+      px = hx, py = hy;
+    }
     const ImVec2 at(game.x + px * game.w, game.y + py * game.h);
 
     // THE SIZE (above): from the pointed spot's distance while the game's
@@ -605,7 +627,12 @@ void KeepSpotSane(uint8_t* base, uint32_t result) {
 extern "C" REX_FUNC(sub_8224C6C0) {
   const bool cursor = uint32_t(ctx.lr) == 0x82140124;
   const uint32_t query = ctx.r5.u32, cursor_result = ctx.r6.u32;
-  __imp__sub_8224C6C0(ctx, base);
+  {
+    // Split screen: the ray goes through the keyboard player's own view
+    // camera and lens (split_screen::AimCamera), like their reticle's aim.
+    split_screen::AimCamera aim(base, cursor ? wii_cursor::g_keyboard_socket.load() : -1);
+    __imp__sub_8224C6C0(ctx, base);
+  }
   if (!cursor) return;
   KeepSpotSane(base, cursor_result);  // before the Update places its vacuum there
   const bool hit = (ctx.r3.u32 & 0xFF) != 0;

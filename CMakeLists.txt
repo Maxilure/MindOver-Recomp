@@ -51,6 +51,7 @@ set(CRASHMOM_SOURCES
     src/fixed_step.cpp           # --fixed_step=N / console `clock`: every frame exactly 1/N s (exact replays)
     src/audio_trace.cpp          # --debug_audio_trace: logs every sound the game asks for, by name
     src/debug/sound_stop_trace.cpp  # --debug_sound_stop_trace: who starts / stops each sound
+    src/debug/ghost_watch.cpp  # who shows a not-joined player's hidden Crash (players 3-4 on shoulders)
     src/debug/damage_trace.cpp  # --debug_damage_trace: why a hit broke (or did not break) an object
     src/subtitles/voice_trace.cpp  # --debug_subtitle_trace: when each voice line really plays (findings/63)
     src/subtitles/subtitles.cpp  # --subtitles: the spoken lines as text over the picture (findings/63)

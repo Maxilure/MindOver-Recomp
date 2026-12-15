@@ -276,3 +276,22 @@ playing movie at once (slot 11 is called again for the last player, unless
 it was closed). Log: "Movies: volume 0.697 (the game's 0.900, 3 stars)" when
 the value changes. Checked by the log on the boot movies; the loudness itself
 by ear.
+
+## 9. Movie audio split by track (2026-12-15)
+
+The Movies volume row is gone: a movie's sound now follows the game's own
+sliders. Every movie has four audio tracks (found for the voice-language work,
+findings/49): ids 0 / 2 / 3 are the surround mix (front, LFE, back) holding the
+music AND the sound effects premixed, and one dialogue track (1 = English,
+4-13 the other languages). Music and effects share those tracks, so they can't
+be set apart; the split is Music stars -> tracks 0 / 2 / 3, Dialogue stars ->
+the dialogue track.
+
+`PlayerBink::SetVolume` (`sub_82428908`) is replaced by the handler from
+section 8: it keeps the game's f1 at +32 like the original, then for each id in
+the track list (+0xD8 count, +0xDC ids) calls `BinkSetVolume` (`sub_824BE190`,
+r3 = handle +0x1C, r4 = track, r5 = volume) with the original's
+`int(f1 * f1 * 65536)` (65536 = the float at 0x82016088) times that track's
+share (stars x 0.2). The log line "Movies: track volumes" lists id=volume per
+track when they change. `volume_movies` stays defined (old settings files still
+load) but is no longer read.

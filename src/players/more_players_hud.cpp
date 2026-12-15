@@ -41,6 +41,7 @@
 //      computed from player 1's base y and the measured shape of the HUD
 //      (section "Layout"), not hand-tuned offsets.
 // =============================================================================
+#include "../debug/ghost_watch.h"
 #include "more_players_hud.h"
 #include "outfits.h"
 #include "../ui/hud_hide.h"
@@ -498,7 +499,20 @@ void FollowCounterWidth(PPCContext& ctx, uint8_t* base);   // below (counter pro
 // switch in play): every display's base x moves by the corner shift. The
 // display draws everything from +252 each frame (bars, portrait, icons, the
 // combo meter beside it: sub_8225D798 reads it too).
-void FollowCanvasWidth(uint32_t controller) {
+// THE TEXTS TOO (2026-12-15, playtest: after 4:3 -> 16:9 the mojo count
+// stood beside the portrait instead of under it): the display's texts on the
+// page InGame (multiplier +36, its effect +48, mojo count +84) are placed ONCE
+// by its set-up into their POSITION (+92 x, in HUD units x the constant at
+// 0x8204701C; more_players_hud's set-up wrapper below explains why the
+// position, not the matrix): moved by the same shift. The count is shown at
+// 0.9 around its centre (a scale in its matrix, set by the set-up around the
+// OLD place): redone around the new one, as the set-up does it.
+extern "C" REX_FUNC(__imp__sub_82370A58);  // Scrooby element: transform matrix = identity
+extern "C" REX_FUNC(__imp__sub_82371198);  // Scrooby element: scale f1 around its centre
+constexpr uint32_t kTextX = 92;
+constexpr uint32_t kTextUnits = 0x8204701C;     // (kHudUnitScale below)
+constexpr uint32_t kCountRestSize = 0x8201F594;  // (kCountRestScale below)
+void FollowCanvasWidth(PPCContext& ctx, uint8_t* base, uint32_t controller) {
   const auto it = g_corner_width.find(controller);
   if (it == g_corner_width.end()) return;
   const float now = CanvasWidth();
@@ -509,7 +523,21 @@ void FollowCanvasWidth(uint32_t controller) {
   for (uint32_t d : displays) {
     if (!d) continue;
     const float x = ReadFloat(d + kDisplayX);
-    WriteFloat(d + kDisplayX, x + CornerShift(x, it->second, now));
+    const float shift = CornerShift(x, it->second, now);
+    WriteFloat(d + kDisplayX, x + shift);
+    for (const uint32_t field : {36u, 48u, 84u}) {
+      const uint32_t element = Read32(d + field);
+      if (!element) continue;
+      WriteFloat(element + kTextX, ReadFloat(element + kTextX) + shift * ReadFloat(kTextUnits));
+    }
+    if (const uint32_t count = Read32(d + 84)) {
+      CallGame(__imp__sub_82370A58, ctx, base, count);
+      const PPCContext saved = ctx;
+      ctx.r3.u64 = count;
+      ctx.f1.f64 = ReadFloat(kCountRestSize);
+      __imp__sub_82371198(ctx, base);
+      ctx = saved;
+    }
   }
   REXLOG_INFO("More players: HUD corners moved for a canvas {:.1f} -> {:.1f} units wide",
               it->second, now);
@@ -518,13 +546,14 @@ void FollowCanvasWidth(uint32_t controller) {
 extern "C" REX_FUNC(sub_8226A998) {
   // (every frame in play, HUD hidden or not: not a HUD job, just a per-frame spot)
   more_players::ReparkHiddenCrashes(ctx, base);
+  ghost_watch::Tick();  // debug: a not-joined player's Crash shown (debug/ghost_watch.cpp)
   more_players::SpawnHeldPlayers(ctx, base);  // players 3-4 who got a controller mid-level
   more_players::DigWhenSplitEnds(ctx, base);  // split screen off while someone digs: original rule
   players_setup::PollJoinsInPlay(ctx, base);  // any button on a free controller = a player (players_setup.h)
   hud_hide::Frame(ctx, base);  // the HUD pages hidden with it (ui/hud_hide.h)
   if (cheats::HudHidden()) return;
   const uint32_t controller = ctx.r3.u32;
-  FollowCanvasWidth(controller);
+  FollowCanvasWidth(ctx, base, controller);
   FollowCounterWidth(ctx, base);
   __imp__sub_8226A998(ctx, base);
   if (auto* extra = ExtraOf(controller)) {

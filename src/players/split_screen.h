@@ -145,6 +145,47 @@ bool CameraDirectionOf(int p, float out[3]);
 // half of their picture's width, bands (top / bottom halves, three players'
 // wide view) the middle half of its height); false = no limit (quarters). (input/mouse_reticle.cpp)
 bool ReticleRange(int player, float& x_min, float& x_max, float& y_min, float& y_max);
+// THE MOUSE IN A PLAYER'S VIEW (2026-12-15, playtest: in split screen the
+// mask's / TK's reticle didn't follow the mouse and the cursor's mojo pull
+// missed). The mouse spot (0..1 across the game's screen, y down) inside
+// `player`'s view, held to its edges: `screen_*` = that spot on the screen
+// (where the cursor is drawn), `pic_*` = the same spot on the player's own
+// picture (0..1, what the game's canvas and rays use: a side-by-side half
+// shows the middle half of its picture's width, a band the middle half of
+// its height, a quarter all of it). False = the player has no view. Game thread.
+bool PointerInView(int player, float px, float py, float& pic_x, float& pic_y, float& screen_x,
+                   float& screen_y);
+// THE MOUSE HELD IN A VIEW BY ITS MOVEMENT (2026-12-15, playtest: "at the
+// edges of the other player's screen the cursor gets stuck, I can't pull it
+// back unless quick"): the system pointer is free over the whole window, so
+// clamping its absolute spot to the view left it running on unseen into the
+// other view; coming back, all that overshoot had to be undone first. Now
+// the held spot moves by the pointer's MOVEMENT since the last call and is
+// clamped to the view (x0..x1, y0..y1 of the screen, 0..1, y down): pulling
+// back answers at once. Starts at (and re-syncs to) the pointer's own spot
+// after 0.5 s without a call or when the view changes. Any thread (the game
+// thread's reticle and the overlay's cursor share it: each applies the
+// movement since the last call by either).
+void HoldInView(int player, float x0, float y0, float x1, float y1, float px, float py, float& hx,
+                float& hy);
+// THE AIM THROUGH A PLAYER'S OWN CAMERA (same playtest: "aiming is slightly
+// off"): while one lives, the game's render camera is `player`'s view
+// camera AND LENS (the halves' wider one, split_screen_wider_view, and their
+// own volume's field of view), the way their view is drawn; put back after.
+// The mask's aim (sub_822AC668) and the cursor's ray (ui/wii_cursor.cpp)
+// unproject the reticle's spot with it. Does nothing outside split screen.
+class AimCamera {
+ public:
+  AimCamera(uint8_t* base, int player);
+  ~AimCamera();
+  bool swapped() const { return camera_ != 0; }
+
+ private:
+  uint8_t* base_ = nullptr;
+  uint32_t camera_ = 0;
+  uint8_t saved_[252 - 208] = {};  // +208..+251: rebuilt flag + position / direction / up
+  uint32_t saved_fov_ = 0;         // +16
+};
 // While the volume camera runs for one player (split screen: once per
 // player per frame), that player (0-3), else -1. Every player's camera
 // interest then answers that player's position (players/coop_camera.cpp).

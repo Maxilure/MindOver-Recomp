@@ -80,6 +80,16 @@ float Wide();
 // (corners, the announcement) move by its change when 4:3 <-> 16:9 flips in
 // play (players/more_players_hud.cpp, ui/hud_scale.cpp). Game thread.
 float GameCanvasWidth();
+// THE MOUSE ON THE CANVAS (2026-12-15, playtest: "reticle aiming is off,
+// very noticeable in 4:3 even solo"): a spot across the game's screen
+// (0..1, the mouse's coordinates, Game() below) in 640 x 480 canvas units.
+// The canvas is centred on x 320 and shows GameCanvasWidth() of it across
+// the game's screen: 853.3 at 16:9 (x = (1280 px - 160) / 1.5, the mapping
+// every mouse user hard-coded until then), 640 in the game's 4:3 mode,
+// where the old mapping put the reticle up to 107 units off at the edges.
+// y: 0 at the bottom, 480 at the top, in both. Game thread (reads xnDisplay).
+inline float CanvasX(float px) { return 320.0f + (px - 0.5f) * GameCanvasWidth(); }
+inline float CanvasY(float py) { return (1.0f - py) * 480.0f; }
 
 // WHERE THE PICTURE IS in a window of `window_w` x `window_h` pixels: the
 // presenter fits it whole and centred (bars at the sides or top / bottom).

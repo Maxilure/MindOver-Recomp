@@ -2212,6 +2212,17 @@ registers = ["f8"]
 # The same minimum in the physics' "move by" message handler sub_8217E6B0 (adds a path step to the
 # position): f7 = (game speed)^2 x 1.6667e-05 vs the squared step f6. r31 = the CPhysicsBehaviour.
 # Verified with xexdis 0x8217E6B0-0x8217E788: f7 only feeds this compare.
+# WALL CLIMBING ABOVE ~250 FPS (src/ground_physics.cpp CrashMomClimbMinimumStep, docs/findings/22
+# s.13, 2026-12-15): CControllerWallClimbBehaviour's Update sub_821160C8 drops a vertical step
+# |step y| < 0.01 (f13, constant 0x8202833C; f4 = |step y|) = 0.3 units/s at 30 fps, but a whole
+# 5 units/s climb at 500 fps. The hook scales f13 by frame time x 30 below 1/30 s. Verified with
+# xexdis 0x821163DC-0x82116460: f13 loaded at 0x821163FC, read only by this fcmpu, overwritten at
+# 0x82116454.
+[[entrypoint.midasm_hook]]
+address = 0x82116438
+name = "CrashMomClimbMinimumStep"
+registers = ["f13"]
+
 [[entrypoint.midasm_hook]]
 address = 0x8217E72C
 name = "CrashMomMoveByMinimum"

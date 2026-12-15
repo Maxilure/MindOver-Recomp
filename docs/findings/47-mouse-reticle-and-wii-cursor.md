@@ -328,3 +328,49 @@ nobody sees picks nothing up. The log says `Wii cursor: mojo pull paused` /
 at the first mouse move, paused 1.4 s after it stopped, on again with the
 next move, paused at the cheat Kill, on with the first move after the
 respawn.
+
+## 11. The mouse on the canvas in 4:3 and in split screen (2026-12-15)
+
+A playtest: the reticle and the cursor's aim were off in the game's own 4:3
+mode even alone, and in split screen the mask's / TK's reticle didn't follow
+the mouse, the mojo pull missed, and aiming was "slightly off".
+
+**4:3.** Every mouse user (reticle, menus, house screens) turned the mouse's
+0..1 spot into canvas units with the 16:9 numbers, `(x * 1280 - 160) / 1.5`:
+853 canvas units across the screen. In the game's 4:3 mode (xnDisplay +1656
+bit 0x40 off) the canvas shows 640 across, so the spot drifted up to 107
+units at the screen's edges. Now one helper, `widescreen::CanvasX` =
+`320 + (x - 0.5) * GameCanvasWidth()` (the game's own answer, 853.3 or 640),
+read on the game thread. Checked by console in 4:3: the canvas width reads 640
+and a hover at a row's left end selects it.
+
+**Split screen.** A side-by-side half shows the middle half of its picture's
+width (a band the middle half of its height, a quarter all of it). The mouse
+was read over the whole screen, so player 1's reticle sat a quarter-screen
+off and stopped at the view's limit. `split_screen::PointerInView` maps the
+mouse into the player's own view (held at its edges) and onto their picture;
+the reticle follows that, the Wii cursor is drawn held inside player 1's view
+in play (free in menus). The reticle's limit (`ReticleRange`) is in the same
+canvas units now (it used the 16:9 numbers: in 4:3 a left half's reticle could
+reach 54 units past its view) and keeps 12 units inside, so the reticle's
+picture stays in its own view.
+
+**The aim's lens.** The halves are drawn with a wider lens
+(`split_screen_wider_view`, 1.5 x tan of half the field of view) and each
+view's own volume field of view, but the mask's aim (`sub_822AC668`) and the
+cursor's ray (`sub_8224C6C0`) unprojected the reticle's spot with the game's
+lens. `split_screen::AimCamera` puts the player's view camera AND that lens
+(camera +16) in for the call and restores both after.
+
+**No sticky edges** (a later playtest: "at the edges of the other player's
+screen the cursor gets stuck, I can't pull it back unless quick"). The
+system pointer is free over the whole window, so holding its ABSOLUTE spot
+at the view's edge let it run on unseen into the other view; on the way
+back all of that overshoot had to be undone before the reticle moved.
+`split_screen::HoldInView` now moves a held spot by the pointer's MOVEMENT
+since the last call, clamped to the view; it starts at (and re-syncs to) the
+pointer's own spot after 0.5 s without a call or when the view changes. The
+reticle (`PointerInView`) and the Wii cursor's overlay share it. Checked by
+console (top and bottom, player 1 a mask): the mouse pushed deep into player
+2's view held the reticle at the view's edge (canvas y 132); moving it back
+up by a tenth of the screen moved the reticle at once (168, then 216).

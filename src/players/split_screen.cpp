@@ -30,6 +30,7 @@
 #include <cstring>
 #include <unordered_map>
 #include <vector>
+#include <mutex>
 
 #include <rex/cvar.h>
 #include <rex/logging.h>
@@ -41,6 +42,7 @@
 #include "../data/fight_tree.h"
 #include "../input/prompt_icons.h"
 #include "../native/recorder.h"
+#include "../native/widescreen.h"
 #include "more_players.h"
 #include "../system/game_memory.h"
 #include "../system/guest_pool.h"
@@ -2402,13 +2404,29 @@ float HoldJumpHeight(int p, float y) {
     case JumpHold::kTakingOff:
       h.held = y;
       h.state = JumpHold::kHolding;
+      h.since = std::chrono::steady_clock::now();
       return y;
-    case JumpHold::kHolding:
+    case JumpHold::kHolding: {
       if (y < h.held) {
         h.state = JumpHold::kFollowing;
         return y;
       }
+      // CLIMBING IS NOT A JUMP (2026-12-15, playtest: "climbing, for player
+      // 1's view the camera follows; for other players' views it stays still
+      // until they are on foot"). Climbing a wall or vine is "not on the
+      // ground" for the whole climb, so the hold above kept the take-off
+      // height. The game's own hold (player 1) starts only on a real jump.
+      // Here: a rise past any jump's or longer in the air than any jump =
+      // not a jump: ease up to follow (0.25 s, as after landing higher).
+      constexpr float kMaxJumpRise = 4.5f;  // units (a double jump peaks ~3-4 above take-off)
+      constexpr float kMaxJumpSeconds = 1.6f;
+      const auto now = std::chrono::steady_clock::now();
+      if (y > h.held + kMaxJumpRise || std::chrono::duration<float>(now - h.since).count() > kMaxJumpSeconds) {
+        h.state = JumpHold::kEasing;
+        h.since = now;
+      }
       return h.held;
+    }
     case JumpHold::kEasing: {
       if (y <= h.held) {
         h.state = JumpHold::kFollowing;
@@ -2484,25 +2502,130 @@ int AimPlayerOf(PPCContext& ctx, uint8_t* base, uint32_t object) {
 }
 }  // namespace
 
+// The part of its own picture a view shows (0..1 of the picture, y down).
+void CropOf(Shape shape, float& cx0, float& cy0, float& cx1, float& cy1) {
+  cx0 = 0.0f, cy0 = 0.0f, cx1 = 1.0f, cy1 = 1.0f;
+  if (shape == Shape::kSideHalf) cx0 = 0.25f, cx1 = 0.75f;
+  if (shape == Shape::kBand) cy0 = 0.25f, cy1 = 0.75f;
+}
+
 bool ReticleRange(int player, float& x_min, float& x_max, float& y_min, float& y_max) {
   float vx0, vy0, vx1, vy1;
   Shape shape = Shape::kQuarter;
-  if (!ViewOfPlayer(player, vx0, vy0, vx1, vy1) || !ShapeOfPlayer(player, shape) || shape == Shape::kQuarter) {
-    return false;
-  }
-  // The canvas is drawn 4:3 in the middle of the 1280 x 720 picture: screen
-  // x = 160 + 1.5 x, screen y = 720 - 1.5 y (findings/30).
-  x_min = 0.0f, x_max = 640.0f, y_min = 0.0f, y_max = 480.0f;
-  if (shape == Shape::kBand) {
-    // A band (top / bottom half, three players' wide view) shows picture y 0.25 .. 0.75 (720 tall).
-    y_min = (720.0f - 0.75f * 720.0f) / 1.5f;
-    y_max = (720.0f - 0.25f * 720.0f) / 1.5f;
-  } else {
-    // A side-by-side half shows picture x 0.25 .. 0.75 (1280 wide).
-    x_min = (0.25f * 1280.0f - 160.0f) / 1.5f;
-    x_max = (0.75f * 1280.0f - 160.0f) / 1.5f;
-  }
+  if (!ViewOfPlayer(player, vx0, vy0, vx1, vy1) || !ShapeOfPlayer(player, shape)) return false;
+  // The view's crop on the canvas (widescreen::CanvasX: 853 units across a
+  // 16:9 picture, 640 across the game's 4:3 one; until 2026-12-15 the 16:9
+  // numbers were written in, so in 4:3 a left half's reticle could go 54
+  // units into the black / the other player's half).
+  float cx0, cy0, cx1, cy1;
+  CropOf(shape, cx0, cy0, cx1, cy1);
+  // KEPT A LITTLE INSIDE (same playtest: other players' reticles reached
+  // slightly into a neighbour's view): the spot is the reticle's CENTRE,
+  // its picture is ~24 canvas units across, so half of it stays in.
+  constexpr float kInset = 12.0f;
+  x_min = std::max(0.0f, widescreen::CanvasX(cx0)) + kInset;
+  x_max = std::min(640.0f, widescreen::CanvasX(cx1)) - kInset;
+  y_min = widescreen::CanvasY(cy1) + kInset;
+  y_max = widescreen::CanvasY(cy0) - kInset;
   return true;
+}
+
+namespace {
+struct HeldPointer {
+  bool valid = false;
+  float x0 = 0, y0 = 0, x1 = 0, y1 = 0;  // the view it's held in
+  float hx = 0, hy = 0;                  // the held spot (screen, 0..1)
+  float last_px = 0, last_py = 0;        // the pointer at the last call
+  std::chrono::steady_clock::time_point last{};
+};
+std::mutex g_held_mutex;
+HeldPointer g_held[4];
+}  // namespace
+
+void HoldInView(int player, float x0, float y0, float x1, float y1, float px, float py, float& hx,
+                float& hy) {
+  hx = std::clamp(px, x0, x1), hy = std::clamp(py, y0, y1);
+  if (player < 0 || player > 3) return;
+  std::lock_guard lock(g_held_mutex);
+  HeldPointer& h = g_held[player];
+  const auto now = std::chrono::steady_clock::now();
+  const bool resync = !h.valid || h.x0 != x0 || h.y0 != y0 || h.x1 != x1 || h.y1 != y1 ||
+                      now - h.last > std::chrono::milliseconds(500);
+  if (resync) {
+    h.valid = true;
+    h.x0 = x0, h.y0 = y0, h.x1 = x1, h.y1 = y1;
+    h.hx = hx, h.hy = hy;
+  } else {
+    h.hx = std::clamp(h.hx + (px - h.last_px), x0, x1);
+    h.hy = std::clamp(h.hy + (py - h.last_py), y0, y1);
+  }
+  h.last_px = px, h.last_py = py;
+  h.last = now;
+  hx = h.hx, hy = h.hy;
+}
+
+bool PointerInView(int player, float px, float py, float& pic_x, float& pic_y, float& screen_x,
+                   float& screen_y) {
+  float vx0, vy0, vx1, vy1;
+  Shape shape = Shape::kQuarter;
+  if (!On() || !ViewOfPlayer(player, vx0, vy0, vx1, vy1) || !ShapeOfPlayer(player, shape)) return false;
+  if (vx1 <= vx0 || vy1 <= vy0) return false;
+  // Held by the pointer's movement (HoldInView: no sticky edges).
+  float hx = px, hy = py;
+  HoldInView(player, vx0, vy0, vx1, vy1, px, py, hx, hy);
+  const float lx = std::clamp((hx - vx0) / (vx1 - vx0), 0.0f, 1.0f);
+  const float ly = std::clamp((hy - vy0) / (vy1 - vy0), 0.0f, 1.0f);
+  screen_x = vx0 + lx * (vx1 - vx0);
+  screen_y = vy0 + ly * (vy1 - vy0);
+  float cx0, cy0, cx1, cy1;
+  CropOf(shape, cx0, cy0, cx1, cy1);
+  pic_x = cx0 + lx * (cx1 - cx0);
+  pic_y = cy0 + ly * (cy1 - cy0);
+  return true;
+}
+
+AimCamera::AimCamera(uint8_t* base, int player) : base_(base) {
+  if (player < 0 || player > 3 || g_view_count < 2) return;
+  float x0, y0, x1, y1;
+  Shape shape = Shape::kQuarter;
+  if (!ViewOfPlayer(player, x0, y0, x1, y1) || !ShapeOfPlayer(player, shape)) return;
+  const uint32_t game = Read32(kGameGlobal);
+  const uint32_t holder = game ? Read32(game + 76) : 0;
+  const uint32_t camera = holder ? Read32(holder + 444) : 0;
+  if (camera < 0x40000000 || Read32(camera) != kVectorCameraVtable) return;
+  const CameraOf& c = g_cameras[CameraSourceOf(player)];
+  if (!c.valid || c.view_frame + 2 < g_camera_frame) return;
+  for (int i = 0; i < 9; ++i) {
+    if (!std::isfinite(c.view[i])) return;
+  }
+  camera_ = camera;
+  std::memcpy(saved_, Guest(camera + kMatricesCurrent), sizeof(saved_));
+  saved_fov_ = Read32(camera + 16);
+  for (int i = 0; i < 9; ++i) WriteFloat(camera + kPosition + 4 * i, c.view[i]);
+  // ITS LENS: the view's own field of view (the camera settings' +4 saved
+  // after its run, THE LENS PER PLAYER) when there is one, widened for the
+  // crops exactly like the view's draw (the world pass above, the mojo
+  // flight's copy). The aim used the game's lens until 2026-12-15: in a
+  // half drawn 1.5x wider, a reticle off the centre aimed past its target.
+  float fov = ReadFloat(camera + 16);
+  if (c.lens_valid) {
+    float own = 0;
+    std::memcpy(&own, &c.lens[0], 4);
+    if (std::isfinite(own) && own > 0.1f && own < 2.8f) fov = own;
+  }
+  const double widen = shape != Shape::kQuarter ? REXCVAR_GET(split_screen_wider_view) : 1.0;
+  if (fov > 0.1f && fov < 2.8f) {
+    WriteFloat(camera + 16, float(2.0 * std::atan(widen * std::tan(0.5 * double(fov)))));
+  }
+  *Guest(camera + kMatricesCurrent) = 0;  // its matrices rebuilt from this view
+}
+
+AimCamera::~AimCamera() {
+  if (!camera_) return;
+  std::memcpy(Guest(camera_ + kMatricesCurrent), saved_, sizeof(saved_));
+  const uint32_t v = saved_fov_;
+  uint8_t* p = Guest(camera_ + 16);
+  p[0] = uint8_t(v >> 24), p[1] = uint8_t(v >> 16), p[2] = uint8_t(v >> 8), p[3] = uint8_t(v);
 }
 
 }  // namespace split_screen
@@ -2531,22 +2654,6 @@ extern "C" REX_FUNC(sub_822AD4D0) {
 extern "C" REX_FUNC(sub_822AC668) {
   using namespace split_screen;
   const int p = Active() ? AimPlayerOf(ctx, base, ctx.r3.u32) : -1;
-  const uint32_t game = Read32(kGameGlobal);
-  const uint32_t holder = game ? Read32(game + 76) : 0;
-  const uint32_t camera = holder ? Read32(holder + 444) : 0;
-  if (p < 0 || camera < 0x40000000 || Read32(camera) != kVectorCameraVtable) {
-    __imp__sub_822AC668(ctx, base);
-    return;
-  }
-  const CameraOf& c = g_cameras[CameraSourceOf(p)];
-  if (!c.valid || c.view_frame + 2 < g_camera_frame) {
-    __imp__sub_822AC668(ctx, base);
-    return;
-  }
-  uint8_t saved[252 - 208];
-  std::memcpy(saved, Guest(camera + kMatricesCurrent), sizeof(saved));  // +208..+251
-  for (int i = 0; i < 9; ++i) WriteFloat(camera + kPosition + 4 * i, c.view[i]);
-  *Guest(camera + kMatricesCurrent) = 0;  // its matrices rebuilt from this view
+  AimCamera aim(base, p);  // their view camera + lens, or nothing changed
   __imp__sub_822AC668(ctx, base);
-  std::memcpy(Guest(camera + kMatricesCurrent), saved, sizeof(saved));
 }

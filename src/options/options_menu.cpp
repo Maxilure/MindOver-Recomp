@@ -162,6 +162,8 @@ struct Screen {
   // Elements, found once per visit.
   uint32_t tab_prev = 0, tab_text = 0, tab_next = 0;  // the three tab names (options_page.h)
   std::array<uint32_t, kRows> label{}, value{};
+  std::array<std::array<uint32_t, 2>, kRows> head_line{};  // OptHeadL / OptHeadR (options_page.h)
+  std::array<float, kRows> label_x{};                      // the label's own x (position word), learnt once
   std::array<bool, kRows> value_scrolls{};  // the value is longer than its room (FitRowTexts)
   // The picture's shape and window height the size texts were made for
   // (Resolution's "Match Window (1920 x 1080)", the sizes at the aspect
@@ -543,6 +545,11 @@ void FindElements(PPCContext& ctx, uint8_t* base) {
       if ((colour & 0xFFFFFF) != (kHeadingColour & 0xFFFFFF)) g.row_colour = colour;
     }
     g.value[r] = item ? Read32(base, item + kItemValue) : 0;
+    if (g.label[r] && g.label_x[r] == 0.0f) g.label_x[r] = ReadF(base, g.label[r] + 92);
+    for (int side = 0; side < 2; ++side) {
+      g.head_line[r][size_t(side)] = FindPicture(ctx, base, g.page, fmt::format("{}{}", side ? "OptHeadR" : "OptHeadL", r));
+      scrooby::SetVisible(base, g.head_line[r][size_t(side)], false);
+    }
     for (int k = 0; k < kStars; ++k) {
       g.star[r][k] = FindPicture(ctx, base, g.page, fmt::format("OptStar{}_{}", r, k));
     }
@@ -660,6 +667,7 @@ constexpr float kGuideHeight = 35.0f, kGuideBoxBelowCentre = 10.0f, kGuideBoxHei
 
 std::mutex g_description_mutex;
 std::u16string g_description, g_warning;  // the selected row's (subtitles read them)
+std::atomic<bool> g_guide_shown{false};   // the Brightness guide is up (GuideShown)
 
 void LayOutCard(PPCContext& ctx, uint8_t* base, const std::u16string& /*heading*/, bool picture,
                 const std::u16string& description, const std::u16string& warning) {
@@ -668,6 +676,7 @@ void LayOutCard(PPCContext& ctx, uint8_t* base, const std::u16string& /*heading*
   scrooby::SetVisible(base, g.desc, false);
   scrooby::SetVisible(base, g.warn, false);
   scrooby::SetVisible(base, g.guide, picture);
+  g_guide_shown.store(picture && g.guide != 0);
   if (picture && g.guide) {
     const float centre = kGuideTop - kGuideHeight / 2;
     SetBox(base, g.guide, 320.0f - 160.0f, centre - kGuideBoxBelowCentre, 320.0f, kGuideBoxHeight);
@@ -733,9 +742,59 @@ std::u16string Unavailable(Env& env, const Row& row) {
 // Greyed-out rows see-through, the others solid. Every frame (Update): the
 // menu recolours its items when the selection moves, which may bring the
 // alpha back.
+// A HEADING (2026-12-15, playtest: "looks bad and almost like an option"):
+// its name centred on the row, a line on each side from it to the row's
+// ends (options_page.h kHeadingLineBoxW: the game's HUD meter bar,
+// stretched); any other row: the name back at its place, no lines.
+void HideHeadingLines(uint8_t* base) {
+  for (const auto& pair : g.head_line) {
+    for (const uint32_t e : pair) scrooby::SetVisible(base, e, false);
+  }
+}
+void PlaceHeading(Env& env, int r, const Row* row) {
+  const uint32_t label = g.label[r];
+  if (!label || g.label_x[r] == 0.0f) return;
+  const bool heading = row && row->kind == Kind::kHeader && !row->label.empty();
+  const auto& lines = g.head_line[size_t(r)];
+  if (!heading) {
+    if (ReadF(env.base, label + 92) != g.label_x[r]) WriteF(env.base, label + 92, g.label_x[r]);
+    for (const uint32_t e : lines) scrooby::SetVisible(env.base, e, false);
+    return;
+  }
+  const float unit = ReadF(env.base, kUnitToPosition);
+  if (!(unit > 0.0f)) return;
+  constexpr float kLeft = float(100 + options_page::kGlassShift), kRight = float(options_page::kRowValueRight);
+  constexpr float kGap = 14.0f;      // between the name and each line
+  constexpr float kLineRise = 14.0f;  // the line's centre above the text box's bottom (the letters' middle)
+  const float width = TextWidth(row->label, 1.0f);
+  const float centre = (kLeft + kRight) * 0.5f;
+  const float name_left = centre - width * 0.5f;
+  WriteF(env.base, label + 92, name_left * unit);
+  const float y = ReadF(env.base, label + 96) / unit + kLineRise;
+  const float spans[2][2] = {{kLeft, name_left - kGap}, {centre + width * 0.5f + kGap, kRight}};
+  for (int side = 0; side < 2; ++side) {
+    const uint32_t e = lines[size_t(side)];
+    if (!e) continue;
+    const float len = spans[side][1] - spans[side][0];
+    if (len < 8.0f) {
+      scrooby::SetVisible(env.base, e, false);
+      continue;
+    }
+    // The data box (kHeadingLineBoxW x kHeadingLineBoxH) centred on the
+    // span, then stretched across it (a scale around the box's centre).
+    const float mid = (spans[side][0] + spans[side][1]) * 0.5f;
+    WriteF(env.base, e + 92, (mid - options_page::kHeadingLineBoxW * 0.5f) * unit);
+    WriteF(env.base, e + 96, (y - options_page::kHeadingLineBoxH * 0.5f) * unit);
+    scrooby::SetScale(env.ctx, env.base, e, 1.0f);
+    scrooby::CallF(__imp__sub_82370FD0, env.ctx, env.base, e, len / options_page::kHeadingLineBoxW, 1.0, 1.0);
+    scrooby::SetVisible(env.base, e, true);
+  }
+}
+
 void ApplyGreying(Env& env) {
   for (int r = 0; r < kRows; ++r) {
     const Row* row = RowOnScreen(r);
+    PlaceHeading(env, r, row);
     if (!row) continue;
     if (row->kind == Kind::kHeader) {  // (the menu recolours its items: every frame)
       scrooby::SetColour(env.ctx, env.base, g.label[r], kHeadingColour);
@@ -760,6 +819,7 @@ void RefreshPlayers(Env& env);       // the Players screen's (below)
 
 // Everything that depends on the tab, the values and the selection.
 void Refresh(Env& env) {
+  if (g.achievements || g.players) HideHeadingLines(env.base);
   if (g.achievements) {
     RefreshAchievements(env);
     return;
@@ -2240,6 +2300,7 @@ bool Description(std::u16string* description, std::u16string* warning) {
   return !description->empty() || !warning->empty();
 }
 bool InMainMenu() { return Open() && g.main_menu; }
+bool GuideShown() { return Open() && g_guide_shown.load(); }
 bool WheelScrollsList() { return Open() && g_wheel_list.load(std::memory_order_relaxed); }
 
 // ---------------------------------------------------------------------------

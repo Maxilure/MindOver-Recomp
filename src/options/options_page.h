@@ -63,6 +63,8 @@ namespace options_page {
 // Rows shown at a time (the page has this many; unused ones are hidden). A
 // tab with more rows is shown in PAGES of this many (options_menu.cpp).
 constexpr int kRows = 7;
+// The headings' lines (options_page.cpp kHeadingLineSprite): their data box.
+constexpr int kHeadingLineBoxW = 100, kHeadingLineBoxH = 6;
 constexpr int kStars = 5;
 // THE LAYOUT, two glass panels centred together on the 16:9 picture (x
 // -107-747 in Scrooby units), the same margin (~66) on both sides; inside

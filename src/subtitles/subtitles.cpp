@@ -920,7 +920,15 @@ class SubtitleDialog : public rex::ui::ImGuiDialog {
       }
     }
     if (!options_lines.empty()) {
-      DrawLines(options_lines, list, BaseBottom());
+      // THE OPTIONS DESCRIPTION AT THE TOP (2026-12-15, playtest: at the
+      // bottom it covered the last rows and the button prompts): the empty
+      // band above the glass and its title. Except on the Brightness row,
+      // whose grey-scale guide stands up there (options_menu::GuideShown).
+      if (options_menu::GuideShown() || options_menu::SubtitlePreview()) {
+        DrawLines(options_lines, list, BaseBottom());
+      } else {
+        DrawLinesFromTop(options_lines, list, pic_y_ + kOptionsTop720 * unit_);
+      }
       return;
     }
 
@@ -1136,6 +1144,14 @@ class SubtitleDialog : public rex::ui::ImGuiDialog {
     std::vector<Row> rows;
     for (const Line& l : shown) Wrap(l, pic_w_ * kWidthShare, rows);
     DrawBlock(rows, list, bottom, 1.0f);
+  }
+  // The same with the block's TOP at `top` (it runs down from there).
+  static constexpr float kOptionsTop720 = 14.0f;  // px of a 720-tall picture
+  void DrawLinesFromTop(const std::vector<Line>& shown, ImDrawList* list, float top) {
+    SetScale();
+    std::vector<Row> rows;
+    for (const Line& l : shown) Wrap(l, pic_w_ * kWidthShare, rows);
+    DrawBlock(rows, list, top + BlockHeight(rows), 1.0f);
   }
 
   // One block: the box, then the outline layer, then the letters, all at

@@ -1050,3 +1050,25 @@ once, at the first level, never at a level change.
 second controller, the level exit next to the spawn of a test save: the lists
 grew once, "10 to 64 entries (port's pool)", the level change loaded with both
 players in it, no assert, no further growth.
+
+## 22. Climbing: the camera follows players 2-4 again (2026-12-15)
+
+A playtest: while player 2 climbed (a wall or a vine, not a ledge hang),
+player 1's view followed them but player 2's own camera stayed still until
+they were on foot. The port's jump hold for non-focus players (section on
+THE JUMP HOLD: the height held from take-off while IsOnGround says no)
+treated a climb as one long jump. The game's own hold (player 1) starts only on
+a real jump. Now a hold lets go (eases up in 0.25 s) once the camera point has
+risen 4.5 units above the take-off height or the player has been off the ground
+for 1.6 s, more than any jump (`HoldJumpHeight`). Not yet seen in play.
+
+## 23. The pocketed titan's display at the views' HUD size (2026-12-15)
+
+A playtest: in split screen the pocketed titan's portrait (CStoredActorDisplay,
+top centre) stayed at the full-screen HUD size while each view's corners were
+shrunk (`HudScaleFor`: 0.9 side by side, 0.7 bands and quarters), so it
+looked oversized and hung down into the top view. It now gets the same size
+(`hud_scale` kTopCentre in split screen: HUD Size x the top view's share),
+still toward the screen's top centre (one pocket for everyone). Checked by
+console: top and bottom, a Ratcicle pocketed = the portrait at 0.56 of its
+size, in line with player 1's corner.

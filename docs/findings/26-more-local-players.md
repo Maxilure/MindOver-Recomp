@@ -2974,3 +2974,64 @@ Fix (`src/players/more_players_tutorials.cpp`):
 Tested: player 3's jack logs "tutorial group is 25 (player 2's 0 kept)";
 player 3's Tutorials page shows "Ratcicle" (Freeze Sneeze, Freeze Punks);
 player 2 on foot gets the general pages ("Mojo", 1/13).
+
+## 73. Hidden players 3-4 on someone's shoulders: what can and can't make them
+
+Sections 42, 45, 51 and 68 each found one way a not-joined player's hidden
+Crash became visible (GitHub issue #2's picture: two Crashes on player 1's
+shoulders), and section 70 removed most hidden players 3-4 (no Crash
+without a controller). This section takes the mechanism apart to know what
+is still possible.
+
+**How a Crash is hidden.** Crash's message handler (`sub_821ACAD8`, r3 =
+its controller = actor `+0x1C`, r4 = the actor) takes message type 48
+(`sub_820B4450(msg, kind)`): kind 0 HIDE (`sub_82103770`, physics off,
+behaviours off, controller `+0x141` bit `0x40` set), kind 3 SHOW
+(`sub_82103718`, everything back on, the bit cleared). So `+0x141` bit
+`0x40` = hidden. The game hides a not-joined player at every level start
+through "HideAndAttachToOtherPlayer" (`sub_82235160`); the script method
+"DeatchFromOtherPlayerAndUnhide" (`sub_82235258`, sic) is the way back, run
+by a Crash's own move tree when a mask leaves.
+
+**"Zone stopped" alone does not show anyone** (this corrects section 42).
+A zone that stops running sends its actors message 30 kind 3; Crash's
+handler only sets controller `+0x141` bit `0x20`. The catch-up
+(`sub_82234E60`: message 48 kind 1, a move, start sub-state 5 in
+`0x824F3C38`) runs from the controller's Update (`sub_821AE138`, a vtable
+slot), and a hidden Crash's controller doesn't update. Tested with every
+repair off (below): hidden riders 2-4 got "zone stopped" 18 times in a run
+of long teleports, start sub-states stayed 9, nothing was shown, also after
+a player reset (player 1 killed). A ghost needs something to SHOW a
+not-joined Crash first; only then does a pending catch-up fire.
+
+**The zone gap, closed at its source.** The hidden riders are placed by
+their host's mask holder every frame, but only the original's single rider
+(player 2) changed zone together with its host; extra riders (players 3-4)
+stayed in the old zone until the per-frame repair moved them (section 42:
+one line per zone border, hundreds per session). Every zone change goes
+through SET ZONE `sub_820B1B30` (r3 actor, r4 zone), called directly by
+"actor moved" `sub_822E6C90` when the zone manager isn't walking its zones,
+else queued (manager `+0x90`) and applied at the end of its update
+`sub_822E6EC0`. Now (`more_players.cpp`, `coop_riders_zone_with_host`, on):
+a host set to a new zone takes its hidden riders along in the same call; a
+hidden rider about to be set to any other zone than its host's gets its
+host's (its own mask update can still use the host's old bone position for
+a frame after a teleport). Only zones, no position writes; players' visible
+masks and the original's player 2 are left alone; only while the manager
+isn't walking its zones. Courtyard teleports in the Ratcicle Kingdom: 0
+per-frame repairs (was 2-5 per run), 10-14 same-moment moves, 0 errors.
+
+**The watch** (`src/debug/ghost_watch.cpp`, `debug_ghost_watch`, on): a
+SHOW message to a not-joined player's Crash, a direct call of the show work
+`sub_82103718` for one, and a not-joined Crash whose hidden bit is clear for
+0.3 s each log a WARN with position, host and the game's call stack of the
+sender. Quiet in normal play (level-start switch-ons are filtered).
+
+**Not reproduced.** With hidden players 3-4 forced back
+(`--coop_spawn_players_without_controller=true`) and every protection off
+(`--coop_riders_zone_with_host=false --debug_coop_hidden_safety_nets=false`),
+none of these showed a ghost: long teleports, zone crossings, player 1
+killed, the N. Gin lab cutscene, dummy players joining as masks, dropping
+out (becoming a hidden main rider, section 51) and the host dying. The
+remaining cause, if any, is a SHOW from a place not yet met in a test: the
+watch names it the first time it happens.

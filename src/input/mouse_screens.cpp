@@ -13,6 +13,7 @@
 #include "../guest_memory.h"
 #include "../ui/scrooby.h"
 #include "keyboard_mouse.h"
+#include "../native/widescreen.h"
 #include "mouse_menus.h"
 
 namespace mouse_screens {
@@ -123,7 +124,7 @@ void WalkToPortrait(uint8_t* base, kbm::KeyboardMouseDriver* driver, bool click_
 bool TakeClickInBox(kbm::KeyboardMouseDriver* driver, float x0, float y0, float x1, float y1) {
   float px = 0, py = 0;
   if (mouse_menus::MouseBlocked() || !driver->PeekMenuClick(&px, &py)) return false;
-  const float cx = (px * 1280.0f - 160.0f) / 1.5f, cy = (1.0f - py) * 480.0f;  // mouse_menus.h's mapping
+  const float cx = widescreen::CanvasX(px), cy = widescreen::CanvasY(py);  // mouse_menus.h's mapping
   return cx >= x0 && cx <= x1 && cy >= y0 && cy <= y1 && driver->TakeMenuClick();
 }
 

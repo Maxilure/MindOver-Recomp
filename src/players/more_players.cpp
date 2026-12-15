@@ -1458,6 +1458,100 @@ static void KeepRiderInHostZone(PPCContext& ctx, uint8_t* base, uint32_t host, u
               "(now zone {:08X})", PlayerOf(rider) + 1, rider_zone, zone, Read32(rider + kActorZone));
 }
 
+// RIDERS CHANGE ZONE WITH THEIR HOST, AT THE SAME MOMENT (2026-12-15, findings/26
+// s.73; the ROOT of the "players 3-4 on someone's shoulders" ghosts).
+// The per-frame repair above runs AFTER the host has moved on: for a frame (or
+// more) at every zone border, every teleport and cutscene move, the extra riders
+// still belong to the old zone. When that zone stops running in that window it
+// sends them "zone stopped" (message 30 kind 3) and the co-op catch-up SHOWS the
+// hidden Crash on the focus player's shoulders: GitHub issue #2's picture. The
+// original never has the gap for its one rider (player 2 moves with player 1).
+// Every zone change goes through SET ZONE sub_820B1B30 (r3 actor, r4 zone:
+// actor +40, then the zone's lists): directly from "actor moved" sub_822E6C90
+// when the zone manager isn't walking its zones, else queued (manager +0x90) and
+// applied at the end of its update (sub_822E6EC0). So, there:
+//  * a HOST (a player's Crash or ridden titan carrying riders) set to a new zone:
+//    each hidden rider (nobody plays it) gets the same zone in the same call;
+//  * a HIDDEN RIDER about to be set to any other zone than its host's (its own
+//    mask update can still place it on the host's old bone position for a frame
+//    after a teleport): it gets its host's zone instead.
+// Only zones, no position writes (the mask update puts the rider on the
+// shoulder), and only while the manager isn't walking its zones (as the
+// original's own direct call). Player 2 as the main rider is left to the
+// original. Players' VISIBLE masks are left alone. The per-frame repair stays
+// as a safety net; its log line should now stay quiet.
+namespace {
+bool HiddenRider(uint32_t actor, uint32_t* host) {
+  const auto it = g_host_of.find(actor);
+  if (it == g_host_of.end()) return false;
+  const uint32_t holder = it->second;
+  const int p = PlayerOf(actor);
+  if (p < 0 || Read32(kState + 4 * uint32_t(p)) != 0) return false;               // a player's mask
+  if (Read32(holder + kHolderRider) == actor && p == 1) return false;              // the original's
+  *host = Read32(holder + kHolderOwner);
+  return *host != 0;
+}
+bool g_setting_riders = false;
+}  // namespace
+REXCVAR_DEFINE_BOOL(coop_riders_zone_with_host, true, "CrashMoM",
+                    "Hidden riders (players nobody plays) change zone at the same moment as the player carrying "
+                    "them (fixes players 3-4 seen on someone's shoulders); false = one frame later, as before");
+REXCVAR_DEFINE_BOOL(debug_coop_hidden_safety_nets, true, "CrashMoM",
+                    "Developer: the older repairs for hidden players 3-4 (per-frame re-zone onto the host, no "
+                    "co-op catch-up for them); false = off, to test the zone fix alone");
+extern "C" REX_FUNC(__imp__sub_820B1B30);  // set zone (r3 actor, r4 zone)
+extern "C" REX_FUNC(sub_820B1B30) {
+  const uint32_t actor = ctx.r3.u32, zone = ctx.r4.u32;
+  const uint32_t uber = Read32(kGameGlobal), manager = uber ? Read32(uber + kZoneManager) : 0;
+  const bool may = REXCVAR_GET(coop_riders_zone_with_host) && !g_setting_riders && actor && zone &&
+                   !g_host_of.empty() && LocalPlayers() > 2 && manager &&
+                   Read32(manager + 0x30) == 0;  // not walking its zones
+  if (!may) {
+    __imp__sub_820B1B30(ctx, base);
+    return;
+  }
+  uint32_t host = 0;
+  if (HiddenRider(actor, &host)) {
+    const uint32_t host_zone = Read32(host + kActorZone);
+    if (host_zone && zone != host_zone) {
+      if (REXCVAR_GET(debug_coop_trace)) {
+        REXLOG_INFO("Co-op: player {}'s hidden Crash kept in its host's zone {:08X} (asked {:08X})",
+                    PlayerOf(actor) + 1, host_zone, zone);
+      }
+      ctx.r4.u32 = host_zone;
+    }
+    __imp__sub_820B1B30(ctx, base);
+    return;
+  }
+  const PPCContext call = ctx;
+  __imp__sub_820B1B30(ctx, base);
+  if (Read32(actor + kActorZone) != zone) return;
+  uint32_t riders[2 * kMaxPlayers];
+  int n = 0;
+  for (const auto& [rider, holder] : g_host_of) {
+    uint32_t h = 0;
+    if (Read32(holder + kHolderOwner) == actor && HiddenRider(rider, &h) && Read32(rider + kActorZone) != zone &&
+        n < int(std::size(riders))) {
+      riders[n++] = rider;
+    }
+  }
+  if (!n) return;
+  const PPCContext after = ctx;
+  g_setting_riders = true;
+  for (int i = 0; i < n; ++i) {
+    ctx = call;
+    ctx.r3.u32 = riders[i];
+    ctx.r4.u32 = zone;
+    __imp__sub_820B1B30(ctx, base);
+    if (REXCVAR_GET(debug_coop_trace)) {
+      REXLOG_INFO("Co-op: player {}'s hidden Crash moves zone with its host (now {:08X})", PlayerOf(riders[i]) + 1,
+                  zone);
+    }
+  }
+  g_setting_riders = false;
+  ctx = after;
+}
+
 // The holder's slot 16 (sub_82239250 = "let go", r4 = 1), called when the
 // behaviour is disabled (sub_82102F28), e.g. when its Crash leaves the level:
 // every rider leaves.
@@ -1493,7 +1587,8 @@ extern "C" REX_FUNC(sub_82238F18) {
   // player 1 as the main rider; a teleport moved player 1 and left player 3's
   // hidden Crash behind in a far zone ((-342.9, 75.6, -101.2), the desert
   // spot of GitHub issue #2).
-  if (main_rider && LocalPlayers() > 2 && PlayerOf(main_rider) != 1) {
+  const bool nets = REXCVAR_GET(debug_coop_hidden_safety_nets);
+  if (nets && main_rider && LocalPlayers() > 2 && PlayerOf(main_rider) != 1) {
     const PPCContext keep = ctx;
     KeepRiderInHostZone(ctx, base, Read32(holder + kHolderOwner), main_rider);
     ctx = keep;
@@ -1508,7 +1603,9 @@ extern "C" REX_FUNC(sub_82238F18) {
     __imp__sub_82238F18(ctx, base);
   }
   Write32(holder + kHolderRider, main_rider);
-  for (uint32_t rider : *extras) KeepRiderInHostZone(ctx, base, Read32(holder + kHolderOwner), rider);
+  if (nets) {
+    for (uint32_t rider : *extras) KeepRiderInHostZone(ctx, base, Read32(holder + kHolderOwner), rider);
+  }
   ctx = after;
 }
 
@@ -2357,7 +2454,7 @@ extern "C" REX_FUNC(sub_82234F40) {
 extern "C" REX_FUNC(sub_82234E60) {
   const uint32_t crash = ctx.r3.u32;
   const int p = PlayerOf(crash);
-  if (p >= 2 && Read32(kState + 4 * p) == 0) {
+  if (p >= 2 && Read32(kState + 4 * p) == 0 && REXCVAR_GET(debug_coop_hidden_safety_nets)) {
     const auto it = g_host_of.find(crash);
     const uint32_t host = it == g_host_of.end() ? 0 : Read32(it->second + kHolderOwner);
     REXLOG_INFO("Co-op: catch-up for player {} (not joined) skipped: kept on its host {:08X}", p + 1, host);

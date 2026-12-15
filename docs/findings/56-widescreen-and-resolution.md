@@ -330,6 +330,17 @@ the width's change when it flips during play, and the announcement by
 lists the shapes narrowest first (Match Window, 4:3, 16:9, 21:9, 32:9); the
 saved values are unchanged.
 
+**The corner's texts too** (a later playtest: after 4:3 -> 16:9 the mojo
+count stood beside the portrait, not under it). The display's texts on the
+page InGame (multiplier +36, its effect +48, mojo count +84) are placed once
+by the same set-up, into their element POSITION (+92 x, HUD units x the
+constant at 0x8204701C), and nothing moves them later: they now move by the
+corner's shift with it. The count is shown at 0.9 around its centre (a scale
+in its matrix made around the old place): redone around the new place, as
+the set-up does it. Checked by console: a level started in 4:3, switched to
+16:9 and back = the count under the portrait like a level started in either
+shape.
+
 ## 5. Not done
 
 * The emulated picture stays 16:9 (the rows are greyed out without Native

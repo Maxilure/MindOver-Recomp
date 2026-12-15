@@ -59,6 +59,9 @@ bool SubtitlePreview();
 // screen is up (not the Players / Achievements screens). False = none. Any
 // thread.
 bool Description(std::u16string* description, std::u16string* warning);
+// The Brightness row's grey-scale guide is on screen (above the glass: the
+// description then stays at the bottom, subtitles.cpp). Any thread.
+bool GuideShown();
 
 // The screen open is the MAIN MENU's (no game in progress), not the pause
 // menu's. False while closed.

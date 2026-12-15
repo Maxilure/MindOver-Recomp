@@ -18,6 +18,7 @@
 
 #include "../guest_memory.h"
 #include "keyboard_mouse.h"
+#include "../native/widescreen.h"
 #include "players.h"
 #include "prompt_icons.h"
 #include "../players/more_players.h"
@@ -113,11 +114,18 @@ void FollowPointer(PPCContext& ctx, uint8_t* base, uint32_t reticle) {
   uint32_t moves = 0;
   if (!driver || !driver->Pointer(&px, &py, &moves)) return;
   if (prompt_icons::PadActivity(int(player)) > g_mouse_used) return;  // the stick aims (WHO AIMS)
-  // The pointer (0..1 over the 16:9 picture) on the 640 x 480 canvas drawn
-  // 4:3 in its middle (x = 160 + 1.5 cx of 1280, y = 720 - 1.5 cy of 720;
-  // the same mapping as the menu mouse, mouse_menus.h).
-  const float cx = (px * 1280.0f - 160.0f) / 1.5f;
-  const float cy = (1.0f - py) * 480.0f;
+  // The pointer (0..1 over the game's screen) on the 640 x 480 canvas
+  // (widescreen::CanvasX: 16:9 or the game's own 4:3; the same mapping as
+  // the menu mouse, mouse_menus.h).
+  // SPLIT SCREEN (2026-12-15, playtest: the reticle didn't follow the
+  // mouse): the mouse is held inside this player's view and read on THEIR
+  // picture (a half shows only its middle half: the left half's edge was
+  // the picture's quarter, so the reticle sat a quarter-screen off and
+  // stopped at the clamp). Elsewhere the spot is on the whole screen.
+  float pic_x = px, pic_y = py, screen_x = 0, screen_y = 0;
+  split_screen::PointerInView(int(player), px, py, pic_x, pic_y, screen_x, screen_y);
+  const float cx = widescreen::CanvasX(pic_x);
+  const float cy = widescreen::CanvasY(pic_y);
   // Guest room for the x, y pair (8 bytes, made once).
   static uint32_t pair = 0;
   if (!pair) pair = rex::system::kernel_memory()->SystemHeapAlloc(8);

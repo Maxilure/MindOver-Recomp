@@ -618,3 +618,42 @@ Tested with the debug console on the test copy: Extras and back with B, the
 transition (photos 60 ms apart), the cursor wrapping inside each set, Credits
 and back (cursor on Credits), Players and back (cursor on Players), Quit Game
 in its new place and its question; 0 errors. The pause menu is unchanged.
+
+## 13. Reorganized, centred headings, shorter descriptions (2026-12-15)
+
+A playtest found the screen hard to read: headings looked like options,
+descriptions repeated what was already on screen, rows sat in odd places, and
+the description (drawn like a subtitle) covered the last rows and the button
+prompts.
+
+- **Tabs re-sorted** (`options_settings.cpp` `Build`): each tab opens with what
+  is changed most, then short groups. Display = window, monitor, aspect,
+  brightness, then *Frame Rate* (cap, V-Sync, counter) and *Movies*.
+  Graphics = renderer, resolution, anti-aliasing, then *Detail* and *Effects*.
+  A new **Interface** tab holds the HUD rows, *Messages* and *Achievements*
+  (they were Display's second half). Controls gained a *Mouse* group;
+  Gameplay starts with the spinning rows (they matter alone too), then
+  *Co-op* and *Split Screen*.
+- **Headings centred with a line on each side**, from the name to the row's
+  ends. The line is the game's own HUD meter bar texture
+  (`HUD_Meter_Border_Center.tga`, a cyan glass bar, read from an in-game
+  menus package and made a menu sprite, `options_page.cpp`
+  `HeadingLineSprite`). Two pictures per row slot (`OptHeadL<r>` /
+  `OptHeadR<r>`, data box 100 x 6 units) are placed and stretched every frame
+  by `options_menu.cpp` `PlaceHeading` (position words +92 / +96, then the
+  element scale `sub_82370FD0` around the box's centre); the heading's text is
+  moved to the centre by its measured width, any other row's text back to its
+  own x. Both the in-game and the main-menu copies of the page have them.
+- **Descriptions shortened**: anything the row's name or value already says
+  is gone (Language → Text had "the voices are chosen below"; Voices
+  "whatever the text is"). Many rows now have none.
+- **One device's buttons**: Simple / Keep Spinning and the key rows show only
+  the device the menu's player uses (`OnKeys`: the keyboard answers for them
+  and the prompts show keys, `prompt_icons::KeysShown`), not "button on a
+  controller, key on the keyboard".
+- **Description at the top**: drawn in the empty band above the glass and its
+  title (`subtitles.cpp` `DrawLinesFromTop`), so it never covers rows or
+  prompts. The Brightness row (its grey-scale guide stands up there) and the
+  subtitle rows (their sample shows where subtitles go) keep it at the bottom.
+- **No Movies volume row** (same day): a movie's music and effects follow
+  Music, its dialogue Dialogue (findings/54 s.9).

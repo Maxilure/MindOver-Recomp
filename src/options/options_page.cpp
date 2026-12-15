@@ -67,6 +67,15 @@ constexpr int kCardAspect[3] = {4, 2, 1};  // width : height of each
 // A picture element's draw mode (the u32 after its box): 1 = stretched to its
 // box, 0 = at its picture's own size, hanging from the box's top.
 constexpr uint32_t kStretchToBox = 1;
+// THE HEADINGS' LINES (2026-12-15, playtest: the headings "look bad and
+// almost like an option"): a heading is centred with a line from it to the
+// glass's edge on each side, drawn with the game's own HUD meter bar
+// (HUD_Meter_Border_Center.tga: a cyan glass bar, from an in-game menus
+// package; HeadingLineSprite below). Two pictures per row slot, OptHeadL<r> /
+// OptHeadR<r>, hidden unless the slot shows a heading (options_menu.cpp
+// places and stretches them).
+constexpr std::string_view kHeadingLineSprite = "PortHeadingLine.tga";
+const std::vector<uint8_t>& HeadingLineSprite();
 constexpr uint32_t kGlassColour = 0xC8FFFFFF;  // white, 78 % opaque: the in-game glass panel's
 constexpr int kShift = kGlassShift;             // options_page.h
 
@@ -534,6 +543,21 @@ std::vector<Node> BuildElements(const Parts& p) {
       elements.push_back(std::move(s));
     }
   }
+  // The headings' lines (kHeadingLineSprite above): a box of
+  // kHeadingLineBoxW x kHeadingLineBoxH units, stretched at run time.
+  if (!HeadingLineSprite().empty()) {
+    for (int r = 0; r < kRows; ++r) {
+      for (int side = 0; side < 2; ++side) {
+        Node n = p.arrow;
+        pure3d::SetNodeName(n, fmt::format("{}{}", side == 0 ? "OptHeadL" : "OptHeadR", r));
+        if (!SetPictureSprite(n, kHeadingLineSprite)) break;
+        SetBox(n, kLabelX, kRowTopY - kRowStep * r, kHeadingLineBoxW, kHeadingLineBoxH);
+        pure3d::SetNodeLe32(n, pure3d::NameEnd(n) + 29, 0xFFFFFFFF);
+        pure3d::SetNodeLe32(n, pure3d::NameEnd(n) + 20, kStretchToBox);
+        elements.push_back(std::move(n));
+      }
+    }
+  }
   // The page markers, in the prompts' line.
   for (int side = 0; side < 2; ++side) {
     Node a = p.arrow;
@@ -896,6 +920,30 @@ const Portraits& CutPortraits() {
               p.crash.empty() ? ", no Crash portrait" : p.coco.empty() ? " and Crash's" : " and Crash's + Coco's");
   return p;
 }
+// The headings' line (kHeadingLineSprite): the game's HUD meter bar,
+// read once from an in-game menus package and made a menu sprite.
+const Bytes& HeadingLineSprite() {
+  static Bytes sprite;
+  static bool cut = false;
+  if (cut) return sprite;
+  cut = true;
+  std::string error;
+  Bytes bytes;
+  pure3d::Chunk root;
+  std::vector<pure3d::Chunk> top;
+  if (data_patcher::ReadArchiveFile(kMugshotPackage, &bytes, &error) && pure3d::Parse(bytes, &root, &top)) {
+    for (const pure3d::Chunk& c : top) {
+      if (c.id != 0x19000 || pure3d::NameOf(bytes, c) != "HUD_Meter_Border_Center.tga") continue;
+      if (const Bytes tga = TextureTga(bytes, c); !tga.empty()) {
+        const uint32_t w = uint32_t(tga[12] | tga[13] << 8), h = uint32_t(tga[14] | tga[15] << 8);
+        sprite = menu_pictures::MakeSprite(kHeadingLineSprite, w, h, tga);
+      }
+      break;
+    }
+  }
+  if (sprite.empty()) REXLOG_WARN("Options: no HUD meter bar for the headings' lines ({})", error);
+  return sprite;
+}
 std::atomic<int> g_mugshot_first_frame{-1};  // AchBarIcon's frame of the first titan HUD portrait (-1 = none)
 std::atomic<int> g_crash_portrait_frame{-1};  // AchBarIcon's frame of Crash's portrait (-1 = none)
 std::atomic<int> g_coco_portrait_frame{-1};   // ... of Coco's
@@ -1081,6 +1129,7 @@ bool PatchInGameMenus(const Bytes& original, Bytes* patched) {
   parts.guide = guide;
   std::vector<Bytes> extra;
   if (!guide_sprite.empty()) extra.push_back(guide_sprite);
+  if (!HeadingLineSprite().empty()) extra.push_back(HeadingLineSprite());
   for (Bytes& b : AchievementSprites(&parts)) extra.push_back(std::move(b));
   for (Bytes& b : PlayersSprites(&parts)) extra.push_back(std::move(b));
   // The character portraits (only those this package doesn't have already).
@@ -1353,6 +1402,7 @@ bool PatchMainMenu(const Bytes& original, Bytes* patched) {
   Bytes unused_sprite;  // already in this package
   CutGuide(original, &main_guide, &unused_sprite);
   // The Achievements screen's pictures (achievements.h MenuSprites).
+  if (!HeadingLineSprite().empty()) stars.push_back(HeadingLineSprite());
   for (Bytes& b : AchievementSprites(&parts)) stars.push_back(std::move(b));
   for (Bytes& b : PlayersSprites(&parts)) stars.push_back(std::move(b));
 

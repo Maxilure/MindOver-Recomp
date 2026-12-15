@@ -255,6 +255,23 @@ bool CornerMove(int where, float* s_out, float* sx_out, float* dx_out, float* dy
     shift = where == kAnnouncement ? -room : (where & 1) ? room : -room;
   }
   if (where == kAnnouncement) shift += s * AnnouncementFix();  // placed for another canvas width
+  // SPLIT SCREEN, the top centre (the pocketed titan's display, 2026-12-15
+  // playtest: "the stored mutant didn't size down"): at the views' HUD size
+  // (the top view's shape: a band top and bottom, a half side by side,
+  // quarters), like the corner pieces around it. Still toward the screen's
+  // top centre (one pocket for everyone).
+  float top_s = s;
+  if (where == kTopCentre && split_screen::ViewCount() >= 2) {
+    const split_screen::Layout& l = split_screen::CurrentLayout();
+    top_s = s * split_screen::HudScaleFor(split_screen::ViewShape(split_screen::ViewCount(), 0, l));
+  }
+  if (where == kTopCentre && top_s < 0.999f) {
+    const float ay = ViewHalfHeight();
+    *s_out = top_s, *sx_out = top_s;
+    *dx_out = 0.0f;
+    *dy_out = ay * (1.0f - top_s);
+    return true;
+  }
   if (s >= 0.999f && shift == 0.0f) return false;
   // The anchor in the stack's OUTPUT space (x -0.5 .. 0.5 across the
   // picture, y -0.28 .. 0.28 bottom to top at 16:9: see ViewHalf*).
