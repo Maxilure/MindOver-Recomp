@@ -2935,3 +2935,42 @@ old crash and player 2 closes the screen. Two more things in that state:
 Level-ups are now a card by default (findings/51 s.8): no screen, no owner,
 nothing to answer.
 
+
+## 72. Pause -> Tutorials shows players 3-4's own titan
+
+With three or four players, a player 3 or 4 riding a titan who opened
+**Pause -> Tutorials** saw Crash's general tutorials, not their titan's
+moves, and their jack overwrote player 2's entry.
+
+How the original picks the page:
+
+* After a successful jack, `sub_8214D660` asks which player the rider is
+  (`sub_8226FD20`) and calls `sub_8214ED08(r3, r4 = player)`. It matches
+  the titan's name against a list and stores the titan's tutorial group
+  (20, 21, ... 25 = Ratcicle) in the front end at `+0x2164` when `r4` is 0,
+  otherwise at `+0x2168`: players 3-4 land in player 2's word.
+* The Tutorials page is `CTutorialScreenAction` (vtable `0x820259AC`). Its
+  Enter (slot 4, `sub_820E4200`) chooses the first group for the pause
+  menu's owner (front end `+0x2158`): a hint's group when front end
+  `+0x2190` bit 8 is set; the owner's titan group when player 1 (game
+  object `+0x18`) or player 2 (`+0x1C`) rides; otherwise group 14 (the
+  mask's) when player 1 or 2 is a mask (co-op state 1), else group 0. Then
+  `sub_820E50A8(screen, group)` sets the page's texts.
+
+Measured with fake pads on Wumpa Island: player 1 on a Ratcicle (`+0x2164` =
+25), player 2 on foot (`+0x2168` = 0); player 3 jacks a Ratcicle ->
+`+0x2168` = 25.
+
+Fix (`src/players/more_players_tutorials.cpp`):
+
+* `sub_8214ED08` wrapped: for players 3-4 the original runs as for player
+  2, the group is kept per player and player 2's word is restored.
+* `sub_820E4200` wrapped: the original runs; unless a hint chose the group,
+  the same rule is applied for all four players (any player a mask counts)
+  and, when the answer differs, the group, the titan icon flag (element
+  `+0x40` byte `+0x6E` bit `0x80`) and the texts are redone. With one or
+  two players the answer is the original's and nothing is redone.
+
+Tested: player 3's jack logs "tutorial group is 25 (player 2's 0 kept)";
+player 3's Tutorials page shows "Ratcicle" (Freeze Sneeze, Freeze Punks);
+player 2 on foot gets the general pages ("Mojo", 1/13).

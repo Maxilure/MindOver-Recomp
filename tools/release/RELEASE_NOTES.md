@@ -134,6 +134,9 @@ and put back when an update fails).
   the extra drawing step that keeps the glass one smooth surface. Every
   character gets it now. `fix_glass_depth_pass = false` in `settings.toml`
   brings the old look back.
+- **Co-op: Tutorials for players 3 and 4.** A third or fourth player riding a
+  titan now sees that titan's moves under **Pause -> Tutorials** (it showed
+  Crash's pages), and their jack no longer replaces player 2's entry.
 - **No more "super Crash".** Crash on foot could crack or break objects
   that only a titan should break (stone slabs, ice formations, depleted
   Wumpa plants). Two bugs of the original game: after a respawn, objects in

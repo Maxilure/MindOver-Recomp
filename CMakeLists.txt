@@ -134,6 +134,7 @@ set(CRASHMOM_SOURCES
     src/players/dummy_players.cpp  # dummy controllers for co-op tests: follow / copy a player, buttons
     src/players/dummy_menu.cpp     # the Dummy Players window (F1 Tools): how many, modes, buttons, stick pad
     src/players/who_plays.cpp    # no profiles: who plays = which controllers play (the game's sign-in, PC version)
+    src/players/more_players_tutorials.cpp  # Pause -> Tutorials shows players 3-4's own titan (findings/26 s.72)
     src/players/pause_drop_out.cpp  # Back in the pause menu drops that player out (no Drop Out item)
     src/players/lost_controller.cpp  # a player's controller is gone: pause + message anyone answers (findings/26)
     src/data/data_patcher.cpp    # changed copies of game data files, built from the player's disc at run time
