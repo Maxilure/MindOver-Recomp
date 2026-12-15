@@ -51,6 +51,7 @@
 #include <rex/ppc/func.h>
 
 #include "debug/damage_trace.h"
+#include "game_bugs/breakable_protection.h"
 #include "debug/guest_stack.h"
 #include "guest_memory.h"
 
@@ -157,6 +158,7 @@ extern "C" REX_FUNC(sub_82195AE0) {
   const uint32_t entity = holder ? Word(holder + 0x1C) : 0;
   const int state_now = entity ? int(Word(entity + 0x5C) >> 24) : -1;
   __imp__sub_82195AE0(ctx, base);
+  breakable_protection::NoteApply(self);  // "super Crash" fix: which damageables are breakables
   if (!REXCVAR_GET(debug_damage_trace)) return;
   const uint32_t dmg = Word(self + 180);
   const uint32_t owner = dmg ? Word(dmg + 0x1C) : 0;

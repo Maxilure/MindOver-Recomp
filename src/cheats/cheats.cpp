@@ -219,6 +219,10 @@ struct Requests {
   bool free_jack[kPlayers] = {};
   bool unlock[size_t(UnlockKind::kCount)] = {};
   bool step = false;
+  // Debug console `goto` (2026-12-15): bodies moved by hand, to be handed to the
+  // game's own "actor moved" sub_822E6C90 so they join the zone of their new
+  // spot (a long jump left Crash in his old zone: frozen, unloaded around him).
+  uint32_t rezone[kPlayers] = {};
 };
 
 std::mutex g_mutex;          // guards g_requests and g_snapshot
@@ -299,6 +303,7 @@ extern "C" REX_FUNC(__imp__sub_82177D38);  // CUpgradeableBehaviour: buy the ste
 extern "C" REX_FUNC(__imp__sub_821349E0);  // CDamageableBehaviour: change hitpoints by f1
 extern "C" REX_FUNC(__imp__sub_822FFA40);  // CTimeManager::GetScale
 extern "C" REX_FUNC(__imp__sub_82132F88);  // CDamageableBehaviour::Update (slot 4)
+extern "C" REX_FUNC(__imp__sub_822E6C90);  // zone manager: an actor moved (r3 manager, r4 actor)
 extern "C" REX_FUNC(sub_821349E0);         // the same, through our god-mode wrapper (FIFO "hurt")
 extern "C" REX_FUNC(__imp__sub_821AE998);  // Crash (controller): start the "free jack" power-up (r4 = actor)
 
@@ -610,6 +615,17 @@ void Tick(PPCContext& ctx, uint8_t* base) {
 
   if (requests.step && frozen) flags |= kFlagStep;
 
+  // Bodies the console's goto moved: re-zoned the game's way (zone manager =
+  // game object +100, as more_players' KeepRiderInHostZone does).
+  for (uint32_t actor : requests.rezone) {
+    const uint32_t manager = actor ? Read32(uber + 100) : 0;
+    if (!manager) continue;
+    const uint32_t before = Read32(actor + 40);
+    CallGame(__imp__sub_822E6C90, ctx, base, manager, actor);
+    REXLOG_INFO("Cheats: actor {:08X} re-zoned after a goto: zone {:08X} -> {:08X}", actor, before,
+                Read32(actor + 40));
+  }
+
   if (in_level && stats) {
     for (int p = 0; p < kPlayers; ++p) {
       if (CoOpState(p) == kStateNotJoined) {
@@ -770,6 +786,13 @@ void RequestKill(int player) {
   MarkCheated();
   std::lock_guard<std::mutex> lock(g_mutex);
   if (player >= 0 && player < kPlayers) g_requests.kill[player] = true;
+}
+void RequestRezone(uint32_t actor) {  // no MarkCheated: a test tool, like goto itself
+  std::lock_guard<std::mutex> lock(g_mutex);
+  for (uint32_t& slot : g_requests.rezone) {
+    if (slot == actor) return;
+    if (!slot) { slot = actor; return; }
+  }
 }
 void RequestKillEnemies(float range) {
   MarkCheated();

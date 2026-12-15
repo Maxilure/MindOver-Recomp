@@ -21,7 +21,12 @@
 //                          away from the player without their protection;
 //                          back there, Crash could break titan-only objects.
 //                          Now the protection is applied again before their
-//                          next hit (breakable_protection.cpp).
+//                          next hit (breakable_protection.cpp, findings/61 s.6).
+//   fix_titan_only_strength  "super Crash", second way: Crash's counter
+//                          attack hits with 17, above the titan class (15) of
+//                          ice formations, slabs and depleted plants; a
+//                          player's own character now hits breakables with
+//                          at most 14.99 (same file).
 //   fix_state_prop_bounds  a prop that changed shape while off camera (an
 //                          ice pool frozen by the Ratcicle) kept its small
 //                          visibility bounds and stayed invisible though solid;

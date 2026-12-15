@@ -875,6 +875,7 @@ std::string GotoCommand(const std::vector<std::string_view>& w) {
       WriteBE(physics + kPhysicsVelocity + 4 * i, 4, 0);  // arrive standing still
     }
   }
+  cheats::RequestRezone(body);  // join the new spot's zone (a long jump froze Crash in the old one)
   REXLOG_INFO("Debug console: player {} put at ({:.2f}, {:.2f}, {:.2f}){}", w[1], xyz[0], xyz[1],
               xyz[2], physics ? "" : " (no physics behaviour: matrix only)");
   return Format("vec3", m + 48) + "\n";

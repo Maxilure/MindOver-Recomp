@@ -134,6 +134,15 @@ and put back when an update fails).
   the extra drawing step that keeps the glass one smooth surface. Every
   character gets it now. `fix_glass_depth_pass = false` in `settings.toml`
   brings the old look back.
+- **No more "super Crash".** Crash on foot could crack or break objects
+  that only a titan should break (stone slabs, ice formations, depleted
+  Wumpa plants). Two bugs of the original game: after a respawn, objects in
+  areas Crash had left lost their protection until their next hit, and
+  Crash's counter attack (dodge + heavy attack against a titan) hits harder
+  than these objects allow, so a counter that swept one broke it. Both are
+  fixed; `fix_breakable_protection = false` and
+  `fix_titan_only_strength = false` in `settings.toml` bring the originals
+  back.
 - **No more tripping on bumpy slopes above 30 fps.** Running down uneven
   ground at a high frame rate, Crash kept dropping into his fall animation for
   a split second. The game remembers which triangle of the ground it is

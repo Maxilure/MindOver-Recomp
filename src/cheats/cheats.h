@@ -128,6 +128,8 @@ void RequestRefillHealth(int player);
 // out), on foot Crash dies (the game's death: back at the checkpoint).
 // Works with god mode on.
 void RequestKill(int player);
+// Debug console goto: hand a moved body to the game's zone manager (next frame).
+void RequestRezone(uint32_t actor);
 // Kills every non-player character within `range` units of player 1 (the
 // game's own deaths follow). Console: "cheat killenemies [range]" (60).
 void RequestKillEnemies(float range);

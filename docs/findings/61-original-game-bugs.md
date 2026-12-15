@@ -13,6 +13,7 @@ original behaviour can still be compared. Code: `src/game_bugs/`.
 | Coco's wrench swings out of her hand | `fix_held_props` | 3 |
 | Buried mojo orbs blink when another one appears | `fix_buried_fade` | 4 |
 | A Stinky's glass helmet breaks into triangle patches | `fix_glass_depth_pass` | 5 |
+| "Super Crash": Crash on foot breaks titan-only objects | `fix_breakable_protection`, `fix_titan_only_strength` | 6 |
 
 ## 1. Spike's jacking sound plays twice
 
@@ -350,4 +351,98 @@ new for close-ups): the setting switched live, the dome turns from patches
 into one smooth surface (2,876 pixels differ at the closest angle). On
 Wumpa Island (Crash, Coco, the island) the setting changes nothing: two
 photos with the same setting differ in the same moving leaves.
+
+## 6. "Super Crash": Crash on foot breaks titan-only objects
+
+Some objects are meant to break only under a titan's attacks: the stone
+slabs and ice formations on the way to and inside the Ratcicle Kingdom, the
+big Wumpa plants once they are depleted. Now and then Crash on foot
+cracked or broke one anyway. It looked random. There are two separate
+ways in, both in the original game's code and data.
+
+![Original vs fixed: a stone slab after a respawn](../images/super-crash-stone-slab.jpg)
+
+### How breakables are protected
+
+A breakable prop (script class `Breakable`, vtable `0x820348EC`) has a
+STATE PROP (+184: idle, breaking stages, broken) and a damageable (+180)
+with one hitpoint. Each state in the data lists its protection, which
+`sub_82195AE0` copies into the damageable:
+
+* strength needed to HIT (+0x78 / +0x7C by side): a weaker hit is refused,
+* strengths above which the hit ranks as "destroy" and lesser levels
+  (+200 / +204 / +208, ranked by `sub_82134758`),
+* moves that always work (+0x80..), a category mask (+0xA0).
+
+The hit handler `sub_82132FF8` asks the check `sub_821347B8` first and only
+takes the hitpoint when it says "counts"; then the state moves on (a
+crack, a stage, the rubble). Across every breakable seen in test logs the
+thresholds are only 0, 4, 15, 50 and 100. **15 is the titan class**: the
+lightest titan hit is 20, while Crash's own moves hit with 2 (punch), 4, 5
+(heavy), 6 (head spin) and 10 (charged heavy).
+
+`sub_82195AE0` has two callers: slot 21 `sub_821959F0`, the prop's update,
+which applies when the current state differs from the last applied one
+(+176), and slot 10 `sub_82195C98`, "switched on".
+
+### Way 1: a respawn while the object's area sleeps
+
+When Crash goes far enough away, the zone streamer (`sub_822E64E8` ->
+`sub_822E7460` -> `sub_822EFAC8`) switches the area's props off and the
+state prop lets go of its state (+184 -> +0x50 becomes 0; found with the
+console's write watch). A player reset (a death, a fall, a respawn:
+`sub_82297928`) switches on every breakable of the level through slot 10.
+For a sleeping prop the apply finds no state ("Can't get state"), so every
+key reads as missing: strength needed 0. Back in that area, the prop gets
+its state again, but it is the same state as the one applied before
+(+176), so slot 21 sees no change and never applies the real numbers.
+Until something gets a hit through, anyone can break it.
+
+Reproduced on the path to the Ratcicle Kingdom: a stone slab needing 15
+(at x -330) was protected at load; Crash fell off far to the east and
+respawned; the slab's protection read 0; one punch of strength 2 counted
+and broke it (picture, left).
+
+**Fix** (`fix_breakable_protection`, `game_bugs/breakable_protection.cpp`):
+slot 10 is wrapped; a prop it leaves without a state is remembered, and
+just before its next hit check, once its state is back, the real
+protection is applied the way slot 21 would. Same sequence with the fix:
+"got its protection back before a hit", every punch refused (picture,
+right).
+
+### Way 2: the counter attack is stronger than the titan class
+
+Attacks are named by hashes (h x 31 + c) of strings in
+`fighttrees/Crash.bfig`. The hit of strength 17 in play logs is
+`Crash_CounterAttack`: the dodge plus heavy attack against a titan's
+wind-up (the red-star Y prompt). Strength 10 is `Crash_ChargedHeavy`, 5
+`Crash_NormalHeavy`, 6 `HeadSpinAttack`. 17 beats 15, and titans fight
+right beside the ice formations: a counter that sweeps one cracks it a
+stage (it also outranks a "destroy 15" Wumpa plant).
+
+Reproduced in the Ratcicle Kingdom courtyard: a hostile Ratcicle beside an
+intact ice formation, dodge and heavy attack until a counter reaches the
+formation. To keep the titan's own blows off it, the formation's category
+mask was held at the counter's category (3) during the test. Result:
+"str 17.00 ... needs 15.00 COUNTS", the formation jumped to its next
+stage. Twice out of two runs.
+
+**Fix** (`fix_titan_only_strength`, same file): around each hit message on
+a breakable prop, when the hitter is a player's own character (Crash or
+Coco, not their titan; a projectile counts as its owner's), the hit
+record's strengths (+0x38 and the alternative +0x5C) are held at 14.99 and
+put back afterwards (the same record reaches other targets). Every
+on-foot move still beats thresholds 0 and 4; only the titan class is out
+of reach. Enemies are untouched, so the counter still breaks their guards.
+Same runs with the fix: "str 14.99 ... refused", the formation stays, log
+line "Game bugs: player 1's hit of strength 17.00 on breakable ... held at
+14.99". Twice out of two runs.
+
+### Tools
+
+`--debug_damage_trace` logs every hit check (hitter, strength, threshold,
+verdict), every hitpoint change and every protection apply (state, entity,
+caller). The console `goto` now also hands the moved body to the game's
+zone manager (`sub_822E6C90`), so a long jump no longer leaves Crash frozen
+in the zone he left.
 

@@ -3,6 +3,7 @@
 // partner's hit, simple spinning (what each does and why: game_mods.h)
 // =============================================================================
 #include "game_mods.h"
+#include "game_bugs/breakable_protection.h"
 
 #include <algorithm>
 #include <chrono>
@@ -287,6 +288,9 @@ void FilterPad(uint32_t user, uint8_t* gamepad, bool connected) {
 // -----------------------------------------------------------------------------
 extern "C" REX_FUNC(sub_82132FF8) {
   using namespace game_mods;
+  // "Super Crash" (game_bugs/breakable_protection.cpp): a player on foot hits
+  // a breakable prop with at most 14.99 for the length of this message.
+  const breakable_protection::HitCap titan_only(ctx, base);
   const bool friendly_fire = REXCVAR_GET(friendly_fire);
   const bool keep_combo = !REXCVAR_GET(friendly_hits_break_combo);
   const uint32_t victim = ctx.r4.u32, message = ctx.r5.u32;
