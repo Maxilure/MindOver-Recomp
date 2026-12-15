@@ -33,6 +33,7 @@
 #include "../input/native_controllers.h"
 #include "../input/prompt_icons.h"
 #include "../ui/scrooby.h"
+#include "../ui/level_up_screen.h"
 #include "../ui/window_mode.h"
 #include "../native/render_targets.h"
 #include "../native/widescreen.h"
@@ -1080,10 +1081,10 @@ Row DefaultKeysRow() {
 // and the Wii-style cursor in play (input/mouse_reticle.h, ui/wii_cursor.h).
 Row MouseAimingRow() {
   Row r = LevelRow(tr(u"Mouse Aiming"), "mouse_reticle", {tr(u"Off"), tr(u"Reticle"), tr(u"Crosshair")},
-                   {tr(u"As a mask, the aiming reticle moves with the movement keys, like the original game."),
-                    tr(u"As a mask, the aiming reticle follows the mouse."),
-                    tr(u"Like the Wii version: your mouse pointer becomes the Wii cursor, smaller when it points "
-                    u"far away and bigger up close. It pulls in mojo, and as a mask the reticle follows it.")});
+                   {tr(u"The reticle moves with the movement keys."),
+                    tr(u"Control the reticle with your mouse."),
+                    tr(u"Like the Wii version: your mouse pointer becomes the Wii cursor. It pulls in mojo, and the "
+                    u"reticle follows it.")});
   r.unavailable = NoKeyboard;
   return r;
 }
@@ -1453,15 +1454,17 @@ Row VoiceLanguageRow() {
 }
 
 // ACHIEVEMENTS (achievements/achievements.h): the notification (through the
-// game's message bar), and its jingle (the game's own stinger_reward).
+// game's message bar), and its sound (the game's own reward stinger; the row
+// was "Jingle", renamed "Sound" with a description, 2026-12-15).
 Row AchievementPopupsRow() {
   return OnOffRow(tr(u"Notifications"), "achievement_popups", tr(u"On"), tr(u"Off"),
                   tr(u"A card slides up at the bottom of the screen when you earn an achievement."),
                   tr(u"No card: achievements are still earned and kept."));
 }
 Row AchievementJingleRow() {
-  Row r = OnOffRow(tr(u"Jingle"), "achievement_sound", tr(u"On"), tr(u"Off"),
-                   tr(u"One of the game's own jingles plays with the card."), tr(u"The card shows without a sound."));
+  Row r = OnOffRow(tr(u"Sound"), "achievement_sound", tr(u"On"), tr(u"Off"),
+                   tr(u"The sound you hear when you earn an achievement."),
+                   tr(u"No sound when you earn an achievement."));
   r.unavailable = [](Env&) {
     return rex::cvar::Query<bool>("achievement_popups") ? std::u16string()
                                                         : std::u16string(tr(u"Notifications are off."));
@@ -1480,10 +1483,20 @@ Row MessageBarRow() {
 
 // LEVEL-UPS (ui/level_up_screen.h, 2026-12-11): a card on the same message
 // bar instead of the game's paused "Level Up!" screen.
+// With two or more players it is always the card (level_up_screen::CardForced):
+// the row shows Card, greyed, and can't be changed until one player is left.
 Row LevelUpCardRow() {
-  return OnOffRow(tr(u"Level Ups"), "level_up_card", tr(u"Card"), tr(u"Screen"),
-                  tr(u"A level-up shows as a card at the bottom, with its sound: play goes on."),
-                  tr(u"The game's own \"Level Up!\" screen, which pauses the game until it is closed."));
+  Row r = OnOffRow(tr(u"Level Ups"), "level_up_card", tr(u"Card"), tr(u"Screen"),
+                   tr(u"A level-up shows as a card at the bottom, with its sound: play goes on."),
+                   tr(u"The game's own \"Level Up!\" screen, which pauses the game until it is closed."));
+  auto get = r.get;
+  r.get = [get](Env& e) { return level_up_screen::CardForced() ? 0 : get(e); };
+  r.unavailable = [](Env&) {
+    return level_up_screen::CardForced()
+               ? std::u16string(tr(u"Always a card with two or more players: the screen would pause everyone."))
+               : std::u16string();
+  };
+  return r;
 }
 
 // ---------------------------------------------------------------------------

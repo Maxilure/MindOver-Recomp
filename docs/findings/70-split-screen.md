@@ -1013,3 +1013,40 @@ buried orbs picked up at 0.3x speed, photo series): dig circle in both views,
 the flight with its glow in player 1's view only, nothing in player 2's,
 0 errors. Not tested: player 2 on foot with a camera of their own, 3-4
 players.
+
+## 21. The freeze at a level change: the permanent heap was full (2026-12-15)
+
+A playtest: split screen, player 2 far from player 1, a level exit taken;
+after the loading screen both views stayed black and the game froze. The log
+ends with the game's own assert: it tried to write `D:\AssertLog-....txt`,
+called `DbgBreakPoint` (from `sub_8227E290`) and then "heap 3 refused 104
+bytes" right after four lines "zone list ... grown from 17 to 26 entries".
+
+**Why.** Section 9's zone merge grows the zone manager's five lists to the
+level's zone count. The manager is made at boot in the PERMANENT heap (heap
+3), and the lists were grown there, with the "no permanent allocations after
+the level heap" flag lifted for the call. That heap is not a dlmalloc heap
+but a plain STACK allocator: `sub_8227E290` moves a "next free" pointer (the
+object's +12) towards its end (+8) and never gives anything back; when the
+request doesn't fit it asserts and returns 0. Once a level's heap has been
+carved out there is almost no room left in it. The first level grew the
+lists 10 -> 17 (fine), entering Wumpa Island (26 zones) grew them 17 -> 26:
+four fitted, the fifth's 104 bytes didn't. The assert = `DbgBreakPoint` =
+the main thread stopped under the loading screen. The memory survey's "heap
+3: 1.4 MB used of 92 MB" was misleading: it reads a dlmalloc heap's numbers,
+which this allocator doesn't keep.
+
+**The fix** (`split_screen.cpp` `EnsureRoom`): the arrays now come from the
+port's own pool (`system/guest_pool.h`) whenever the pool answers for the
+game's heaps (the default, no emulated GPU; the game's `delete` frees pool
+blocks too, so the manager may even free them itself). Only with the
+emulated GPU the game's `new` is still asked, after checking the stack
+allocator's room first (no room = the lists stay, far players follow the
+original's zones, no assert). The lists grow to at least 64 entries at once,
+more than any level's zone count seen (Wumpa Island 26): a session grows them
+once, at the first level, never at a level change.
+
+**Tested** (debug console, a copy of the saves): split screen with a fake
+second controller, the level exit next to the spawn of a test save: the lists
+grew once, "10 to 64 entries (port's pool)", the level change loaded with both
+players in it, no assert, no further growth.

@@ -37,6 +37,7 @@
 #include "../players/more_players.h"
 #include "../ui/game_font.h"
 #include "../ui/scrooby.h"
+#include "../ui/marquee.h"
 #include "bindings.h"
 #include "keyboard_mouse.h"
 #include "players.h"
@@ -398,6 +399,8 @@ constexpr float kCoinWindow = 0.454f;  // the 12-sided window's corner radius, f
 // symbol's (a stunned titan out of everyone's reach: WHO CAN JACK IT).
 constexpr int kJackSymbol = 4;
 constexpr float kJackSymbolScale = 1.7f;
+// Its size in a top-and-bottom split screen view (2 players): 1.7 x 0.75.
+constexpr float kJackSymbolStackedFactor = 0.75f;
 // The jack symbol's page is the B's 64 x 64 picture ENLARGED this many times
 // (256 x 256, PatchWorldButton): drawn 1.7x a button, the mask's detail
 // needs more than 64 pixels (2026-10-30, higher-quality mask).
@@ -2455,6 +2458,176 @@ void SpinRow(PPCContext& ctx, uint8_t* base, uint32_t text, int player = 0) {
   }
 }
 
+// -----------------------------------------------------------------------------
+// EACH PLAYER'S BUTTON IN THE SIDE PROMPT (2026-12-15, a player's idea for
+// local co-op). The prompt beside the HUD (InGame_Announcement.pag
+// AnnouncementText: "press <button>" when a player walks into a spot) is ONE
+// text, drawn in player 1's button pictures. With two or more players it now
+// gets one line per player standing in the spot, each with that player's
+// number and their own pictures:
+//     P1: Press (A)        <- player 1's look (keyboard, Xbox...)
+//     P2: Press (Cross)    <- player 2's look (PlayStation...)
+// WHO "STEPPED IN": these prompts come from the level scripts' objectives,
+// whose "player in this trigger volume" check is CRequirementTriggerVolume
+// sub_822A6188 (+8 the volume; the volume's own list of actors inside at
+// +32..*(+48), read by sub_82175708; players and their titans are listed
+// there). That check is wrapped below: the volume of the latest check that
+// TURNED true (it was false the call before) is remembered with its time; a
+// new prompt text within kTriggerWindowMs of it belongs to that volume, and
+// every frame the lines are the players inside it now (someone walking in
+// later gets a line too; nobody inside any more = the last lines stay until
+// the game takes the text away). A prompt without such a volume (shown by
+// something else) gets a line for every player in the game.
+// One player in the game, or a text with no button in it = the game's text,
+// as before. The big centred hint (InGame.pag HintMessage) stays one text:
+// its font (Titans_Large) has no room for per-player pictures (64 pages).
+// -----------------------------------------------------------------------------
+constexpr uint32_t kTriggerVolumeOfRequirement = 8;
+constexpr uint32_t kVolumeInsideBegin = 32, kVolumeInsideEnd = 48;
+constexpr int64_t kTriggerWindowMs = 1500;
+struct TriggerSeen {
+  uint32_t volume = 0;
+  int64_t ms = 0;
+};
+TriggerSeen g_last_trigger;                       // game main thread
+std::unordered_map<uint32_t, bool> g_requirement_was;  // requirement -> its last answer
+struct SidePrompt {
+  uint32_t volume = 0;   // the spot it belongs to (0 = none known)
+  std::u16string text;   // the game's text it was decided for
+  unsigned last_mask = 0;
+  bool told = false;     // logged once per text
+  uint32_t colour = 0;   // the text's own colour (element +80, 0xAARRGGBB) while drawn white
+  bool whitened = false;
+};
+constexpr uint32_t kTextColour = 80;  // Scrooby element: its colour (scrooby.h, sub_82370840)
+SideViews g_side_views;  // split screen: this frame's per-view prompt (SidePromptViews)
+std::map<uint32_t, SidePrompt> g_side_prompts;  // by text element
+
+int64_t SteadyMs() {
+  return std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count();
+}
+
+// Players (bit p) whose Crash or titan is in the volume's list of actors inside.
+unsigned PlayersInVolume(uint8_t* base, uint32_t volume) {
+  unsigned mask = 0;
+  const uint32_t begin = volume + kVolumeInsideBegin, end = Load32(base, volume + kVolumeInsideEnd);
+  if (end < begin || end - begin > 4 * 256) return 0;
+  for (int p = 0; p < 4; ++p) {
+    if (!menu_input::PlayerPlays(p)) continue;
+    const uint32_t crash = more_players::CharacterOfPlayer(p), titan = more_players::TitanOfPlayer(p);
+    for (uint32_t a = begin; a < end; a += 4) {
+      const uint32_t actor = Load32(base, a);
+      if (actor && (actor == crash || actor == titan)) mask |= 1u << p;
+    }
+  }
+  return mask;
+}
+
+bool HasButton(const std::u16string& text) {
+  for (const char16_t c : text) {
+    if (SlotGlyph(c) || (c >= 0x00A5 && c <= 0x00BE)) return true;
+  }
+  return false;
+}
+
+// The side prompt with a line per player (see above); false = not the time
+// for it (the caller keeps the one-text way).
+bool SidePromptPerPlayer(PPCContext& ctx, uint8_t* base, uint32_t text) {
+  if (!text) return false;
+  const std::u16string now = ReadText(base, text);
+  auto it = g_spun.find(text);
+  const bool ours = it != g_spun.end() && now == it->second.shown;
+  const std::u16string original = ours ? it->second.original : ForPlayer(now, 0);
+  // A new text from the game: whose spot? Decided here whatever the player
+  // count (a partner joining while it shows must find the spot too).
+  SidePrompt& side = g_side_prompts[text];
+  if (!ours || side.text != original) {
+    const int64_t age = SteadyMs() - g_last_trigger.ms;
+    side.volume = g_last_trigger.volume && age >= 0 && age <= kTriggerWindowMs ? g_last_trigger.volume : 0;
+    side.text = original;
+    side.last_mask = 0;
+    side.told = false;
+  }
+  int playing = 0;
+  for (int p = 0; p < 4; ++p) playing += menu_input::PlayerPlays(p) ? 1 : 0;
+  if (playing < 2 || !g_player_slots.load(std::memory_order_relaxed) || !HasButton(original)) {
+    g_side_views = {};
+    marquee::TintLabels(text, {});
+    if (side.whitened) {  // its own colour back (alpha as it is now)
+      side.whitened = false;
+      const uint32_t now_colour = Load32(base, text + kTextColour);
+      scrooby::SetColour(ctx, base, text, (now_colour & 0xFF000000u) | (side.colour & 0x00FFFFFFu));
+    }
+    return false;
+  }
+  if (!side.told) {
+    side.told = true;
+    REXLOG_INFO("Prompts: side prompt per player ({})",
+                side.volume ? fmt::format("spot {:08X}", side.volume) : std::string("no spot known: every player"));
+  }
+  const bool split = split_screen::Active() && split_screen::ViewCount() >= 2;
+  unsigned mask = 0;
+  if (side.volume) {
+    mask = PlayersInVolume(base, side.volume);
+    if (!mask) mask = side.last_mask;  // (they stepped out: the lines stay while the game shows it)
+  }
+  if (!mask) {
+    for (int p = 0; p < 4; ++p) mask |= menu_input::PlayerPlays(p) ? 1u << p : 0u;
+  }
+  side.last_mask = mask;
+  // SPLIT SCREEN: each player in the spot sees it in their own view, in their
+  // own pictures, no label (SidePromptViews; drawn per view by hud_hide.cpp).
+  // The element holds the first one's line between draws.
+  if (split) {
+    g_side_views = {};
+    g_side_views.text = text;
+    g_side_views.mask = mask;
+    for (int p = 0; p < 4; ++p) {
+      if (!(mask & (1u << p))) continue;
+      g_side_views.line[p] = ForPlayer(original, p);
+      if (g_side_views.shown.empty()) g_side_views.shown = g_side_views.line[p];
+    }
+    marquee::TintLabels(text, {});
+    if (side.whitened) {
+      side.whitened = false;
+      const uint32_t now_colour = Load32(base, text + kTextColour);
+      scrooby::SetColour(ctx, base, text, (now_colour & 0xFF000000u) | (side.colour & 0x00FFFFFFu));
+    }
+    if (g_side_views.shown != now) scrooby::SetText(ctx, base, text, g_side_views.shown);
+    g_spun[text] = {original, g_side_views.shown};
+    return true;
+  }
+  g_side_views = {};
+  std::u16string wanted;
+  for (int p = 0; p < 4; ++p) {
+    if (!(mask & (1u << p))) continue;
+    if (!wanted.empty()) wanted += u"\n";
+    // TR: the side prompt in co-op, one line per player: {0} = the player's number, {1} = the game's prompt in their buttons.
+    wanted += trf(tr(u"P{0}: {1}"), {std::u16string(1, char16_t(u'1' + p)), ForPlayer(original, p)});
+  }
+  if (wanted != now) scrooby::SetText(ctx, base, text, wanted);
+  g_spun[text] = {original, wanted};
+  // Each "P<n>:" in its player's colour (the Players screen's: red, blue,
+  // green, purple), drawn by the game (ui/marquee.h TintLabels).
+  // The text is drawn WHITE meanwhile (its letters' colour = the font page's
+  // palette, recoloured by the game to the text's colour, times the vertex
+  // colour; red on a green palette came out nearly black): the labels get
+  // the players' colours and the other letters the text's own colour back,
+  // both as vertex colours. Its own colour is put back when this ends.
+  const uint32_t colour = Load32(base, text + kTextColour);
+  if ((colour & 0x00FFFFFF) != 0x00FFFFFF) {
+    side.colour = colour;
+    side.whitened = true;
+    scrooby::SetColour(ctx, base, text, (colour & 0xFF000000u) | 0x00FFFFFFu);
+  }
+  std::vector<uint32_t> colours;
+  for (int p = 0; p < 4; ++p) {
+    if (mask & (1u << p)) colours.push_back(players_setup::kPlayerColour[p]);
+  }
+  marquee::TintLabels(text, colours, side.whitened ? (side.colour | 0xFF000000u) : 0u);
+  return true;
+}
+
 void SpinRows(PPCContext& ctx, uint8_t* base, int owner) {
   // The Tutorials pages: opened from a pause menu, they belong to its owner.
   if (const uint32_t page = scrooby::FindPage(ctx, base, "InGame_Tutorial")) {
@@ -2469,7 +2642,8 @@ void SpinRows(PPCContext& ctx, uint8_t* base, int owner) {
   // count) = the announcement page's one text, placed at run time (found at a
   // dig spot: "¹¼", shown; the co-op pages' Button text never held a spin).
   if (const uint32_t page = scrooby::FindPage(ctx, base, "InGame_Announcement")) {
-    SpinRow(ctx, base, scrooby::FindTextElement(ctx, base, page, "AnnouncementText"));
+    const uint32_t text = scrooby::FindTextElement(ctx, base, page, "AnnouncementText");
+    if (!SidePromptPerPlayer(ctx, base, text)) SpinRow(ctx, base, text);
   }
 }
 
@@ -2650,6 +2824,12 @@ uint32_t InteractableOf(uint8_t* base, uint32_t object) {
     if (Load32(base, it + 28) == object) return it;
   }
   return 0;
+}
+
+bool SidePromptViews(SideViews& out) {
+  if (!g_side_views.text || !g_side_views.mask) return false;
+  out = g_side_views;
+  return true;
 }
 
 std::vector<uint32_t> KnownInteractables() {
@@ -3085,6 +3265,11 @@ bool WorldButtonSwap(uint8_t* base, uint32_t shader, uint32_t xn_context, uint32
     if (jackable && jack) {
       g_coins.xn[count++] = jack;
       g_coins.scale = kJackSymbolScale;
+      // Two players split TOP AND BOTTOM: each view is a wide, low band, where
+      // the 1.7x symbol looked too big for its view; a bit smaller there.
+      if (split_screen::Active() && split_screen::ViewCount() == 2 && split_screen::CurrentLayout().stacked) {
+        g_coins.scale = kJackSymbolScale * kJackSymbolStackedFactor;
+      }
       g_coins.flat = true;
     } else if (view_player >= 0 && copy[owner]) {
       // Split screen, this view's player can't use it: no coin in their view
@@ -3279,3 +3464,20 @@ extern "C" REX_FUNC(sub_82269480) {
   }
 }
 
+// CRequirementTriggerVolume's check (sub_822A6188; r3 = the requirement):
+// remembers the volume whose check just turned true (see "EACH PLAYER'S
+// BUTTON IN THE SIDE PROMPT" above). Game main thread.
+extern "C" REX_FUNC(__imp__sub_822A6188);
+extern "C" REX_FUNC(sub_822A6188) {
+  using namespace prompt_icons;
+  const uint32_t requirement = ctx.r3.u32;
+  __imp__sub_822A6188(ctx, base);
+  const bool yes = (ctx.r3.u32 & 0xFF) != 0;
+  bool& was = g_requirement_was[requirement];
+  if (yes && !was) {
+    const uint32_t volume = Load32(base, requirement + kTriggerVolumeOfRequirement);
+    if (volume) g_last_trigger = {volume, SteadyMs()};
+  }
+  was = yes;
+  if (g_requirement_was.size() > 4096) g_requirement_was.clear();  // (levels come and go)
+}

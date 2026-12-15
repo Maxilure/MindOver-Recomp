@@ -393,7 +393,18 @@ constexpr uint32_t kMarker = 0xAC4E0000, kMarkerMask = 0xFFFF0000;
 constexpr double kExtraSeconds = 2.0;
 constexpr double kSeconds = 4.0 + kExtraSeconds;
 
-std::deque<uint32_t> g_waiting;     // earned, not yet in the bar's queue
+// FIRST COME, FIRST SERVED (2026-12-15): every message waiting for the bar
+// (an earned achievement, a notice of ours, a held game message) gets a
+// number when it starts waiting; the idle bar takes the lowest. (Before, the
+// game's held messages always went first: a level-up asked before three
+// voodoo dolls came after them.)
+std::atomic<uint64_t> g_arrival{0};
+uint64_t NextArrival() { return ++g_arrival; }
+struct Waiting {
+  uint32_t id = 0;
+  uint64_t arrival = 0;
+};
+std::deque<Waiting> g_waiting;     // earned, not yet in the bar's queue
 // NOTICES (ShowNotice): the port's own messages on the same card. They ride
 // the bar as id kNoticeId (no achievement has it: ids are 17-78); the words of
 // the one up are g_notice_up, the rest wait in g_notices.
@@ -410,6 +421,7 @@ struct Notice {
   uint32_t model = 0;      // a character drawn on the card instead (voodoo_card ShowCharacter), 0 = none
   uint32_t model_object = 0;  // its CCharacterObject
   float model_height = 0;  // its height in world units
+  uint64_t arrival = 0;    // its place in the line (NextArrival)
 };
 std::deque<Notice> g_notices;  // asked for, not yet in the bar's queue
 // THE GAME'S MESSAGES WAIT FOR OURS (2026-12-13, a playtest: a level-up card
@@ -425,6 +437,7 @@ std::deque<Notice> g_notices;  // asked for, not yet in the bar's queue
 struct HeldGameMessage {
   uint32_t front = 0, message = 0, title = 0, value = 0, max = 0;
   double seconds = 0;
+  uint64_t arrival = 0;  // its place in the line (NextArrival)
 };
 std::vector<HeldGameMessage> g_held;
 Notice g_notice_up;            // the one the bar shows (or showed last)
@@ -573,7 +586,9 @@ void QueueNotice(Notice n) {
   if (n.level_up) {
     for (Notice& w : g_notices) {
       if (!w.level_up) continue;
+      const uint64_t place = w.arrival;  // (the newest card keeps the old one's place in the line)
       w = std::move(n);
+      w.arrival = place;
       return;
     }
   }
@@ -583,6 +598,7 @@ void QueueNotice(Notice n) {
   }
   REXLOG_INFO("Achievements: notice queued for the game's bar: \"{}\"",
               std::string(n.heading.begin(), n.heading.end()));
+  n.arrival = NextArrival();
   g_notices.push_back(std::move(n));
 }
 // The card's picture for a bar entry of ours (-1 = none).
@@ -696,7 +712,7 @@ bool Unlock(uint32_t id, const char* why) {
   }
   g_record.emplace(id, int64_t(std::time(nullptr)));
   if (g_record_loaded) SaveLocked();
-  if (REXCVAR_GET(achievement_popups)) g_waiting.push_back(id);
+  if (REXCVAR_GET(achievement_popups)) g_waiting.push_back({id, NextArrival()});
   REXLOG_INFO("Achievements: EARNED \"{}\" ({}, {}G) ({}); {} of {}", info->name, id, info->gamerscore, why,
               g_record.size(), g_list.size());
   return true;
@@ -827,12 +843,22 @@ void FrontEndFrame(PPCContext& ctx, uint8_t* base) {
   bool flushed = false;
   if (!(*GuestPtr(base, bar + kBarFlags) & 0x80)) {
     g_held.clear();  // (out of play: the game's add would ignore them too)
-  } else if (bar_idle && !g_held.empty()) {
-    for (const HeldGameMessage& h : g_held) {
-      add(h.message, h.title, h.value, h.max, h.seconds);
-      REXLOG_INFO("Achievements: the game's held message {} / {} added to the bar", h.title, h.message);
-    }
-    g_held.clear();
+  } else if (bar_idle && !g_held.empty() && [&] {
+               // (only when it came before every message of ours still waiting)
+               std::lock_guard lock(g_mutex);
+               const uint64_t mine = g_held.front().arrival;
+               const bool notice_first = !g_notices.empty() && g_notices.front().arrival < mine;
+               const bool earned_first = !g_waiting.empty() && g_waiting.front().arrival < mine;
+               return !notice_first && !earned_first;
+             }()) {
+    // ONE at a time (2026-12-15): two added together would swap statically
+    // too (the bar goes from one queued message to the next without an
+    // animation); the next held one waits for this one's slide-away.
+    const HeldGameMessage h = g_held.front();
+    g_held.erase(g_held.begin());
+    add(h.message, h.title, h.value, h.max, h.seconds);
+    REXLOG_INFO("Achievements: the game's held message {} / {} added to the bar ({} still waiting)", h.title,
+                h.message, g_held.size());
     flushed = true;  // (the bar isn't idle any more: ours wait)
   }
   uint32_t next = 0;
@@ -848,13 +874,17 @@ void FrontEndFrame(PPCContext& ctx, uint8_t* base) {
         notice_queued = true;
       }
     }
+    // (ours: the older of the two kinds first, and only before every held game message)
+    const uint64_t held_first = g_held.empty() ? UINT64_MAX : g_held.front().arrival;
+    const uint64_t notice_at = g_notices.empty() ? UINT64_MAX : g_notices.front().arrival;
+    const uint64_t earned_at = g_waiting.empty() ? UINT64_MAX : g_waiting.front().arrival;
     if (bar_idle && !flushed && queued < kBarCapacity && !g_notices.empty() && !notice_queued &&
-        g_showing_id != kNoticeId) {
+        g_showing_id != kNoticeId && notice_at < held_first && notice_at < earned_at) {
       next = kNoticeId;
       g_notice_up = std::move(g_notices.front());
       g_notices.pop_front();
-    } else if (bar_idle && !flushed && !g_waiting.empty() && queued < kBarCapacity) {
-      next = g_waiting.front();
+    } else if (bar_idle && !flushed && !g_waiting.empty() && queued < kBarCapacity && earned_at < held_first) {
+      next = g_waiting.front().id;
       g_waiting.pop_front();
     }
   }
@@ -1148,7 +1178,7 @@ bool DebugCommand(std::string_view command) {
     EnsureLocked();
     const uint32_t id = number(command.substr(5));
     if (!FindLocked(id)) return false;
-    g_waiting.push_back(id);
+    g_waiting.push_back({id, NextArrival()});
     return true;
   }
   if (command.substr(0, 7) == "unlock ") return Unlock(number(command.substr(7)), "console");
@@ -1198,23 +1228,32 @@ bool DebugCommand(std::string_view command) {
   return false;
 }
 
-// The game's add while an entry of ours is in the bar's queue: held (g_held
-// above). True = held (the wrapper below skips the original).
+// The game's add while the bar is BUSY: held (g_held above). True = held
+// (the wrapper below skips the original).
+// ONE MESSAGE AT A TIME, EVERY KIND (2026-12-15, a playtest: a mission
+// message was up, a voodoo doll picked up right after = the doll's message
+// swapped in statically, then the mission's came back statically, then slid
+// away). The first rule held the game's adds only while an entry of OURS was
+// queued; between two of the GAME'S messages the bar still swapped (a front
+// add jumps the queue; a back add swaps in when the first ends). Now the
+// bar is one queue for everything: while anything is queued, its page is
+// still on screen (sliding away) or older held messages wait, a new one is
+// held, and FrontEndFrame adds them one by one, each once the bar is idle:
+// every message slides in and out on its own, in the order they came.
 bool HoldGameMessage(PPCContext& ctx, uint8_t* base) {
   const uint32_t bar = ctx.r3.u32;
   if (!(*GuestPtr(base, bar + kBarFlags) & 0x80)) return false;  // (not set up: the original ignores it)
   const uint32_t end = Read32(base, bar + kBarQueueEnd);
-  bool ours = false;
-  for (uint32_t e = bar + kBarQueue; e < end && e < bar + kBarQueue + kBarCapacity * kEntrySize; e += kEntrySize) {
-    ours |= (Read32(base, e + kEntryCounterMax) & kMarkerMask) == kMarker;
-  }
-  if (!ours) return false;
+  const uint32_t page = Read32(base, bar + kBarPage);
+  const bool busy = end != bar + kBarQueue || (page && scrooby::Visible(base, page)) || !g_held.empty();
+  if (!busy) return false;
   HeldGameMessage h;
   h.front = ctx.r5.u32 & 0xFF;
   h.message = ctx.r6.u32, h.title = ctx.r7.u32, h.value = ctx.r8.u32, h.max = ctx.r9.u32;
   h.seconds = ctx.f1.f64;
+  h.arrival = NextArrival();
   g_held.push_back(h);
-  REXLOG_INFO("Achievements: the game's message {} / {} held while a card of ours is up (it asked for the {})",
+  REXLOG_INFO("Achievements: the game's message {} / {} held while the bar is busy (it asked for the {})",
               h.title, h.message, h.front ? "front" : "back");
   return true;
 }

@@ -277,4 +277,18 @@ int PadIconsSetting(int p);
 // console's `interactables` (where are the things a player can use?).
 std::vector<uint32_t> KnownInteractables();
 
+// SPLIT SCREEN (2026-12-15): the side prompt beside the HUD (the
+// announcement page) in EACH VIEW, for that view's player only (when they're
+// in the spot), in their own pictures, no "P1:" label: the page's draw
+// (ui/hud_hide.cpp) draws it once per player in `mask`, the text set to
+// line[p] and placed in p's view (hud_scale kAnnouncementView + p), then
+// puts `shown` back. False = not split screen / nothing to show per view.
+struct SideViews {
+  uint32_t text = 0;  // the AnnouncementText element
+  unsigned mask = 0;  // players (bit p) who get it in their view
+  std::u16string line[4];
+  std::u16string shown;  // what the element holds between draws
+};
+bool SidePromptViews(SideViews& out);
+
 }  // namespace prompt_icons

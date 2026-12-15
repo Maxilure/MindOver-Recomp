@@ -199,6 +199,32 @@ bool CornerMove(int where, float* s_out, float* sx_out, float* dx_out, float* dy
     *dy_out = (0.5f - (vy0 + vy1) * 0.5f) * 2.0f * hh;
     return true;
   }
+  // SPLIT SCREEN, the side prompt into a player's view (kAnnouncementView):
+  // the screen's anchor a = (left edge, the prompt's height) goes to the
+  // view's left edge at the same share of the view's height, scaled like
+  // that player's corner pieces: x' = S (x - a) + b.
+  if (where >= kAnnouncementView && where <= kAnnouncementView + 3) {
+    const int p = where - kAnnouncementView;
+    float vx0, vy0, vx1, vy1;
+    if (!split_screen::ViewOfPlayer(p, vx0, vy0, vx1, vy1)) return false;
+    const float hw = ViewHalfWidth(), hh = ViewHalfHeight();
+    const float ax = -hw, ay = AnnouncementY();
+    const float share_down = (hh - ay) / (2.0f * hh);  // 0 top .. 1 bottom
+    const float bx = vx0 - 0.5f;
+    const float by = (0.5f - (vy0 + share_down * (vy1 - vy0))) * 2.0f * hh;
+    split_screen::Shape shape = split_screen::Shape::kQuarter;
+    split_screen::ShapeOfPlayer(p, shape);
+    const float total = Scale() * split_screen::HudScaleFor(shape);
+    // A little lower than the plain share: the corner pieces above it shrink
+    // toward the view's corner, the prompt's own top stays where the share
+    // puts it, and in a half-height view the key pictures touched the mojo
+    // count (photo 2026-12-15): (1 - size) x 4 % of the picture's height.
+    const float lower = (1.0f - total) * 0.04f * 2.0f * hh;
+    *s_out = total, *sx_out = total;
+    *dx_out = bx - total * ax;
+    *dy_out = by - lower - total * ay;
+    return true;
+  }
   const float s = Scale();
   // SPLIT SCREEN (players/split_screen.h): a player's corner pieces go into
   // THEIR OWN view: shrunk toward the screen corner (HUD Size x the view's

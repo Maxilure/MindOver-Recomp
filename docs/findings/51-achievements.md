@@ -503,6 +503,40 @@ upgrade adds one more 1-second stage (nodes 624, 622, 620, 618, 616) before
 the spin ends (641 -> 646): 2 s at level 0, 3 s after the first upgrade, up
 to 6 s at level 7, each at the next hold right after the card.
 
+## 8.2 One message at a time, every kind (2026-12-15)
+
+A playtest: a save-progress message was on the card, a voodoo doll was
+picked up while it showed: the card changed to the doll at once (no slide),
+and when the doll's time ended the first message came back, again without a
+slide, then slid away. The rule of section 8 (the game's adds wait while an
+entry of OURS is queued) didn't cover two of the GAME'S messages: the bar's
+add `sub_8226C5E8` with a non-zero flag byte (r5) puts its message at the
+FRONT of the queue, and the bar goes from one queued message to the next
+without any animation.
+
+Now the bar is one queue for everything (`achievements.cpp`
+`HoldGameMessage`): while anything is queued, the bar's page is still on
+screen (sliding away) or older messages are waiting, a new game message is
+held. Each waiting message (an earned achievement, a notice or level-up of
+the port's, a held game message) gets an arrival number; once the bar is
+idle (queue empty, page gone) the OLDEST one is added, and only one: the
+next waits for its slide-away. Every message slides in and out on its own,
+in the order they came.
+
+Tested with the console's `achievement game` (the game's route, asking for
+the front like a real pick-up): a level-up card, then three doll messages
+1-1.5 s apart: each showed on its own, 7.5 s apart, none swapped.
+
+## 8.3 Level-ups are always the card with two or more players (2026-12-15)
+
+The game's "Level Up!" screen pauses the game for everyone: with partners
+that froze them mid-fight. With two or more players in the game a level-up is
+now always the card (`level_up_screen::CardForced`), whatever `level_up_card`
+says; the setting itself isn't changed, so with one player left it counts as
+before. The Options row shows "Card", greyed, with the reason meanwhile.
+Tested: `level_up_card` off, two players, `cheat levelup 1` = the card
+("Level up: a card (two or more players...)").
+
 ## 9. Not done yet
 
 * The SDK's own F7 achievements window still shows the SDK's old record.

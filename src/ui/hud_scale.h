@@ -76,6 +76,11 @@ constexpr int kNone = -1;
 // the middle half of their picture (shifted by a quarter screen), thirds /
 // quarters the whole picture halved. kWholeView + 0..3.
 constexpr int kWholeView = 100;
+// SPLIT SCREEN: the announcement (the side prompt) in player
+// (where - kAnnouncementView)'s view: at the same place of the view as on
+// the whole screen (its left edge, the same share of its height), at the
+// view's HUD size. kAnnouncementView + 0..3 (input/prompt_icons.h SideViews).
+constexpr int kAnnouncementView = 200;
 
 // The scale in use now (1 = untouched).
 float Scale();

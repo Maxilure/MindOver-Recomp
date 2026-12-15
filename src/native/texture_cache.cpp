@@ -437,6 +437,33 @@ void TextureCache::BeginFrame(uint64_t completed) {
     }
     spare_.assign(kept.rbegin(), kept.rend());
   }
+  // PALETTE COPIES RETIRE FAST (2026-12-15, a playtest: "a dip when a menu
+  // opens or closes, in game and in the main menu"). A fading text gets new
+  // colours in its font palette EVERY FRAME, and every set of colours is an
+  // entry of its own (Get: keyed by content). They used to live like any
+  // texture (~2 s unused, swept every 64 frames): at 1,700 fps one Options
+  // close made ~1,600 of them in half a second, far past the spare images,
+  // so nearly every frame CREATED new GPU images (log: "5.3 uploaded (0 into
+  // recycled images, 1584 new)"); main menu 1,700 -> 500 fps while the page
+  // slid away, the time spent waiting for the GPU. Now a palette copy unused
+  // for kSnapshotRounds frames goes (to the graveyard, then a spare once the
+  // GPU is done with it), swept every 8 frames: a fade keeps ~a few dozen
+  // alive and its uploads reuse their images.
+  constexpr uint64_t kSnapshotRounds = 16;
+  if ((round_ & 7) == 0 && !snapshot_keys_.empty()) {
+    size_t kept = 0;
+    for (const uint64_t key : snapshot_keys_) {
+      const auto it = entries_.find(key);
+      if (it == entries_.end() || !it->second.snapshot) continue;  // (gone already)
+      if (round_ - it->second.checked_round > kSnapshotRounds) {
+        if (it->second.image.image) graveyard_.push_back(it->second.image);
+        entries_.erase(it);
+        continue;
+      }
+      snapshot_keys_[kept++] = key;
+    }
+    snapshot_keys_.resize(kept);
+  }
   // Forget textures unused for a while (the game frees and reuses memory;
   // a stale entry would only waste VRAM). Checked every 64 frames.
   // Counted in verify ticks (at most 60 a second), so "a while" is the same
@@ -815,6 +842,7 @@ TextureCache::View TextureCache::Get(const GuestTexture& texture, VkCommandBuffe
     entry.checked_round = round_;
     entry.used_tick = verify_tick_;
     if (!entry.snapshot || entry.content_hash != hash) {
+      if (!entry.snapshot) snapshot_keys_.push_back(LayoutKey(texture) ^ (hash * 0x9E3779B97F4A7C15ull));
       entry.snapshot = true;
       entry.content_hash = hash;
       ++stats_.uploaded;

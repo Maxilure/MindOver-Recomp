@@ -192,6 +192,9 @@ class TextureCache {
   const rex::ui::vulkan::VulkanDevice* device_;
   std::unique_ptr<rex::ui::vulkan::VulkanUploadBufferPool> upload_pool_;
   std::unordered_map<uint64_t, Entry> entries_;  // key: hash of the layout words
+  // The palette copies' keys (Entry::snapshot), swept every few frames on
+  // their own (BeginFrame, "PALETTE COPIES RETIRE FAST").
+  std::vector<uint64_t> snapshot_keys_;
   std::vector<Image> graveyard_;                 // replaced images, until the GPU is done with them
   // Retired images the GPU is done with, kept for reuse (2026-11-09,
   // findings/57): textures that change often (palette copies, animated

@@ -544,3 +544,30 @@ what is computed: with `--debug_native_skin_check`, `_matrix_check` and
 `_vertex_check` on, 7.7 million skinned vertices, ~2 million matrix calls
 and 7 million stream vertices compared, 0 differed; the picture checked in a
 photo, 0 errors.
+
+## 18. A dip when a menu closes: palette copies made new GPU images (2026-12-15)
+
+A playtest: "a minor dip when going into the Options and leaving them, in
+game and in the main menu, as if it had to do with the animation". Measured
+frame by frame (uncapped, `--debug_fps_csv`): in the main menu the frame rate
+fell from ~1,700 to ~500 fps for the half second the Options page slid
+away, and the time went to the frame end waiting for the GPU, not to the
+game. The game's own update and the port's front-end hooks were timed too
+(all under 0.5 ms): not them.
+
+**Cause.** A text's colour lives in its font page's palette, which the game
+refills with new colours whenever a text fades. Since findings/09 s.10 the
+native renderer copies a palette at the draw and keys the copy by its
+CONTENT, so every fade step is a new texture entry. Those entries lived like
+any texture (swept every 64 frames, ~2 s unused): at 1,700 fps one closing
+slide made ~1,600 of them, far more than the 256 spare small images, so
+nearly every frame CREATED new GPU images. The log said it: "5.28 uploaded
+(0 into recycled images, 1584 new)".
+
+**Fix** (`texture_cache.cpp`, "PALETTE COPIES RETIRE FAST"): palette copies
+are listed apart and swept every 8 frames; one unused for 16 frames goes to
+the graveyard and becomes a spare once the GPU is done with it, so a fade
+keeps a few dozen alive and their uploads reuse images. After: the same
+close "12.00 uploaded (3600 into recycled images, 0 new)", and the frame rate
+stays at ~1,850 fps through the slide. In game the Options and pause slides
+now go smoothly between the menu's rate and play's.

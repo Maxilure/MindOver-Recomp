@@ -417,3 +417,7 @@ extern "C" REX_FUNC(sub_82300F20) {
   if (REXCVAR_GET(debug_physical_callers)) game_memory::NotePhysicalFree(ctx.r3.u32);
   __imp__sub_82300F20(ctx, base);
 }
+
+namespace game_memory {
+bool PoolActive() { return Growing(); }
+}  // namespace game_memory

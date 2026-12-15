@@ -42,6 +42,8 @@
 #include "../input/prompt_icons.h"
 #include "../native/recorder.h"
 #include "more_players.h"
+#include "../system/game_memory.h"
+#include "../system/guest_pool.h"
 
 REXCVAR_DECLARE(bool, coop_camera);  // players/coop_camera.cpp
 
@@ -1405,47 +1407,92 @@ constexpr uint32_t kZoneNeighbours = 0x198;  // zone: sorted {begin, end} of the
 constexpr uint32_t kActorZone = 40;          // actor: its zone
 
 // List `list` ({begin, end, capacity}) gets room for `entries`: a bigger
-// array from the game's `new`, in the SAME heap as its own array (the manager
-// frees them with the game's `delete` when the level ends; our own memory
-// there = heap damage, the lesson of zone_lists.cpp), entries copied. The
-// old array is left alone (the manager may still be walking it this frame):
-// a few dozen bytes once per level.
+// array, entries copied. The old array is left alone (the manager may still
+// be walking it this frame): a few dozen bytes, once.
+//
+// WHERE THE ARRAY COMES FROM (2026-12-15, the freeze after a level change):
+// these lists belong to the zone manager, made at boot in the PERMANENT heap
+// (heap 3). That heap is a plain STACK allocator (sub_8227E290: a moving
+// "next free" pointer, nothing is ever given back), and once a level's heap
+// is carved out there is almost no room left in it. The first version grew
+// the lists there at every level change (10 -> 17 at the first level, 17 ->
+// 26 entering Wumpa Island): the 5th list's 104 bytes no longer fitted, the
+// allocator ASSERTED (DbgBreakPoint) and the game stopped under the loading
+// screen (black views, frozen). So now:
+//   - the port's own pool (system/guest_pool.h) gives the array when it is
+//     answering for the game's heaps (the default, no emulated GPU): the
+//     game's `delete` frees pool blocks too, so even a list the manager frees
+//     itself stays safe; the original heaps are not touched at all;
+//   - only with the emulated GPU (no pool) the game's `new` is asked, after
+//     checking the stack allocator's room first (no assert any more: no room
+//     = the lists are left as they are and split screen keeps the original's
+//     zones, far players held back at unloaded ground instead of a freeze);
+//   - the lists grow to at least kMinRoom entries at once (more than any
+//     level's zone count seen: Wumpa Island 26), so a session grows them ONCE.
+constexpr uint32_t kMinRoom = 64;
+constexpr uint32_t kPoolOwner = 0x53504C54;  // 'SPLT': never a heap object
+constexpr uint32_t kHeapTable = 0x8256F1D0;  // game heap id i: object at +16i
+constexpr uint32_t kPermanentHeap = 3;
+
+// Room left in a stack-style heap object (sub_8227E290's fields: +8 end,
+// +12 next free). 0 = unknown shape: treat as full.
+uint32_t StackHeapRoom(uint32_t heap_id) {
+  const uint32_t object = Read32(kHeapTable + 16 * heap_id);
+  if (object < 0x40000000) return 0;
+  const uint32_t end = Read32(object + 8), next = Read32(object + 12);
+  return (next && end > next && end - next < 0x10000000) ? end - next : 0;
+}
+
 bool EnsureRoom(PPCContext& ctx, uint8_t* base, uint32_t list, uint32_t entries) {
   const uint32_t begin = Read32(list), end = Read32(list + 4), cap = Read32(list + 8);
   if (begin < 0x40000000 || end < begin || cap < end) return false;
   if ((cap - begin) / 4 >= entries) return true;
-  const PPCContext saved = ctx;
-  ctx.r3.u64 = begin;
-  __imp__sub_82357128(ctx, base);
-  const int32_t region = int32_t(ctx.r3.u32);
-  if (region < 0) return false;  // not the game's heaps: leave it
-  const uint32_t current = Read32(kCurrentHeap);
-  Write32(kCurrentHeap, Read32(kRegionHeaps + 8 * uint32_t(region)));
-  // The manager is PERMANENT (made at boot, heap 3), and the game's `new`
-  // ASSERTS on permanent allocations once a level's heap is in use
-  // (byMemory.cpp: "( allocator != GAME_ALLOCATOR_PERMANENT ) ||
-  // s_LevelHeapAllocated == false"; the assert = DbgBreakPoint = the game
-  // ended in the first test). The rule guards against fragmenting that heap
-  // with level-lifetime data; these arrays live as long as the manager and
-  // are made once (they keep their size), so the flag (byte 0x8259B182) is
-  // lifted for this one call.
-  const uint8_t level_heap_flag = *Guest(kLevelHeapAllocated);
-  *Guest(kLevelHeapAllocated) = 0;
-  ctx = saved;
-  ctx.r3.u64 = entries * 4;
-  __imp__sub_8227E9C8(ctx, base);
-  const uint32_t array = ctx.r3.u32;
-  ctx = saved;
-  *Guest(kLevelHeapAllocated) = level_heap_flag;
-  Write32(kCurrentHeap, current);
+  const uint32_t want = std::max(entries, kMinRoom);
+  uint32_t array = 0;
+  if (game_memory::PoolActive()) {
+    array = guest_pool::Alloc(want * 4, 16, kPoolOwner);
+  } else {
+    const PPCContext saved = ctx;
+    ctx.r3.u64 = begin;
+    __imp__sub_82357128(ctx, base);
+    const int32_t region = int32_t(ctx.r3.u32);
+    ctx = saved;
+    if (region < 0) return false;  // not the game's heaps: leave it
+    const uint32_t heap_id = Read32(kRegionHeaps + 8 * uint32_t(region));
+    // The permanent heap: only with room to spare (its allocator asserts
+    // when full). Other heaps (dlmalloc) just answer 0 when full.
+    if (heap_id == kPermanentHeap && StackHeapRoom(heap_id) < want * 4 + 4096) {
+      static bool told = false;
+      if (!told) {
+        told = true;
+        REXLOG_WARN("Split screen: no room in the permanent heap for zone list {:08X}: far players' "
+                    "zones follow the original's rule", list);
+      }
+      return false;
+    }
+    const uint32_t current = Read32(kCurrentHeap);
+    Write32(kCurrentHeap, heap_id);
+    // `new` asserts on permanent allocations once a level's heap exists
+    // (byMemory.cpp "( allocator != GAME_ALLOCATOR_PERMANENT ) ||
+    // s_LevelHeapAllocated == false"): the flag (byte 0x8259B182) is
+    // lifted for this one call (room checked above).
+    const uint8_t level_heap_flag = *Guest(kLevelHeapAllocated);
+    *Guest(kLevelHeapAllocated) = 0;
+    ctx.r3.u64 = want * 4;
+    __imp__sub_8227E9C8(ctx, base);
+    array = ctx.r3.u32;
+    ctx = saved;
+    *Guest(kLevelHeapAllocated) = level_heap_flag;
+    Write32(kCurrentHeap, current);
+  }
   if (array < 0x40000000) return false;
   const uint32_t used = (end - begin) / 4;
   std::memcpy(Guest(array), Guest(begin), used * 4);
   Write32(list, array);
   Write32(list + 4, array + used * 4);
-  Write32(list + 8, array + entries * 4);
-  REXLOG_INFO("Split screen: zone list {:08X} grown from {} to {} entries", list,
-              (cap - begin) / 4, entries);
+  Write32(list + 8, array + want * 4);
+  REXLOG_INFO("Split screen: zone list {:08X} grown from {} to {} entries ({})", list, (cap - begin) / 4, want,
+              game_memory::PoolActive() ? "port's pool" : "game's heap");
   return true;
 }
 

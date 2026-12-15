@@ -53,6 +53,13 @@ bool TakeInstead(PPCContext& ctx, uint8_t* base);
 // models' animations go on; a model no card wants any more is let go.
 void Tick(PPCContext& ctx, uint8_t* base);
 
+// CARD ALWAYS IN CO-OP (2026-12-15): with two or more players in the game
+// a level-up is ALWAYS the card, whatever level_up_card says: the game's
+// screen pauses the game for everyone (it froze the partners mid-fight). The
+// setting is left alone: with one player again it counts as before. The
+// Options row shows "Card", greyed, meanwhile. Any thread.
+bool CardForced();
+
 // The exit number the game takes for the level-up screen.
 constexpr int32_t kExitUpgrade = 495;
 

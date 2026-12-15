@@ -18,6 +18,7 @@
 #include "../cheats/cheats.h"
 #include "../saves/save_screen_waits.h"
 #include "hud_scale.h"
+#include "../input/prompt_icons.h"
 #include "../players/split_screen.h"
 #include "slide_fade.h"
 #include "scrooby.h"
@@ -121,6 +122,25 @@ extern "C" REX_FUNC(sub_82371270) {
                     : page == hud_hide::g_letterbox.load() ? hud_scale::kStretchWide
                     : page == hud_hide::g_message_bar.load() ? hud_scale::kMessageBarLift
                                                              : hud_hide::WhereOfPage(page);
+  // SPLIT SCREEN: the side prompt once per view, for the players in its
+  // spot, each in their own pictures (input/prompt_icons.h SideViews).
+  if (where == hud_scale::kAnnouncement) {
+    prompt_icons::SideViews views;
+    if (prompt_icons::SidePromptViews(views)) {
+      const PPCContext saved = ctx;
+      for (int p = 0; p < 4; ++p) {
+        if (!(views.mask & (1u << p))) continue;
+        scrooby::SetText(ctx, base, views.text, views.line[p]);
+        ctx = saved;
+        hud_scale::Scope scale(ctx, base, hud_scale::kAnnouncementView + p);
+        __imp__sub_82371270(ctx, base);
+        ctx = saved;
+      }
+      scrooby::SetText(ctx, base, views.text, views.shown);
+      ctx = saved;
+      return;
+    }
+  }
   hud_scale::Scope scale(ctx, base, where);
   // A menu sliding sideways fades on a wide picture (ui/slide_fade.h).
   slide_fade::Scope fade(ctx, base, page);

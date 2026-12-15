@@ -47,6 +47,7 @@
 #pragma once
 
 #include <cstdint>
+#include <vector>
 
 namespace marquee {
 
@@ -67,6 +68,18 @@ void Fit(uint32_t text, float width, float room);
 // new value starts the round again. Glyphs are cut at the window's top and
 // bottom edges like the sideways ones at the sides.
 void FitLines(uint32_t text, int max_lines, uint64_t content);
+
+// COLOURED LABELS (2026-12-15, the co-op side prompt "P1: ... / P2: ..."):
+// each line's first three glyphs ("P", the digit, ":") drawn in that line's
+// colour (`colours[i]` = 0xAARRGGBB of line i, top line first; alpha kept
+// as the game draws it). The lines and the labels' right edge are measured
+// from one draw (the glyphs' own x per line, button pictures on other font
+// pages included) and the colours applied from the next. Call it every frame
+// while it applies; an empty list = draws as the game draws it again.
+// `rest` (0xAARRGGBB, 0 = leave them): the other letters of the label's own
+// batches, for a caller that made the text white (its letters' colour comes
+// from the font page's palette, which the vertex colour multiplies).
+void TintLabels(uint32_t text, const std::vector<uint32_t>& colours, uint32_t rest = 0);
 
 // The text draws normally again (its screen is leaving / it's reused).
 void Stop(uint32_t text);

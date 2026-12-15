@@ -166,8 +166,18 @@ int CrashHudPortraitFrame(uint32_t on_card) {
 
 void Tick(PPCContext&, uint8_t*) {}  // (nothing per frame since the 3D model went: see above)
 
+bool CardForced() {
+  int playing = 0;
+  for (int p = 0; p < 4; ++p) playing += menu_input::PlayerPlays(p) ? 1 : 0;
+  return playing >= 2;
+}
+
 bool TakeInstead(PPCContext& ctx, uint8_t* base) {
-  if (!REXCVAR_GET(level_up_card)) return false;
+  if (!REXCVAR_GET(level_up_card)) {
+    if (!CardForced()) return false;
+    static int told = 0;
+    if (told++ < 5) REXLOG_INFO("Level up: a card (two or more players: the screen would pause everyone)");
+  }
   const uint32_t uber = Read32(kGameGlobal);
   const uint32_t fe = uber ? Read32(uber + kUberFrontEnd) : 0;
   const uint32_t record = uber ? Read32(uber + kUberUpgrade) : 0;
