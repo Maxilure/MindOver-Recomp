@@ -2568,6 +2568,10 @@ int g_dig_trigger = -1;                                       // player who just
 std::chrono::steady_clock::time_point g_dig_trigger_at;
 int g_last_digger = -1;  // the same, kept (RecentDigPlayer: the dig's teleport asks, before or after the event)
 std::chrono::steady_clock::time_point g_last_digger_at;
+// A player's Crash entered "take the titan out of the pocket" (Crash.bfig 517,
+// the on-foot pocket press; seen in online traces as 517 -> the ride): when.
+constexpr int16_t kNodeTitanOut = 517;
+std::chrono::steady_clock::time_point g_titan_out_at{};
 int16_t g_tree_node[kMaxPlayers] = {};       // every player's Crash tree: the last node entered
 uint32_t g_tree_node_sets[kMaxPlayers] = {};  // PlayerSetsMade() when noted (a new level = stale)
 bool g_split_was_on = false;                  // DigWhenSplitEnds: split screen on last frame
@@ -2575,6 +2579,11 @@ int g_snap_to_host[kMaxPlayers] = {-1, -1, -1, -1};  // a mask let go under grou
 }  // namespace
 
 bool SplitDigRules() { return split_screen::On(); }
+
+bool TakingTitanOut() {
+  return g_titan_out_at != std::chrono::steady_clock::time_point{} &&
+         std::chrono::steady_clock::now() - g_titan_out_at < std::chrono::seconds(4);
+}
 
 int RecentDigPlayer() {
   if (g_last_digger < 0 || std::chrono::steady_clock::now() - g_last_digger_at > std::chrono::milliseconds(100)) {
@@ -2618,6 +2627,7 @@ extern "C" REX_FUNC(sub_820C1578) {
       }
       g_tree_node[p] = number;
       g_tree_node_sets[p] = PlayerSetsMade();
+      if (number == kNodeTitanOut) g_titan_out_at = std::chrono::steady_clock::now();
       // (--debug_coop_trace: the dig's and the mask's nodes, Crash.bfig 820-840 / 990-1060)
       if (REXCVAR_GET(debug_coop_trace) && ((number >= 820 && number <= 840) || (number >= 990 && number <= 1060))) {
         REXLOG_INFO("Co-op: player {}'s tree enters node {} (state {})", p + 1, number, Read32(kState + 4 * p));

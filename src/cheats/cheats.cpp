@@ -1124,6 +1124,16 @@ bool FrozenByNoAi(uint32_t controller) {
   for (int p = 0; p < kPlayers; ++p) {
     if (more_players::TitanOfPlayer(p) == actor) return false;  // ridden
   }
+  // A titan being taken out of a player's pocket isn't ridden yet: frozen, it
+  // never finished arriving and the player stayed on foot (found when main's
+  // No AI met the online tests, 2026-12-17). Titan kinds stay unfrozen while
+  // anyone takes one out (more_players::TakingTitanOut, 4 s).
+  constexpr uint32_t kTitanControllerVtables[] = {0x820358C4, 0x82035B1C, 0x8203593C, 0x820359B4, 0x82035AA4};
+  if (more_players::TakingTitanOut() &&
+      std::find(std::begin(kTitanControllerVtables), std::end(kTitanControllerVtables), vtable) !=
+          std::end(kTitanControllerVtables)) {
+    return false;
+  }
   return !OffersJack(actor);
 }
 }  // namespace

@@ -102,6 +102,10 @@ void SpawnHeldPlayers(PPCContext& ctx, uint8_t* base);
 // Is player p's Crash underground (a dig spot: the tree in its Digging nodes,
 // more_players.cpp "SPLIT SCREEN: EVERYONE DIGS ALONE")? Game main thread.
 bool Underground(int p);
+// A player is taking a titan out of the pocket (their Crash entered Crash.bfig
+// 517 in the last 4 s): the cheats' No AI leaves titans unfrozen meanwhile,
+// else the summoned titan never finishes arriving and can't be ridden.
+bool TakingTitanOut();
 // The player whose Crash just dug in or out (its tree entered node 827 / 832
 // within the last 100 ms), else -1: the dig spot's teleport (DO_TeleportPlayer,
 // victory_scenes.cpp) runs in that same moment. Game main thread.
