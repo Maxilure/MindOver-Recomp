@@ -136,6 +136,10 @@ bool NearHiddenFlightInView(float x, float y, float z, float reach);
 // the solo camera's jump hold, for players the game's hold doesn't serve
 // (not the focus). coop_camera.cpp, during p's own camera run.
 float HoldJumpHeight(int p, float y);
+// LEAVING A MASK (split_screen.cpp): for a moment after player p's view stops
+// being their host's, their camera point is eased from the host's camera
+// target to their own; true while easing (xyz changed in place).
+bool HandOffPoint(int p, float xyz[3]);
 // Player p's own view camera direction this frame (their host's while a
 // mask), false when split screen isn't on or p has none. (cheats/spawn.cpp:
 // "in front of the player".)
@@ -198,5 +202,14 @@ bool ViewOfPlayer(int player, float& x0, float& y0, float& x1, float& y1);
 // works from "the" camera's position (decomp/zone_fade.cpp: level objects
 // fade in near it). Returns how many (0 = no split screen: use the game's).
 int CameraPositions(float out[4][3], int* who = nullptr);  // who[i] = camera i's player
+
+// EACH PLAYER'S OWN CAMERA FOR THEIR OWN UPDATE (split_screen.cpp): around
+// CBehaviourController's update sub_82103680 (r4 = the actor). Begin returns
+// true when it put that player's view into the game camera; then End.
+bool BeginActorUpdate(uint32_t actor);
+void EndActorUpdate();
+
+// (debug) The objective being run (more_players.cpp's runner wrapper); returns the one before.
+uint32_t SetRunningObjective(uint32_t objective);
 
 }  // namespace split_screen

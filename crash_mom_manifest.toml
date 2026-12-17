@@ -1947,10 +1947,13 @@ registers = ["r25", "r27", "f11", "f12", "f13"]
 # camera: the mojo flies in their view, not player 1's. Why + how found: playtest ("mojo
 # collected by player 2 flies to player 1, then hangs in the air"); xexdis 0x82198D80-0x821991B0:
 # r27 is read only for the camera there (+16/+216/+228/+240), r22 = the collectable actor.
+# r31 = the Collectable controller itself (vtable 0x82034DF4, state +200): noted so the views
+# can check the mojo still exists before hiding it (2026-12-16: a finished mojo's freed matrix
+# was zeroed after its memory went to a new effect = crash; findings/70 s.24).
 [[entrypoint.midasm_hook]]
 address = 0x82198E04
 name = "SplitScreenMojoFlightCamera"
-registers = ["r22", "r23", "r25", "r27"]
+registers = ["r22", "r23", "r25", "r27", "r31"]
 
 # =============================================================================
 # THE FRONT END'S PER-PLAYER OBJECTS FOR PLAYERS 3-4 (src/players/more_players_frontend.cpp,

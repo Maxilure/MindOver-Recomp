@@ -31,6 +31,7 @@
 #include <unordered_map>
 #include <vector>
 #include <mutex>
+#include <optional>
 
 #include <rex/cvar.h>
 #include <rex/logging.h>
@@ -41,6 +42,8 @@
 
 #include "../data/fight_tree.h"
 #include "../input/prompt_icons.h"
+#include "../input_record.h"
+#include "../debug/guest_stack.h"
 #include "../native/recorder.h"
 #include "../native/widescreen.h"
 #include "more_players.h"
@@ -52,6 +55,16 @@ REXCVAR_DECLARE(bool, coop_camera);  // players/coop_camera.cpp
 REXCVAR_DEFINE_BOOL(debug_split_camera_trace, false, "CrashMoM",
                     "Debug: log every player's split-screen camera every frame");
 
+REXCVAR_DEFINE_BOOL(debug_split_port_jump_hold, false, "CrashMoM",
+                    "Split screen: the port's own jump hold for players 2-4 (old; the game's own hold works per player now)");
+REXCVAR_DEFINE_BOOL(debug_camera_outside_trace, false, "CrashMoM",
+                    "Split screen research: log what changes the volume camera between its per-player runs");
+REXCVAR_DEFINE_BOOL(debug_split_fade_trace, false, "CrashMoM",
+                    "Split screen research: log objects whose distance fade jumps between walks");
+REXCVAR_DEFINE_BOOL(debug_split_zone_trace, false, "CrashMoM", "Split screen research: log zone state changes");
+REXCVAR_DEFINE_BOOL(split_screen_actor_cameras, false, "CrashMoM",
+                    "Split screen: enemies and props update with the camera of the view nearest to them (off = player 1's; "
+                    "off by default: measured, it changed player 1's own climb slightly, findings/70 s.24.3)");
 REXCVAR_DEFINE_BOOL(debug_split_buried_trace, false, "CrashMoM",
                     "Debug: log the buried objects' fades (split screen, list +0x7C of every zone) whenever one "
                     "jumps, per view: the hunt for orbs fading out and in at a pickup (2026-12-04)");
@@ -183,7 +196,11 @@ constexpr uint32_t kVolumeVtable = 0x8202998C;
 constexpr uint32_t kStateA = 0x1C, kStateAEnd = 0xC4;    // matrix .. before the lists
 constexpr uint32_t kStateB = 0xE0, kStateBEnd = 0x1EC;   // after the lists .. focus list
 constexpr uint32_t kRecordsBegin = 0xC4, kRecordsEnd = 0xC8;
+constexpr uint32_t kRecordsRoom = 0xCC;  // the list's capacity end (adds past it are DROPPED: sub_82109850)
 constexpr uint32_t kMatrix = 0x1C;
+// The transition (+0xA4 time in it, +0xA8 kind: 0 = cut, the smoothers jump;
+// +0xAC.. its numbers; set by sub_821091D8 / message 0xF; +0xC0 a byte).
+constexpr uint32_t kTransition = 0xA4, kTransitionEnd = 0xC4, kTransitionKind = 0xA8;
 struct CameraOf {
   uint32_t behaviour = 0;       // whose state this is (another level = another object)
   bool valid = false;
@@ -635,6 +652,8 @@ uint32_t g_flight_camera = 0;   // guest copy of the game camera (SystemHeapAllo
 constexpr uint32_t kFlightCameraBytes = 0x100;  // covers +0 .. +252
 struct Flight {
   uint32_t actor;
+  uint32_t collectable;  // the Collectable controller (r31) and the actor's matrix when noted:
+  uint32_t matrix;       // both checked again before the draw (FlightStillThere)
   int player;      // whose view it flies in (the collector's camera source)
   uint64_t frame;  // g_render_frame when noted (the next world draw's number)
 };
@@ -642,7 +661,8 @@ std::vector<Flight> g_flights;
 uint64_t g_render_frame = 0;  // world draws so far
 }  // namespace
 }  // namespace split_screen
-void SplitScreenMojoFlightCamera(PPCRegister& r22, PPCRegister& r23, PPCRegister& r25, PPCRegister& r27) {
+void SplitScreenMojoFlightCamera(PPCRegister& r22, PPCRegister& r23, PPCRegister& r25, PPCRegister& r27,
+                                  PPCRegister& r31) {
   using namespace split_screen;
   const int32_t type = int32_t(r23.u32), p = int32_t(r25.u32);
   static uint32_t seen = 0;  // (log: each kind and collector once)
@@ -674,7 +694,7 @@ void SplitScreenMojoFlightCamera(PPCRegister& r22, PPCRegister& r23, PPCRegister
     WriteFloat(g_flight_camera + 16, float(2.0 * std::atan(widen * std::tan(0.5 * double(fov)))));
   }
   r27.u64 = g_flight_camera;
-  if (g_flights.size() < 64) g_flights.push_back({r22.u32, p, g_render_frame});
+  if (g_flights.size() < 64) g_flights.push_back({r22.u32, r31.u32, Read32(r22.u32 + 44), p, g_render_frame});
   static uint64_t told = 0;
   if (told++ % 300 == 0) {
     REXLOG_INFO("Split screen: player {}'s mojo flies in their own view ({} frames so far)", p + 1, told);
@@ -728,6 +748,24 @@ uint32_t FlightDrawableOf(uint32_t actor) {
   }
   return 0;
 }
+// A FINISHED MOJO IS GONE BY THE DRAW (2026-12-16, a crash found by a
+// parity test on the desert climbing wall: CompositeDrawable's destructor
+// sub_82389588 read a vtable of 0, in an effect being let go by the effect
+// queue, sub_82390300). Flights are noted during the frame's logic and hidden
+// at its draw. A mojo whose flight ended later in that same logic frame was
+// deleted before the draw, its memory went to a new effect, and the hiding
+// below then zeroed the "matrix" at the old address: the new effect's first
+// words (`who` on that address: the mojo's own matrix writes, then ours
+// writing 0, then the crash at the effect's release). Now a flight counts
+// only while its Collectable controller is still one (vtable 0x82034DF4),
+// still flying (state +200 = 5) and its actor still has the noted matrix.
+constexpr uint32_t kCollectableVtable = 0x82034DF4;
+constexpr uint32_t kCollectableState = 200, kCollectableFlying = 5;
+bool FlightStillThere(const Flight& f) {
+  if (!guest_memory::Readable(f.collectable, kCollectableState + 4) || !guest_memory::Readable(f.actor, 48)) return false;
+  return Read32(f.collectable) == kCollectableVtable && Read32(f.collectable + kCollectableState) == kCollectableFlying &&
+         Read32(f.actor + 44) == f.matrix && f.matrix >= 0x40000000u && guest_memory::Readable(f.matrix, 64);
+}
 void HideOthersFlights(int player, std::vector<HiddenFlight>& saved) {
   saved.clear();
   g_culled_drawables.clear();
@@ -736,7 +774,7 @@ void HideOthersFlights(int player, std::vector<HiddenFlight>& saved) {
   if (!cam.valid) return;  // (no camera to place their glow with: leave them)
   for (int i = 0; i < 9; ++i) g_view_camera[i] = cam.view[i];
   for (const Flight& f : g_flights) {
-    if (f.frame != g_render_frame || f.player == player) continue;
+    if (f.frame != g_render_frame || f.player == player || !FlightStillThere(f)) continue;
     if (const uint32_t d = FlightDrawableOf(f.actor)) g_culled_drawables.push_back(d);
     const uint32_t matrix = Read32(f.actor + 44);
     if (matrix < 0x40000000u) continue;
@@ -798,6 +836,28 @@ bool CulledInThisView(uint32_t drawable) {
 extern "C" REX_FUNC(__imp__sub_822B37D0);
 extern "C" REX_FUNC(sub_822B37D0) {
   using namespace split_screen;
+  if (REXCVAR_GET(debug_split_zone_trace)) {
+    // (debug, 2026-12-16) Every zone's state bytes once a draw: a change is
+    // logged (+0x254 state, +0x2A8 / +0x2A9 flags, +0x204 its sky drawable,
+    // which players' bodies are in it).
+    static std::unordered_map<uint32_t, uint64_t> last;
+    const uint32_t game = Read32(0x8259B190);
+    const uint32_t zm = game ? Read32(game + 100) : 0;
+    if (zm >= 0x40000000) {
+      const uint32_t z0 = Read32(zm + 0x14), z1 = Read32(zm + 0x18);
+      for (uint32_t a = z0; z0 >= 0x40000000 && a < z1 && a < z0 + 0x400; a += 4) {
+        const uint32_t z = Read32(a);
+        if (z < 0x40000000) continue;
+        const uint64_t key = (uint64_t(Read32(z + 0x254)) << 32) | (uint64_t(*Guest(z + 0x2A8)) << 8) | *Guest(z + 0x2A9);
+        const auto it = last.find(z);
+        if (it == last.end() || it->second != key) {
+          REXLOG_INFO("Split zone: {:08X} state {} flags {:02X} {:02X} (was {})", z, Read32(z + 0x254), *Guest(z + 0x2A8),
+                      *Guest(z + 0x2A9), it == last.end() ? std::string("new") : fmt::format("{:016X}", it->second));
+          last[z] = key;
+        }
+      }
+    }
+  }
   g_view_count = 0;  // until this frame's views are drawn
   // Mojo flights noted for THIS draw stay until it's done; the counter moves
   // on at every exit (flights noted next belong to the next draw).
@@ -923,6 +983,29 @@ extern "C" REX_FUNC(sub_822B37D0) {
     more_players::HideOtherUndergroundViewers(cam_player);
     __imp__sub_822B37D0(ctx, base);
     more_players::ShowUndergroundViewersAgain();
+    if (REXCVAR_GET(debug_split_zone_trace)) {
+      // (debug) this view's own zone: its listed objects culled by the draw
+      // (+0x194 bit 0x40) and faded below 0.5 (+0x170), logged on change.
+      static int last[4][2] = {{-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}};
+      const uint32_t z = ZoneOfPlayer(cam_player);
+      int culled = 0, faded = 0, total = 0;
+      for (const uint32_t l : {0x4Cu, 0x5Cu, 0x6Cu}) {
+        const uint32_t b = z ? Read32(z + l) : 0, e = z ? Read32(z + l + 4) : 0;
+        for (uint32_t a = b; b >= 0x40000000 && a < e && a < b + 0x800; a += 4) {
+          const uint32_t o = Read32(a);
+          if (o < 0x40000000) continue;
+          ++total;
+          culled += (*Guest(o + 0x194) & 0x40) != 0;
+          faded += ReadFloat(o + 0x170) < 0.5f;
+        }
+      }
+      const int pv = players[v] & 3;
+      if (last[pv][0] != culled || last[pv][1] != faded) {
+        REXLOG_INFO("Split zone: view p{} zone {:08X}: {} listed objects, {} culled, {} faded", players[v] + 1, z, total,
+                    culled, faded);
+        last[pv][0] = culled, last[pv][1] = faded;
+      }
+    }
     // THE JACKING METERS (2026-11-22, playtest: the stars over a stunned
     // mutant were turned and NOT ABOVE THE MUTANT, in both halves).
     // sub_8214DEA0 builds AND DRAWS every meter (the list at 0x82506410:
@@ -947,7 +1030,7 @@ extern "C" REX_FUNC(sub_822B37D0) {
     // (x, y in -1..1 of the full 16:9 picture, y up; a half shows x -0.5..0.5).
     if (REXCVAR_GET(debug_split_camera_trace)) {
       for (const Flight& f : g_flights) {
-        if (f.frame != g_render_frame || f.player != players[v]) continue;
+        if (f.frame != g_render_frame || f.player != players[v] || !FlightStillThere(f)) continue;
         const uint32_t m = Read32(f.actor + 44);
         if (m < 0x40000000u) continue;
         float d[3], F[3], U[3];
@@ -1114,7 +1197,44 @@ void MirrorJumpFlags(PPCContext& ctx, uint8_t* base, uint32_t self, const int* p
     }
     const uint32_t physics = Read32(crash + 308);
     const uint32_t record = OwnRecord(self, crash);
-    if (physics < 0x40000000 || !record) continue;
+    // ONLY A WORKING PHYSICS PART (2026-12-17, crash report: split screen,
+    // player 2's controller moved to player 3 on the Players screen, player 3
+    // joined, ~4 s later IsOnGround read guest 0 at 0x82182AA0). IsOnGround
+    // looks its ground variable up through the physics' actor (+88) and
+    // index byte (+39), and reads the answer without a null check; the
+    // joining Crash's +308 held something else (index byte 0xC8 = no such
+    // variable -> lookup sub_821830E8 gave 0). Same check as more_players'
+    // (class vtable + its actor pointing back at this Crash) plus the
+    // ground variable's slot itself, found the lookup's way (the actor in
+    // global 0x8259ACE0 uses the static table 0x82597B30, others their
+    // storage *(actor+32); slot = 4 x index byte): it must hold a pointer.
+    // Otherwise this frame counts as "on the ground" (no jump hold).
+    bool working = physics >= 0x40000000 && guest_memory::Readable(physics, 92) && Read32(physics) == 0x82032FC4 &&
+                   Read32(physics + 88) == crash;
+    if (working) {
+      const uint32_t index = *Guest(physics + 39);
+      const uint32_t table = Read32(0x8259ACE0) == crash ? 0x82597B30u : Read32(crash + 32);
+      working = table >= 0x40000000 && guest_memory::Readable(table + 4 * index, 4) && Read32(table + 4 * index) != 0;
+    }
+    if (!working) {
+      // Once per body: what was there (a healthy Crash: vtable 0x82032FC4,
+      // actor = this Crash, index byte 38). The 2026-12-17 crash had index
+      // 200 = +308 pointing at something else; not reproduced yet.
+      static uint32_t s_reported[4] = {};
+      if (s_reported[p] != crash) {
+        s_reported[p] = crash;
+        const bool readable = physics >= 0x40000000 && guest_memory::Readable(physics, 92);
+        REXLOG_WARN("Split camera: player {}'s Crash {:08X} has no working physics part (+308 = {:08X}, vtable {:08X}, "
+                    "actor {:08X}, index {}, state {}): no jump hold for it",
+                    p + 1, crash, physics, readable ? Read32(physics) : 0u, readable ? Read32(physics + 88) : 0u,
+                    readable ? uint32_t(*Guest(physics + 39)) : 0u, Read32(kCoopState + 4 * uint32_t(p)));
+      }
+    }
+    if (!working) {
+      g_was_on_ground[p] = true;
+      continue;
+    }
+    if (!record) continue;
     const uint32_t interest = Read32(record + kRecordInterestAt);
     const PPCContext saved = ctx;
     ctx.r3.u64 = physics;
@@ -1158,6 +1278,193 @@ void RememberLiveRecords(uint32_t self) {
 }  // namespace
 }  // namespace split_screen
 
+namespace split_screen {
+namespace {
+// PARITY TRACE (2026-12-16): one line per camera run, the numbers needed to
+// compare one player's camera with another's doing the same moves: the
+// game-frame replay's frame (-1 = no replay), the camera player's body, the
+// camera's position and forward, its target (+0xE4), volume (+0x108), zoom
+// (+0x128, the distance from the target), the look point (+0x68) and the
+// camera point (+0x5C) before the zoom. "Cam <kind> rf .. p .. body .. cam .."
+void TraceCamera(uint32_t self, int p, const char* kind) {
+  const uint32_t t = more_players::TitanOfPlayer(p);
+  const uint32_t body = t ? t : more_players::CharacterOfPlayer(p);
+  const uint32_t m = body >= 0x40000000 ? Read32(body + 44) : 0;
+  float b[3] = {};
+  for (int i = 0; m && i < 3; ++i) b[i] = ReadFloat(m + 48 + 4 * i);
+  float c[6];
+  for (int i = 0; i < 3; ++i) {
+    c[i] = ReadFloat(self + kMatrix + 48 + 4 * i);
+    c[3 + i] = ReadFloat(self + kMatrix + 32 + 4 * i);
+  }
+  REXLOG_INFO("Cam {} rf {} p {} body {:.3f} {:.3f} {:.3f} cam {:.3f} {:.3f} {:.3f} dir {:.4f} {:.4f} {:.4f} "
+              "target {:.3f} {:.3f} {:.3f} vol {} zoom {:.3f} look {:.3f} {:.3f} {:.3f} cpt {:.3f} {:.3f} {:.3f} "
+              "f1f8 {:02X} lead {:.3f} {:.3f} {:.3f}",
+              kind, input_record::ReplayFrame(), p + 1, b[0], b[1], b[2], c[0], c[1], c[2], c[3], c[4], c[5],
+              ReadFloat(self + 0xE4), ReadFloat(self + 0xE8), ReadFloat(self + 0xEC), int32_t(Read32(self + 0x108)),
+              ReadFloat(self + 0x128), ReadFloat(self + 0x68), ReadFloat(self + 0x6C), ReadFloat(self + 0x70),
+              ReadFloat(self + 0x5C), ReadFloat(self + 0x60), ReadFloat(self + 0x64), *Guest(self + 0x1F8),
+              ReadFloat(self + 0x1A4), ReadFloat(self + 0x1A8), ReadFloat(self + 0x1AC));
+}
+}  // namespace
+}  // namespace split_screen
+
+namespace split_screen {
+namespace {
+// THE GAME CAMERA DURING A PLAYER'S CAMERA RUN (2026-12-16, parity test on
+// the desert climbing wall: the focus player's camera dropped its jump hold
+// the frame it started). Inside the volume camera's Update, the per-record
+// step sub_82107000 calls sub_82105830 for a record that has just started
+// holding: it projects the player through THE GAME'S VIEW (render manager
+// +0x1B8, View@pure3d, whose +24 is the VectorCamera of +0x1BC) and, if they
+// are leaving the top of the picture, raises the held height a little. The
+// same run's "landed lower" step then saw the player below the raised height
+// and ended the hold. With one player that view is the player's own camera
+// of the frame before; in split screen it was player 1's view for every
+// run. Now each run sees its player's own view of the frame before
+// (position, forward, up and the lens from their run, NOT the halves' wider
+// lens: the original's tests assume its full-screen picture), put back after.
+class RunCamera {
+ public:
+  RunCamera(int player) {
+    const uint32_t game = Read32(kGameGlobalR);
+    const uint32_t holder = game ? Read32(game + 76) : 0;
+    const uint32_t camera = holder ? Read32(holder + kCameraOfRenderManager) : 0;
+    if (player < 0 || player > 3 || camera < 0x40000000 || Read32(camera) != kVectorCameraVtable) return;
+    const CameraOf& c = g_cameras[player];
+    if (!c.valid || c.view_frame + 2 < g_camera_frame) return;
+    for (int i = 0; i < 9; ++i) {
+      if (!std::isfinite(c.view[i])) return;
+    }
+    camera_ = camera;
+    std::memcpy(saved_, Guest(camera + kMatricesCurrent), sizeof(saved_));
+    saved_fov_ = Read32(camera + 16);
+    for (int i = 0; i < 9; ++i) WriteFloat(camera + kPosition + 4 * i, c.view[i]);
+    if (c.lens_valid) {
+      float own = 0;
+      std::memcpy(&own, &c.lens[0], 4);  // (Read32's host value of the float's bits)
+      if (std::isfinite(own) && own > 0.1f && own < 2.8f) WriteFloat(camera + 16, own);
+    }
+    *Guest(camera + kMatricesCurrent) = 0;  // its matrices rebuilt from this view
+  }
+  ~RunCamera() {
+    if (!camera_) return;
+    std::memcpy(Guest(camera_ + kMatricesCurrent), saved_, sizeof(saved_));
+    Write32(camera_ + 16, saved_fov_);  // (Read32's host value: written back big-endian)
+    // Its cached matrices were rebuilt for the swapped view: "not current"
+    // makes the next reader rebuild them from the camera put back (restoring
+    // the flag's old "current" left the other view's matrices in use).
+    *Guest(camera_ + kMatricesCurrent) = 0;
+  }
+ private:
+  uint32_t camera_ = 0;
+  uint8_t saved_[44];  // +208 .. +251 (flag, position, forward, up)
+  uint32_t saved_fov_ = 0;  // +16 (field of view), as Read32 gave it
+};
+}  // namespace
+}  // namespace split_screen
+
+namespace split_screen {
+namespace {
+// (debug, 2026-12-16) OUTSIDE CHANGES: the live camera's two state ranges as
+// the last split frame left them; at the next frame's start every word that
+// changed meanwhile (messages, the controller switching behaviours, scripts)
+// is logged once per offset and value kind. debug_camera_outside_trace.
+uint8_t g_live_a[kStateAEnd - kStateA], g_live_b[kStateBEnd - kStateB];
+uint32_t g_live_self = 0;
+void RememberLiveState(uint32_t self) {
+  g_live_self = self;
+  std::memcpy(g_live_a, Guest(self + kStateA), sizeof(g_live_a));
+  std::memcpy(g_live_b, Guest(self + kStateB), sizeof(g_live_b));
+}
+void ReportOutsideChanges(uint32_t self) {
+  if (!REXCVAR_GET(debug_camera_outside_trace) || self != g_live_self) return;
+  std::string out;
+  auto scan = [&](uint32_t first, const uint8_t* old_bytes, size_t n) {
+    for (size_t k = 0; k + 4 <= n; k += 4) {
+      if (std::memcmp(old_bytes + k, Guest(self + first + uint32_t(k)), 4) == 0) continue;
+      uint32_t was;
+      std::memcpy(&was, old_bytes + k, 4);
+      out += fmt::format(" +{:03X} {:08X}->{:08X}", first + uint32_t(k), __builtin_bswap32(was),
+                         Read32(self + first + uint32_t(k)));
+    }
+  };
+  scan(kStateA, g_live_a, sizeof(g_live_a));
+  scan(kStateB, g_live_b, sizeof(g_live_b));
+  if (!out.empty()) REXLOG_INFO("Camera changed between frames (frame {}):{}", g_camera_frame, out);
+}
+}  // namespace
+}  // namespace split_screen
+
+namespace split_screen {
+namespace {
+int g_masked_by[4] = {-1, -1, -1, -1};  // whose view a mask player was shown last frame (-1 = none)
+struct HandOff {
+  bool active = false;
+  float from[3] = {};
+  std::chrono::steady_clock::time_point since{};
+};
+HandOff g_handoff[4];
+constexpr float kHandOffSeconds = 0.35f;
+}  // namespace
+bool HandOffPoint(int p, float xyz[3]) {
+  if (p < 0 || p > 3 || !g_handoff[p].active) return false;
+  HandOff& h = g_handoff[p];
+  const float t = std::chrono::duration<float>(std::chrono::steady_clock::now() - h.since).count() / kHandOffSeconds;
+  if (t >= 1.0f) {
+    h.active = false;
+    return false;
+  }
+  const float k = 1.0f - (1.0f - t) * (1.0f - t);  // eased out
+  for (int i = 0; i < 3; ++i) xyz[i] = h.from[i] + (xyz[i] - h.from[i]) * k;
+  return true;
+}
+}  // namespace split_screen
+
+namespace split_screen {
+namespace {
+// BLANK RECORDS PILED UP (2026-12-17, playtest: after a long run of titan
+// jacks across the desert, player 3's view stopped following player 3;
+// pocketing a titan re-adjusted it but it never followed again).
+// A body leaving the camera (sub_82109D88: a Crash jacking a titan, a titan
+// left or gone) does not take its interest record out of the list: it
+// BLANKS it (sub_82105420(record, 0, 0): body +0 and interest +4 = 0) and
+// the camera's update fades it and takes it out later. In split screen each
+// player's run sees only that player's record (ONE PRIMARY RECORD below), so
+// no update ever saw the blanks: they piled up. The list has a fixed room
+// (+0xCC; 20 records in the desert) and the add (sub_82109850) DROPS an
+// interest when it is full: measured, 19 blanks (one per jack / get-off along
+// the route) + player 1's titan, and player 3's Crash, back on foot, was never
+// added: their camera kept aiming at the last thing it had (16 units off).
+// Now each split camera frame starts with the blank records taken out (they
+// are never part of a run; a blank holds no reference: sub_82105420 let go).
+void DropBlankRecords(uint32_t self) {
+  const uint32_t r0 = Read32(self + kRecordsBegin), r1 = Read32(self + kRecordsEnd);
+  if (r1 <= r0 || r1 - r0 >= 0x1000 || (r1 - r0) % kRecordSize) return;
+  uint32_t out = r0;
+  int dropped = 0;
+  for (uint32_t a = r0; a < r1; a += kRecordSize) {
+    if (Read32(a) == 0 && Read32(a + kRecordInterestAt) == 0) {
+      ++dropped;
+      continue;
+    }
+    if (out != a) std::memmove(Guest(out), Guest(a), kRecordSize);
+    out += kRecordSize;
+  }
+  if (!dropped) return;
+  std::memset(Guest(out), 0, r1 - out);
+  Write32(self + kRecordsEnd, out);
+  static int told = 0;
+  if (told < 10) {
+    ++told;
+    REXLOG_INFO("Split camera: {} blank interest record(s) taken out of the camera's list ({} left, room {})", dropped,
+                (out - r0) / kRecordSize, (Read32(self + kRecordsRoom) - r0) / kRecordSize);
+  }
+}
+}  // namespace
+}  // namespace split_screen
+
+extern "C" REX_FUNC(sub_82109EE0);  // volume camera: wanted size class from its records
 extern "C" REX_FUNC(__imp__sub_82106C38);
 extern "C" REX_FUNC(sub_82106C38) {
   using namespace split_screen;
@@ -1169,9 +1476,19 @@ extern "C" REX_FUNC(sub_82106C38) {
     for (CameraOf& c : g_cameras) c.valid = false;  // start again from the shared camera
     NoteFacing(ctx, base, false, -1, nullptr);
     __imp__sub_82106C38(ctx, base);
+    if (REXCVAR_GET(debug_split_camera_trace) && Read32(self) == kVolumeVtable) {
+      // PARITY TRACE (2026-12-16): the same "Cam" line as the split runs'
+      // below, for the ONE shared camera (one player, or split screen off),
+      // so a solo run and a split run of the same input can be compared
+      // frame by frame (scratch tool parity.py).
+      const int32_t focus = int32_t(Read32(kGameObject + kGameFocus));
+      TraceCamera(self, focus >= 0 && focus < 4 ? focus : 0, "solo");
+    }
     return;
   }
   ++g_camera_frame;
+  DropBlankRecords(self);
+  ReportOutsideChanges(self);  // (debug: what changed the live camera between frames)
   CarryRecordEvents(self);
   MirrorJumpFlags(ctx, base, self, players, count);
   NoteFacing(ctx, base, true, -1, nullptr);  // this frame's root controllers
@@ -1182,12 +1499,53 @@ extern "C" REX_FUNC(sub_82106C38) {
   for (int v = 1; v <= count; ++v) {
     const int p = players[v % count];  // the others first, the first view's player last
     CameraOf& c = g_cameras[p];
+    // A CAMERA THAT STARTS FROM ANOTHER'S STARTS WITH A CUT (2026-12-16, test:
+    // N. Gin's lab cutscene with player 2 waiting 25 units away: after it,
+    // player 2's view started at player 1's camera and flew 45 units across
+    // the level in half a second, up to 4.9 units a frame). Split screen is
+    // off during cutscenes (and with one view), and the other players'
+    // cameras then start again from the shared one. The original, after a
+    // cutscene or any switch back to the volume camera, CUTS to the player:
+    // its transition kind +0xA8 = 0 makes every smoother of the run jump to
+    // its target (sub_82108780: the camera point +0x194 and the lead +0x1A4;
+    // sub_821076B0: the zoom +296; sub_821078A8: the lens) instead of
+    // gliding. So a camera made from the shared one gets its first run with
+    // kind 0; the transition words +0xA4..+0xC0 are the shared camera's again
+    // after it.
+    if (g_masked_by[p] >= 0 && (Read32(kCoopState + 4 * uint32_t(p)) != 1 || more_players::HostPlayerOf(p) < 0)) {
+      // OUT OF THE MASK this frame (the game detaches the mask, no host any
+      // more, a frame before the player's state leaves 1): from this run on
+      // their camera's target eases from the host's camera target (the view
+      // they were shown; their saved camera is still the host's copy) to
+      // their own (HandOffPoint): the mask sits ~2 units off its host, and
+      // the camera follows its target rigidly (a 2.5-unit snap measured).
+      HandOff& h = g_handoff[p];
+      std::memcpy(h.from, c.b + (0xE4 - kStateB), 12);
+      for (float& f : h.from) {
+        uint32_t w;
+        std::memcpy(&w, &f, 4);
+        w = __builtin_bswap32(w);
+        std::memcpy(&f, &w, 4);
+      }
+      h.since = std::chrono::steady_clock::now();
+      h.active = std::isfinite(h.from[0]) && std::isfinite(h.from[1]) && std::isfinite(h.from[2]);
+      g_masked_by[p] = -1;
+      if (REXCVAR_GET(debug_split_camera_trace)) REXLOG_INFO("Split camera: player {} out of the mask: hand-off", p + 1);
+    }
+    bool cut = false;
     if (v == count) {
       LoadCamera(self, main_state);
     } else if (c.valid && c.behaviour == self) {
       LoadCamera(self, c);
     } else {
       LoadCamera(self, main_state);  // a new camera starts where the shared one is
+      cut = true;
+    }
+    uint8_t transition_saved[kTransitionEnd - kTransition];
+    if (cut) {
+      std::memcpy(transition_saved, Guest(self + kTransition), sizeof(transition_saved));
+      Write32(self + kTransitionKind, 0);
+      if (REXCVAR_GET(debug_split_camera_trace)) REXLOG_INFO("Split camera: player {}'s camera starts with a cut", p + 1);
     }
     ctx = saved;
     g_camera_player = p;
@@ -1268,14 +1626,58 @@ extern "C" REX_FUNC(sub_82106C38) {
         solo_list = true;
       }
     }
-    __imp__sub_82106C38(ctx, base);
+    // THE CAMERA'S SIZE CLASS, PER PLAYER (2026-12-16, parity test: player
+    // 2 on the desert climbing wall sat 15.8 units back where player 1 sat
+    // 14, the whole climb). Each interest carries a size class (CRASH,
+    // STRONG, BEAR, CAPTAIN, BOSS, PROJECTILE: sub_82105518); a volume with
+    // combat data (record +0x194 bit 7) pushes the zoom out for the biggest
+    // class among the camera's interests (sub_821076B0 reads the current
+    // class +0x1CC, primary list, and +0x1D8, secondary). The wanted class
+    // (+0x1D0 / +0x1DC, current after 2 frames: +0x1D4 / +0x1E0 timers in the
+    // Update) is worked out by sub_82109EE0 over the whole list, and only
+    // when an interest is added, removed or re-prioritised: outside the
+    // runs, over EVERY player's record. Player 1 riding a titan gave every
+    // player's camera the titan's class, kept for good in the others' saved
+    // state. Worked out again here with this player's one record in the list:
+    // what the original computes with one player.
     if (solo_list) {
-      if (Read32(self + kRecordsEnd) == rb + kRecordSize) {  // (a record dropped meanwhile: leave the game's list)
-        uint8_t mine[kRecordSize];
-        std::memcpy(mine, Guest(rb), kRecordSize);
-        std::memcpy(Guest(rb), all_records.data(), all_records.size());
-        std::memcpy(Guest(own_slot), mine, kRecordSize);
-        Write32(self + kRecordsEnd, re);
+      const PPCContext before = ctx;
+      ctx.r3.u64 = self;
+      sub_82109EE0(ctx, base);
+      ctx = before;
+    }
+    {
+      RunCamera own_view(p);  // (THE GAME CAMERA DURING A PLAYER'S CAMERA RUN, above)
+      __imp__sub_82106C38(ctx, base);
+    }
+    if (solo_list) {
+      // The list back: every other record as it was, this player's as the
+      // run left it. THE RUN MAY HAVE CHANGED THE LIST (2026-12-17): it may
+      // have taken this player's record out (0 left) or added records (the
+      // game appends at the end). The first version wrote the list back only
+      // when exactly one record was left, so a change lost every OTHER
+      // player's record for good. Now: the others always come back; this
+      // player's record only if it is still there; records the run added
+      // follow (as long as the list's room, +0xCC, allows).
+      const uint32_t now_end = Read32(self + kRecordsEnd);
+      const uint32_t room = Read32(self + kRecordsRoom);
+      const uint32_t left = now_end >= rb && now_end - rb < 0x1000 ? (now_end - rb) / kRecordSize : 0;
+      std::vector<uint8_t> run(Guest(rb), Guest(rb) + left * kRecordSize);
+      std::vector<uint8_t> list;
+      const size_t own_at = own_slot - rb;
+      for (size_t k = 0; k + kRecordSize <= all_records.size(); k += kRecordSize) {
+        if (k == own_at) {
+          if (left >= 1) list.insert(list.end(), run.begin(), run.begin() + kRecordSize);
+          continue;
+        }
+        list.insert(list.end(), all_records.begin() + k, all_records.begin() + k + kRecordSize);
+      }
+      for (uint32_t k = 1; k < left; ++k) {  // added by the run
+        list.insert(list.end(), run.begin() + k * kRecordSize, run.begin() + (k + 1) * kRecordSize);
+      }
+      if (room >= rb && rb + list.size() <= room) {
+        std::memcpy(Guest(rb), list.data(), list.size());
+        Write32(self + kRecordsEnd, rb + uint32_t(list.size()));
       }
     }
     for (int q = 0; q < count; ++q) {
@@ -1286,6 +1688,8 @@ extern "C" REX_FUNC(sub_82106C38) {
       Write32(kGameObject + kGameFocus, focus_player_saved);
     }
     g_camera_player = -1;
+    if (cut) std::memcpy(Guest(self + kTransition), transition_saved, sizeof(transition_saved));
+    if (REXCVAR_GET(debug_split_camera_trace)) TraceCamera(self, p, "split");
     SaveCamera(self, c);
     ViewFromMatrix(self, c);
     c.lens_valid = g_settings != 0;
@@ -1306,7 +1710,32 @@ extern "C" REX_FUNC(sub_82106C38) {
                   OwnRecord(self, body) ? Read32(OwnRecord(self, body) + kRecordInterestAt) : 0);
     }
   }
+  // A MASK'S OWN CAMERA FOLLOWS ITS HOST'S (2026-12-16, a replay of a real
+  // two-player session: player 2 jumped out of the mask and their view flew
+  // 3 units a frame for a quarter of a second). A mask is shown its host's
+  // view (CameraSourceOf), but its own camera kept running on the mask, out
+  // of sight, and was 6 minutes stale when they stepped out. Now a mask's own
+  // saved camera is its host's after every frame (not the first view's: that
+  // one is the live object): stepping out continues from exactly what they
+  // were seeing, and their camera then follows them off the shoulders.
+  for (int v = 1; v < count; ++v) {
+    const int p = players[v];
+    const int host = CameraSourceOf(p);
+    const int was = g_masked_by[p];
+    if (host != p && host >= 0 && host < 4 && g_cameras[host].valid) {
+      g_cameras[p] = g_cameras[host];
+      g_masked_by[p] = host;
+    } else {
+      g_masked_by[p] = -1;
+    }
+    if (was != g_masked_by[p] && REXCVAR_GET(debug_split_camera_trace)) {
+      REXLOG_INFO("Split camera: player {}'s view is {} (state {})", p + 1,
+                  g_masked_by[p] >= 0 ? fmt::format("player {}'s (a mask)", g_masked_by[p] + 1) : std::string("their own"),
+                  Read32(kCoopState + 4 * uint32_t(p)));
+    }
+  }
   RememberLiveRecords(self);  // (events since this point reach every player next frame)
+  RememberLiveState(self);
 }
 
 
@@ -2094,6 +2523,37 @@ extern "C" REX_FUNC(sub_822B4B08) {
     }
     if (last.size() > 20000) last.clear();
   }
+  if (REXCVAR_GET(debug_split_fade_trace)) {
+    // (debug, 2026-12-16) Every pair whose fade, as left for drawing, moved
+    // by 0.3 or more since the last walk: the statue research ("objects near
+    // player 1 fade out and in while player 2 loads areas").
+    static std::unordered_map<uint32_t, float> last;
+    static uint64_t walk = 0;
+    ++walk;
+    size_t k = 0;
+    for (const uint32_t z : zone_list) {
+      std::vector<uint32_t> zp;
+      std::vector<size_t> zb;
+      PairsOf(z, zp, zb);
+      for (const uint32_t pa : zp) {
+        const float now = ReadFloat(pa);
+        const auto it = last.find(pa);
+        if (it != last.end() && std::fabs(now - it->second) >= 0.3f) {
+          uint32_t hb = __builtin_bswap32(uint32_t(start[k]));
+          float st;
+          std::memcpy(&st, &hb, 4);
+          REXLOG_INFO("Split fade: walk {} (view p{}{}) zone {:08X} (state {}) pair {:08X}: {:.2f} -> {:.2f} (start {:.2f}) "
+                      "point p0 {:.1f} {:.1f} {:.1f}",
+                      walk, g_drawing_player + 1, stepping ? ", stepping" : "", z, Read32(z + 0x254), pa, it->second,
+                      now, st, ReadFloat(z + kZoneLastPoint), ReadFloat(z + kZoneLastPoint + 4),
+                      ReadFloat(z + kZoneLastPoint + 8));
+        }
+        last[pa] = now;
+        ++k;
+      }
+    }
+    if (last.size() > 50000) last.clear();
+  }
   for (const uint32_t z : zone_list) {  // the zones remember the game camera's (first view's) point
     const ZonePoints& pts = PointsOf(z);
     for (int i = 0; i < 3; ++i) WriteFloat(z + kZoneLastPoint + 4 * i, pts.p[0][i]);
@@ -2392,7 +2852,7 @@ extern "C" REX_FUNC(sub_8214DEA0) {
 
 namespace split_screen {
 float HoldJumpHeight(int p, float y) {
-  if (p < 0 || p > 3) return y;
+  if (p < 0 || p > 3 || !REXCVAR_GET(debug_split_port_jump_hold)) return y;
   JumpHold& h = g_hold[p];
   if (!h.managed) {
     h.state = JumpHold::kFollowing;
@@ -2626,6 +3086,7 @@ AimCamera::~AimCamera() {
   const uint32_t v = saved_fov_;
   uint8_t* p = Guest(camera_ + 16);
   p[0] = uint8_t(v >> 24), p[1] = uint8_t(v >> 16), p[2] = uint8_t(v >> 8), p[3] = uint8_t(v);
+  *Guest(camera_ + kMatricesCurrent) = 0;  // rebuilt from the camera put back (RunCamera's note)
 }
 
 }  // namespace split_screen
@@ -2656,4 +3117,415 @@ extern "C" REX_FUNC(sub_822AC668) {
   const int p = Active() ? AimPlayerOf(ctx, base, ctx.r3.u32) : -1;
   AimCamera aim(base, p);  // their view camera + lens, or nothing changed
   __imp__sub_822AC668(ctx, base);
+}
+
+// =============================================================================
+// THE CAMERA'S MESSAGES (2026-12-16, research for "the other players' cameras
+// aren't like the original"). CCameraVolumeBehaviour's message handler (slot
+// 5, sub_82108548) acts on camera messages (+4 == 7) by subtype (+0x10, data
+// at *(+0x14)): 0 add interest, 1 priority change, 2 remove, 3 "records
+// changed" (an immediate Update if the primary count changed), 6 / 7 / 8 the
+// hold (+0x1C0..+0x1C8, flag +0x1F8 0x80), 9 query the transition kind,
+// 0xF set the transition (+0xA8..+0xC0), 0x10 weight, 0x11 swap a focus.
+// debug_camera_message_trace logs every one with its callers.
+// =============================================================================
+REXCVAR_DEFINE_BOOL(debug_camera_message_trace, false, "CrashMoM",
+                    "Log every message the volume camera handles, with the game's call stack (split screen research)");
+extern "C" REX_FUNC(__imp__sub_82108548);
+extern "C" REX_FUNC(sub_82108548) {
+  if (REXCVAR_GET(debug_camera_message_trace)) {
+    using namespace split_screen;
+    const uint32_t msg = ctx.r5.u32;
+    if (msg >= 0x40000000 && Read32(msg + 4) == 7) {
+      const uint32_t sub = Read32(msg + 0x10), data = Read32(msg + 0x14);
+      uint32_t w[4] = {};
+      for (int i = 0; i < 4 && data >= 0x40000000; ++i) w[i] = Read32(data + 4 + 4 * i);
+      uint32_t callers[8];
+      const int n = guest_stack::Callers(ctx.r1.u32, callers, 8);
+      std::string chain;
+      for (int i = 0; i < n; ++i) chain += fmt::format(" {:08X}", callers[i]);
+      REXLOG_INFO("Camera message {} data {:08X} {:08X} {:08X} {:08X} (in run of player {}, lr {:08X}) from{}", sub, w[0],
+                  w[1], w[2], w[3], split_screen::CameraPlayer() + 1, uint32_t(ctx.lr), chain);
+    }
+  }
+  __imp__sub_82108548(ctx, base);
+}
+
+// (debug, 2026-12-16) THE HOLD'S STEPS, for the camera player's own record
+// while its interest says "in the air" or the record holds: every call of
+// the hold starter sub_82105758 and the position answer sub_82105538 with
+// the record's blend (+8) / held height (+0x10) before and after and the
+// actor's height. debug_split_hold_trace.
+REXCVAR_DEFINE_BOOL(debug_split_hold_trace, false, "CrashMoM", "Log the camera hold's steps of the camera player's record");
+extern "C" REX_FUNC(__imp__sub_82105758);
+extern "C" REX_FUNC(sub_82105758) {
+  using namespace split_screen;
+  const uint32_t rec = ctx.r3.u32;
+  const bool trace = REXCVAR_GET(debug_split_hold_trace) && rec >= 0x40000000;
+  float b0 = 0, h0 = 0;
+  uint32_t r4 = ctx.r4.u32, r5 = ctx.r5.u32, lr = uint32_t(ctx.lr);
+  if (trace) b0 = ReadFloat(rec + 8), h0 = ReadFloat(rec + 16);
+  __imp__sub_82105758(ctx, base);
+  if (trace) {
+    const uint32_t in = Read32(rec + 4);
+    const uint32_t m = in >= 0x40000000 ? Read32(Read32(in + 28) + 44) : 0;
+    if ((r4 & 0xFF) || b0 < 1.0f || ReadFloat(rec + 8) < 1.0f)
+      REXLOG_INFO("Hold: 82105758 rec {:08X} run p{} air {} landed {} blend {:.3f}->{:.3f} held {:.3f}->{:.3f} y {:.3f} lr {:08X}",
+                  rec, CameraPlayer() + 1, r4 & 0xFF, r5 & 0xFF, b0, ReadFloat(rec + 8), h0, ReadFloat(rec + 16),
+                  m ? ReadFloat(m + 52) : 0.0f, lr);
+  }
+}
+
+// =============================================================================
+// EACH PLAYER'S OWN CAMERA FOR THEIR OWN UPDATE (2026-12-16, parity test on
+// the desert climbing wall: player 2 climbed sideways at half player 1's
+// speed with the same input and the same camera). Gameplay code reads THE
+// game camera (render manager +0x1BC, VectorCamera: position +216, forward
+// +228, up +240) to turn the stick into a direction: the wall climb's
+// sub_821168A0 takes the camera's right from its forward (0x82116988);
+// the stick's own function sub_82271E38 and its two siblings were already
+// answered per player (CrashMomSplitStick*). With one player that camera is
+// always the player's own view (of the frame before: the logic runs before
+// the camera update and the draw); in split screen it was player 1's view for
+// everyone. Now every behaviour update of a player's own actor (their Crash,
+// their titan; a mask's is its host's view) runs with the game camera holding
+// that player's view of the frame before, the way the original always had
+// it: CBehaviourController's update sub_82103680 (r3 the controller, r4 the
+// actor, f1 the time step; reached from the actor update sub_820B0A70 through
+// its table) is wrapped. Put back after each call.
+// =============================================================================
+namespace split_screen {
+namespace {
+// Nested updates (a controller updating its child controllers) each get a
+// slot; RunCamera puts back what the one before it put in.
+std::optional<RunCamera> g_update_cameras[8];
+int g_update_depth = 0;
+}  // namespace
+// Called by the controller update's wrapper (cheats.cpp, which also has the
+// "No AI" cheat there): r4 = the actor being updated.
+// EVERY OTHER ACTOR (enemies, villagers, props): the view camera NEAREST to
+// it, the one whose player is closest to what it does (the original's camera
+// is always where the action is). Read the same way: some enemy tasks
+// place themselves around the player by the camera (findings/68 s.6f).
+// The first view's player's camera is the live one: nothing to swap then.
+bool BeginActorUpdate(uint32_t actor) {
+  if (g_view_count < 2 || actor < 0x40000000 || g_update_depth >= 8 || !On()) return false;
+  int source = -1;
+  for (int p = 0; p < 4 && source < 0; ++p) {
+    if (actor == more_players::CharacterOfPlayer(p) || actor == more_players::TitanOfPlayer(p)) source = CameraSourceOf(p);
+  }
+  if (source < 0 && REXCVAR_GET(split_screen_actor_cameras)) {
+    const uint32_t m = Read32(actor + 44);
+    if (m < 0x40000000 || !guest_memory::Readable(m + 48, 12)) return false;
+    const float x = ReadFloat(m + 48), y = ReadFloat(m + 52), z = ReadFloat(m + 56);
+    float best = 1e30f;
+    for (int v = 0; v < g_view_count; ++v) {
+      const int p = g_view_player[v];
+      if (p < 0 || p > 3) continue;
+      const CameraOf& c = g_cameras[CameraSourceOf(p)];
+      if (!c.valid) continue;
+      const float d = (c.view[0] - x) * (c.view[0] - x) + (c.view[1] - y) * (c.view[1] - y) + (c.view[2] - z) * (c.view[2] - z);
+      if (d < best) best = d, source = CameraSourceOf(p);
+    }
+    if (source < 0 || (g_view_count > 0 && source == CameraSourceOf(g_view_player[0]))) return false;  // the live one
+    if (REXCVAR_GET(debug_split_camera_trace)) {
+      static std::set<uint32_t> told;
+      if (told.size() < 400 && told.insert(actor).second) {
+        REXLOG_INFO("Split camera: actor {:08X} ({:08X} {:08X}) at {:.1f} {:.1f} {:.1f} updates with player {}'s camera",
+                    actor, Read32(actor + 8), Read32(actor + 12), x, y, z, source + 1);
+      }
+    }
+  }
+  if (source < 0) return false;
+  g_update_cameras[g_update_depth++].emplace(source);
+  return true;
+}
+void EndActorUpdate() {
+  if (g_update_depth > 0) g_update_cameras[--g_update_depth].reset();
+}
+}  // namespace split_screen
+
+// (debug, 2026-12-16) OBJECTIVE RESTARTS: sub_82281F80(objective, 1) resets
+// every event of an objective (spawn actions destroy what they spawned:
+// CActionSpawnActor slot 8 sub_8229AE28); its runner sub_82281CC8 calls it
+// when an event's step (slot 1) answers 3. Logged with the objective, its
+// current event (+0x14) and that event's vtable. debug_objective_trace.
+REXCVAR_DEFINE_BOOL(debug_objective_trace, false, "CrashMoM", "Log objective restarts (split screen research)");
+namespace split_screen {
+uint32_t ObjectiveActorInUse(uint32_t objective);  // AN AREA'S PROPS ARE NOT RESET UNDER A PLAYER (below)
+}
+// CActionRestartObjective's execute (slot 2; r3 = the event, r4 = the
+// objective running it; event +8 = another objective's name, else its own):
+// noted so a held-back restart can park its objective on this event.
+namespace split_screen {
+namespace {
+uint32_t g_restart_event = 0, g_restart_runner = 0;
+}
+}  // namespace split_screen
+extern "C" REX_FUNC(__imp__sub_82297D40);
+extern "C" REX_FUNC(sub_82297D40) {
+  split_screen::g_restart_event = ctx.r3.u32;
+  split_screen::g_restart_runner = ctx.r4.u32;
+  __imp__sub_82297D40(ctx, base);
+  split_screen::g_restart_event = split_screen::g_restart_runner = 0;
+}
+extern "C" REX_FUNC(__imp__sub_82281F80);
+extern "C" REX_FUNC(sub_82281F80) {
+  // AN AREA'S PROPS ARE NOT RESET UNDER A PLAYER (2026-12-17): a restart
+  // (r4 = 1) from the runner (an event answered 3: sub_82281CC8, return
+  // address 0x82281D68) or from a CActionRestartObjective (sub_82297D40,
+  // 0x82297D90) waits while something the objective spawned stands where a
+  // player is. See ObjectiveActorInUse. The restart itself (this function):
+  // every event reset (slot 8: spawn actions destroy their actor), the
+  // objective's "keep going" bit +0x1C 0x10 cleared (the runner stops after
+  // the current event) and its current event +0x14 = the first.
+  const uint32_t from = static_cast<uint32_t>(ctx.lr);
+  if (ctx.r4.u32 == 1 && (from == 0x82281D68u || from == 0x82297D90u)) {
+    const uint32_t objective = ctx.r3.u32;
+    if (const uint32_t actor = split_screen::ObjectiveActorInUse(objective)) {
+      static int told = 0;
+      if (told < 40 || REXCVAR_GET(debug_objective_trace)) {
+        ++told;
+        REXLOG_INFO("Co-op: objective {:08X} not restarted: its actor {:08X} is in a zone a player uses", objective,
+                    actor);
+      }
+      if (from == 0x82297D90u && objective == split_screen::g_restart_runner && split_screen::g_restart_event) {
+        // Its own restart event: the runner would go on past it (the last
+        // event = the objective done for good). Stop the runner here and
+        // start from this event again next frame (it asks again).
+        *split_screen::Guest(objective + 0x1C) &= uint8_t(~0x10);
+        split_screen::Write32(objective + 0x14, split_screen::g_restart_event);
+      }
+      // (From the runner: it returns right after a restart; its current
+      // event is the one it started this frame from.)
+      return;
+    }
+  }
+  if (REXCVAR_GET(debug_objective_trace)) {
+    using namespace split_screen;
+    const uint32_t obj = ctx.r3.u32;
+    const uint32_t ev = obj >= 0x40000000 ? Read32(obj + 0x14) : 0;
+    std::string events;
+    for (uint32_t e = obj >= 0x40000000 ? Read32(obj + 0x10) : 0, n = 0; e >= 0x40000000 && n < 24; e = Read32(e + 4), ++n) {
+      events += fmt::format(" {:08X}{}", Read32(e), e == ev ? "*" : "");
+    }
+    uint32_t callers[6];
+    const int nc = guest_stack::Callers(ctx.r1.u32, callers, 6);
+    std::string chain;
+    for (int i = 0; i < nc; ++i) chain += fmt::format(" {:08X}", callers[i]);
+    REXLOG_INFO("Objective restart: {:08X} words {:08X} {:08X} {:08X} r4 {} events (vtables, * = current):{} from{}", obj,
+                Read32(obj + 4), Read32(obj + 8), Read32(obj + 12), ctx.r4.u32, events, chain);
+  }
+  __imp__sub_82281F80(ctx, base);
+}
+// (debug) Every actor destroyed (sub_820B0C58, r3 = the actor), with its zone
+// (+40), position and the game's callers, while debug_objective_trace is on.
+extern "C" REX_FUNC(__imp__sub_820B0C58);
+extern "C" REX_FUNC(sub_820B0C58) {
+  if (REXCVAR_GET(debug_objective_trace)) {
+    using namespace split_screen;
+    const uint32_t a = ctx.r3.u32;
+    const uint32_t m = a >= 0x40000000 ? Read32(a + 44) : 0;
+    uint32_t callers[8];
+    const int nc = guest_stack::Callers(ctx.r1.u32, callers, 8);
+    std::string chain;
+    for (int i = 0; i < nc; ++i) chain += fmt::format(" {:08X}", callers[i]);
+    REXLOG_INFO("Actor destroyed: {:08X} name {:08X} {:08X} zone {:08X} at {:.1f} {:.1f} {:.1f} from {:08X}{}", a,
+                Read32(a + 8), Read32(a + 12), a >= 0x40000000 ? Read32(a + 40) : 0, m ? ReadFloat(m + 48) : 0.0f,
+                m ? ReadFloat(m + 52) : 0.0f, m ? ReadFloat(m + 56) : 0.0f, uint32_t(ctx.lr), chain);
+  }
+  __imp__sub_820B0C58(ctx, base);
+}
+// (debug) Which objective runs a CActionClearSpawnGroup (slot 2 sub_82293FF0:
+// "clear spawn group +8"): the runner sub_82281CC8 (r4 = the objective) noted.
+namespace split_screen {
+namespace { uint32_t g_running_objective = 0; }
+uint32_t SetRunningObjective(uint32_t objective) {
+  const uint32_t before = g_running_objective;
+  g_running_objective = objective;
+  return before;
+}
+}  // namespace split_screen
+// =============================================================================
+// AN AREA IN USE IS NOT CLEARED (2026-12-16, the "statue fades out and in"
+// report: player 1 in Ratcicle Kingdom's courtyard, player 2 travelling to
+// other areas; the statue, the sign beside it and the villagers vanished from
+// player 1's view for ~0.2 s and faded back in, each time a new area of
+// player 2's finished loading).
+// What happens (debug_objective_trace, debug_split_zone_trace, `who` on the
+// spawn-group table): each area of a level has a housekeeping objective, "a
+// player enters this area's trigger volume (CRequirementTriggerVolume) ->
+// CActionClearSpawnGroup x 8 (the other areas' villager / prop groups) ->
+// wait until no player is in it -> again". Clearing a group (slot 2
+// sub_82293FF0 -> sub_8229B110(group name)) resets every objective that
+// spawned into it (sub_82281F80: CActionSpawnActor slot 8 sub_8229AE28
+// destroys the actor), and the courtyard's own objective, seeing its group
+// empty (CRequirementNumActorsInGroup: count <= N), restarts and spawns
+// everyone again: new actors, fading in from 0. Alone that is invisible:
+// you have just left the area being cleared. The trigger volumes ask for the
+// camera's focus player (who -4); "any player starts the story"
+// (coop_any_player_triggers, findings/26 s.69) lets every player fire them,
+// and with split screen (or any co-op with a far partner) the area being
+// cleared can be where another player stands.
+// Now, with two or more players in game, a group is cleared only when none
+// of its spawned actors is in a zone some player is in or next to (each
+// player's zone + its neighbours, zone +0x198: the zones the streaming keeps
+// for them). Group table (sub_8229B110): 0x825A5DF0..0x825A6270, 0x48 bytes
+// per group: up to 16 spawn actions, +0x40 their end, +0x44 the name hash;
+// a spawn action's actor at +0x10. Flag coop_keep_used_spawn_groups.
+// =============================================================================
+REXCVAR_DEFINE_BOOL(coop_keep_used_spawn_groups, true, "CrashMoM",
+                    "Co-op: an area's villagers and props are not cleared while a player is in or next to their zone");
+namespace split_screen {
+namespace {
+constexpr uint32_t kGroupTable = 0x825A5DF0, kGroupTableEnd = 0x825A6270, kGroupSize = 0x48;
+constexpr uint32_t kGroupEnd = 0x40, kGroupName = 0x44, kSpawnedActor = 0x10;
+// Every zone a player in game is in or next to.
+std::vector<uint32_t> ZonesInUse() {
+  std::vector<uint32_t> zones;
+  for (int p = 0; p < 4; ++p) {
+    if (!InGame(p)) continue;
+    const uint32_t t = more_players::TitanOfPlayer(p);
+    const uint32_t body = t ? t : more_players::CharacterOfPlayer(p);
+    const uint32_t zone = body >= 0x40000000 ? Read32(body + kActorZone) : 0;
+    if (zone < 0x40000000 || !guest_memory::Readable(zone + kZoneNeighbours, 8)) continue;
+    zones.push_back(zone);
+    const uint32_t n0 = Read32(zone + kZoneNeighbours), n1 = Read32(zone + kZoneNeighbours + 4);
+    if (n0 >= 0x40000000 && n1 >= n0 && (n1 - n0) / 4 <= 64) {
+      for (uint32_t a = n0; a < n1; a += 4) zones.push_back(Read32(a));
+    }
+  }
+  return zones;
+}
+int PlayersInGame() {
+  int n = 0;
+  for (int p = 0; p < 4; ++p) n += InGame(p);
+  return n;
+}
+// The group's spawned actor standing in a zone in use, or 0.
+uint32_t GroupActorInUse(uint32_t name, const std::vector<uint32_t>& zones) {
+  for (uint32_t g = kGroupTable; g < kGroupTableEnd; g += kGroupSize) {
+    if (Read32(g + kGroupName) != name) continue;
+    const uint32_t end = Read32(g + kGroupEnd);
+    for (uint32_t a = g; a < end && a < g + kGroupEnd; a += 4) {
+      const uint32_t action = Read32(a);
+      const uint32_t actor = action >= 0x40000000 ? Read32(action + kSpawnedActor) : 0;
+      if (actor < 0x40000000 || !guest_memory::Readable(actor, 48)) continue;
+      if (std::find(zones.begin(), zones.end(), Read32(actor + kActorZone)) != zones.end()) return actor;
+    }
+    return 0;
+  }
+  return 0;
+}
+}  // namespace
+
+// =============================================================================
+// AN AREA'S PROPS ARE NOT RESET UNDER A PLAYER (2026-12-17, report: with the
+// players far apart, a spring vanished, solid parts and all; desert level,
+// player 1 on the ledge above a spring at (2, 20, 125), player 2 walking to
+// (85.8, 3.2, 0.1): the spring went the moment player 2 arrived, and came
+// back when player 2 returned).
+// debug_objective_trace showed it was DESTROYED (sub_820B0C58 <- spawn
+// action slot 8 sub_8229AE28 <- sub_82281F80 objective restart <- the runner
+// sub_82281CC8). The level streams its props with objectives like
+//   CActionClearSpawnGroup, CBooleanAnd(..), CActionSpawnActor x2,
+//   CBooleanOr(..), CActionRestartObjective
+// = spawn the area's props once the player is in area A, and once the
+// player is in area B, restart = destroy them (B is far from A: alone that
+// is out of sight). Their conditions are trigger volumes, which in co-op
+// any player fires (coop_any_player_triggers, findings/26 s.69): player 2 in
+// area B reset player 1's area. Near spot (85.8, 3.2, 0.1) two such
+// objectives even looped, spawning and destroying their props every frame
+// (one player satisfies the spawn condition, the other the restart).
+// Now, with two or more players in game, the runner's automatic restart is
+// held back while one of the objective's spawned props (spawn actions of
+// the classes below; enemies and players NOT counted: fights keep the
+// original's waves) stands in a zone a player is in or next to, the same
+// rule as AN AREA IN USE IS NOT CLEARED above. Same flag.
+// Objective: +0x10 first event, event +4 next; spawn action +0x10 its actor.
+uint32_t ObjectiveActorInUse(uint32_t objective) {
+  if (!REXCVAR_GET(coop_keep_used_spawn_groups) || PlayersInGame() < 2) return 0;
+  if (objective < 0x40000000 || !guest_memory::Readable(objective + 0x10, 4)) return 0;
+  constexpr uint32_t kSpawnProps[] = {
+      0x82040264,  // CActionSpawnActor
+      0x82040290,  // CActionSpawnCollectable
+      0x820402BC,  // CActionSpawnDropper
+      0x8204032C,  // CActionSpawnLauncher
+      0x8204037C,  // CActionSpawnVillager
+  };
+  std::vector<uint32_t> zones;
+  int n = 0;
+  for (uint32_t e = Read32(objective + 0x10); e >= 0x40000000 && n < 64; ++n) {
+    if (!guest_memory::Readable(e, 0x14)) break;
+    const uint32_t vt = Read32(e);
+    if (std::find(std::begin(kSpawnProps), std::end(kSpawnProps), vt) != std::end(kSpawnProps)) {
+      const uint32_t actor = Read32(e + kSpawnedActor);
+      if (actor >= 0x40000000 && guest_memory::Readable(actor, 48)) {
+        if (zones.empty()) zones = ZonesInUse();
+        if (std::find(zones.begin(), zones.end(), Read32(actor + kActorZone)) != zones.end()) return actor;
+      }
+    }
+    e = Read32(e + 4);
+  }
+  return 0;
+}
+}  // namespace split_screen
+
+extern "C" REX_FUNC(__imp__sub_82293FF0);
+extern "C" REX_FUNC(sub_82293FF0) {
+  using namespace split_screen;
+  const uint32_t ev = ctx.r3.u32;
+  const uint32_t name = ev >= 0x40000000 ? Read32(ev + 8) : 0;
+  if (REXCVAR_GET(coop_keep_used_spawn_groups) && name && PlayersInGame() >= 2) {
+    if (const uint32_t actor = GroupActorInUse(name, ZonesInUse())) {
+      static int told = 0;
+      if (told < 40 || REXCVAR_GET(debug_objective_trace)) {
+        ++told;
+        REXLOG_INFO("Co-op: spawn group {:08X} kept: its actor {:08X} is in a zone a player uses (objective {:08X})", name,
+                    actor, g_running_objective);
+      }
+      return;  // not cleared: a player is there
+    }
+  }
+  if (REXCVAR_GET(debug_objective_trace)) {
+    const uint32_t obj = g_running_objective;
+    std::string events;
+    for (uint32_t e = obj >= 0x40000000 ? Read32(obj + 0x10) : 0, n = 0; e >= 0x40000000 && n < 24; e = Read32(e + 4), ++n) {
+      events += fmt::format(" {:08X}{}", Read32(e), e == ev ? "*" : "");
+    }
+    REXLOG_INFO("Clear spawn group {:08X} by objective {:08X} ({:08X} {:08X}):{}", name, obj, obj ? Read32(obj + 8) : 0,
+                obj ? Read32(obj + 12) : 0, events);
+  }
+  __imp__sub_82293FF0(ctx, base);
+}
+
+// CActionClearAllSpawnGroups (slot 2 sub_82293E68 -> sub_8229B198): every
+// group's spawn actions reset (sub_8229AF00 each). With two or more players
+// in game: the same rule as one group (AN AREA IN USE IS NOT CLEARED, above),
+// the groups with an actor in a zone a player uses are skipped. The loop is
+// the original's (0x825A5DF0, 16 groups of 0x48 bytes, end at +0x40).
+extern "C" REX_FUNC(sub_8229AF00);
+extern "C" REX_FUNC(__imp__sub_8229B198);
+extern "C" REX_FUNC(sub_8229B198) {
+  using namespace split_screen;
+  if (!REXCVAR_GET(coop_keep_used_spawn_groups) || PlayersInGame() < 2) {
+    __imp__sub_8229B198(ctx, base);
+    return;
+  }
+  const std::vector<uint32_t> zones = ZonesInUse();
+  const PPCContext saved = ctx;
+  for (uint32_t g = kGroupTable; g < kGroupTableEnd; g += kGroupSize) {
+    const uint32_t name = Read32(g + kGroupName);
+    if (name && GroupActorInUse(name, zones)) {
+      REXLOG_INFO("Co-op: spawn group {:08X} kept (clear all): a player uses its zone", name);
+      continue;
+    }
+    const uint32_t end = Read32(g + kGroupEnd);
+    for (uint32_t a = g; a < end && a < g + kGroupEnd; a += 4) {
+      ctx = saved;
+      ctx.r3.u64 = Read32(a);
+      sub_8229AF00(ctx, base);
+    }
+  }
+  ctx = saved;
 }

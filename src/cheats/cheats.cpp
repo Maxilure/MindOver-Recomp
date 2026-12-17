@@ -31,6 +31,7 @@
 #include "../data/fight_tree.h"
 #include "../gameplay/reduce_motion.h"
 #include "../players/more_players.h"
+#include "../players/split_screen.h"
 #include "../ui/hud_scale.h"
 #include "cheat_menu.h"
 #include "free_camera.h"
@@ -1131,7 +1132,12 @@ bool FrozenByNoAi(uint32_t controller) {
 extern "C" REX_FUNC(__imp__sub_82103680);
 extern "C" REX_FUNC(sub_82103680) {
   if (cheats::g_no_ai.load(std::memory_order_relaxed) && cheats::FrozenByNoAi(ctx.r3.u32)) return;
+  // Split screen: a player's own actor updates with their own view in the
+  // game camera (players/split_screen.cpp "EACH PLAYER'S OWN CAMERA FOR
+  // THEIR OWN UPDATE").
+  const bool own_camera = split_screen::BeginActorUpdate(ctx.r4.u32);
   __imp__sub_82103680(ctx, base);
+  if (own_camera) split_screen::EndActorUpdate();
 }
 
 // CTimeManager::GetScale (r3 = time manager, returns f1): times our speed.

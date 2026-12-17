@@ -1059,6 +1059,7 @@ extern "C" REX_FUNC(sub_82107628) {
 // in ~0.25 s after landing 2 units higher), and its answer becomes that
 // player's camera point in the centre. Record creation (sub_82105420 copies
 // the answer into the new record, call at 0x82105450) gets the original.
+REXCVAR_DECLARE(bool, debug_split_hold_trace);  // players/split_screen.cpp
 extern "C" REX_FUNC(__imp__sub_82105538);
 extern "C" REX_FUNC(sub_82105538) {
   using namespace coop_camera;
@@ -1079,14 +1080,25 @@ extern "C" REX_FUNC(sub_82105538) {
                       ? PlayerOfActor(Read32(interest + kInterestActor))
                       : -1;
     if (p == solo || p < 0 || !g_answer) {
+      const float b0 = ReadFloat(record + 8), h0 = ReadFloat(record + 16);
+      const uint8_t f0 = interest ? *Guest(interest + kInterestFlags) : 0;
+      const uint32_t lr = uint32_t(ctx.lr);
       __imp__sub_82105538(ctx, base);
+      if (p == solo && REXCVAR_GET(debug_split_hold_trace) && (b0 < 1.0f || (f0 & 0x80))) {
+        REXLOG_INFO("Hold: 82105538 rec {:08X} run p{} flags {:02X}->{:02X} blend {:.3f}->{:.3f} held {:.3f}->{:.3f} "
+                    "answer y {:.3f} lr {:08X}",
+                    record, solo + 1, f0, *Guest(interest + kInterestFlags), b0, ReadFloat(record + 8), h0,
+                    ReadFloat(record + 16), ReadFloat(ctx.r3.u32 + 4), lr);
+      }
       if (p == solo) {
         Vec point = ReadVec(ctx.r3.u32);
         // The solo camera's jump hold (split_screen.cpp "THE JUMP HOLD FOR
         // EVERY PLAYER").
         const float held = split_screen::HoldJumpHeight(solo, point.y);
-        if (Finite(point) && held != point.y && g_answer) {
-          point.y = held;
+        float eased[3] = {point.x, held, point.z};
+        const bool handing = split_screen::HandOffPoint(solo, eased);  // (leaving a mask: split_screen.cpp)
+        if (Finite(point) && (held != point.y || handing) && g_answer) {
+          point = Vec{eased[0], eased[1], eased[2]};
           WriteFloat(g_answer, point.x);
           WriteFloat(g_answer + 4, point.y);
           WriteFloat(g_answer + 8, point.z);

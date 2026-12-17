@@ -2762,7 +2762,9 @@ int DigNow(bool& out) {
 extern "C" REX_FUNC(__imp__sub_82281CC8);
 extern "C" REX_FUNC(sub_82281CC8) {
   if (g_block && Read32(ctx.r3.u32) == kObjectiveVtable) NoteDigObjective(ctx.r3.u32);
+  const uint32_t outer = split_screen::SetRunningObjective(ctx.r3.u32);  // (debug traces)
   __imp__sub_82281CC8(ctx, base);
+  split_screen::SetRunningObjective(outer);
 }
 
 // The flag requirement (vt 0x82040BF0 slot 1; r3 = it -> r3 = met).

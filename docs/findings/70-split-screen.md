@@ -1072,3 +1072,320 @@ looked oversized and hung down into the top view. It now gets the same size
 still toward the screen's top centre (one pocket for everyone). Checked by
 console: top and bottom, a Ratcicle pocketed = the portrait at 0.56 of its
 size, in line with player 1's corner.
+
+## 24. Every player's camera measured against the one-player camera (2026-12-16)
+
+The other players' cameras were still reported as different from the
+original's: following, jumping, climbing, letting go of a climb and big
+areas. Until now each fix came from a description. This round started
+from a measurement instead: **the same input, played once by player 1 and
+once by player 2, compared frame by frame**, and both compared with a plain
+one-player run of the same input.
+
+**The test.** A synthetic input recording (the format of
+[findings/29](29-debug-console.md) s.8) is replayed in game frames
+(`--fixed_step=60`) for one player while the other waits far away; the two
+players then swap places and roles and the same moves are replayed for the
+other. Every camera run logs one line (`debug_split_camera_trace`, line
+"Cam split|solo rf <replay frame> p <player> body .. cam .. dir .. target ..
+vol .. zoom .."), also outside split screen. A script lines the runs up by
+replay frame and counts the frames where the camera's offset from its player
+differs by more than 1 unit or its direction by more than 3 degrees. Courses:
+Wumpa Island's open ground (walk, run, single and double jumps, turns), a
+48-second run across many camera volumes, and the desert climbing wall
+(jump onto it, climb, hang, climb down, jump off, grab again, climb sideways,
+jump off backwards, climb to the top).
+
+| Course | before this round | after |
+|---|---|---|
+| Wumpa Island course, player 1 vs player 2 | 126 of 1,929 frames differ | 0 |
+| climbing wall, player 1 vs player 2 | every frame (1,819) | 0 of 1,741 |
+| climbing wall, player 2 (split screen) vs one-player game | - | 0 of 1,741 |
+
+What made them differ, in the order found:
+
+### 24.1 The size class came from every player's record
+
+The zoom of a volume with combat data grows with the biggest **size class**
+(CRASH, STRONG, BEAR, CAPTAIN, BOSS, PROJECTILE; `sub_82105518`) among the
+camera's interests: `sub_821076B0` reads the current class at +0x1CC
+(primary records) and +0x1D8 (secondary); the wanted class +0x1D0 / +0x1DC
+becomes current after the 2-frame timers +0x1D4 / +0x1E0 in the Update. The
+wanted class is worked out by `sub_82109EE0` over the whole record list, and
+only when an interest is added, removed or re-prioritised
+(`sub_82109850` / `sub_82109C30` / `sub_82109D88`, the camera's message
+handler `sub_82108548` subtypes 0-2): outside the per-player runs, over
+every player's record. Player 1 riding a titan gave player 2's camera the
+titan's class for good: on the climbing wall player 2 sat 15.8 units back
+where player 1 sat 14. Each run now works the class out again with its one
+record in the list (`sub_82109EE0` called before the run).
+
+### 24.2 The jump hold: the game's own works for every player
+
+Section 12/13 replaced the jump hold of the non-focus players with the
+port's own (`HoldJumpHeight`), because the game's hold seemed to be undone
+in the same run. Watched again with `who` on player 2's interest flags: the
+level script DOES set "in the air" for player 2 now (the solo record list
+of section 13 made each run a true one-player run). What undid the hold was
+a step in the per-record update, `sub_82107000` -> `sub_82105830` (called for
+a record that has just started holding): it projects the player through
+**the game's View** (render manager +0x1B8, `View@pure3d`, whose +24 is the
+VectorCamera of +0x1BC) and, if they are leaving the top of the picture,
+raises the held height by a little (0.066 units here). The same run's
+"landed lower" step (`sub_82105538`, from the target `sub_82107290`) then
+saw the player below the raised height, cleared "in the air" and ended the
+hold. With one player that view is the player's own camera of the frame
+before; in split screen it was player 1's for every run. Each player's
+camera run now has the game camera holding **that player's view of the
+frame before** (position, forward, up, their lens; not the halves' wider
+lens: the original's tests assume its full-screen picture), put back after.
+The port's own hold is off (`debug_split_port_jump_hold`, kept for A/B).
+Trace of the hold's steps: `debug_split_hold_trace`.
+
+### 24.3 Each player's own camera for their own update
+
+With the cameras equal, player 2 still climbed sideways at half player 1's
+speed. The wall climb's direction (`sub_821168A0`,
+`CControllerWallClimbBehaviour`) takes the camera's right from the game
+camera's forward (VectorCamera +228, read at 0x82116988); in split screen
+that was player 1's view for everyone. Like the stick (section 10), but in
+code that doesn't go through the stick function. Rather than chase every
+such reader, every **behaviour-controller update** (`sub_82103680`: r3 the
+controller, r4 the actor, f1 the step; reached from the actor update
+`sub_820B0A70` through its table) now runs with the game camera holding:
+
+* for a player's own actor (their Crash, their titan; a mask's host): that
+  player's view of the frame before;
+* the first view's camera is the live one: nothing swapped then.
+
+Tried and left off (setting `split_screen_actor_cameras`, off): every other
+actor (enemies, villagers, props) with the view camera nearest to it. Cost:
+none visible (144-152 fps uncapped either way). But measured, it changed
+player 1's own climb slightly (bodies 0.1-0.9 units apart from the
+one-player run from the jump onto the wall on, 16 frames over the limits);
+the actors it swapped included the climbing wall's own pieces (`80A744C4..`
+named actors). Off, all three runs agree exactly.
+
+**Two bugs found in the camera swap on the way.** Restoring the VectorCamera
+after a swap also restored its "matrices current" flag (+208) while the
+cached matrices had been rebuilt for the swapped view: later readers in the
+frame used the other view's matrices. The flag is now cleared after a
+restore (also in the older aim helper, section 13). And the new helper
+wrote the field of view (+16) back in host byte order; with both fixed the
+two players and the one-player run agree exactly.
+
+### 24.4 After a cutscene: a cut, not a flight across the level
+
+Split screen is off during cutscenes, and the other players' cameras start
+again from the shared one afterwards. Measured on N. Gin's lab cutscene
+(save 5) with player 2 waiting 25 units away: player 2's view started at
+player 1's camera and **flew 45 units across the level in half a second**
+(up to 4.9 units a frame). The original cuts to the player after a cutscene:
+the transition kind +0xA8 = 0 makes every smoother of the run jump to its
+target (`sub_82108780`: camera point +0x194, lead +0x1A4; `sub_821076B0`:
+zoom +296; `sub_821078A8`: lens). A camera made from the shared one now gets
+its first run with kind 0 (+0xA4..+0xC0 are the shared camera's again
+after). Same test: largest step 0.13 units a frame, and the zoom settles
+from 20 to the volume's 14 exactly like player 1's own camera after the
+same cutscene.
+
+### 24.5 Out of a mask: from the host's view, eased
+
+A replay of a real two-player session (9.5 minutes of recorded input, camera
+"jumps" counted: the camera moving over 1 unit more than its player in one
+frame, or turning over 6 degrees) showed player 1's camera without a single
+one and player 2's with one real case: stepping out of the mask, the view
+flew about 3 units a frame for a quarter of a second. A mask is shown its
+host's view (`CameraSourceOf`), but its own camera kept running on the mask,
+out of sight, and was minutes stale when they stepped out. Two changes:
+
+* while a player is a mask, their own saved camera is their host's after
+  every frame (not the first view's player: that one is the live object), so
+  stepping out continues from exactly what they were seeing;
+* the mask sits about 2 units off its host and the camera follows its target
+  rigidly, so the first frame out still snapped 2.5 units: for 0.35 s the
+  player's camera point eases from the host's camera target to their own
+  (`HandOffPoint`). Armed at the start of the player's run when their mask
+  has no host any more: the game detaches the mask a frame before the
+  player's co-op state leaves 1.
+
+Measured (Wumpa Island, player 2 out of the mask after a walk on player 1's
+shoulders): largest step 0.25 units a frame, easing to 0.03; no jumps.
+
+### 24.6 What reaches the camera from outside the runs
+
+`debug_camera_message_trace` logs every message the volume camera handles
+(slot 5 `sub_82108548`, type 7): 0 add interest, 1 priority, 2 remove, 3
+records changed, 6 / 7 / 8 a hold of the camera (+0x1C0..+0x1C8, flag
++0x1F8 0x80; sent by three fight-tree functions, `sub_8221F398` /
+`sub_8221F3F0` / `sub_8221F450`, table 0x820899E0), 9 the stick's "is the
+camera in a transition" query (`sub_822719C8`), 0xF set the transition,
+0x10 weight, 0x11 swap a focus. `debug_camera_outside_trace` logs every word
+of the camera that changed between two frames' runs. In jumps, climbs,
+titan jacks, deaths and respawns only the add / remove / priority / swap
+messages came, and the only outside changes were the size class (24.1).
+Holds (6-8) and transitions (0xF) were never seen; routing them to their
+player's camera is left until a scene that uses them turns up.
+
+## 25. A crash: a collected mojo's matrix written after it was gone
+
+Found by the climbing test: `CompositeDrawable`'s destructor
+(`sub_82389588`) read a vtable of 0 while the effect queue
+(`EffectQueue@prop@pure3d`, slot 5 `sub_82390300`: advance, end, let go)
+released a finished effect. `who` on the address: a mojo's matrix written by
+its collectable update (`sub_82198738`), then zeroed by the port, then the
+crash. Other players' collected mojo flights are hidden per view by zeroing
+the mojo's 3x3 (section 20); flights are noted during the frame's logic and
+hidden at its draw. A mojo whose flight ended later in that same logic frame
+was deleted before the draw, its memory went to a new effect, and the hiding
+zeroed the new effect's first words. Now a flight counts only while its
+Collectable controller (noted from r31 at the flight hook 0x82198E04,
+vtable 0x82034DF4) is still flying (state +200 = 5) and its actor still has
+the noted matrix (`FlightStillThere`). The same run no longer crashes.
+
+## 26. The statue that faded out and in: another player's area clean-up
+
+**Seen:** player 1 in Ratcicle Kingdom's courtyard; while player 2 travelled
+to other areas, the statue in the middle of the courtyard (and, measured, the
+sign beside it and the villagers) vanished from player 1's view for about
+0.2 s and faded back in.
+
+**Measured** (player 1's half captured every frame, the statue's region's
+brightness per frame; `debug_split_zone_trace`): never in one-player play,
+never with player 2 standing still; each time a zone player 2 needed
+**finished loading**, 7 of the 42 objects listed in player 1's zone left the
+list and came back with a fade of 0. `who` on that zone's flags pointed at
+the actor DESTROY (`sub_820B0C58`), called by the objective scripts.
+
+**Why** (`debug_objective_trace`; class names from the game's RTTI): each
+area of the level has a housekeeping objective:
+
+| event | class |
+|---|---|
+| a player is in this area's trigger volume | `CRequirementTriggerVolume` |
+| clear 8 spawn groups (the other areas' villagers and props) | `CActionClearSpawnGroup` x 8 |
+| until no player is in it, then again | `CBooleanNot`, `CObjectiveIfThenElseEnd` |
+
+Clearing a group (slot 2 `sub_82293FF0` -> `sub_8229B110`, the group table
+0x825A5DF0: 16 groups of 0x48 bytes, up to 16 spawn actions each, +0x40
+their end, +0x44 the name hash) resets every objective that spawned into it
+(`sub_82281F80`; `CActionSpawnActor` slot 8 `sub_8229AE28` destroys the
+actor). The courtyard's own objective (`CActionSpawnCollectable`,
+`CActionSpawnVillager` x 5, `CActionSpawnActor` x 2, then
+`CRequirementNumActorsInGroup`: "the group has N or fewer actors") then
+finds its group empty, finishes, restarts and spawns everything again: new
+actors that fade in from 0. Alone this is invisible: you have just left the
+area being cleared. The trigger volumes ask for the camera's focus player;
+"any player starts the story" (findings/26 s.69, `coop_any_player_triggers`)
+lets every player fire them, so player 2 entering an area cleared the area
+player 1 stood in.
+
+**Fix** (`split_screen.cpp`, setting `coop_keep_used_spawn_groups`, on):
+with two or more players in game a group is cleared only when none of its
+spawned actors is in a zone some player is in or next to (each player's zone
+and its neighbours, zone +0x198: the zones the streaming keeps for them).
+`CActionClearAllSpawnGroups` (slot 2 `sub_82293E68` -> `sub_8229B198`)
+follows the same rule. One player: the original's clean-up, unchanged.
+Checked: the same travel, the statue never leaves player 1's view; the log
+names the group kept ("Co-op: spawn group 0508F698 kept").
+
+![Player 1's half while player 2's new area loads: before, the statue, sign and villagers cleared; after, kept](../images/split-screen-area-kept.jpg)
+
+**Not this:** a full-screen fade over both halves when player 2 is put
+straight into an area that isn't loaded yet (a debug teleport to the far ice
+pool). Real play reaches unloaded areas only through respawns and scripted
+teleports, which fade anyway; left as is.
+
+## 26b. Springs destroyed by another player's position: objective restarts
+
+**Seen:** with the players far apart, a spring vanished completely (no
+picture, no bounce). Desert level: player 1 on the ledge above a spring at
+about (2, 20, 125), player 2 walking away; the spring went the moment
+player 2 reached about (85.8, 3.2, 0.1), and came back when player 2
+returned. Near that second spot, springs in player 2's own view were missing
+too.
+
+**Measured** (`debug_objective_trace`, the area flags of
+`debug_split_zone_trace`, an actor list per zone read through the debug
+console): the zones all stayed loaded and active; two actors of player 1's
+zone (the spring and a piece above it) were **destroyed** by a spawn
+action's reset (`CActionSpawnActor` slot 8 `sub_8229AE28`) inside an
+objective restart (`sub_82281F80`), called by `CActionRestartObjective`'s
+execute step (`sub_82297D40`). Near the second spot two other objectives
+restarted **every frame**, spawning and destroying their props each time.
+
+**Why:** the level streams props with objectives of this shape (class names
+from the game's RTTI):
+
+| event | class |
+|---|---|
+| clear the area's group | `CActionClearSpawnGroup` |
+| a player is in area A | `CBooleanAnd` (trigger volumes) |
+| spawn the props | `CActionSpawnActor` x N |
+| a player is in area B | `CBooleanOr` (trigger volumes) |
+| start over | `CActionRestartObjective` |
+
+The restart resets every event (spawned actors destroyed), clears the
+objective's "keep going" bit (+0x1C 0x10) and sets its current event
+(+0x14) back to the first. Alone, area B is out of sight of area A. In
+co-op every player fires the trigger volumes (findings/26 s.69), so one
+player in area A and another in area B either destroy the first player's
+props (the spring) or satisfy both conditions at once (the per-frame loop).
+
+**Fix** (`split_screen.cpp`, "AN AREA'S PROPS ARE NOT RESET UNDER A
+PLAYER", same setting `coop_keep_used_spawn_groups`): with two or more
+players in game, a restart from the objective runner (`sub_82281CC8`, an
+event answering 3) or from a `CActionRestartObjective` waits while one of
+the objective's spawned props (spawn actions `CActionSpawnActor`,
+`...Collectable`, `...Dropper`, `...Launcher`, `...Villager`; enemies and
+players not counted, so fight waves keep the original's logic) stands in a
+zone a player is in or next to (the rule of section 26). A held-back
+`CActionRestartObjective` parks its objective on itself (bit 0x10 cleared,
++0x14 = that event): it asks again next frame; letting it pass would end
+the objective for good. Logged once per objective and actor ("Co-op:
+objective ... not restarted").
+
+Checked: the same route, player 1's spring stays, player 2's springs appear,
+4 actor destroys in the whole run instead of thousands.
+
+![Player 1's spring (top) and player 2's springs (bottom) with player 2 at the far spot: before, destroyed; after, kept](../images/split-screen-springs-kept.jpg)
+
+## 26c. A camera stopped following its player: blank records filled the list
+
+**Seen:** after a long run with many titan jacks (three players, desert),
+player 3's view stopped following player 3; pocketing or taking out a titan
+moved the camera a little, but it never followed again.
+
+**Measured** (debug console on the running game): player 3's camera had no
+interest record for player 3's body and aimed at a point 16 units away. The
+volume camera's record list (+0xC4 begin, +0xC8 end, +0xCC room; 36-byte
+records, +0 the body, +4 its interest) was FULL: 20 records, 19 of them
+blank (body and interest 0) at the spots of earlier jacks and get-offs, plus
+player 1's titan.
+
+**Why:** a body leaving the camera (`sub_82109D88`) does not take its record
+out; it blanks it (`sub_82105420(record, 0, 0)`) and the camera's update
+fades it and removes it later. In split screen each player's camera run
+sees only that player's record (section 12), so no update ever reached the
+blanks. The add (`sub_82109850`) appends only while the list has room: once
+full, player 3's Crash, back on foot after a titan, was dropped.
+
+**Fix** (`split_screen.cpp`, `DropBlankRecords`): every split camera frame
+starts with the blank records taken out (a blank holds no reference). Also,
+the list written back after a player's run keeps every other player's record
+even when the run removed or added one (before, any change lost them).
+Logged: "blank interest record(s) taken out of the camera's list".
+
+Checked: split screen, player 2 jacking a knocked-out TK and getting off
+three times: the list stays at 2 records (player 1's titan, player 2), player
+2's camera follows player 2.
+
+## 27. Test kit (private)
+
+`notes/scratch-tools/split-screen/parity/`: `course.py` / `climb.py` /
+`big.py` write the courses for a player number; `wumpatest.sh`,
+`climbtest.sh` run player 1's then player 2's course in one game;
+`parity.py <log>:<replay> <log>:<replay> <p> <p>` compares two runs;
+`cuttest.sh` (the cutscene), `statue.sh` (player 2's travel, player 1's half
+captured every frame; `KEEP=1` keeps the frames), `flicker.py` (a region's
+brightness per frame).
