@@ -135,9 +135,12 @@ struct HostMem {
 // always_inline everywhere: each body must land INSIDE the FMA / plain copies
 // below (clang's flatten doesn't inline a call two levels down).
 #define NM_INLINE __attribute__((always_inline)) inline
-NM_INLINE float Madd(float a, float c, float b) { return float(std::fma(double(a), double(c), double(b))); }
-NM_INLINE float Msub(float a, float c, float b) { return float(std::fma(double(a), double(c), -double(b))); }
-NM_INLINE float NMadd(float a, float c, float b) { return float(-std::fma(double(a), double(c), double(b))); }
+// fmadds / fmsubs / fnmadds: float(std::fma(...)) bit for bit. The inputs are
+// floats, so FmaOfFloats (cpu_features.h) is exact: the FMA instruction in
+// the FMA copy, a multiply and an add in the plain one (findings/57 s.12).
+NM_INLINE float Madd(float a, float c, float b) { return float(decomp::FmaOfFloats(double(a), double(c), double(b))); }
+NM_INLINE float Msub(float a, float c, float b) { return float(decomp::FmaOfFloats(double(a), double(c), -double(b))); }
+NM_INLINE float NMadd(float a, float c, float b) { return float(-decomp::FmaOfFloats(double(a), double(c), double(b))); }
 NM_INLINE float Bits(float a, uint32_t keep, uint32_t flip) {
   uint32_t v;
   std::memcpy(&v, &a, 4);
@@ -603,8 +606,9 @@ NM_INLINE bool UpdateTransforms(PPCContext& ctx, uint8_t* base) {
 }
 
 // --- Two builds of the maths: with the CPU's FMA instruction and without ----------
-// Every Madd is std::fma: without target("fma") a maths-library call (~36 of
-// them per MulAffine). The FMA copy is used when the CPU has it
+// Every Madd is one fused multiply-add: the instruction with target("fma");
+// without it, an exact multiply and add (~36 per MulAffine), where it used to
+// be a call to the maths library's software fma (findings/57 s.12). The FMA copy is used when the CPU has it
 // (decomp/cpu_features.h); "flatten" puts each body in one function.
 #if defined(__clang__) || defined(__GNUC__)
 #define NM_FMA __attribute__((target("fma"), flatten))
@@ -638,7 +642,7 @@ NM_VARIANT(NM_PLAIN, Plain)
 const Fns& Pick() {
   static const Fns* fns = [] {
     const bool fma = decomp::CpuHasFma() && !REXCVAR_GET(debug_native_matrix_no_fma);
-    REXLOG_INFO("Matrices: native C++ ({})", fma ? "the CPU's FMA instruction" : "no FMA instruction: std::fma");
+    REXLOG_INFO("Matrices: native C++ ({})", fma ? "the CPU's FMA instruction" : "no FMA instruction: exact float multiply-add");
     return fma ? &kFnsFma : &kFnsPlain;
   }();
   return *fns;

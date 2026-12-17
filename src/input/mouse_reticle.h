@@ -11,7 +11,7 @@
 //   0 = off: the reticle moves with WASD, as in the original;
 //   1 = reticle: the mouse moves it (default);
 //   2 = crosshair: the mouse moves it, plus the Wii version's gameplay cursor
-//       (the port's take on it: a bubble on the pointer, ui/wii_cursor.h).
+//       (the port's take on it: the Wii cursor on the pointer, ui/wii_cursor.h).
 //
 // HOW (findings/47): each player's reticle is a CReticleController in the
 // front end (+8420 + 52 x player; players 3-4's are the port's own,

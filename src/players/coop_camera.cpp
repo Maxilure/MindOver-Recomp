@@ -75,6 +75,7 @@
 
 #include "more_players.h"
 #include "../net/state_sync.h"
+#include "split_screen.h"
 
 REXCVAR_DEFINE_BOOL(coop_camera, true, "CrashMoM",
                     "Co-op camera: frame every player in game (centre between them, back off until all "
@@ -502,7 +503,9 @@ void UpdatePlayers(bool volume_view) {
   if (!volume_view && more_players::InPlay()) g_after_cutscene = true;
   if (!more_players::InPlay()) g_steady_valid = false;
   g_snap_left = std::max(0.0f, g_snap_left - dt);
-  g_active = volume_view && g_answer && REXCVAR_GET(coop_camera) && more_players::InPlay() && g_in_game >= 2 &&
+  // (Split screen: every player has a camera of their own, players/split_screen.h.)
+  g_active = volume_view && g_answer && REXCVAR_GET(coop_camera) && !split_screen::Active() &&
+             more_players::InPlay() && g_in_game >= 2 &&
              total > 0.0f;
   if (!g_active) {  // the next take-over starts fresh
     g_aim_valid = false;
@@ -1066,10 +1069,64 @@ extern "C" REX_FUNC(sub_82107628) {
 // in ~0.25 s after landing 2 units higher), and its answer becomes that
 // player's camera point in the centre. Record creation (sub_82105420 copies
 // the answer into the new record, call at 0x82105450) gets the original.
+REXCVAR_DECLARE(bool, debug_split_hold_trace);  // players/split_screen.cpp
 extern "C" REX_FUNC(__imp__sub_82105538);
 extern "C" REX_FUNC(sub_82105538) {
   using namespace coop_camera;
   const uint32_t record = ctx.r3.u32;
+  // SPLIT SCREEN (players/split_screen.cpp): the volume camera runs once per
+  // player; during player `solo`'s run every player's interest answers
+  // solo's own point (its record's answer, jump hold included), so the game
+  // sees one player: the target is that player and the spread is 0 (the
+  // one-player zoom). The other players' records are left alone (their
+  // jump holds advance only in their own runs: the records are swapped per
+  // camera too).
+  const int solo = split_screen::CameraPlayer();
+  if (solo >= 0 && uint32_t(ctx.lr) != 0x82105454) {
+    static Vec solo_point[kMaxPlayers];
+    if (!g_answer) g_answer = rex::system::kernel_memory()->SystemHeapAlloc(16);
+    const uint32_t interest = Read32(record + kRecordInterest);
+    const int p = interest && !(*Guest(interest + kInterestFlags) & 0x10)
+                      ? PlayerOfActor(Read32(interest + kInterestActor))
+                      : -1;
+    if (p == solo || p < 0 || !g_answer) {
+      const float b0 = ReadFloat(record + 8), h0 = ReadFloat(record + 16);
+      const uint8_t f0 = interest ? *Guest(interest + kInterestFlags) : 0;
+      const uint32_t lr = uint32_t(ctx.lr);
+      __imp__sub_82105538(ctx, base);
+      if (p == solo && REXCVAR_GET(debug_split_hold_trace) && (b0 < 1.0f || (f0 & 0x80))) {
+        REXLOG_INFO("Hold: 82105538 rec {:08X} run p{} flags {:02X}->{:02X} blend {:.3f}->{:.3f} held {:.3f}->{:.3f} "
+                    "answer y {:.3f} lr {:08X}",
+                    record, solo + 1, f0, *Guest(interest + kInterestFlags), b0, ReadFloat(record + 8), h0,
+                    ReadFloat(record + 16), ReadFloat(ctx.r3.u32 + 4), lr);
+      }
+      if (p == solo) {
+        Vec point = ReadVec(ctx.r3.u32);
+        // The solo camera's jump hold (split_screen.cpp "THE JUMP HOLD FOR
+        // EVERY PLAYER").
+        const float held = split_screen::HoldJumpHeight(solo, point.y);
+        float eased[3] = {point.x, held, point.z};
+        const bool handing = split_screen::HandOffPoint(solo, eased);  // (leaving a mask: split_screen.cpp)
+        if (Finite(point) && (held != point.y || handing) && g_answer) {
+          point = Vec{eased[0], eased[1], eased[2]};
+          WriteFloat(g_answer, point.x);
+          WriteFloat(g_answer + 4, point.y);
+          WriteFloat(g_answer + 8, point.z);
+          ctx.r3.u64 = g_answer;
+        }
+        if (Finite(point)) solo_point[solo] = point;
+      }
+      return;
+    }
+    Vec point = solo_point[solo];
+    bool titan = false;
+    if (!(Finite(point) && Length(point) > 0.0f)) BodyOf(solo, point, titan);
+    WriteFloat(g_answer, point.x);
+    WriteFloat(g_answer + 4, point.y);
+    WriteFloat(g_answer + 8, point.z);
+    ctx.r3.u64 = g_answer;
+    return;
+  }
   if (g_active && uint32_t(ctx.lr) != 0x82105454) {
     const uint32_t interest = Read32(record + kRecordInterest);
     // An interest with a fixed position (flag 0x10, set by scripts) keeps it.
@@ -1346,6 +1403,34 @@ void CoopCameraZoneActive(PPCRegister& r11, PPCRegister& r31) {
     const uint32_t t = more_players::TitanOfPlayer(p);
     const uint32_t actor = t ? t : more_players::CharacterOfPlayer(p);
     if (actor && Read32(actor + 40) == zone) {
+      r11.u64 = 1;
+      return;
+    }
+  }
+  // SPLIT SCREEN (findings/70 s.13 + s.16): the game's "near the camera" asks
+  // THE camera = one view's. A zone near ANY view's camera runs too, with the
+  // game's own rule (sub_822F4AA0 without its one-camera cache): the farthest
+  // of the zone's planes (*(*(zone +0x178)) .. +4, 16 B: a b c d, a*x + b*y +
+  // c*z + d) under 50 units. Was described in findings/70 s.13 but missing from
+  // the code (2026-11-26): a pool the level spawned in the zone next to player
+  // 2 (Ratcicle Kingdom (98.8, -7.3, 89.7)) never woke up, so it could not be
+  // frozen or seen; a falling mojo there would stop in mid-air.
+  float cams[4][3];
+  const int n = split_screen::CameraPositions(cams);
+  if (n == 0) return;
+  const uint32_t list = Read32(zone + 0x178);
+  const uint32_t planes = list ? Read32(list) : 0;
+  if (!planes) return;
+  const uint32_t begin = Read32(planes), end = Read32(planes + 4);
+  if (!begin || end <= begin || (end - begin) / 16 > 256) return;
+  for (int v = 0; v < n; ++v) {
+    float farthest = -1e7f;
+    for (uint32_t a = begin; a < end; a += 16) {
+      const float d = ReadFloat(a) * cams[v][0] + ReadFloat(a + 4) * cams[v][1] + ReadFloat(a + 8) * cams[v][2] +
+                      ReadFloat(a + 12);
+      farthest = std::max(farthest, d);
+    }
+    if (farthest - 50.0f < 0.0f) {
       r11.u64 = 1;
       return;
     }

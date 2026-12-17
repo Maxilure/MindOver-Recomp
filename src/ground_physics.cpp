@@ -917,3 +917,46 @@ extern "C" REX_FUNC(sub_8217D668) {
   trace(-1);
   KeepIfTouched(ctx, base, self);  // a step's edge the sweep touched just now; else the original's answer
 }
+
+
+// =============================================================================
+// WALL CLIMBING ABOVE ~250 FPS (2026-12-15, playtest: "pushing forward on a
+// climbing wall barely moves Crash"; findings/22 s.13)
+// =============================================================================
+// CControllerWallClimbBehaviour's Update (vtable 0x8202A684 slot 4,
+// sub_821160C8, f1 = frame time) turns the climb's smoothed speed (5 units/s
+// up a wall) into this frame's step (speed x frame time) and, while Crash
+// touches the wall, adds a pull toward it; a VERTICAL step under 0.01 units
+// is then dropped (0x82116438: fcmpu f4 = |step y|, f13 = 0.01 from
+// 0x8202833C). At 30 fps that is a dead zone of 0.3 units/s; at 500 fps a
+// full-speed climb is 0.01 a frame, so nearly every frame was dropped and
+// only the odd slower frame moved him (measured on a desert wall, save
+// "test20": 5.0 units/s up to 240 fps, 0.1-0.2 above 500; the transform
+// requests stayed the same position frame after frame). The hook scales the
+// 0.01 by (frame time x 30) below 1/30 s: the same 0.3 units/s dead zone at
+// any frame rate. f13 is overwritten at 0x82116454 (no other use); the frame
+// time (f30) is gone by then, so the wrapper below notes it.
+REXCVAR_DEFINE_BOOL(climb_speed_fix, true, "CrashMoM",
+                    "Wall climbing at high frame rates: the climb's minimum vertical step scaled to the frame "
+                    "time (above ~250 fps Crash barely moved up a climbing wall); false = the original");
+namespace ground_physics {
+namespace {
+double g_climb_frame_time = 0.0;  // the climb Update running now (game thread)
+}  // namespace
+}  // namespace ground_physics
+
+extern "C" REX_FUNC(__imp__sub_821160C8);
+extern "C" REX_FUNC(sub_821160C8) {
+  const double saved = ground_physics::g_climb_frame_time;
+  ground_physics::g_climb_frame_time = ctx.f1.f64;
+  __imp__sub_821160C8(ctx, base);
+  ground_physics::g_climb_frame_time = saved;
+}
+
+void CrashMomClimbMinimumStep(PPCRegister& f13) {
+  if (!REXCVAR_GET(climb_speed_fix)) return;
+  constexpr double kOriginalFrame = 1.0 / 30.0;
+  const double dt = ground_physics::g_climb_frame_time;
+  if (!(dt > 0.0) || dt >= kOriginalFrame) return;
+  f13.f64 *= dt / kOriginalFrame;  // a length (|step|), not a squared one: linear
+}

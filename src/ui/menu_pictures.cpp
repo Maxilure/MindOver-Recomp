@@ -148,7 +148,12 @@ Bytes MakeSprite(std::string_view name, uint32_t width, uint32_t height, const B
   pure3d::PutLe32(image_data, uint32_t(tga.size()));
   image_data.insert(image_data.end(), tga.begin(), tga.end());
   Bytes image_fields = NameField(name);
-  for (uint32_t v : {0x36B0u, width, height, 8u, 1u, 1u, 2u}) pure3d::PutLe32(image_fields, v);
+  // Version, size, bits per pixel, palettized, 1, 2: read off the TGA's own
+  // header (type 1 = colour-mapped 8-bit, as ours; the titans' HUD portraits
+  // are type 2 = 32-bit colour, and their image chunks say 32 / 0).
+  const bool palettized = tga.size() < 18 || tga[2] == 1;
+  const uint32_t bits = tga.size() < 18 ? 8u : uint32_t(tga[16]);
+  for (uint32_t v : {0x36B0u, width, height, bits, palettized ? 1u : 0u, 1u, 2u}) pure3d::PutLe32(image_fields, v);
   // name, u32 640, u32 480, u32 0, u32 0, an EMPTY name (one length byte
   // 0: the game's own sprites have it; a first version wrote a u32 there,
   // everything after it slid 3 bytes and the loader read the image count as

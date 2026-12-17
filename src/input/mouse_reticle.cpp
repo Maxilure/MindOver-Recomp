@@ -1,8 +1,9 @@
 // =============================================================================
 // input/mouse_reticle.cpp -- see mouse_reticle.h (findings/47)
 // =============================================================================
-#include <algorithm>
 #include "mouse_reticle.h"
+#include "../players/split_screen.h"
+#include <algorithm>
 
 #include <rex/cvar.h>
 #include <rex/logging.h>
@@ -17,6 +18,7 @@
 
 #include "../guest_memory.h"
 #include "keyboard_mouse.h"
+#include "../native/widescreen.h"
 #include "players.h"
 #include "prompt_icons.h"
 #include "../players/more_players.h"
@@ -30,7 +32,7 @@
 REXCVAR_DEFINE_INT32(mouse_reticle, 2, "CrashMoM",
                      "Aiming reticle on keyboard and mouse (a masked player aiming): 0 = moves with "
                      "WASD (original), 1 = follows the mouse, 2 = follows the mouse + the gameplay "
-                     "cursor (the Wii version's pointer: a bubble that follows the mouse in play, ui/wii_cursor.h)")
+                     "cursor (the Wii version's pointer: the Wii cursor follows the mouse in play, ui/wii_cursor.h)")
     .range(0, 2);
 
 extern "C" REX_FUNC(__imp__sub_82255160);  // CReticleController: Update (r3 it, f1 dt)
@@ -147,11 +149,18 @@ void FollowPointer(PPCContext& ctx, uint8_t* base, uint32_t reticle) {
   int64_t pad = prompt_icons::PadActivity(int(player));
   if (net::Active()) pad = std::max(pad, prompt_icons::PadActivity(0));
   if (pad > g_mouse_used) return;
-  // The pointer (0..1 over the 16:9 picture) on the 640 x 480 canvas drawn
-  // 4:3 in its middle (x = 160 + 1.5 cx of 1280, y = 720 - 1.5 cy of 720;
-  // the same mapping as the menu mouse, mouse_menus.h).
-  const float cx = (px * 1280.0f - 160.0f) / 1.5f;
-  const float cy = (1.0f - py) * 480.0f;
+  // The pointer (0..1 over the game's screen) on the 640 x 480 canvas
+  // (widescreen::CanvasX: 16:9 or the game's own 4:3; the same mapping as
+  // the menu mouse, mouse_menus.h).
+  // SPLIT SCREEN (2026-12-15, playtest: the reticle didn't follow the
+  // mouse): the mouse is held inside this player's view and read on THEIR
+  // picture (a half shows only its middle half: the left half's edge was
+  // the picture's quarter, so the reticle sat a quarter-screen off and
+  // stopped at the clamp). Elsewhere the spot is on the whole screen.
+  float pic_x = px, pic_y = py, screen_x = 0, screen_y = 0;
+  split_screen::PointerInView(int(player), px, py, pic_x, pic_y, screen_x, screen_y);
+  const float cx = widescreen::CanvasX(pic_x);
+  const float cy = widescreen::CanvasY(pic_y);
   // Guest room for the x, y pair (8 bytes, made once).
   static uint32_t pair = 0;
   if (!pair) pair = rex::system::kernel_memory()->SystemHeapAlloc(8);
@@ -197,6 +206,33 @@ extern "C" REX_FUNC(sub_82255160) {
   const float xg = mouse_reticle::ReadFloat(base, reticle + 0x14);
   const float yg = mouse_reticle::ReadFloat(base, reticle + 0x28);
   mouse_reticle::FollowPointer(ctx, base, reticle);
+  // SPLIT SCREEN (players/split_screen.cpp, "THE MASK'S RETICLE AND AIM PER
+  // VIEW"): in halves only the middle half of each picture shows (its width
+  // side by side, its height top / bottom), so the reticle stays inside it
+  // (spot +0x14 x / +0x28 y on the 640 x 480 canvas; set through the smoother
+  // like FollowPointer, no easing).
+  {
+    float x_min = 0, x_max = 0, y_min = 0, y_max = 0;
+    const int32_t owner = int32_t(mouse_reticle::Read32(base, reticle + 44));
+    const float x = mouse_reticle::ReadFloat(base, reticle + 0x14);
+    const float y = mouse_reticle::ReadFloat(base, reticle + 0x28);
+    if (split_screen::ReticleRange(owner, x_min, x_max, y_min, y_max) &&
+        (x < x_min || x > x_max || y < y_min || y > y_max)) {
+      static uint32_t pair = 0;
+      if (!pair) pair = rex::system::kernel_memory()->SystemHeapAlloc(8);
+      if (pair) {
+        mouse_reticle::WriteFloat(base, pair, std::clamp(x, x_min, x_max));
+        mouse_reticle::WriteFloat(base, pair + 4, std::clamp(y, y_min, y_max));
+        const PPCContext saved = ctx;
+        ctx.r3.u64 = reticle + 4;
+        ctx.r4.u64 = pair;
+        __imp__sub_822EAA18(ctx, base);
+        ctx = saved;
+      }
+    }
+  }
+  // The spot after the stick, the mouse and the split-screen clamp: online,
+  // this PC's own aim goes to the other PCs (net/aim_sync.h).
   const float x1 = mouse_reticle::ReadFloat(base, reticle + 0x14);
   const float y1 = mouse_reticle::ReadFloat(base, reticle + 0x28);
   const int32_t reticle_player = int32_t(mouse_reticle::Read32(base, reticle + 44));

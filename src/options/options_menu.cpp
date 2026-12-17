@@ -14,6 +14,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <mutex>
 #include <string>
 
 #include <fmt/format.h>
@@ -166,6 +167,8 @@ struct Screen {
   // Elements, found once per visit.
   uint32_t tab_prev = 0, tab_text = 0, tab_next = 0;  // the three tab names (options_page.h)
   std::array<uint32_t, kRows> label{}, value{};
+  std::array<std::array<uint32_t, 2>, kRows> head_line{};  // OptHeadL / OptHeadR (options_page.h)
+  std::array<float, kRows> label_x{};                      // the label's own x (position word), learnt once
   std::array<bool, kRows> value_scrolls{};  // the value is longer than its room (FitRowTexts)
   // The picture's shape and window height the size texts were made for
   // (Resolution's "Match Window (1920 x 1080)", the sizes at the aspect
@@ -567,6 +570,11 @@ void FindElements(PPCContext& ctx, uint8_t* base) {
       if ((colour & 0xFFFFFF) != (kHeadingColour & 0xFFFFFF)) g.row_colour = colour;
     }
     g.value[r] = item ? Read32(base, item + kItemValue) : 0;
+    if (g.label[r] && g.label_x[r] == 0.0f) g.label_x[r] = ReadF(base, g.label[r] + 92);
+    for (int side = 0; side < 2; ++side) {
+      g.head_line[r][size_t(side)] = FindPicture(ctx, base, g.page, fmt::format("{}{}", side ? "OptHeadR" : "OptHeadL", r));
+      scrooby::SetVisible(base, g.head_line[r][size_t(side)], false);
+    }
     for (int k = 0; k < kStars; ++k) {
       g.star[r][k] = FindPicture(ctx, base, g.page, fmt::format("OptStar{}_{}", r, k));
     }
@@ -688,102 +696,48 @@ void SetUpFixedTexts(PPCContext& ctx, uint8_t* base) {
   // (The card's texts and picture: LayOutCard, at every change.)
 }
 
-// THE CARD, fitted to what it says (options_page.h: the card is centred on
-// the glass's centre; its width is fixed, its height = its contents):
-//   padding, the value (yellow, shrunk if it's wider than the card), the
-//   picture (the Brightness guide), the description, the warning, padding;
-//   a gap between any two.
-// The glass shown is the game's shape nearest the card's (4:1 / 2:1 / 1:1,
-// switched at the geometric middles 2.83 and 1.41), stretched to fit: at
-// most 1.41 x one way, what the game itself does to its own glass panel
-// (a 2:1 picture drawn 500 x 354).
-constexpr float kCardValueScale = 1.0f;  // the value: as big as a row
-constexpr float kTextBoxHeight = 36.0f;  // the card texts' boxes in the data (options_page.cpp kLineHeight)
-constexpr float kCardPadY = 12.0f, kCardGap = 8.0f;
+// THE DESCRIPTION AS A SUBTITLE (2026-12-14, replaces the side card of
+// 2026-10-11; the user's design): what the selected row does is shown by the
+// SUBTITLES' own drawing (subtitles/subtitles.cpp: same place near the
+// bottom, same font, dark box, wrapping), for as long as the row stays
+// selected, whatever the subtitles setting; it may cover the glass's bottom
+// (the box keeps it readable). The warning, when there is one, is a second
+// subtitle under it with "Note" in front. Key / button pictures in the texts
+// are the card slots' characters: prompt_icons::PromptPicture draws those
+// for the subtitles too. The glass stays centred, so one layout fits 16:9,
+// the game's 4:3 mode and split screen (the card needed 720 of the 640 units
+// a 4:3 screen shows).
+// Only the Brightness row's guide picture stays on the page: above the glass
+// (the subtitles have the bottom), centred, at kGuideTop.
+// The card's elements (value, glass, desc / warn texts) stay in the page
+// data, hidden.
+constexpr float kGuideTop = 452.0f;  // page units, y up (the glass ends at 388)
 // The guide picture, drawn at kGuideScale x its own size (320 x 64 units): 35
 // units tall; its box sits 10 units under the drawn picture's centre
 // (measured on a photo, 2026-10-11: a picture hangs from its box's top and
 // shrinks around the box's centre).
 constexpr float kGuideHeight = 35.0f, kGuideBoxBelowCentre = 10.0f, kGuideBoxHeight = 36.0f;
 
-void LayOutCard(PPCContext& ctx, uint8_t* base, const std::u16string& heading, bool picture,
+std::mutex g_description_mutex;
+std::u16string g_description, g_warning;  // the selected row's (subtitles read them)
+std::atomic<bool> g_guide_shown{false};   // the Brightness guide is up (GuideShown)
+
+void LayOutCard(PPCContext& ctx, uint8_t* base, const std::u16string& /*heading*/, bool picture,
                 const std::u16string& description, const std::u16string& warning) {
-  using options_page::kCardPadding;
-  using options_page::kCardWidth;
-  using options_page::kCardX;
-  const float inside_x = float(kCardX + kCardPadding);
-  const float inside_w = float(kCardWidth - 2 * kCardPadding);
-  // The texts and their line counts.
-  const float value_w = TextWidth(heading, kCardValueScale);
-  const float value_scale = value_w > inside_w ? kCardValueScale * inside_w / value_w : kCardValueScale;
-  int desc_lines = 0, warn_lines = 0;
-  const std::u16string desc = Wrap(description, inside_w, kSmallPrint, &desc_lines);
-  const std::u16string warn = Wrap(warning, inside_w, kSmallPrint, &warn_lines);
-  scrooby::SetText(ctx, base, g.card_value, heading);
-  scrooby::SetText(ctx, base, g.desc, desc);
-  scrooby::SetText(ctx, base, g.warn, warn);
+  scrooby::SetVisible(base, g.card_value, false);
+  for (const uint32_t glass : g.card_glass) scrooby::SetVisible(base, glass, false);
+  scrooby::SetVisible(base, g.desc, false);
+  scrooby::SetVisible(base, g.warn, false);
   scrooby::SetVisible(base, g.guide, picture);
-  scrooby::SetVisible(base, g.desc, desc_lines > 0);
-  scrooby::SetVisible(base, g.warn, warn_lines > 0);
-  // Heights, top to bottom.
-  const float value_h = LineHeight(value_scale);
-  const float small_h = LineHeight(kSmallPrint);
-  float height = 2 * kCardPadY + value_h;
-  if (picture) height += kCardGap + kGuideHeight;
-  if (desc_lines) height += kCardGap + desc_lines * small_h;
-  if (warn_lines) height += kCardGap + warn_lines * small_h;
-  const float top = float(options_page::kCardCentreY) + height / 2;
-  // A text's lines hang from the top of its box as the DATA made it (one
-  // line, kTextBoxHeight: a height written at +90 doesn't move them; found
-  // on a photo, 2026-10-11: each line past the first pushed the text ~20
-  // units low), and shrink around the box's centre. So every text keeps a
-  // one-line box, placed for its FIRST line's top: after the shrink, top =
-  // centre + scale x half the box.
-  auto place = [&](uint32_t text, float block_top, int /*lines*/, float scale) {
-    const float half = kTextBoxHeight / 2;
-    const float centre = block_top - scale * half;
-    SetBox(base, text, inside_x, centre - half, inside_w, kTextBoxHeight);
-    scrooby::SetScale(ctx, base, text, scale);
-  };
-  float y = top - kCardPadY;
-  place(g.card_value, y, 1, value_scale);
-  y -= value_h;
+  g_guide_shown.store(picture && g.guide != 0);
   if (picture && g.guide) {
-    y -= kCardGap;
-    const float centre = y - kGuideHeight / 2;
-    const float box_y = centre - kGuideBoxBelowCentre;
-    SetBox(base, g.guide, float(kCardX) + float(kCardWidth) / 2 - 160.0f, box_y, 320.0f, kGuideBoxHeight);
+    const float centre = kGuideTop - kGuideHeight / 2;
+    SetBox(base, g.guide, 320.0f - 160.0f, centre - kGuideBoxBelowCentre, 320.0f, kGuideBoxHeight);
     scrooby::SetScale(ctx, base, g.guide, kGuideScale);
-    y -= kGuideHeight;
   }
-  if (desc_lines) {
-    y -= kCardGap;
-    place(g.desc, y, desc_lines, kSmallPrint);
-    y -= desc_lines * small_h;
-  }
-  if (warn_lines) {
-    y -= kCardGap;
-    place(g.warn, y, warn_lines, kSmallPrint);
-  }
-  // The glass. A picture too is drawn at its box size AS THE DATA MADE IT
-  // (a size written at +88 / +90 isn't drawn: photo, 2026-10-11), so its
-  // box stays the picture's own shape, centred on the card's centre, and
-  // the TRANSFORM stretches it to the card's height: sub_82370FD0(element,
-  // f1 x, f2 y, f3 z) = a scale around the box's centre (the uniform one,
-  // sub_82371198, is that with x = y).
-  const float aspect = float(kCardWidth) / height;
-  const int shape = aspect > 2.83f ? 0 : aspect > 1.41f ? 1 : 2;
-  constexpr int kAspects[3] = {4, 2, 1};
-  for (int i = 0; i < 3; ++i) {
-    scrooby::SetVisible(base, g.card_glass[size_t(i)], i == shape);
-  }
-  if (const uint32_t glass = g.card_glass[size_t(shape)]) {
-    const float own_h = float(kCardWidth / kAspects[shape]);
-    const float centre = top - height / 2;
-    SetBox(base, glass, float(kCardX), centre - own_h / 2, float(kCardWidth), own_h);
-    scrooby::SetScale(ctx, base, glass, 1.0f);  // a fresh transform
-    scrooby::CallF(__imp__sub_82370FD0, ctx, base, glass, 1.0, height / own_h, 1.0);
-  }
+  std::lock_guard<std::mutex> lock(g_description_mutex);
+  g_description = description;
+  g_warning = warning;
 }
 
 // THE PULSE: only the selected row's VALUE pulses (the menu would pulse the
@@ -841,9 +795,59 @@ std::u16string Unavailable(Env& env, const Row& row) {
 // Greyed-out rows see-through, the others solid. Every frame (Update): the
 // menu recolours its items when the selection moves, which may bring the
 // alpha back.
+// A HEADING (2026-12-15, playtest: "looks bad and almost like an option"):
+// its name centred on the row, a line on each side from it to the row's
+// ends (options_page.h kHeadingLineBoxW: the game's HUD meter bar,
+// stretched); any other row: the name back at its place, no lines.
+void HideHeadingLines(uint8_t* base) {
+  for (const auto& pair : g.head_line) {
+    for (const uint32_t e : pair) scrooby::SetVisible(base, e, false);
+  }
+}
+void PlaceHeading(Env& env, int r, const Row* row) {
+  const uint32_t label = g.label[r];
+  if (!label || g.label_x[r] == 0.0f) return;
+  const bool heading = row && row->kind == Kind::kHeader && !row->label.empty();
+  const auto& lines = g.head_line[size_t(r)];
+  if (!heading) {
+    if (ReadF(env.base, label + 92) != g.label_x[r]) WriteF(env.base, label + 92, g.label_x[r]);
+    for (const uint32_t e : lines) scrooby::SetVisible(env.base, e, false);
+    return;
+  }
+  const float unit = ReadF(env.base, kUnitToPosition);
+  if (!(unit > 0.0f)) return;
+  constexpr float kLeft = float(100 + options_page::kGlassShift), kRight = float(options_page::kRowValueRight);
+  constexpr float kGap = 14.0f;      // between the name and each line
+  constexpr float kLineRise = 14.0f;  // the line's centre above the text box's bottom (the letters' middle)
+  const float width = TextWidth(row->label, 1.0f);
+  const float centre = (kLeft + kRight) * 0.5f;
+  const float name_left = centre - width * 0.5f;
+  WriteF(env.base, label + 92, name_left * unit);
+  const float y = ReadF(env.base, label + 96) / unit + kLineRise;
+  const float spans[2][2] = {{kLeft, name_left - kGap}, {centre + width * 0.5f + kGap, kRight}};
+  for (int side = 0; side < 2; ++side) {
+    const uint32_t e = lines[size_t(side)];
+    if (!e) continue;
+    const float len = spans[side][1] - spans[side][0];
+    if (len < 8.0f) {
+      scrooby::SetVisible(env.base, e, false);
+      continue;
+    }
+    // The data box (kHeadingLineBoxW x kHeadingLineBoxH) centred on the
+    // span, then stretched across it (a scale around the box's centre).
+    const float mid = (spans[side][0] + spans[side][1]) * 0.5f;
+    WriteF(env.base, e + 92, (mid - options_page::kHeadingLineBoxW * 0.5f) * unit);
+    WriteF(env.base, e + 96, (y - options_page::kHeadingLineBoxH * 0.5f) * unit);
+    scrooby::SetScale(env.ctx, env.base, e, 1.0f);
+    scrooby::CallF(__imp__sub_82370FD0, env.ctx, env.base, e, len / options_page::kHeadingLineBoxW, 1.0, 1.0);
+    scrooby::SetVisible(env.base, e, true);
+  }
+}
+
 void ApplyGreying(Env& env) {
   for (int r = 0; r < kRows; ++r) {
     const Row* row = RowOnScreen(r);
+    PlaceHeading(env, r, row);
     if (!row) continue;
     if (row->kind == Kind::kHeader) {  // (the menu recolours its items: every frame)
       scrooby::SetColour(env.ctx, env.base, g.label[r], kHeadingColour);
@@ -868,6 +872,7 @@ void RefreshPlayers(Env& env);       // the Players screen's (below)
 
 // Everything that depends on the tab, the values and the selection.
 void Refresh(Env& env) {
+  if (g.achievements || g.players) HideHeadingLines(env.base);
   if (g.achievements) {
     RefreshAchievements(env);
     return;
@@ -2092,7 +2097,7 @@ void HideLobbyBackground(PPCContext& ctx, uint8_t* base) {
 
 // The corner belongs to FE_Buttons, outside the sliding OptionsMenu layer.
 // The lobby has its own action row. Neither should ride out with the glass
-// (findings/31 s.14). Hide them on the very frame that starts the slide.
+// (findings/31 s.15). Hide them on the very frame that starts the slide.
 void HideOnlinePrompts(uint8_t* base) {
   for (const uint32_t e : g.ply_prompt) scrooby::SetVisible(base, e, false);
   scrooby::SetVisible(base, g.prompts[0], false);  // LowerLeftButton
@@ -2859,7 +2864,16 @@ void SeePad(uint32_t user, const uint8_t* gamepad) {
 
 bool Open() { return g_open.load(std::memory_order_relaxed); }
 bool SubtitlePreview() { return Open() && g_subtitle_preview.load(std::memory_order_relaxed); }
+
+bool Description(std::u16string* description, std::u16string* warning) {
+  if (!Open() || g.players || g.achievements) return false;
+  std::lock_guard<std::mutex> lock(g_description_mutex);
+  *description = g_description;
+  *warning = g_warning;
+  return !description->empty() || !warning->empty();
+}
 bool InMainMenu() { return Open() && g.main_menu; }
+bool GuideShown() { return Open() && g_guide_shown.load(); }
 bool WheelScrollsList() { return Open() && g_wheel_list.load(std::memory_order_relaxed); }
 
 // ---------------------------------------------------------------------------

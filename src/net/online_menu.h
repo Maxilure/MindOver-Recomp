@@ -30,7 +30,7 @@
 //   START: Load = the save loads (quick_load); New = the New Game route
 //   REPLAYED with the picked name and difficulty. Either way the save goes to
 //   every guest (net/session_start.h) and everyone loads it.
-//   Connection failures stay on the card until dismissed (findings/31 s.13).
+//   Connection failures stay on the card until dismissed (findings/31 s.14).
 //
 #pragma once
 

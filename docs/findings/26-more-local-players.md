@@ -2829,3 +2829,209 @@ after a "camera's player" trigger) switch for a partner too, while the
 camera may still be following someone else: the camera rework
 ([findings/28](28-coop-camera.md) section 13) has to keep its target inside
 the enabled volumes whoever switched them.
+
+## 70. Players 3-4 exist only with a controller
+
+**Why the original keeps an invisible player 2.** Every level runs one
+`CActionSpawnPlayer` per player when it loads (slot 2, `sub_8229C6F8`,
+section 4), so player 2's Crash exists from the start and rides player 1 as
+an invisible mask. The whole drop-in co-op leans on that actor being there:
+
+* the join (`sub_82264988`) sends "may I join?" (message 9, `0x82265120`)
+  and the join messages straight to player 2's Crash, which then pops off
+  player 1's shoulder (why a joining player appears on top of a partner);
+* a death ends in the drop-out countdown and a return as a mask; a Drop Out
+  turns the Crash back into the invisible mask; cutscene teleports move "the
+  other player" with no join check (section 68).
+
+Players 3-4 copied this, so a solo or two-player session with four slots
+(the default) carried two invisible Crashes that nobody played, and most of
+the hidden-player trouble came from them: sections 42 (left in a sleeping
+zone, GitHub issue #2), 45 (left where a player died), 47-48 (falls at a
+level start / door), 51, 63 (dig spots), 64 (the underground's two slots), 68
+(cutscene teleports), and a crash with a host that had no pose yet.
+
+**Could players 1-2 also exist only while playing?** Not without rewriting
+the original's join, death and rejoin. A scan of the 93 places that read the
+game object's player Crashes (`+16` / `+20`, or indexed, right after
+`sub_82270608`): 68 test the pointer, 6 use it unchecked (`0x82230D84`,
+`0x82234EC8`, `0x82294578`, `0x822B270C`, `0x822B2728`, `0x822E7AE4`), about
+10 hand it on, 7 of them to the message sender `sub_820B0B70`, whose first
+instruction reads the actor (`lbz r11,52(r3)`): the join itself among them.
+The masks' holders, "the other player" (`sub_82235B10`), objectives and
+scripts keep their own pointers on top of that. The game's own tools for the
+other way round exist: `sub_820B0C58(actor, 0)` removes an actor
+(`CActionKillJackedActor`), and `sub_8227C5A0` rebuilds every player mid-level
+(the chest's Crash/Coco swap).
+
+**The change** (`more_players.cpp`, block "PLAYERS 3-4 EXIST ONLY WITH A
+CONTROLLER"): `sub_8229C6F8` is wrapped. For players 3-4 it runs only for a
+player who starts the level in the game (start state, `sub_82235C18`) or has
+a controller (`PlayerAssignment::HasDeviceFor`: the Players screen, automatic
+pads, fake test pads). Otherwise the event is kept with the level's `r4` /
+`f1`, and the HUD's per-frame update (`SpawnHeldPlayers`) runs it the moment a
+controller is assigned to that player: the same spawn, so the Crash starts
+"not joined" as an invisible mask on player 1 and the join is the original's.
+A player who loses the controller keeps the Crash until the level ends
+(nothing is removed mid-level). Players 1-2 are unchanged.
+`--coop_spawn_players_without_controller` brings back the old behaviour.
+
+**Tested** with fake controllers (`--debug_fake_pads`, `p4.unplug` /
+`p4.plug`): solo with none, players 3-4 get no Crash on Wumpa Island and
+after a level change (save by an exit), no errors; player 4 unplugged before
+the load = held, plugged in mid-level = spawned at once on player 1's
+shoulder; then join (mask), on foot, walk, mask, unmask, killed (countdown,
+back to a hidden mask), rejoin, Drop Out with Back; a level change with player
+4 unplugged = held again, plugged = spawned and joined; a level change with
+player 4 in the game = spawned on the next level and still in the game.
+Not covered here: online sessions (another PC's player has no controller on
+this PC, so the online build must count a connected remote player as one).
+
+**Player 4 without player 3 (a crash, fixed).** Crash's constructor
+(`sub_821AC378`, loop at `0x821AC47C`) numbers a new Crash as the first
+player whose slot is empty (section 12). With every player spawned in order
+at the level load that was always the spawn's own player; with spawns held,
+player 4 can spawn while player 3's slot is empty. Seen in play: a controller
+moved straight to player 4 on the Players screen, player 4's Crash took
+player 3's number ("player 3's character ... wired" in the log), player 4's
+slot stayed empty, and player 4's START sent the join message to a null
+character: a crash in the message sender `sub_820B0B70` reading guest `0x34`.
+The read in that loop (`0x821AC4A0`) now has its own hook
+(`MorePlayersCrashNumberRead`): while a player 3-4 spawn runs, the empty
+slots of the players below it answer "taken" to this loop only, so the
+Crash gets the spawn's own number. Tested with fake controllers: player 3
+unplugged and player 4 plugged in mid-level (spawned as player 4, joined,
+then player 3 plugged in = its own slot); player 3 unplugged at the level
+load (player 4 spawned at once as player 4, joined, killed, rejoined).
+
+## 71. The level-up screen crash in co-op (GitHub issue #40)
+
+**Seen** (0.2.2-alpha.5, Windows, two players, five times): the game closes
+about a second after the level-up screen opens; read of guest `0x14` in
+`sub_822652B0` (IsButtonPressed), called from the port's level-up loop.
+
+**Cause**, from the report's logs: in all three logged sessions player 1
+(keyboard) had dropped out ("Lost controller: player 1 ... drops out",
+states `0 2 0 0`) and player 2 played alone. The level-up loop asks every
+playing player as the screen's owner, and "playing" counted player 1
+ALWAYS: player 1's controller is -1 once out, the game reads entry -1 of
+the input manager's list (`[[0x8259B190]+56]+8`) = 0, then its `+0x14`:
+the same crash as section 66. Section 66's check (`CanAskAs`: controller
+>= 0 and a list entry) was added to main the day 0.2.2-alpha.5 was cut from
+the release branch, so no release had it.
+
+**Reproduced on main** with fake pads (player 2 joins, player 1 drops out
+with Tab in the pause menu = controller -1, `cheat levelup 2`): the log
+says "player 1 has no controller entry, not asked" at the moment of the
+old crash and player 2 closes the screen. Two more things in that state:
+
+* `Plays()` (`menu_input.cpp`) now counts player 1 only while player 1 is
+  in, or nobody else is: a dropped-out player 1 no longer owns menus
+  (prompts in player 1's keys), jacks titans or shows coins;
+* the level-up screen's model was player 1's parked Crash (unlit grey, no
+  outfit): the game always picks player 1's; when that player is out, the
+  first player in the game on foot is shown (`outfits.cpp` 3a).
+
+Level-ups are now a card by default (findings/51 s.8): no screen, no owner,
+nothing to answer.
+
+
+## 72. Pause -> Tutorials shows players 3-4's own titan
+
+With three or four players, a player 3 or 4 riding a titan who opened
+**Pause -> Tutorials** saw Crash's general tutorials, not their titan's
+moves, and their jack overwrote player 2's entry.
+
+How the original picks the page:
+
+* After a successful jack, `sub_8214D660` asks which player the rider is
+  (`sub_8226FD20`) and calls `sub_8214ED08(r3, r4 = player)`. It matches
+  the titan's name against a list and stores the titan's tutorial group
+  (20, 21, ... 25 = Ratcicle) in the front end at `+0x2164` when `r4` is 0,
+  otherwise at `+0x2168`: players 3-4 land in player 2's word.
+* The Tutorials page is `CTutorialScreenAction` (vtable `0x820259AC`). Its
+  Enter (slot 4, `sub_820E4200`) chooses the first group for the pause
+  menu's owner (front end `+0x2158`): a hint's group when front end
+  `+0x2190` bit 8 is set; the owner's titan group when player 1 (game
+  object `+0x18`) or player 2 (`+0x1C`) rides; otherwise group 14 (the
+  mask's) when player 1 or 2 is a mask (co-op state 1), else group 0. Then
+  `sub_820E50A8(screen, group)` sets the page's texts.
+
+Measured with fake pads on Wumpa Island: player 1 on a Ratcicle (`+0x2164` =
+25), player 2 on foot (`+0x2168` = 0); player 3 jacks a Ratcicle ->
+`+0x2168` = 25.
+
+Fix (`src/players/more_players_tutorials.cpp`):
+
+* `sub_8214ED08` wrapped: for players 3-4 the original runs as for player
+  2, the group is kept per player and player 2's word is restored.
+* `sub_820E4200` wrapped: the original runs; unless a hint chose the group,
+  the same rule is applied for all four players (any player a mask counts)
+  and, when the answer differs, the group, the titan icon flag (element
+  `+0x40` byte `+0x6E` bit `0x80`) and the texts are redone. With one or
+  two players the answer is the original's and nothing is redone.
+
+Tested: player 3's jack logs "tutorial group is 25 (player 2's 0 kept)";
+player 3's Tutorials page shows "Ratcicle" (Freeze Sneeze, Freeze Punks);
+player 2 on foot gets the general pages ("Mojo", 1/13).
+
+## 73. Hidden players 3-4 on someone's shoulders: what can and can't make them
+
+Sections 42, 45, 51 and 68 each found one way a not-joined player's hidden
+Crash became visible (GitHub issue #2's picture: two Crashes on player 1's
+shoulders), and section 70 removed most hidden players 3-4 (no Crash
+without a controller). This section takes the mechanism apart to know what
+is still possible.
+
+**How a Crash is hidden.** Crash's message handler (`sub_821ACAD8`, r3 =
+its controller = actor `+0x1C`, r4 = the actor) takes message type 48
+(`sub_820B4450(msg, kind)`): kind 0 HIDE (`sub_82103770`, physics off,
+behaviours off, controller `+0x141` bit `0x40` set), kind 3 SHOW
+(`sub_82103718`, everything back on, the bit cleared). So `+0x141` bit
+`0x40` = hidden. The game hides a not-joined player at every level start
+through "HideAndAttachToOtherPlayer" (`sub_82235160`); the script method
+"DeatchFromOtherPlayerAndUnhide" (`sub_82235258`, sic) is the way back, run
+by a Crash's own move tree when a mask leaves.
+
+**"Zone stopped" alone does not show anyone** (this corrects section 42).
+A zone that stops running sends its actors message 30 kind 3; Crash's
+handler only sets controller `+0x141` bit `0x20`. The catch-up
+(`sub_82234E60`: message 48 kind 1, a move, start sub-state 5 in
+`0x824F3C38`) runs from the controller's Update (`sub_821AE138`, a vtable
+slot), and a hidden Crash's controller doesn't update. Tested with every
+repair off (below): hidden riders 2-4 got "zone stopped" 18 times in a run
+of long teleports, start sub-states stayed 9, nothing was shown, also after
+a player reset (player 1 killed). A ghost needs something to SHOW a
+not-joined Crash first; only then does a pending catch-up fire.
+
+**The zone gap, closed at its source.** The hidden riders are placed by
+their host's mask holder every frame, but only the original's single rider
+(player 2) changed zone together with its host; extra riders (players 3-4)
+stayed in the old zone until the per-frame repair moved them (section 42:
+one line per zone border, hundreds per session). Every zone change goes
+through SET ZONE `sub_820B1B30` (r3 actor, r4 zone), called directly by
+"actor moved" `sub_822E6C90` when the zone manager isn't walking its zones,
+else queued (manager `+0x90`) and applied at the end of its update
+`sub_822E6EC0`. Now (`more_players.cpp`, `coop_riders_zone_with_host`, on):
+a host set to a new zone takes its hidden riders along in the same call; a
+hidden rider about to be set to any other zone than its host's gets its
+host's (its own mask update can still use the host's old bone position for
+a frame after a teleport). Only zones, no position writes; players' visible
+masks and the original's player 2 are left alone; only while the manager
+isn't walking its zones. Courtyard teleports in the Ratcicle Kingdom: 0
+per-frame repairs (was 2-5 per run), 10-14 same-moment moves, 0 errors.
+
+**The watch** (`src/debug/ghost_watch.cpp`, `debug_ghost_watch`, on): a
+SHOW message to a not-joined player's Crash, a direct call of the show work
+`sub_82103718` for one, and a not-joined Crash whose hidden bit is clear for
+0.3 s each log a WARN with position, host and the game's call stack of the
+sender. Quiet in normal play (level-start switch-ons are filtered).
+
+**Not reproduced.** With hidden players 3-4 forced back
+(`--coop_spawn_players_without_controller=true`) and every protection off
+(`--coop_riders_zone_with_host=false --debug_coop_hidden_safety_nets=false`),
+none of these showed a ghost: long teleports, zone crossings, player 1
+killed, the N. Gin lab cutscene, dummy players joining as masks, dropping
+out (becoming a hidden main rider, section 51) and the host dying. The
+remaining cause, if any, is a SHOW from a place not yet met in a test: the
+watch names it the first time it happens.

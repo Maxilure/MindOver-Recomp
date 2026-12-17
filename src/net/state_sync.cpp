@@ -640,7 +640,7 @@ void HandlePacketLocked(const PeerEvent& ev, Clock::time_point now) {
       g_net.slots[slot].peer = ev.peer;
       lobby::NoteHello(slot, client_id, hello_name);
       // Only the joining guest sees its reservation. Everyone else sees
-      // it once the guest answers (findings/31 s.13).
+      // it once the guest answers (findings/31 s.14).
       uint8_t welcome[7] = {kMsgWelcome, uint8_t(slot), uint8_t(g_net.connected_mask | (1u << slot))};
       PutLE32(welcome + 3, world_sync::Epoch());
       g_net.transport->Send(ev.peer, welcome, sizeof(welcome), /*reliable=*/true);

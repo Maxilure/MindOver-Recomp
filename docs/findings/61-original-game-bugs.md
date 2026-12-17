@@ -11,6 +11,9 @@ original behaviour can still be compared. Code: `src/game_bugs/`.
 | Spike's jacking sound plays twice | `fix_spike_jack_sound` | 1 |
 | A new hint line cuts off the one being spoken | `fix_speech_cut_off` | 2 |
 | Coco's wrench swings out of her hand | `fix_held_props` | 3 |
+| Buried mojo orbs blink when another one appears | `fix_buried_fade` | 4 |
+| A Stinky's glass helmet breaks into triangle patches | `fix_glass_depth_pass` | 5 |
+| "Super Crash": Crash on foot breaks titan-only objects | `fix_breakable_protection`, `fix_titan_only_strength` | 6 |
 
 ## 1. Spike's jacking sound plays twice
 
@@ -223,3 +226,223 @@ Tested from the same spots with the fix on and off: near Crash,
 `Prop_Root` keeps the idle value and the wrench stays upright in her hand,
 from both sides; talking to her still starts the story scene; no errors.
 `fix_held_props = false` brings back the original swing.
+
+## 4. Buried mojo orbs blink when another one appears
+
+At a dig spot (Ratcicle Kingdom, 257.55 30.2 -179.9; save on a Ratcicle,
+off the titan, spin on the spot), the buried orbs show around the digger.
+Right after a pickup, every orb in view turns pale in one frame and eases
+back to full colour over about a third of a second. The Xbox 360 game does
+it too: the emulated renderer shows the same, so does the 0.2.2 build with
+every port fix off.
+
+![A normal frame, the blink, and the same moment with the fix](../images/buried-orbs-blink-fixed.jpg)
+
+### How buried objects are drawn
+
+* Each zone keeps a list of buried objects at +0x7C. Each object has a fade
+  at +0x178 and a fade speed at +0x17C (+3 or -3 per second). The step
+  `sub_822F4908` fades an object in when a digger is within 5 units of it,
+  and out otherwise.
+* `sub_822F4D78` draws the list. For each object that is in view,
+  `sub_822B7550` stores the object's fade in the context
+  (`pddiBaseContext` v98 writes +364), draws the object (object +36, slot
+  32), then puts the old fade back. An object with fade 0 is not drawn.
+* The fade only reaches the GPU in the material's SET-UP (the pixel
+  shader's fade constant; blending is switched on below 1).
+  `xnContext::DrawPrimBuffer` skips that set-up when the same material is
+  applied twice in a row (its key +12 against the global `0x824EE830`, in
+  `0x8243C0D0` / `0x8243C198`). The floating buttons hit the same rule
+  (findings/37 s.6).
+
+### Why they blink
+
+All the buried orbs share one material. A pickup dash brings the next orb
+within the digger's reach: it starts fading in (0.05 a frame at 60 fps)
+and is drawn before the others, so it sets the shared material up with its
+own low fade. The orbs drawn after it skip the set-up and keep that fade.
+All of them go pale at once and come back as the new orb fades in.
+
+The draw list of a blink frame (the game slowed to a tenth with the
+console's `cheat speed 0.1` right at the pickup) shows it: every orb draw
+blended at a fade of 0.345, the fading-in one first. In a normal frame,
+the same draws are unblended at a fade of 1. Freezing the game at the
+pickup (`cheat freeze`) shows no blink, because the next orb never starts
+to fade in.
+
+### The fix
+
+`src/game_bugs/mojo_glow.cpp` (setting `fix_buried_fade`, on by default).
+`sub_822B7550` is wrapped. Before each buried object's draw (fade above 0),
+the last-material key is set to -1, as the game's own reset does
+(`0x8243C250`). Each orb then gets its own set-up and its own fade. This
+costs a few dozen extra set-ups in a frame at most.
+
+Tested with three pickups in a row at normal speed. A capture of every
+frame counted the pink pixels: the blink (a dip below half, back within
+about 13 frames) showed 3 times with the fix off and 0 times in two runs
+with the fix on. The only short dips left are an orb passing behind Crash
+during its pickup hop.
+
+Still open: in about half of the runs, one orb near the bottom of the
+picture vanishes completely for 5-6 frames and comes back, with the fix on
+or off. It is not a faded buried draw (none is logged then). The culling at
+the picture's edge is a suspect.
+
+`--debug_mojo_glow_trace` logs what this hunt used: every faded buried
+draw (object, fade, speed, position), the buried fade steps, the
+underground slots, and the orbs' palette animation (ruled out: its time
+only loops).
+
+## 5. A Stinky's glass helmet breaks into triangle patches
+
+The Stinky titans wear a big glass helmet. On enemy Stinkies and the
+Stinkies in cutscenes, the glass shows uneven patches: lighter and darker
+triangles, and the back of the dome smeared over the face inside. It is
+most visible in cutscene close-ups. The Stinky a player rides has a clean
+helmet. The emulated renderer shows the same, so it is in the original
+game.
+
+![The same frozen frame, without and with the fix](../images/stinky-helmet-depth-pass.jpg)
+
+### How see-through character parts are drawn
+
+* The helmet is a two-sided, alpha-blended mesh (972 indices, lit simple
+  material) that also writes depth. Drawn in one pass, whether a pixel
+  shows the dome's front, its back or both depends on the order of its
+  triangles.
+* See-through pieces wait in the `TranslucentTraversal` (vtable
+  `0x8200D658`; entries added by slot 6 `sub_823AD538`). Each entry keeps
+  the context's cull mode from the moment it was added (entry +92, top two
+  bits, read through context slot 57) and a fade (+89, x 1/64).
+* The traversal's draw (around `0x823AD370`) first draws an entry with
+  colour writes off (context slot 58) when that cull mode is 3, or when its
+  fade is between 0 and 1. That depth-only pass leaves the nearest surface
+  in the depth buffer, and the real pass then shows only that surface: a
+  clean dome.
+* The character draw, `CCharacterObject` slot 6 (`sub_822AFE80`, vtable
+  `0x82041734`), sets cull mode 3 around its pieces only when the
+  character's float +5648 is not 0 (`0x822AFEB4`-`0x822AFF08`). The
+  character render behaviour's Update (`sub_821858C0`, setter
+  `sub_822AFC30`) writes that float from the behaviour's +228 / +236: the
+  jacked look, 1 on a titan a player rides and 0 on enemies and cutscene
+  actors.
+
+So only a ridden titan's see-through parts get the depth-only pass.
+
+### How it was found
+
+A PDDI trace of one frame with two Stinkies: the ridden one's helmet was
+drawn twice (colour writes off, then on), the enemy's once. The
+translucent list's debug dump (`translucent_sort.cpp`, now also printing
++89 / +92 / +96) showed +92 = `C0000000` for the ridden helmet and 0 for
+the enemy's. The only `SetCullMode(3)` calls came from `0x822AFF0C`.
+
+### The fix
+
+`src/game_bugs/glass_depth_pass.cpp` (setting `fix_glass_depth_pass`, on
+by default): the midasm hook `CrashMomGlassDepthPass` at `0x822AFEE4`
+clears r29 (the "blend is 0" flag) so every character's see-through pieces
+get the depth-only pass, as a ridden titan's already do.
+
+Tested with the game frozen and the free camera placed in front of an
+enemy Stinky (`cheat freecam_face last <distance> <height> <look height>`,
+new for close-ups): the setting switched live, the dome turns from patches
+into one smooth surface (2,876 pixels differ at the closest angle). On
+Wumpa Island (Crash, Coco, the island) the setting changes nothing: two
+photos with the same setting differ in the same moving leaves.
+
+## 6. "Super Crash": Crash on foot breaks titan-only objects
+
+Some objects are meant to break only under a titan's attacks: the stone
+slabs and ice formations on the way to and inside the Ratcicle Kingdom, the
+big Wumpa plants once they are depleted. Now and then Crash on foot
+cracked or broke one anyway. It looked random. There are two separate
+ways in, both in the original game's code and data.
+
+![Original vs fixed: a stone slab after a respawn](../images/super-crash-stone-slab.jpg)
+
+### How breakables are protected
+
+A breakable prop (script class `Breakable`, vtable `0x820348EC`) has a
+STATE PROP (+184: idle, breaking stages, broken) and a damageable (+180)
+with one hitpoint. Each state in the data lists its protection, which
+`sub_82195AE0` copies into the damageable:
+
+* strength needed to HIT (+0x78 / +0x7C by side): a weaker hit is refused,
+* strengths above which the hit ranks as "destroy" and lesser levels
+  (+200 / +204 / +208, ranked by `sub_82134758`),
+* moves that always work (+0x80..), a category mask (+0xA0).
+
+The hit handler `sub_82132FF8` asks the check `sub_821347B8` first and only
+takes the hitpoint when it says "counts"; then the state moves on (a
+crack, a stage, the rubble). Across every breakable seen in test logs the
+thresholds are only 0, 4, 15, 50 and 100. **15 is the titan class**: the
+lightest titan hit is 20, while Crash's own moves hit with 2 (punch), 4, 5
+(heavy), 6 (head spin) and 10 (charged heavy).
+
+`sub_82195AE0` has two callers: slot 21 `sub_821959F0`, the prop's update,
+which applies when the current state differs from the last applied one
+(+176), and slot 10 `sub_82195C98`, "switched on".
+
+### Way 1: a respawn while the object's area sleeps
+
+When Crash goes far enough away, the zone streamer (`sub_822E64E8` ->
+`sub_822E7460` -> `sub_822EFAC8`) switches the area's props off and the
+state prop lets go of its state (+184 -> +0x50 becomes 0; found with the
+console's write watch). A player reset (a death, a fall, a respawn:
+`sub_82297928`) switches on every breakable of the level through slot 10.
+For a sleeping prop the apply finds no state ("Can't get state"), so every
+key reads as missing: strength needed 0. Back in that area, the prop gets
+its state again, but it is the same state as the one applied before
+(+176), so slot 21 sees no change and never applies the real numbers.
+Until something gets a hit through, anyone can break it.
+
+Reproduced on the path to the Ratcicle Kingdom: a stone slab needing 15
+(at x -330) was protected at load; Crash fell off far to the east and
+respawned; the slab's protection read 0; one punch of strength 2 counted
+and broke it (picture, left).
+
+**Fix** (`fix_breakable_protection`, `game_bugs/breakable_protection.cpp`):
+slot 10 is wrapped; a prop it leaves without a state is remembered, and
+just before its next hit check, once its state is back, the real
+protection is applied the way slot 21 would. Same sequence with the fix:
+"got its protection back before a hit", every punch refused (picture,
+right).
+
+### Way 2: the counter attack is stronger than the titan class
+
+Attacks are named by hashes (h x 31 + c) of strings in
+`fighttrees/Crash.bfig`. The hit of strength 17 in play logs is
+`Crash_CounterAttack`: the dodge plus heavy attack against a titan's
+wind-up (the red-star Y prompt). Strength 10 is `Crash_ChargedHeavy`, 5
+`Crash_NormalHeavy`, 6 `HeadSpinAttack`. 17 beats 15, and titans fight
+right beside the ice formations: a counter that sweeps one cracks it a
+stage (it also outranks a "destroy 15" Wumpa plant).
+
+Reproduced in the Ratcicle Kingdom courtyard: a hostile Ratcicle beside an
+intact ice formation, dodge and heavy attack until a counter reaches the
+formation. To keep the titan's own blows off it, the formation's category
+mask was held at the counter's category (3) during the test. Result:
+"str 17.00 ... needs 15.00 COUNTS", the formation jumped to its next
+stage. Twice out of two runs.
+
+**Fix** (`fix_titan_only_strength`, same file): around each hit message on
+a breakable prop, when the hitter is a player's own character (Crash or
+Coco, not their titan; a projectile counts as its owner's), the hit
+record's strengths (+0x38 and the alternative +0x5C) are held at 14.99 and
+put back afterwards (the same record reaches other targets). Every
+on-foot move still beats thresholds 0 and 4; only the titan class is out
+of reach. Enemies are untouched, so the counter still breaks their guards.
+Same runs with the fix: "str 14.99 ... refused", the formation stays, log
+line "Game bugs: player 1's hit of strength 17.00 on breakable ... held at
+14.99". Twice out of two runs.
+
+### Tools
+
+`--debug_damage_trace` logs every hit check (hitter, strength, threshold,
+verdict), every hitpoint change and every protection apply (state, entity,
+caller). The console `goto` now also hands the moved body to the game's
+zone manager (`sub_822E6C90`), so a long jump no longer leaves Crash frozen
+in the zone he left.
+

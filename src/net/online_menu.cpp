@@ -536,7 +536,7 @@ void OnAddressEntered(uint8_t* base, bool done) {
   g_select_join = true;
   if (!done) return;
   // Never silently remove characters or fall back to another port. A
-  // malformed address must not send a Hello (findings/31 s.13).
+  // malformed address must not send a Hello (findings/31 s.14).
   g_join_error.clear();
   g_joined = false;
   g_join_target = typed;

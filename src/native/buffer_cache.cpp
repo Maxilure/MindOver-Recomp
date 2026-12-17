@@ -93,6 +93,14 @@ void BufferCache::DestroyBuffer(Buffer& buffer) {
 
 void BufferCache::BeginFrame(uint64_t completed) {
   ++round_;
+  {
+    const auto now = std::chrono::steady_clock::now();
+    verify_this_round_ = now - last_verify_tick_ >= std::chrono::microseconds(16667);
+    if (verify_this_round_) {
+      ++verify_tick_;
+      last_verify_tick_ = now;
+    }
+  }
   uploaded_this_frame_ = false;
   upload_pool_->Reclaim(completed);
   auto done = std::remove_if(graveyard_.begin(), graveyard_.end(), [&](Buffer& buffer) {
@@ -104,11 +112,13 @@ void BufferCache::BeginFrame(uint64_t completed) {
   });
   graveyard_.erase(done, graveyard_.end());
   // Forget buffers unused for a while (a level unloaded, memory reused).
-  // Checked every 64 frames.
-  constexpr uint64_t kUnusedRounds = 600;  // ~10 s at 60 fps
-  if ((round_ & 63) == 0) {
+  // Checked every 64 verify ticks (~1 s), counted in those ticks (real time:
+  // in frames, 600 was 10 s at 60 fps but 2 s at 300).
+  constexpr uint64_t kUnusedTicks = 600;  // ~10 s
+  if (verify_this_round_ && (verify_tick_ & 63) == 0) {
+    recent_.fill(Recent{});  // the erases below would leave pointers to freed nodes
     for (auto it = entries_.begin(); it != entries_.end();) {
-      if (round_ - it->second.checked_round > kUnusedRounds) {
+      if (verify_tick_ - it->second.used_tick > kUnusedTicks) {
         if (it->second.buffer.buffer) {
           graveyard_.push_back(it->second.buffer);
         }
@@ -184,10 +194,14 @@ VkBuffer BufferCache::Get(const GuestBuffer& guest, VkCommandBuffer cmd, uint64_
   if (!guest.present()) {
     return VK_NULL_HANDLE;
   }
-  Entry& entry = entries_[Key(guest)];
+  const uint64_t key = Key(guest);
+  Recent& recent = recent_[(key * 0x9E3779B97F4A7C15ull) >> 54];
+  if (recent.key != key) recent = {key, &entries_[key]};
+  Entry& entry = *recent.entry;
   if (entry.checked_round != round_) {
     // First use this frame: has the data changed?
     entry.checked_round = round_;
+    entry.used_tick = verify_tick_;
     // (Graphics memory is always readable since 2026-09-27: guest.h,
     // TranslateReadable. The area scan caught an index buffer at
     // EF2DB000 counted as unreadable, and meshes went missing because of it.)
@@ -209,8 +223,9 @@ VkBuffer BufferCache::Get(const GuestBuffer& guest, VkCommandBuffer cmd, uint64_
     // The write watch first (texture_cache.cpp Get has the same steps).
     const bool watched = use_write_watch_ && entry.watched;
     const bool written = watched && watch_.Written(guest.address, guest.size, entry.ticket);
-    constexpr uint64_t kVerifyRounds = 32;  // safety net: hashed anyway every 32 frames
-    const bool verify = ((round_ + Key(guest)) % kVerifyRounds) == 0;
+    // Safety net: hashed anyway every 32 verify ticks (~0.5 s), spread by key.
+    constexpr uint64_t kVerifyTicks = 32;
+    const bool verify = verify_this_round_ && ((verify_tick_ + Key(guest)) % kVerifyTicks) == 0;
     if (watched && !written && !verify) {
       ++stats_.unchanged;  // nothing wrote there: same data, no hash
     } else {

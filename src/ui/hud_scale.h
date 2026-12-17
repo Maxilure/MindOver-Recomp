@@ -64,7 +64,23 @@ constexpr int kAnnouncement = 11;  // the left edge, at the announcement's heigh
 // the game's 16:9 to the whole wide picture (the cutscene letterbox's black
 // bars, laid out for 16:9 only). At 16:9: untouched.
 constexpr int kStretchWide = 12;
+// THE GAME'S 4:3 MODE (native/widescreen.h Original43): the message bar
+// (InGame_MessageBar, bottom centre; our achievement / message cards ride
+// on it) LIFTED above players 3-4's bottom corners while they're shown:
+// a 4:3 screen is too narrow for the card between their health bars.
+// Elsewhere: untouched (at 16:9 the corners are farther apart).
+constexpr int kMessageBarLift = 13;
 constexpr int kNone = -1;
+// SPLIT SCREEN: a whole-screen 2D drawing (a mask's aiming reticle) placed
+// into player (where - kWholeView)'s view, the way the world is: halves show
+// the middle half of their picture (shifted by a quarter screen), thirds /
+// quarters the whole picture halved. kWholeView + 0..3.
+constexpr int kWholeView = 100;
+// SPLIT SCREEN: the announcement (the side prompt) in player
+// (where - kAnnouncementView)'s view: at the same place of the view as on
+// the whole screen (its left edge, the same share of its height), at the
+// view's HUD size. kAnnouncementView + 0..3 (input/prompt_icons.h SideViews).
+constexpr int kAnnouncementView = 200;
 
 // The scale in use now (1 = untouched).
 float Scale();

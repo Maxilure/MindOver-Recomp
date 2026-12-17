@@ -18,9 +18,10 @@
 
 REXCVAR_DEFINE_INT32(aspect_ratio, 0, "CrashMoM",
                      "Picture shape (native renderer, Native Only): 0 = match the window, 1 = 16:9 "
-                     "(the original), 2 = 21:9, 3 = 32:9. Wider than 16:9 shows MORE of the world at "
-                     "the sides (nothing stretched); a window of another shape gets black bars")
-    .range(0, 3);
+                     "(the original), 2 = 21:9, 3 = 32:9, 4 = 4:3 (the game's own 4:3 TV mode). "
+                     "Wider than 16:9 shows MORE of the world at the sides (nothing stretched); a "
+                     "window of another shape gets black bars")
+    .range(0, 4);
 REXCVAR_DEFINE_DOUBLE(widescreen_max_aspect, 3.6, "CrashMoM",
                       "Widest picture shape when matching the window (width / height; 3.6 = just "
                       "over 32:9). A wider window gets black bars at the sides")
@@ -39,6 +40,7 @@ constexpr float kGameHeightF = 0.5625f;  // 9 / 16: the game's height for width 
 
 std::atomic<rex::ui::Window*> g_window{nullptr};
 std::atomic<float> g_aspect{kGameAspect};  // what the game draws with now
+std::atomic<bool> g_original43{false};     // the game is in its own 4:3 TV mode now
 float g_logged = 0.0f;                     // last aspect announced in the log
 bool g_logged_camera = false;
 
@@ -66,12 +68,13 @@ void WriteFloat(uint32_t a, float f) {
 // The fixed shapes of the Aspect Ratio setting (index = the flag): "21:9"
 // monitors are 64:27 (2560 x 1080; 3440 x 1440 is a little wider: Match
 // Window fits those exactly), 32:9 = two 16:9 screens side by side.
-constexpr float kFixedAspects[4] = {0.0f, 16.0f / 9.0f, 64.0f / 27.0f, 32.0f / 9.0f};
+constexpr float kFixedAspects[5] = {0.0f, 16.0f / 9.0f, 64.0f / 27.0f, 32.0f / 9.0f, 4.0f / 3.0f};
+constexpr int kChoice43 = 4;
 
 float WantedAspect(bool allowed) {
   rex::ui::Window* window = g_window.load(std::memory_order_relaxed);
   if (!allowed) return kGameAspect;
-  const int choice = std::clamp(int(REXCVAR_GET(aspect_ratio)), 0, 3);
+  const int choice = std::clamp(int(REXCVAR_GET(aspect_ratio)), 0, 4);
   if (choice > 0 && REXCVAR_GET(debug_widescreen_aspect) <= 0.0) return kFixedAspects[choice];
   if (!window) return kGameAspect;
   float w = float(window->GetActualPhysicalWidth());
@@ -92,6 +95,20 @@ float WantedAspect(bool allowed) {
 void AttachWindow(rex::ui::Window* window) { g_window.store(window, std::memory_order_relaxed); }
 
 float CurrentAspect() { return g_aspect.load(std::memory_order_relaxed); }
+
+bool Original43() { return g_original43.load(std::memory_order_relaxed); }
+
+float GameAspect() { return Original43() ? 4.0f / 3.0f : kGameAspect; }
+
+float Wide() { return CurrentAspect() / GameAspect(); }
+
+float GameCanvasWidth() {
+  constexpr uint32_t kDisplayGlobal = 0x82571B78;                          // xnDisplay
+  constexpr uint32_t kWideCanvas = 0x82046FC0, kNarrowCanvas = 0x82046F34;  // 853.3 / 640
+  const uint32_t display = Read32(kDisplayGlobal);
+  const bool wide = display && (*Guest(display + 1656) & 0x40);
+  return ReadFloat(wide ? kWideCanvas : kNarrowCanvas);
+}
 
 Rect Picture(float window_w, float window_h) {
   const float a = CurrentAspect();
@@ -117,7 +134,7 @@ int WindowPictureHeight() {
 
 Rect Game(float window_w, float window_h) {
   Rect r = Picture(window_w, window_h);
-  const float w = r.h * kGameAspect;
+  const float w = r.h * GameAspect();
   r.x += (r.w - w) * 0.5f;
   r.w = w;
   return r;
@@ -138,19 +155,63 @@ float Update(bool allowed) {
   // sub_82379B20 / sub_82379D40) still answers 16:9, like the camera's own
   // aspect (sub_82381E78 below): the game's logic keeps its 16:9 screen.
   // The canvas scale's min() picks +1684 either way.
-  const float height = 1.0f / next, width = kGameAspect / next;
-  if (ReadFloat(display + kHeight) != height || ReadFloat(display + kHeight2) != height ||
-      ReadFloat(display + kWidth) != width) {
-    WriteFloat(display + kWidth, width);
-    WriteFloat(display + kHeight, height);
-    WriteFloat(display + kWidth2, 1.0f);
-    WriteFloat(display + kHeight2, height);
+  // THE GAME'S OWN 4:3 MODE (2026-12-14): the 360 build's path for a 4:3
+  // TV, chosen by ONE flag, xnDisplay byte +1656 bit 0x40 ("the TV is
+  // widescreen", slot 0x60 sub_824337A8; findings/56 s.4b). Its boot set-up
+  // sub_824337E0 then fills the shape (read with xexdis, 1280 x 720 "HD"):
+  //   4:3:  +1676 pixel shape 1, +1680 1, +1684 0.75,   +1688 1.333, +1692 0.75 (720p)
+  //   16:9: +1676 1,             +1680 1, +1684 0.5625, +1688 1,     +1692 0.5625
+  //   (+1696 / +1700 = 0.9 x +1684 / 0.9: the safe area.)
+  // At 640 x 480 ("SD", the 4:3 TVs of the time) the same set-up gives +1676
+  // = 1 and +1688 = 1 (640 x 0.75 / 480): slot 0x50 (+1688 / +1692, the
+  // camera's aspect and the menus' projection) = 4:3. At 1280 x 720 it gives
+  // +1688 = 1.333 (slot 0x50 = the 16:9 buffer's shape): the world then
+  // came out SQUEEZED to 0.75 in our square-pixel 4:3 picture (first test,
+  // 2026-12-14: Crash 0.73 as wide; the HUD was fine). So we put in the SD
+  // 4:3 numbers (+1688 = 1) and draw the game's 1280 x 720 buffer 0.75 as
+  // wide (the renderer's sideways scale = CurrentAspect() / 16:9): square
+  // pixels, the game's own 4:3 picture. Its menus' canvas (640 x 480) fills the screen,
+  // the main menu shows its 4:3 frame, markers use the 640-wide canvas.
+  const bool original43 = next < kGameAspect - 0.01f;
+  constexpr uint32_t kFlags = 1656, kPixelShape = 1676, kSafeH = 1696, kSafeW = 1700;
+  constexpr uint8_t kWideBit = 0x40;
+  uint8_t* flags = Guest(display + kFlags);
+  if (original43) {
+    if (*flags & kWideBit) *flags = uint8_t(*flags & ~kWideBit);
+    if (ReadFloat(display + kHeight) != 0.75f || ReadFloat(display + kWidth2) != 1.0f ||
+        ReadFloat(display + kWidth) != 1.0f) {
+      WriteFloat(display + kPixelShape, 1.0f);
+      WriteFloat(display + kWidth, 1.0f);
+      WriteFloat(display + kHeight, 0.75f);
+      WriteFloat(display + kWidth2, 1.0f);  // SD 4:3's (see above)
+      WriteFloat(display + kHeight2, 0.75f);
+      WriteFloat(display + kSafeH, 0.75f * 0.9f);
+      WriteFloat(display + kSafeW, 0.9f);
+    }
+  } else {
+    const bool was43 = !(*flags & kWideBit);
+    if (was43) {
+      *flags = uint8_t(*flags | kWideBit);
+      WriteFloat(display + kPixelShape, 1.0f);
+      WriteFloat(display + kSafeH, kGameHeightF * 0.9f);
+      WriteFloat(display + kSafeW, 0.9f);
+    }
+    const float height = 1.0f / next, width = kGameAspect / next;
+    if (was43 || ReadFloat(display + kHeight) != height || ReadFloat(display + kHeight2) != height ||
+        ReadFloat(display + kWidth) != width || ReadFloat(display + kWidth2) != 1.0f) {
+      WriteFloat(display + kWidth, width);
+      WriteFloat(display + kHeight, height);
+      WriteFloat(display + kWidth2, 1.0f);
+      WriteFloat(display + kHeight2, height);
+    }
   }
+  g_original43.store(original43, std::memory_order_relaxed);
   g_aspect.store(next, std::memory_order_relaxed);
   if (next != g_logged) {
     g_logged = next;
     REXLOG_INFO("Widescreen: picture {:.3f}:1 ({})", next,
-                next > kGameAspect ? "wider than the game's 16:9" : "the game's 16:9");
+                original43 ? "the game's own 4:3 TV mode"
+                : next > kGameAspect ? "wider than the game's 16:9" : "the game's 16:9");
   }
   return drawn;
 }
@@ -176,8 +237,8 @@ constexpr uint32_t kCameraSetProjection = 0x82381BAC;
 void OnSetProjection(PPCContext& ctx, uint8_t* base, PPCFunc* original) {
   const float aspect = g_aspect.load(std::memory_order_relaxed);
   const float fov = float(ctx.f3.f64), asked = float(ctx.f4.f64);
-  if (uint32_t(ctx.lr) == kCameraSetProjection && std::fabs(aspect - kGameAspect) > 0.001f &&
-      fov > 0.05f && fov < 3.0f) {
+  if (uint32_t(ctx.lr) == kCameraSetProjection && !Original43() &&
+      std::fabs(aspect - kGameAspect) > 0.001f && fov > 0.05f && fov < 3.0f) {
     // Wider by the picture's factor (the camera's own aspect is the game's:
     // 16:9, or another shape for a viewport of its own; CameraAspect below).
     const float wide = aspect / kGameAspect;
@@ -224,8 +285,7 @@ extern "C" REX_FUNC(__imp__sub_82381E78);
 extern "C" REX_FUNC(sub_82381E78) {
   using namespace widescreen;
   const uint32_t camera = ctx.r3.u32;
-  const float aspect = CurrentAspect();
-  const float wide = aspect / kGameAspect;
+  const float wide = Wide();  // 4:3 mode: 1 (the game's own 4:3 camera)
   const bool from_vertical = camera && *Guest(camera + kCamFovFromVertical) != 0;
   const float game_fov = float(ctx.f1.f64);
   const bool widen = camera && wide > 1.001f && !from_vertical && game_fov > 0.05f && game_fov < 3.0f;
@@ -248,6 +308,62 @@ extern "C" REX_FUNC(sub_82381E78) {
     WriteFloat(camera + kCamScaleX, scale_x);
     WriteFloat(camera + kCamScaleY, game_aspect * scale_x);
   }
+}
+
+namespace widescreen {
+
+// THE PLAYERS' MARKERS IN THE WIDE SIDES (2026-12-09): the "1" / "2" / "3" /
+// "4" marker (CPlayerIdentifierArrow, vtable 0x8203B21C) asks every frame in
+// its Update (slot 3, sub_8226D0B8) whether its player is in view: the
+// camera's slot 19, sub_82381A40 (r3 camera, r4 a VIEW-SPACE point; read
+// with xexdis), answers an "outcode" like a clipper does:
+//   x' = +40 x p.x, y' = +44 x p.y, z = p.z;
+//   2 = beyond +36 (far), 1 = nearer than +32,
+//   4 = y' > z, 8 = -y' > z (above / below),
+//   32 = x' > z, 16 = -x' > z (right / left).
+// The answer goes to marker +28 (store 0x8226D120); the draw (slot 4,
+// sub_8226D358) puts the banner over the player's head when every bit but
+// "far" is clear, else an arrow at the screen's edge pointing to them. +40
+// is the game's 16:9 sideways scale (the view set-up above writes it back),
+// so a player standing in the wide sides counted as off screen: arrow at the
+// 16:9 edge although the player is in the picture. Asked from the marker's
+// Update, x' uses the WIDE picture's scale (+40 / wide = 1 / tan of the
+// wide half angle, the same Hor+ view the frustum has). Every other caller
+// keeps the game's 16:9 answer. The function is pure maths: rewritten here
+// (same order, same results at 16:9).
+constexpr uint32_t kMarkerUpdateAsks = 0x8226D120;  // return address of the bctrl in sub_8226D0B8
+
+}  // namespace widescreen
+
+extern "C" REX_FUNC(sub_82381A40) {
+  using namespace widescreen;
+  const uint32_t camera = ctx.r3.u32;
+  const uint32_t point = ctx.r4.u32;
+  float scale_x = ReadFloat(camera + 40);
+  if (uint32_t(ctx.lr) == kMarkerUpdateAsks) {
+    const float wide = Wide();
+    if (wide > 1.001f) scale_x /= wide;
+  }
+  const float x = scale_x * ReadFloat(point + 0);
+  const float y = ReadFloat(camera + 44) * ReadFloat(point + 4);
+  const float z = ReadFloat(point + 8);
+  uint32_t code = 0;
+  if (z > ReadFloat(camera + 36)) {
+    code = 2;
+  } else if (z < ReadFloat(camera + 32)) {
+    code = 1;
+  }
+  if (y > z) {
+    code |= 4;
+  } else if (-y > z) {
+    code |= 8;
+  }
+  if (x > z) {
+    code |= 32;
+  } else if (-x > z) {
+    code |= 16;
+  }
+  ctx.r3.u64 = code;
 }
 
 namespace widescreen {
@@ -275,7 +391,7 @@ void OnDisplayShape(PPCContext& ctx, uint8_t* base, PPCFunc* original) {
   const uint32_t display = ctx.r3.u32;
   original(ctx, base);
   const bool conversion = lr >= 0x82265D40 && lr < 0x82265E98;  // sub_82265D40 / sub_82265DE8
-  if (!conversion || std::fabs(CurrentAspect() - kGameAspect) < 0.001f) return;
+  if (!conversion || Original43() || std::fabs(CurrentAspect() - kGameAspect) < 0.001f) return;
   if (!g_game_shape) g_game_shape = rex::system::kernel_memory()->SystemHeapAlloc(40);
   if (!g_game_shape) return;
   std::memcpy(Guest(g_game_shape), Guest(display + kShapeStruct), 40);

@@ -41,19 +41,14 @@ bool Readable(uint32_t address, uint32_t size) {
   // two heaps is a junk pointer anyway).
   if (!heap || memory->LookupHeap(last) != heap) return false;
 
-  // Protection first (the old check: also catches no-access pages).
-  if (heap->QueryRangeAccess(address, last) == rex::memory::PageAccess::kNoAccess) return false;
-
-  // Then every page committed. Our ranges are a few hundred bytes = one or
-  // two pages, so asking page by page is cheap. QueryRegionInfo reports the
-  // state of the page holding `base_address` (reserve / commit bits).
-  const uint32_t page_size = heap->page_size();
-  for (uint32_t page = address & ~(page_size - 1);; page += page_size) {
-    rex::memory::HeapAllocationInfo info{};
-    if (!heap->QueryRegionInfo(page, &info)) return false;
-    if (!(info.state & rex::memory::kMemoryAllocationCommit)) return false;
-    if (last - page < page_size) break;  // this page holds the range's last byte
-  }
+  // Every page committed AND readable, asked page by page in ONE locked pass
+  // (SDK patch 0024). The old way, BaseHeap::QueryRegionInfo per page, also
+  // measures the whole region the page belongs to: since the game's main heap
+  // became ONE 135 MB allocation (system/game_memory.cpp, 2026-11-21) every
+  // check on a heap object walked ~33,000 page entries, and the frozen-pool
+  // fix (game_bugs/state_prop_bounds.cpp) asks for every state prop every
+  // frame: 25% of the main thread (findings/57 s.13).
+  if (!heap->QueryRangeCommittedReadable(address, last)) return false;
   return true;
 }
 

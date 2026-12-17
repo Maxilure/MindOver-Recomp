@@ -52,6 +52,8 @@ set(CRASHMOM_SOURCES
     src/fixed_step.cpp           # --fixed_step=N / console `clock`: every frame exactly 1/N s (exact replays)
     src/audio_trace.cpp          # --debug_audio_trace: logs every sound the game asks for, by name
     src/debug/sound_stop_trace.cpp  # --debug_sound_stop_trace: who starts / stops each sound
+    src/debug/ghost_watch.cpp  # who shows a not-joined player's hidden Crash (players 3-4 on shoulders)
+    src/debug/damage_trace.cpp  # --debug_damage_trace: why a hit broke (or did not break) an object
     src/subtitles/voice_trace.cpp  # --debug_subtitle_trace: when each voice line really plays (findings/63)
     src/subtitles/subtitles.cpp  # --subtitles: the spoken lines as text over the picture (findings/63)
     src/audio/sound_out.cpp      # the game's mixed 5.1 sound played by our own SDL output (findings/54)
@@ -75,6 +77,7 @@ set(CRASHMOM_SOURCES
     src/overlay_banner.cpp       # the short on-screen message when F9 / F8 switch pictures
     src/achievements/achievements_screen.cpp  # the Achievements screen: main / pause menu items, the pause decision
     src/ui/menu_pictures.cpp     # pictures of our own as the menu pages' sprites (palette TGA)
+    src/ui/level_up_screen.cpp   # the level-up screen reworked: upgrade + progress cards
     src/achievements/achievements.cpp  # the Xbox 360 achievements: our own record + the notification (findings/51)
     src/ui/quit_game.cpp         # main menu "Quit Game": the game's own question, then the game closes
     src/native/quit_launch.cpp   # PC implementations of Xbox title-lifecycle imports (findings/58)
@@ -115,11 +118,16 @@ set(CRASHMOM_SOURCES
     src/game_bugs/speech_waits.cpp  # bugs of the original game: a hint line cut off by the next (findings/61 s.2)
     src/game_bugs/held_props.cpp  # bugs of the original game: a held prop swings out of the hand (findings/61 s.3)
     src/game_bugs/spike_jack_sound.cpp  # bugs of the original game: Spike's double jacking sound (findings/61)
+    src/game_bugs/breakable_protection.cpp  # bugs of the original game: "super Crash" (titan-only objects open after their area wakes up)
+    src/game_bugs/state_prop_bounds.cpp  # bugs of the original game: a frozen pool left invisible (stale bounds, findings/70 s.16)
+    src/game_bugs/glass_depth_pass.cpp  # bugs of the original game: glass helmets drawn clean on every character (findings/61 s.5)
+    src/game_bugs/mojo_glow.cpp  # bugs of the original game: buried mojo orbs blinked pale (shared material set-up skipped, findings/61 s.4)
     src/cheats/cheats.cpp        # F5 cheats for testing: level ups, mojo, god mode, speed, freeze, HUD
     src/cheats/spawn.cpp         # the cheat menu's Spawn section: titans (knocked out or not), enemies, pickups
     src/cheats/free_camera.cpp   # the cheat menu's free camera (fly the view with keys + mouse)
     src/cheats/cheat_menu.cpp    # F5: the Cheats menu
     src/players/coop_camera.cpp  # the co-op camera: frames every player (camera rework)
+    src/players/split_screen.cpp  # split screen (prototype): the world drawn once per player
     src/players/menu_input.cpp  # which player's controller a menu listens to (findings/26)
     src/net/udp_transport.cpp   # online co-op: pluggable IPv4 UDP transport with reliable ACKs
     src/net/state_sync.cpp      # online co-op: host-authoritative state synchronization (Phase 1)
@@ -141,8 +149,10 @@ set(CRASHMOM_SOURCES
     src/players/outfit_previews.cpp  # the chest: one animated 3D model per player
     src/players/spin_colours.cpp  # coloured Crashes spin in their colour (findings/46 s.4)
     src/players/victory_scenes.cpp  # players 3-4 in the victory scenes, all in view (findings/26 s.39)
-    src/players/dummy_players.cpp  # dummy controllers for co-op tests: follow / copy a player, F5 buttons
+    src/players/dummy_players.cpp  # dummy controllers for co-op tests: follow / copy a player, buttons
+    src/players/dummy_menu.cpp     # the Dummy Players window (F1 Tools): how many, modes, buttons, stick pad
     src/players/who_plays.cpp    # no profiles: who plays = which controllers play (the game's sign-in, PC version)
+    src/players/more_players_tutorials.cpp  # Pause -> Tutorials shows players 3-4's own titan (findings/26 s.72)
     src/players/pause_drop_out.cpp  # Back in the pause menu drops that player out (no Drop Out item)
     src/players/lost_controller.cpp  # a player's controller is gone: pause + message anyone answers (findings/26)
     src/data/data_patcher.cpp    # changed copies of game data files, built from the player's disc at run time
@@ -281,6 +291,27 @@ foreach(_target crash_mom crash_mom_recomp)
         target_compile_options(${_target} PRIVATE ${_no_perf_counters})
     endif()
 endforeach()
+
+# THE SMALL CODE MODEL (2026-12-09, docs/findings/57 s.17). On Linux x86-64
+# the SDK compiles everything with -mcmodel=large "for very large recompiled
+# executables (35MB+)": then EVERY call and every global access is a 64-bit
+# absolute address loaded into a register (movabs) and an indirect call /
+# load through it. The small model's limit is 2 GB of code + static data;
+# this game's whole exe has ~23 MB of code and ~2 MB of static data, and the
+# Windows build (MSVC ABI) has always used the small model. If a future
+# image ever outgrew it, the LINKER would refuse (relocation overflow), it
+# couldn't break silently. Ours + the recompiled code only (the SDK's own
+# libraries are shared objects, built by its own settings); the flag comes
+# after the SDK's -mcmodel=large on the command line, so it wins.
+# CRASHMOM_SMALL_CODE_MODEL=OFF = the SDK's large model, as before.
+option(CRASHMOM_SMALL_CODE_MODEL "Build the game and the recompiled code with -mcmodel=small" ON)
+if(CRASHMOM_SMALL_CODE_MODEL AND UNIX AND NOT APPLE AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+    foreach(_target crash_mom crash_mom_recomp)
+        if(TARGET ${_target})
+            target_compile_options(${_target} PRIVATE -mcmodel=small)
+        endif()
+    endforeach()
+endif()
 # EXCEPT rex_app.cpp: the SDK ships ReXApp's source (share/rexglue/rex_app.cpp)
 # and rexglue_setup_target compiles it INTO OUR EXE, and it does
 # make_unique<DebugOverlayDialog>. With the switch undefined there, the object
@@ -337,6 +368,7 @@ set(CRASHMOM_SHADERS
     src/native/shaders/depth_copy.vert   # one sample of a multisampled depth/stencil surface -> copies
     src/native/shaders/depth_copy.frag
     src/native/shaders/depth_copy_single.frag  # the same for a 1x surface (anti-aliasing off)
+    src/native/shaders/split_sides.frag  # split screen, 3 players: blurred sides beside the lone view
     src/native/shaders/present.vert      # our frame -> the window's picture
     src/native/shaders/present.frag
 )
@@ -349,6 +381,7 @@ set(CRASHMOM_SHADER_INCLUDES
     src/native/shaders/dof_params.glsl
     src/native/shaders/lighting.glsl
     src/native/shaders/palette.glsl
+    src/native/shaders/movie_sides.glsl
 )
 set(_shader_headers)
 foreach(_shader ${CRASHMOM_SHADERS})

@@ -263,3 +263,311 @@ Measured (two runs of two pairs, switch flipped live): one vertex at a time
 10.95%: about a fifth faster. Run-to-run noise is large here (270-307 fps
 for the same setting). What limits it is the round to float after every
 single operation, which staying bit-identical requires.
+
+## 12. CPUs without the FMA instruction (issue #42)
+
+**What was seen.** A log from an Intel Core i5-2400 (Sandy Bridge, 4
+threads: no FMA instruction, AVX without AVX2) with a GeForce GTX 750 on
+Wumpa Island, one player, 60 fps cap: 20-24 fps. Per frame, the game's own
+work on the main thread was 40-43 ms; our renderer 1.5-5 ms; SwapBuffers
+(waiting for the GPU or the screen) 0.0 ms. The GPU was waiting for the
+CPU. The log's `Skinning: native C++ (no FMA instruction: std::fma)` names
+the CPU's missing instruction.
+
+**Why that costs so much.** Section 3.1: the game is compiled for plain
+x86-64, so every `fmadds` is a call to the maths library's `fma`. With the
+FMA instruction the library uses it; without, it computes the exact fused
+result in software. Measured on a Linux PC with glibc forced onto its
+software path (`GLIBC_TUNABLES=glibc.cpu.hwcaps=-FMA,-AVX2_Usable,-FMA4`),
+one call through a non-inlined function: **147 ns** a multiply-add, against
+4.7 ns with the instruction. (The Windows runtime's software `fma` was not
+measured; the order of magnitude is the point.) Our rewrites (sections 4,
+11, findings/60) still called `std::fma` in their copy for CPUs without FMA.
+
+**The change: `decomp::FmaOfFloats` (decomp/cpu_features.h).** Every
+fused multiply-add in the skinning loop and in the matrix helpers has three
+FLOAT inputs. The product of two floats is exact in double (24 + 24
+significant bits fit in 53; float's exponent range squared fits double's),
+so `a * b + c` in double rounds once, at the add, which is exactly what
+`fma` does. Any nonzero result is a multiple of 2^-298, never one of
+double's denormals, so flush-to-zero and denormals-are-zero can't tell the
+two apart. The only thing that can differ is which NaN comes out when an
+input is a NaN: a NaN result calls `std::fma`, as before. In the FMA copy
+`a * b + c` is contracted to the instruction itself (`#pragma clang fp
+contract(on)` inside the helper): the generated code there is one
+`vfmadd231sd`, as before.
+
+**Checked**, a test program outside the repository (clang 18, `-O2
+-msse4.1 -ffp-contract=off`), 200 million triples of floats (random bits,
+game-like values, near-total cancellation, tiny and denormal values) plus
+every combination of zeros, infinities, NaNs (two payloads), the smallest
+and largest floats; with and without flush-to-zero + denormals-are-zero:
+
+| compared | differences |
+|---|---|
+| plain copy vs `float(std::fma(...))`, library with the instruction | 0 of 200,005,832 |
+| plain copy vs the library forced onto its software path | 0 of 20,005,832 |
+| FMA copy vs the old FMA copy (`std::fma` inlined) | 0 of 50,005,832 |
+
+Speed of the plain copy in the same loop: 4.0 ns a multiply-add against
+147 ns for the library's software path.
+
+**What it changes in the game.** Only the plain copies of the skinning loop
+and of the matrix helpers (Mul, MulAffine, Invert, InvertRigid,
+Orthonormalise, Normalise3, UpdateTransforms), i.e. CPUs without FMA (or
+`--debug_native_skin_no_fma` / `--debug_native_matrix_no_fma`). The log line
+now says `no FMA instruction: exact float multiply-add`.
+
+Not done here: every other `fmadds` of the recompiled game still calls the
+library. A recompiler-side version of the same idea (with a check that both
+multiplicands hold floats, since a recompiled register can hold a full
+double) would cover the whole game; that is SDK code. The zone fade and the
+frustum test (findings/60) work on doubles and keep `std::fma`.
+
+**Checked in the game** (Windows 11, Ryzen 7 5700X, a CPU with FMA made to
+take the plain path with `debug_native_skin_no_fma` and
+`debug_native_matrix_no_fma`, both `*_check` flags on, a save loaded on
+Wumpa Island, ~1.5 min): skinning 82,564 calls / 80,454,356 vertices, 0
+calls differed; the matrix helpers 30.7 million calls (Mul, Normalise3,
+MulAffine, Invert, InvertRigid, UpdateTransforms, Orthonormalise), 0
+differed.
+
+Not measured: the frame rate on a CPU without FMA. To do: the issue's
+reporter (or anyone with a pre-Haswell Intel / pre-Piledriver AMD CPU)
+compares the frame rate on Wumpa Island with the previous build.
+
+## 13. One quarter of the frame in a pointer check; multiply-adds inline
+
+**What the profile showed.** Wumpa Island, Native Only, uncapped, V-sync
+off (save in the hub, standing still, 15 s of console `profile`): 203 fps,
+4.38 ms of game work per frame, and **24.7% of the main thread inside
+`BaseHeap::QueryRegionInfo`**, every sample of it called from
+`guest_memory::Readable()`. The two game functions at the top of the list,
+`sub_8218C820` (12.9%) and `sub_822F2AF8` (6.3%), were that cost: they are
+the two places the frozen-pool fix (`game_bugs/state_prop_bounds.cpp`)
+hooks, and it asks `Readable()` several times per state prop per frame.
+
+**Why so slow.** `Readable()` asked `QueryRegionInfo` for each page whether
+it is committed. That SDK call also measures the REGION the page belongs to,
+walking the page table from that page to the region's end under the heap's
+lock. Since the game's main heap became one 135 MB allocation
+(`system/game_memory.cpp`, findings/71), the region of nearly every game
+object is about 33,000 pages long. So each check walked tens of thousands of
+page entries.
+
+**Fix.** SDK patch 0024 adds `BaseHeap::QueryRangeCommittedReadable(low,
+high)`, which looks only at the asked pages (committed + readable, one
+locked pass). `Readable()` uses it and gives the same answers as before
+(the old protection test and commit test in one). Its whole cost now: 0.3%
+of the main thread.
+
+**Multiply-adds in the whole recompiled game.** The same patch makes the
+recompiler emit `rex::ppc::FusedMulAdd(a, b, c)` (in `rex/ppc/intrinsics.h`)
+instead of `std::fma(a, b, c)` for every `fmadd(s)`, `fmsub(s)`,
+`fnmadd(s)` and `fnmsub(s)`: 3,375 sites. This is section 12's idea applied
+to the recompiled code, with the check section 12 asked for, because a
+recompiled register CAN hold a full double:
+
+- if `a` and `b` both hold float values (`double(float(x)) == x`), their
+  product is exact in double, so `a * b + c` rounds once, at the add,
+  exactly as `fma` does (any `c`, any rounding mode; the recompiled code
+  turns flush-to-zero off before these instructions);
+- otherwise, or when the result is a NaN, `std::fma` as before.
+
+Checked outside the game against `std::fma` on 100 million cases (random
+floats, real doubles in `a`, cancellations, denormals, and every
+combination of zeros, infinities, NaNs and the extreme floats). Run once
+with the library's FMA path and once with it turned off
+(`GLIBC_TUNABLES=glibc.cpu.hwcaps=-FMA,-AVX2_Usable,-FMA4`): 0 results
+differ, before and after the round to float. Per call in a dependent chain:
+2.9 ns, against 3.4 ns (library with the instruction) and 11.3 ns (library
+without it). On a CPU with FMA the library call was only ~0.4% of the main
+thread. The gain is for CPUs without the instruction (issue #42), where
+every multiply-add of the game used to go through the library's software
+path.
+
+**Result** (same spot, same settings):
+
+| | fps | game work per frame |
+|---|---|---|
+| before | 203 | 4.38 ms |
+| after (0024 + section 12) | 258-265 | 3.31 ms |
+
+Then the section 12 checks again, on the new build with the no-FMA paths
+forced (`debug_native_skin_no_fma`, `debug_native_matrix_no_fma`, both
+`*_check` flags): 23 million vertices and ~6 million matrix calls, 0
+differed, 0 errors.
+
+**Build note.** This machine's glibc 2.44 no longer declares
+`posix_spawn_file_actions_addchdir` (only the `_np` name), but SDL3's cached
+configure result still said it exists, so the SDK's rebuild failed in
+`SDL_posixprocess.c`. `cmake -U HAVE_POSIX_SPAWN_FILE_ACTIONS_ADDCHDIR
+out/build/linux-amd64` (inside the SDK) re-runs the check.
+
+
+## 14. The texture cache at high frame rates
+
+After section 13, the texture cache was ~6% of the main thread uncapped on
+Wumpa Island (`TextureCache::Get` inclusive), in a scene where it hashes ~2
+textures and uploads ~0.9 per frame. A temporary census of every upload and
+hash (address, size, palette copy or not) found two costs that grew with the
+frame rate:
+
+- **Palette copies made new images.** Every upload in a still scene was a
+  PALETTE COPY (findings/09 s.10): a 256x1 colour table from the game's ring
+  of 16 text palettes (`FB05C000`..`FB06B000`), which the game refills with new
+  colours about once a frame. Each set of colours is its own cache entry (keyed
+  by content), unused entries leave every 64 frames in batches of ~50, and the
+  spare-image pool (section 6) kept only 48 images of all shapes: most of a
+  batch was destroyed, and the next uploads created new images, each with its
+  own memory allocation (`CreateDedicatedAllocationImage`, 1.3%). Now small
+  images (one level, at most 1024 pixels) have their own spare cap of 256
+  (256 KB of VRAM): 0 new images after the start (log: "uploaded (N into
+  recycled images, 0 new)").
+- **The write watch's safety net ran per frame.** Each watched texture is
+  re-hashed every 32 rounds anyway (findings/20), which at 260 fps is ~4x
+  more hashing per second than at 60 fps, for a net that has never caught a
+  missed write. It now counts VERIFY TICKS (at most one per 1/60 s,
+  `TextureCache::BeginFrame`): the same once-per-~0.5 s per texture as at
+  60 fps, at any frame rate. Hashed textures per frame: 2.0 -> 0.5.
+- The cleanup's "unused for a while" (10 s, 2 s for palette copies) is
+  counted in the same ticks, so at high frame rates colour sets aren't
+  dropped after half a second and uploaded again.
+
+Result (shares of the main thread, same spot): `TextureCache::Get` 6.1% ->
+2.8%, `XXH3_hashLong` 2.1% -> 0.8%, image creation 1.3% -> 0. The frame
+rate of that run isn't comparable (another program was loading the CPU and
+GPU at the time). Nothing changes in what is drawn: the same uploads, into
+reused images instead of new ones.
+
+## 15. "The draw code" was mostly our recorder; one copy moved off the game thread
+
+The profile listed the game's draw functions near the top (`sub_82443BD0`
+xnPrimBuffer::Draw 3.2%, `sub_82430870` EndPrims 2.4%, the vertex writer
+2.1%), but those are SELF counts, which include our handlers running inside
+them. The game's own instructions in them: 31 and 6 samples of ~14,000
+(0.2% and 0.04%). Translating them to C++ would gain nothing. What costs is
+the recorder (`OnDrawPrimBuffer` 6.6% inclusive, `OnPrimBufferDraw` 3.7%,
+`BeginImmediate` 3.6%, `OnEndPrims` 2.4%) and the first half of our frame end.
+
+- `OnEndPrims` copies each immediate draw's vertices out of guest memory,
+  byte-swapping every word. The loop already compiles to `pshufb` (16 bytes a
+  step); what remains is reading ~770 KB a frame.
+- `PrepareScene` (game thread) then copied that whole frame of vertices and
+  indices AGAIN into the GPU's upload pool: ~3% of the game thread
+  (`__memcpy_avx_unaligned_erms`). That copy needs nothing from the game,
+  so PrepareScene now only RESERVES the pool space and notes the copy; the
+  copy happens in `SubmitCommands` right before the pool is flushed, which
+  is the record thread (findings/57 s.10) unless a photo wants the frame at
+  once. The sources stay valid: the frame's vectors move into `pass_frame_`
+  at the hand-over and live until the next frame end waits for the record
+  thread.
+
+Result, Wumpa Island, uncapped, V-sync off, same spot (with section 14's
+texture cache): **~260 -> ~283 fps**, game work per frame 3.31 -> 3.17 ms,
+our frame end on the game thread 0.55 -> 0.34 ms; 0 errors, the picture
+(HUD, skinned characters, particles) checked in a photo.
+
+## 16. Small costs of our own that grew with the frame rate
+
+A profile after section 15 (Wumpa Island, uncapped, V-sync off, same spot;
+~277 fps) had no single big item left outside the skinning loop, but a few
+of OUR costs per draw or per frame:
+
+- **Clock reads for the cost log line.** The renderer timed every texture
+  and every mesh-buffer lookup (two `clock_gettime` calls each, ~2,000 a
+  frame) only to fill its "textures / mesh buffers" log numbers: 1.3% of the
+  game thread. Those per-lookup timers (`TickTimer`) now count the CPU's
+  time-stamp counter (`rdtsc`, one instruction) and the log line converts
+  the ticks to ms with the counter's rate measured against the steady clock
+  since the start (fixed-rate "invariant TSC" on CPUs of the last ~15 years;
+  other CPUs fall back to the clock).
+- **The material blocks.** `PrepareScene` still copied the frame's
+  `MaterialBlock`s (1 KB per draw that has one, ~90 a frame) into the GPU
+  upload pool on the game thread. They now join section 15's copies made at
+  submit on the record thread; the per-draw touches `PrepareScene` makes
+  (texture sizes, feature flags) go into the frame's own array, which is what
+  gets copied, so the bytes the GPU reads are the same.
+- **The mesh buffers' safety net ran per frame.** As section 14 found for
+  textures, each watched mesh buffer was re-hashed every 32 FRAMES: ~11
+  hashes a frame at ~300 fps against ~2 at 60. The buffer cache now uses the
+  same verify ticks (at most one per 1/60 s); its "unused for 10 s" cleanup
+  is counted in those ticks too (in frames it was 2 s at 300 fps). Hashed
+  per frame: 10.9 -> 2.4.
+- **Lookups.** `GetSampler` (per texture bind) and `BufferCache::Get` (per
+  mesh draw) went to `std::unordered_map::find` every time; both now have a
+  small direct-mapped table of recent keys in front (the buffer cache's
+  holds pointers to map nodes, which don't move; the cleanup empties it
+  before it erases).
+
+Our frame end on the game thread: 0.34 -> 0.25 ms per frame; the game
+thread's whole frame work 3.27 -> 3.01 ms (277 -> ~300 fps, within this
+spot's run-to-run noise of about +-10 fps). 0 errors.
+
+Looked at and LEFT: the per-frame name lookups of menu pages and texts by
+our prompt-picture hooks (`prompt_icons` FrontEndFrame / HudFrame, ~14 page
+and ~34 text lookups a frame through the game's own search, ~2%). Caching
+them would need a reliable way to know a page is still loaded (a stale page
+pointer would be a write into freed memory), which the game doesn't give.
+The skinning loop (~11%) is at the limit of the bit-identical rules
+(section 11), and the vertex-stream writer (~2%) is a plain memory copy.
+
+## 17. The small code model
+
+On Linux x86-64 the SDK compiles everything with `-mcmodel=large`
+(`rexglue_helpers.cmake`, "for very large recompiled executables"). Under
+that model the compiler can't assume code or static data within 2 GB of the
+instruction using it, so every call between functions and every access to a
+global is a 64-bit absolute address loaded with `movabs` plus an indirect
+call or load through it. This game's whole exe holds ~23 MB of code and
+~2 MB of static data, far inside the small model's 2 GB, and the Windows
+build (MSVC ABI) has always used the small model.
+
+`CMakeLists.txt` now adds `-mcmodel=small` to our two targets (`crash_mom`
+and the recompiled `crash_mom_recomp`; it comes after the SDK's flag, so it
+wins); CMake option `CRASHMOM_SMALL_CODE_MODEL` (default ON) turns it off.
+An image that ever outgrew it would fail at LINK time (relocation overflow),
+never silently. Code size: 23.1 -> 21.4 MB.
+
+Measured on the same spot as above, the two builds alternated (each run =
+15 s of `profile`):
+
+| run | large model | small model |
+|---|---|---|
+| 1 | 302.3 fps, 3.04 ms | 326.4 fps, 2.81 ms |
+| 2 | 316.5 fps, 2.90 ms | 316.9 fps, 2.90 ms |
+| 3 | 302.2 fps, 3.04 ms | 318.3 fps, 2.89 ms |
+
+About 4% less game work per frame (2.99 -> 2.87 ms on average), never
+slower in a pair. The code model changes how addresses are reached, not
+what is computed: with `--debug_native_skin_check`, `_matrix_check` and
+`_vertex_check` on, 7.7 million skinned vertices, ~2 million matrix calls
+and 7 million stream vertices compared, 0 differed; the picture checked in a
+photo, 0 errors.
+
+## 18. A dip when a menu closes: palette copies made new GPU images (2026-12-15)
+
+A playtest: "a minor dip when going into the Options and leaving them, in
+game and in the main menu, as if it had to do with the animation". Measured
+frame by frame (uncapped, `--debug_fps_csv`): in the main menu the frame rate
+fell from ~1,700 to ~500 fps for the half second the Options page slid
+away, and the time went to the frame end waiting for the GPU, not to the
+game. The game's own update and the port's front-end hooks were timed too
+(all under 0.5 ms): not them.
+
+**Cause.** A text's colour lives in its font page's palette, which the game
+refills with new colours whenever a text fades. Since findings/09 s.10 the
+native renderer copies a palette at the draw and keys the copy by its
+CONTENT, so every fade step is a new texture entry. Those entries lived like
+any texture (swept every 64 frames, ~2 s unused): at 1,700 fps one closing
+slide made ~1,600 of them, far more than the 256 spare small images, so
+nearly every frame CREATED new GPU images. The log said it: "5.28 uploaded
+(0 into recycled images, 1584 new)".
+
+**Fix** (`texture_cache.cpp`, "PALETTE COPIES RETIRE FAST"): palette copies
+are listed apart and swept every 8 frames; one unused for 16 frames goes to
+the graveyard and becomes a spare once the GPU is done with it, so a fade
+keeps a few dozen alive and their uploads reuse images. After: the same
+close "12.00 uploaded (3600 into recycled images, 0 new)", and the frame rate
+stays at ~1,850 fps through the slide. In game the Options and pause slides
+now go smoothly between the menu's rate and play's.

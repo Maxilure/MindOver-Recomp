@@ -27,6 +27,8 @@
 // =============================================================================
 #pragma once
 
+#include <cstdint>
+
 namespace rex::ui {
 class Window;
 }
@@ -55,6 +57,12 @@ float LookSpeed();
 
 // Back to where the game's camera is now (next frame).
 void ResetToGameCamera();
+
+// The free camera (turned on) `distance` units in front of an actor at
+// `height` above its feet, looking at the point `look_height` above its feet.
+// False = the actor has no readable world matrix.
+// Console: cheat freecam_face <actor hex|last> [distance] [height] [look height].
+bool PlaceFacing(uint32_t actor, float distance, float height, float look_height);
 
 // Where the camera is (ours while on, the game's otherwise), for the menu.
 struct Pose {

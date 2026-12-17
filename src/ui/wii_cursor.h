@@ -2,37 +2,37 @@
 // ui/wii_cursor.h -- the Wii version's gameplay cursor, for the mouse
 // =============================================================================
 //
-// WHAT THE PLAYER GETS: while a keyboard plays, the pointer IS a glowing
-// cyan bubble in every MENU, whatever the Mouse Aiming setting (the Wii
-// version points at its menus with the same bubble), and in PLAY too with
-// mouse_reticle = 2 ("crosshair"). It stretches along its motion, leaves a short trail on fast
-// flicks, and grows over targets. It steps aside while the keyboard's player
-// aims as a mask (the aiming reticle follows the mouse then,
-// input/mouse_reticle.h) and over the port's own ImGui windows (F6, F5),
-// where the system pointer comes back.
+// WHAT THE PLAYER GETS: while a keyboard plays, the pointer IS the Wii
+// version's cursor: a hollow, glowing cyan "guitar pick" (a rounded
+// triangle, point down) in every MENU, whatever the Mouse Aiming setting,
+// and in PLAY too with mouse_reticle = 2 ("crosshair"). In play its SIZE
+// follows how far away the pointed spot is (small on a far wall, big on the
+// ground in front of the camera), as on the Wii, where it was an object in
+// the world; in menus it has one size. Moving fast it leaves a trail of
+// smaller, fading copies. It steps aside while the keyboard's player aims as
+// a mask (the aiming reticle follows the mouse then, input/mouse_reticle.h)
+// and over the port's own ImGui windows (F6, F5), where the system pointer
+// comes back. (Until 2026-12-09: a round bubble that stretched with motion
+// and grew over targets; players asked for the Wii cursor itself.)
 //
-// WHY A BUBBLE: the Wii version's cursor code is still in the 360 build
-// (CGameplayCursorBehaviour, findings/47 s.3), but not its look: the object it
-// draws ("MOJO_VAC") isn't on the 360 disc. The 360 data has a round bubble,
-// bubble01.bmp (package\bca1bc0b.p3d in default.rcf: a 32 x 32 PNG, grey on
-// black, no alpha, drawn additively by the game), read from the player's own
-// disc at run time and tinted.
+// THE PICTURE: the Wii version's cursor code is still in the 360 build
+// (CGameplayCursorBehaviour, findings/47 s.3), but not its look. The pick is
+// the PORT'S OWN DRAWING, computed at start-up (no file): its shape and
+// sizes were measured frame by frame in Wii gameplay footage (findings/47
+// s.10).
 //
 // HOW: drawn by us over the finished picture (an ImGui dialog's foreground
 // draw list, like the frame-rate counter, fps_overlay.h): it follows the
 // pointer with no frame of delay and doesn't depend on the game's pages. When
 // to show it is decided once per game frame (a frame-end listener, game
-// thread). The look: the bubble in cyan over a soft halo (glow01.bmp, same
-// package) and again in near-white for its rim, like the Wii cursor's.
+// thread).
 //
 // THE GAME'S OWN CURSOR TOO: every Crash on the 360 still carries the Wii
 // version's CGameplayCursorBehaviour, never switched on. In crosshair mode the
 // port switches it on for the keyboard player's Crash on foot: its Update
 // casts a ray through the reticle's spot (= the mouse, input/mouse_reticle.h)
 // and puts its mojo collector ("MOJO_VAC") where it lands, like the Wii
-// pointer. A second ray from that spot looks for TARGETS (what the aiming
-// reticle can lock on to): over one, the bubble grows, as the Wii cursor did
-// over things to break. findings/47 s.5.
+// pointer. That ray's distance sizes the cursor. findings/47 s.5 + s.10.
 // =============================================================================
 #pragma once
 

@@ -18,6 +18,8 @@
 #include "../cheats/cheats.h"
 #include "../saves/save_screen_waits.h"
 #include "hud_scale.h"
+#include "../input/prompt_icons.h"
+#include "../players/split_screen.h"
 #include "slide_fade.h"
 #include "scrooby.h"
 #include "../language/texts.h"
@@ -44,6 +46,9 @@ std::chrono::steady_clock::time_point g_last_find{};
 // quads x -110..750 = exactly the 16:9 screen) stretched to the wide picture
 // (hud_scale kStretchWide). Not a HUD page: they stay when the HUD is hidden.
 std::atomic<uint32_t> g_letterbox{0};
+// THE GAME'S 4:3 MODE: the message bar's page, lifted above players 3-4's
+// corners there (hud_scale kMessageBarLift). Also not a HUD page.
+std::atomic<uint32_t> g_message_bar{0};
 
 bool IsHudPage(uint32_t page) {
   for (const auto& p : g_pages) {
@@ -91,6 +96,7 @@ void Frame(PPCContext& ctx, uint8_t* base) {
   g_last_find = now;
   for (size_t i = 0; i < kPageCount; ++i) g_pages[i] = scrooby::FindPage(ctx, base, kPages[i]);
   g_letterbox = scrooby::FindPage(ctx, base, "InGame_LetterBox");
+  g_message_bar = scrooby::FindPage(ctx, base, "InGame_MessageBar");
 }
 
 }  // namespace hud_hide
@@ -114,7 +120,27 @@ extern "C" REX_FUNC(sub_82371270) {
   if (save_screen_waits::HidingPage(page)) return;
   const int where = page == 0                              ? hud_scale::kNone
                     : page == hud_hide::g_letterbox.load() ? hud_scale::kStretchWide
-                                                           : hud_hide::WhereOfPage(page);
+                    : page == hud_hide::g_message_bar.load() ? hud_scale::kMessageBarLift
+                                                             : hud_hide::WhereOfPage(page);
+  // SPLIT SCREEN: the side prompt once per view, for the players in its
+  // spot, each in their own pictures (input/prompt_icons.h SideViews).
+  if (where == hud_scale::kAnnouncement) {
+    prompt_icons::SideViews views;
+    if (prompt_icons::SidePromptViews(views)) {
+      const PPCContext saved = ctx;
+      for (int p = 0; p < 4; ++p) {
+        if (!(views.mask & (1u << p))) continue;
+        scrooby::SetText(ctx, base, views.text, views.line[p]);
+        ctx = saved;
+        hud_scale::Scope scale(ctx, base, hud_scale::kAnnouncementView + p);
+        __imp__sub_82371270(ctx, base);
+        ctx = saved;
+      }
+      scrooby::SetText(ctx, base, views.text, views.shown);
+      ctx = saved;
+      return;
+    }
+  }
   hud_scale::Scope scale(ctx, base, where);
   // A menu sliding sideways fades on a wide picture (ui/slide_fade.h).
   slide_fade::Scope fade(ctx, base, page);
@@ -141,6 +167,10 @@ extern "C" REX_FUNC(sub_8225E658) {
 extern "C" REX_FUNC(__imp__sub_8226D358);
 extern "C" REX_FUNC(sub_8226D358) {
   if (cheats::HudHidden()) return;
+  // SPLIT SCREEN: these tags and arrows are placed for ONE full-screen view
+  // (they'd land in the wrong view or the black space); every player sees
+  // themself in their own view anyway.
+  if (split_screen::ViewCount() > 0) return;
   __imp__sub_8226D358(ctx, base);
 }
 // CStoredActorDisplay draw (slot 4, sub_8226E688): the POCKETED mutant's

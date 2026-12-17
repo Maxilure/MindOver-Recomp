@@ -1,5 +1,6 @@
 // =============================================================================
-// decomp/cpu_features.h -- does this CPU have the FMA instruction?
+// decomp/cpu_features.h -- does this CPU have the FMA instruction? And an
+// exact fused multiply-add of floats for CPUs that don't.
 // =============================================================================
 // The game's code is compiled for plain x86-64 (no FMA instruction), so
 // std::fma is a maths-library call there. Our bit-identical rewrites
@@ -11,8 +12,26 @@
 // <cpuid.h> + inline asm with any clang / GCC (also clang-cl on Windows,
 // where MSVC's _xgetbv intrinsic would need -mxsave); MSVC's own intrinsics
 // only with MSVC itself.
+//
+// FmaOfFloats (findings/57 s.12): the fused multiply-add of three values
+// that hold FLOATS, exact without the FMA instruction. On a CPU without FMA
+// (Intel before Haswell, AMD before Piledriver) std::fma is the maths library
+// computing the exact result in software, many times the cost of a multiply
+// and an add. But when a and b are floats, a * b is EXACT in double (24 + 24
+// significant bits fit in 53, and float's exponent range squared fits
+// double's), so a * b + c rounds once, at the add: the same single rounding
+// as fma. A nonzero result is a multiple of 2^-298, never one of double's
+// denormals, so the flush-to-zero / denormals-are-zero modes can't tell the
+// two apart either. The only possible difference is WHICH NaN comes out when
+// an input is NaN (the library and the SSE add may pick different payloads):
+// a NaN result takes std::fma, like before.
+// Inside a target("fma") copy, a * b + c is contracted to the FMA instruction
+// itself (contract(on) below): that copy keeps one fused instruction, plus a
+// NaN branch that is never taken.
 // =============================================================================
 #pragma once
+
+#include <cmath>
 
 #if defined(__clang__) || defined(__GNUC__)
 #include <cpuid.h>
@@ -43,6 +62,23 @@ inline bool CpuHasFma() {
   const unsigned long long xcr0 = _xgetbv(0);
 #endif
   return (xcr0 & 6) == 6;
+}
+
+// a, b, c MUST hold float values (callers pass double(float)): see the header.
+#if defined(__clang__) || defined(__GNUC__)
+__attribute__((always_inline))
+#endif
+inline double FmaOfFloats(double a, double b, double c) {
+#if defined(__clang__)
+#pragma clang fp contract(on)
+#endif
+  const double r = a * b + c;  // exact product, one rounding (= fma)
+#if defined(__clang__) || defined(__GNUC__)
+  if (__builtin_expect(r == r, 1)) return r;
+#else
+  if (r == r) return r;
+#endif
+  return std::fma(a, b, c);  // a NaN: the same NaN as before
 }
 
 }  // namespace decomp

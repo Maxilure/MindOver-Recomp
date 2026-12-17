@@ -13,4 +13,10 @@ void NotePhysical(uint32_t address, uint32_t bytes, uint32_t lr, uint32_t protec
 void NotePhysicalFree(uint32_t address);
 std::string PhysicalReport();
 
+// Is the port's memory pool (system/guest_pool.h) answering for the game's
+// heaps (setting heap_growth + no emulated GPU)? Then the game's `delete`
+// also frees pool blocks, so a pool block may be handed to game structures
+// the game frees itself.
+bool PoolActive();
+
 }  // namespace game_memory

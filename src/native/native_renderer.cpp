@@ -5,6 +5,7 @@
 #include "native_renderer.h"
 #include "d3d_draw_skip.h"
 #include "widescreen.h"
+#include "../players/split_screen.h"
 
 
 #include <algorithm>
@@ -14,7 +15,11 @@
 #include <cstdlib>
 #include <string>
 #include <chrono>
+#if defined(__x86_64__) || defined(_M_X64)
+#include <immintrin.h>  // __rdtsc (TickTimer)
+#endif
 #include <cstddef>
+#include <atomic>
 #include <cstring>
 #include <initializer_list>
 
@@ -33,6 +38,7 @@
 #include "scan.h"
 #include "spotter.h"
 #include "../overlay_banner.h"
+#include "../data/fight_tree.h"
 
 // THE RENDERER, A LAUNCH SETTING (2026-11-21, findings/71 + findings/32 s.14):
 // "native" (default) = the port's renderer is the only one: the port reads the
@@ -79,12 +85,21 @@ REXCVAR_DEFINE_BOOL(emulated_only, false, "CrashMoM",
 // MOVIE BACKDROP (2026-11-09, prototype): in a picture wider than 16:9 the
 // movies (16:9 videos) leave the sides black; this fills them with the same
 // movie zoomed in, blurred and darkened (shaders/bink.*).
+REXCVAR_DEFINE_STRING(debug_draw_list_dir, "", "CrashMoM",
+                      "Debug: write EVERY frame's draw list (the F10 photo's _draws.txt) into this folder, "
+                      "named by wall-clock time; switch it with the console's `flag` for a moment only");
 REXCVAR_DEFINE_BOOL(native_record_thread, true, "CrashMoM",
                     "Native renderer: record the render passes, the present and the submit on a thread of their "
                     "own while the game goes on with its next frame (false = all on the game's main thread)");
-REXCVAR_DEFINE_BOOL(movie_backdrop, true, "CrashMoM",
-                    "Widescreen: movies fill the sides with a blurred, darkened, zoomed copy of themselves "
-                    "(false = black sides)");
+// MOVIE SIDES (2026-11-09 flag movie_backdrop; 2026-12-09 a choice of looks):
+// a movie stays 16:9 in a wider picture. What fills the sides: 0 black (the
+// movie's own bars), 1 BLURRED (the frame zoomed over the whole picture,
+// blurred and darkened), 2 AURORA (each side glows with the colours of the
+// movie's nearest edge, flowing out in soft curtains and fading to black).
+REXCVAR_DEFINE_INT32(movie_sides, 1, "CrashMoM",
+                     "Widescreen: what fills the sides of a 16:9 movie in a wider picture: 0 black, "
+                     "1 blurred zoomed copy of the movie (default), 2 aurora glow from the movie's edges; "
+                     "1 and 2 also narrow 3D cutscenes to their 16:9 framing with the same sides");
 // EMULATED EVERY NTH FRAME (2026-10-03): with both renderers drawing (dual
 // mode, or our picture in the main window without --native_only), the host
 // GPU was ~97% busy at 60 fps in a quiet spot of the Ice Prison and busier
@@ -208,13 +223,18 @@ constexpr uint32_t kPresentFs[] =
     ;
 
 // The present pass's push constants (shaders/present.frag, PresentPush):
-// std430-style layout, three 4-byte values in this order.
+// std430-style layout, six 4-byte values in this order.
 struct PresentPushConstants {
   float sharpness = 0.0f;   // 0 off .. 1 strongest
   int32_t cvd_mode = 0;     // colourblindness_mode: 0 off, 1-8
   float intensity = 1.0f;   // colourblindness_intensity / 100
+  float sides_wide = 1.0f;  // 3D CUTSCENE SIDES: aspect / 16:9
+  int32_t sides_style = 0;  // movie_sides: 0 none, 1 blurred, 2 aurora
+  float sides_amount = 0.0f;  // 0 wide picture .. 1 sides covered
+  float sides_top = 0.0f;     // CINEMA FRAME: its top in our frame (v 0..1)
+  float sides_height = 1.0f;  //   and its height (1 = the whole frame)
 };
-static_assert(sizeof(PresentPushConstants) == 12, "matches PresentPush in present.frag");
+static_assert(sizeof(PresentPushConstants) == 32, "matches PresentPush in present.frag");
 
 // Push constants of the simple material: same layout as SimpleParams in
 // shaders/simple_params.glsl.
@@ -280,6 +300,9 @@ constexpr uint32_t kBlockBinding = 9;
 // minUniformBufferOffsetAlignment, which Vulkan caps at 256.
 constexpr size_t kUniformAlignment = 256;
 static_assert(sizeof(native::MaterialBlock) % kUniformAlignment == 0);
+
+void DumpDrawListEveryFrame(const native::Frame& frame, const native::TextureCache& textures,
+                            const char* (*name)(native::Material));  // (below, --debug_draw_list_dir)
 
 // A material's name for the log (the game's class).
 const char* MaterialName(native::Material m) {
@@ -420,6 +443,38 @@ struct CostTimer {
   double& sum;
   CostClock::time_point start;
 };
+
+// The same for the PER-DRAW timings (each texture and mesh-buffer lookup,
+// ~2,000 a frame on Wumpa Island): two clock_gettime calls each were 1.3% of
+// the game thread uncapped (findings/57 s.16), only to fill the cost line. So
+// these count the CPU's time-stamp counter (one instruction, no system call)
+// into a tick sum, which LogCost turns into ms with the counter's rate as
+// measured against the steady clock since the first tick (TicksToMs). CPUs of
+// the last ~15 years run that counter at a fixed rate whatever the clock speed
+// ("invariant TSC"); elsewhere the steady clock in ns stands in for it.
+#if defined(__x86_64__) || defined(_M_X64)
+inline uint64_t Ticks() { return __rdtsc(); }
+#else
+inline uint64_t Ticks() {
+  return uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                      CostClock::now().time_since_epoch()).count());
+}
+#endif
+struct TickTimer {
+  explicit TickTimer(uint64_t& sum_ticks) : sum(sum_ticks), start(Ticks()) {}
+  ~TickTimer() { sum += Ticks() - start; }
+  uint64_t& sum;
+  uint64_t start;
+};
+// Ticks -> ms: the counter's rate since the program started (both clocks
+// read once here per log line, ~every 300 frames).
+const uint64_t g_tick0 = Ticks();
+const CostClock::time_point g_clock0 = CostClock::now();
+double TicksToMs(uint64_t ticks) {
+  const double ms = MsSince(g_clock0);
+  const uint64_t elapsed = Ticks() - g_tick0;
+  return ms > 0 && elapsed > 0 ? double(ticks) * ms / double(elapsed) : 0.0;
+}
 
 }  // namespace
 
@@ -642,12 +697,17 @@ bool NativeRenderer::Initialize() {
   buffer_cache_ = std::make_unique<native::BufferCache>(device_);
   // Immediate vertices and indices; also the staging source of the gamma
   // ramp (TRANSFER_SRC).
-  // Pages of 8 MiB: skinned characters are ~130 KB of vertices per draw.
+  // Pages of 32 MiB: skinned characters are ~130 KB of vertices per draw,
+  // and the whole frame's vertices go up as ONE request (PrepareScene), which
+  // must fit in a page. 2026-12-09: 8 MiB was too small for four split-screen
+  // views (each view draws every character again: ~8.8 MB on Wumpa Island
+  // with four Crashes) -> every frame dropped, the picture a flat colour.
+  // Pages are only made as needed (one or two in flight per frame).
   vertex_pool_ = std::make_unique<rex::ui::vulkan::VulkanUploadBufferPool>(
       device_,
       VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT |
           VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-      8u << 20);
+      32u << 20);
   uniform_pool_ = std::make_unique<rex::ui::vulkan::VulkanUploadBufferPool>(
       device_, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
   if (!CreateGammaImage()) {
@@ -1030,6 +1090,7 @@ void NativeRenderer::DestroyVulkanObjects() {
     dfn.vkDestroySampler(device, sampler, nullptr);
   }
   samplers_.clear();
+  sampler_slots_.fill(SamplerSlot{});
   DestroyAndNullHandle(dfn.vkDestroyImageView, device, white_view_);
   DestroyAndNullHandle(dfn.vkDestroyImage, device, white_image_);
   DestroyAndNullHandle(dfn.vkFreeMemory, device, white_memory_);
@@ -1371,8 +1432,13 @@ VkSampler NativeRenderer::GetSampler(const native::SamplerState& game_state) {
                        uint64_t(state.mip & 3) << 8 | uint64_t(state.anisotropy & 31) << 10 |
                        uint64_t(state.min_level & 15) << 15 |
                        uint64_t(uint16_t(state.lod_bias)) << 19;
+  SamplerSlot& slot = sampler_slots_[(key * 0x9E3779B97F4A7C15ull) >> 58];
+  if (slot.key == key) {
+    return slot.sampler;
+  }
   auto it = samplers_.find(key);
   if (it != samplers_.end()) {
+    slot = {key, it->second};
     return it->second;
   }
   // As the emulator builds its samplers (the SDK's VulkanTextureCache::
@@ -1400,6 +1466,7 @@ VkSampler NativeRenderer::GetSampler(const native::SamplerState& game_state) {
   VkSampler sampler = VK_NULL_HANDLE;
   device_->functions().vkCreateSampler(device_->device(), &info, nullptr, &sampler);
   samplers_[key] = sampler;
+  slot = {key, sampler};
   return sampler;
 }
 
@@ -1681,6 +1748,7 @@ void NativeRenderer::OnFrameEnd() {
   frame_wide_ = widescreen::Update(wide_allowed) / widescreen::kGameAspect;
   out_width_ = uint32_t(native::ScaleSize(int32_t(kWidth), frame_scale_ * frame_wide_));
   out_height_ = uint32_t(native::ScaleSize(int32_t(kHeight), frame_scale_));
+  UpdateCutsceneSides();
   // 1st half, here: everything that reads guest memory (PrepareFrame).
   if (!PrepareFrame()) {
     LogCost(MsSince(start));
@@ -1698,6 +1766,7 @@ void NativeRenderer::OnFrameEnd() {
     // renderers (ours captured from whichever presenter got it).
     native::ab_capture::AfterPresent(target, *texture_cache_, gamma_ramp_, pass_frame_,
                                      &MaterialName);
+    DumpDrawListEveryFrame(pass_frame_, *texture_cache_, &MaterialName);
     for (const std::string& gap : pass_gaps_) native::scan::NewGap(gap);
     pass_gaps_.clear();
     return;
@@ -1762,9 +1831,31 @@ void NativeRenderer::FinishRecordedFrame() {
   LogCost(job_main_ms_, thread_ms);
   native::ab_capture::AfterPresent(job_target_, *texture_cache_, gamma_ramp_, pass_frame_,
                                    &MaterialName);
+  DumpDrawListEveryFrame(pass_frame_, *texture_cache_, &MaterialName);
   for (const std::string& gap : pass_gaps_) native::scan::NewGap(gap);
   pass_gaps_.clear();
 }
+
+// --debug_draw_list_dir: every frame's draw list, named by the wall clock
+// (HH-MM-SS-mmm), to compare one frame with the next (the orb blink hunt,
+// 2026-12-04).
+namespace {
+void DumpDrawListEveryFrame(const native::Frame& frame, const native::TextureCache& textures,
+                            const char* (*name)(native::Material)) {
+  const std::string& dir = REXCVAR_GET(debug_draw_list_dir);
+  if (dir.empty()) return;
+  const auto now = std::chrono::system_clock::now();
+  const std::time_t t = std::chrono::system_clock::to_time_t(now);
+  const int ms = int(std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count() % 1000);
+  std::tm tm{};
+  localtime_r(&t, &tm);
+  char file[64];
+  std::snprintf(file, sizeof(file), "draws_%02d-%02d-%02d-%03d.txt", tm.tm_hour, tm.tm_min, tm.tm_sec, ms);
+  std::error_code ec;
+  std::filesystem::create_directories(dir, ec);
+  native::ab_capture::WriteDrawList(frame, std::filesystem::path(dir) / file, name, textures);
+}
+}  // namespace
 
 void NativeRenderer::LogCost(double frame_ms, double thread_ms) {
   cost_.total_ms += frame_ms;
@@ -1773,6 +1864,9 @@ void NativeRenderer::LogCost(double frame_ms, double thread_ms) {
   if (++cost_.frames < kCostFrames) {
     return;
   }
+  // The per-draw lookups' ticks (TickTimer) join the ms sums.
+  cost_.textures_ms += TicksToMs(cost_.texture_ticks);
+  cost_.buffers_ms += TicksToMs(cost_.buffer_ticks);
   const double n = cost_.frames;
   const double rest =
       cost_.total_ms - cost_.gpu_wait_ms - cost_.textures_ms - cost_.buffers_ms;
@@ -1844,12 +1938,13 @@ void NativeRenderer::PrepareScene(VkCommandBuffer cmd, uint64_t submission,
   //    point it there.
   VkBuffer vertex_buffer = VK_NULL_HANDLE, index_buffer = VK_NULL_HANDLE;
   VkDeviceSize vertex_base = 0, index_base = 0;
+  scene_.copies.clear();
   auto upload = [&](const void* data, size_t bytes, VkBuffer& buffer, VkDeviceSize& offset) {
     if (!bytes) {
       return;
     }
     if (uint8_t* mapping = vertex_pool_->Request(submission, bytes, 16, buffer, offset)) {
-      std::memcpy(mapping, data, bytes);
+      scene_.copies.push_back({mapping, data, bytes});  // copied at submit (SceneState)
     } else {
       REXLOG_WARN("NativeRenderer: frame {} has too much immediate geometry ({} bytes)",
                   frame_.number, bytes);
@@ -1865,9 +1960,18 @@ void NativeRenderer::PrepareScene(VkCommandBuffer cmd, uint64_t submission,
   if (uint8_t* mapping =
           uniform_pool_->Request(submission, (block_count + 1) * sizeof(native::MaterialBlock),
                                  kUniformAlignment, block_buffer, block_base)) {
-    blocks = reinterpret_cast<native::MaterialBlock*>(mapping);
-    std::memcpy(blocks, frame_.blocks.data(), block_count * sizeof(native::MaterialBlock));
-    std::memset(&blocks[block_count], 0, sizeof(native::MaterialBlock));
+    // The blocks are COPIED AT SUBMIT too, like the geometry above (1 KB per
+    // draw, a few hundred KB a frame: ~1.5% of the game thread uncapped,
+    // findings/57 s.16). So the zeroed spare block joins the frame's own
+    // array, and the per-draw touches further down (texture sizes, flags)
+    // write into that array, which is what gets copied: `blocks` points at
+    // frame_.blocks, not at the mapping. The array's storage moves into
+    // pass_frame_ at the hand-over and lives until the copy.
+    frame_.blocks.emplace_back();
+    std::memset(&frame_.blocks.back(), 0, sizeof(native::MaterialBlock));
+    blocks = frame_.blocks.data();
+    scene_.copies.push_back(
+        {mapping, blocks, (block_count + 1) * sizeof(native::MaterialBlock)});
   } else {
     // No draw can be set up without it (every set fills binding 9): the
     // frame keeps only its clears and resolves.
@@ -1892,7 +1996,7 @@ void NativeRenderer::PrepareScene(VkCommandBuffer cmd, uint64_t submission,
     if (resolved.view) {
       return native::TextureCache::View{resolved.view, resolved.width, resolved.height};
     }
-    CostTimer timer(cost_.textures_ms);
+    TickTimer timer(cost_.texture_ticks);
     // A palette copied at its draw (frame.h GuestTexture::snapshot).
     const size_t at = texture.snapshot - 1;  // (wraps for 0 = none: fails the check)
     if (texture.snapshot != 0 && at < frame_.snapshots.size()) {
@@ -1930,7 +2034,7 @@ void NativeRenderer::PrepareScene(VkCommandBuffer cmd, uint64_t submission,
     }
     p.has_depth = d.targets.depth != 0;
     if (d.mesh) {
-      CostTimer timer(cost_.buffers_ms);
+      TickTimer timer(cost_.buffer_ticks);
       p.vertex_buffer = buffer_cache_->Get(d.vertex_buffer, cmd, submission);
       if (d.index_buffer.present()) {
         p.index_buffer = buffer_cache_->Get(d.index_buffer, cmd, submission);
@@ -2257,6 +2361,20 @@ void NativeRenderer::RecordPasses(VkCommandBuffer cmd) {
       bound = VK_NULL_HANDLE;
       continue;
     }
+    if (command.type == native::Command::Type::kView) {
+      // Split screen (frame.h ViewCommand): save a view / put them together.
+      const native::ViewCommand& v = frame.views[command.index];
+      if (v.compose) {
+        split_screen::Layout layout;
+        layout.stacked = v.stacked, layout.three = v.three, layout.three_top = v.three_top;
+        render_targets_->ComposeViews(v.surface, v.count, layout, cmd);
+      } else {
+        render_targets_->SaveView(v.surface, v.view, cmd);
+      }
+      in_pass = false;
+      bound = VK_NULL_HANDLE;
+      continue;
+    }
     if (command.type == native::Command::Type::kClear) {
       const native::ClearCommand& c = frame.clears[command.index];
       if (!enter_pass(c.targets)) {
@@ -2374,11 +2492,12 @@ void NativeRenderer::RecordPasses(VkCommandBuffer cmd) {
       bink.screen_size[0] = float(kWidth);
       bink.screen_size[1] = float(kHeight);
       bink.screen_size[2] = frame_wide_;  // widescreen: the movie's height back to full (bink.vert)
-      // MOVIE BACKDROP (flag movie_backdrop): in a wide picture, the same
-      // frame first, zoomed over the whole picture, blurred and darkened
-      // (bink.vert / bink.frag, screen_size.w = 1); the movie on top.
-      if (frame_wide_ > 1.01f && REXCVAR_GET(movie_backdrop)) {
-        bink.screen_size[3] = 1.0f;
+      // MOVIE SIDES (flag movie_sides): in a wide picture, the same frame
+      // first, over the whole picture, as the backdrop look (bink.vert /
+      // bink.frag, screen_size.w = 1 blurred, 2 aurora); the movie on top.
+      const int sides = REXCVAR_GET(movie_sides);
+      if (frame_wide_ > 1.01f && (sides == 1 || sides == 2)) {
+        bink.screen_size[3] = float(sides);  // 1 blurred, 2 aurora (bink.vert / bink.frag)
         dfn.vkCmdPushConstants(cmd, draw_layout_,
                                VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                                sizeof(bink), &bink);
@@ -2562,6 +2681,112 @@ bool NativeRenderer::PrepareFrame() {
   return true;
 }
 
+// 3D CUTSCENES IN A WIDE PICTURE (2026-12-09, the `movie_sides` setting):
+// while the front end is in a cutscene or camera-shot state (Frontend.bfig
+// node 517 and everything under it, 518..729: the per-level nis_* / cam_*
+// groups; same test as split_screen's InCinematic), the present pass covers
+// the picture's sides with the movies' look, so the cutscene shows its
+// original 16:9 framing. The sides fade in / out over kSidesFadeS (no hard
+// cut when a cutscene starts mid-play). Decided here, on the game thread,
+// with the frame; the record thread reads the pass_* copies.
+// THE CINEMA BARS of a 3D cutscene (2026-12-13, a playtest: in a wide
+// picture the narrowed cutscene still had the game's black bars above and
+// below): the game draws them as two black, untextured 6-vertex quads of the
+// simple material, each the full width and 360 game pixels tall, sliding in
+// from off screen until 60 px of each show (draw list: rects -5 -300 1285 60
+// and -5 660 1285 1020). Their inner edges in `frame` (v 0..1), or 0 / 1
+// when a bar isn't drawn.
+namespace {
+std::atomic<bool> g_cinema_frame_shown{false};
+}  // namespace
+bool native::CinemaFrameShown() { return g_cinema_frame_shown.load(std::memory_order_relaxed); }
+
+static void CinemaBars(const native::Frame& frame, float* top, float* bottom) {
+  *top = 0.0f;
+  *bottom = 1.0f;
+  const uint8_t* bytes = reinterpret_cast<const uint8_t*>(frame.vertex_data.data());
+  const size_t size = frame.vertex_data.size() * 4;
+  for (const native::DrawCommand& d : frame.draws) {
+    if (d.mesh || d.textured || d.material != native::Material::kSimple || d.vertex_count != 6 ||
+        !d.layout.stride || d.layout.colour == native::VertexLayout::kAbsent) {
+      continue;
+    }
+    float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+    bool black = true;
+    for (uint32_t v = 0; v < 6 && black; ++v) {
+      const size_t at = size_t(d.vertex_offset) + size_t(v) * d.layout.stride;
+      if (at + d.layout.stride > size) {
+        black = false;
+        break;
+      }
+      float p[3];
+      uint32_t colour = 0;
+      std::memcpy(p, bytes + at, 12);
+      std::memcpy(&colour, bytes + at + d.layout.colour, 4);
+      black = colour == 0xFF000000u || colour == 0x000000FFu;  // opaque black (either byte order)
+      float c[4];
+      for (int r = 0; r < 4; ++r) c[r] = d.mvp[r] * p[0] + d.mvp[4 + r] * p[1] + d.mvp[8 + r] * p[2] + d.mvp[12 + r];
+      if (c[3] <= 0.0f) {
+        black = false;
+        break;
+      }
+      const float sx = 0.5f + 0.5f * c[0] / c[3], sy = 0.5f - 0.5f * c[1] / c[3];  // 0..1 of our frame
+      x0 = std::min(x0, sx), y0 = std::min(y0, sy), x1 = std::max(x1, sx), y1 = std::max(y1, sy);
+    }
+    // Full width, one edge off screen, the other within the outer quarter.
+    if (!black || x0 > 0.0f || x1 < 1.0f) continue;
+    if (y0 <= 0.0f && y1 > 0.0f && y1 < 0.25f) *top = std::max(*top, y1);
+    if (y1 >= 1.0f && y0 < 1.0f && y0 > 0.75f) *bottom = std::min(*bottom, y0);
+  }
+}
+
+void NativeRenderer::UpdateCutsceneSides() {
+  constexpr float kSidesFadeS = 0.25f;
+  const int32_t state = fight_tree::CurrentFrontEnd().state;
+  const bool cinematic = state >= 517 && state <= 729;
+  const int style = std::clamp(int(REXCVAR_GET(movie_sides)), 0, 2);
+  const auto now = std::chrono::steady_clock::now();
+  float dt = sides_last_ == std::chrono::steady_clock::time_point{}
+                 ? 0.0f
+                 : std::chrono::duration<float>(now - sides_last_).count();
+  sides_last_ = now;
+  dt = std::clamp(dt, 0.0f, 0.1f);
+  const float target = cinematic && style > 0 && frame_wide_ > 1.001f ? 1.0f : 0.0f;
+  const float step = dt / kSidesFadeS;
+  sides_amount_ = target > sides_amount_ ? std::min(target, sides_amount_ + step)
+                                         : std::max(target, sides_amount_ - step);
+  if (style > 0) sides_style_ = style;  // (kept while fading out after a switch to Black)
+  if (style == 0 && sides_amount_ <= 0.0f) sides_style_ = 0;
+  if (cinematic != sides_logged_cinematic_) {
+    sides_logged_cinematic_ = cinematic;
+    if (frame_wide_ > 1.001f) {
+      REXLOG_INFO("NativeRenderer: 3D cutscene {} (front end state {}): sides {}", cinematic ? "starts" : "ends",
+                  state, style == 2 ? "aurora" : style == 1 ? "blurred" : "off (wide picture)");
+    }
+  }
+  // THE CINEMA FRAME: the part between the game's black bars, scaled up to
+  // the picture's height (present.frag), so the bars aren't shown and the
+  // cutscene fills more of the wide picture; the blurred / aurora sides
+  // cover the rest. Never wider than the picture (its height then kept a
+  // little taller, a sliver of bar shown). Eased with the sides' fade; the
+  // bars' own slide in / out is followed frame by frame.
+  float top = 0.0f, bottom = 1.0f;
+  if (cinematic && style > 0) CinemaBars(frame_, &top, &bottom);
+  if (cinematic) {
+    cinema_top_ = top;
+    cinema_bottom_ = bottom;
+  }
+  float height = std::max(cinema_bottom_ - cinema_top_, 1.0f / std::max(frame_wide_, 1.0f));
+  const float centre = (cinema_top_ + cinema_bottom_) * 0.5f;
+  height = 1.0f + (height - 1.0f) * sides_amount_;
+  pass_sides_wide_ = frame_wide_;
+  pass_sides_style_ = sides_style_;
+  pass_sides_amount_ = sides_amount_;
+  pass_sides_height_ = height;
+  g_cinema_frame_shown.store(sides_amount_ > 0.5f && height < 0.99f, std::memory_order_relaxed);
+  pass_sides_top_ = std::clamp(0.5f + (centre - 0.5f) * sides_amount_ - height * 0.5f, 0.0f, 1.0f - height);
+}
+
 bool NativeRenderer::RecordAndSubmit(VulkanPresenter::VulkanGuestOutputRefreshContext& context) {
   const VulkanDevice::Functions& dfn = device_->functions();
   FrameSlot& slot = slots_[slot_index_];
@@ -2598,6 +2823,13 @@ bool NativeRenderer::RecordAndSubmit(VulkanPresenter::VulkanGuestOutputRefreshCo
   // read every frame, so the Options rows change the picture at once.
   push.cvd_mode = std::clamp(int(REXCVAR_GET(colourblindness_mode)), 0, 8);
   push.intensity = std::clamp(int(REXCVAR_GET(colourblindness_intensity)), 0, 100) / 100.0f;
+  // 3D CUTSCENES (movie_sides): the sides' look, decided with the frame
+  // (UpdateCutsceneSides, game thread).
+  push.sides_wide = pass_sides_wide_;
+  push.sides_style = pass_sides_style_;
+  push.sides_amount = pass_sides_amount_;
+  push.sides_top = pass_sides_top_;
+  push.sides_height = pass_sides_height_;
   dfn.vkCmdPushConstants(slot.cmd, present_layout_, VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                          sizeof(push), &push);
   dfn.vkCmdDraw(slot.cmd, 3, 1, 0, 0);
@@ -2628,6 +2860,9 @@ bool NativeRenderer::SubmitCommands(FrameSlot& slot, uint64_t submission) {
   if (dfn.vkEndCommandBuffer(slot.cmd) != VK_SUCCESS) {
     return false;
   }
+  // The frame's immediate geometry, reserved by PrepareScene (SceneState).
+  for (const SceneState::PendingCopy& c : scene_.copies) std::memcpy(c.to, c.from, c.bytes);
+  scene_.copies.clear();
   // Upload data (vertices, texture pixels) must be visible before the GPU runs.
   vertex_pool_->FlushWrites();
   uniform_pool_->FlushWrites();

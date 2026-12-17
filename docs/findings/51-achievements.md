@@ -327,7 +327,217 @@ Console: `achievement game <title key> <message key> <value> <max> [s]`
 adds a message of the game's own kind with real keys (a Crash doll =
 `achievement game 8802 17129 1 13`).
 
-## 8. Not done yet
+## 8. Level-ups on the card, and the sharper glass
+
+**Level-ups as a card** (`ui/level_up_screen.*`, setting `level_up_card`,
+Options > Display > HUD "Level Ups": Card / Screen). The original pauses the
+game on its "Level Up!" screen until a player closes it. How it gets there:
+
+* a level-up is posted by Crash's level script action (`sub_8229F368`) or a
+  titan's upgrade (`sub_82178088`): both set a "level-up waiting" byte
+  (setter `sub_822635F8`, getter `sub_822635E8`; byte 126 of the co-op
+  block that more_players moved, so the original address `0x8259B126`
+  never changes) and fill an UPGRADE RECORD at `*(*(0x8259B190) +0x74)`;
+* the front end's in-play decision (GameRunning, node 489, `sub_8211E850`)
+  sees the byte and takes exit 495 ExitUpgrade to state 839 UpgradeScreen
+  (`CUpgradeScreenAction`, vtable `0x82025AA4`);
+* the screen's Enter (`sub_820E5350`) reads the record: `sub_82248EA8` =
+  the titan's upgrade info (0 = Crash; `+4` 0 Strength, 1 Special Attack;
+  out of 5), `sub_820C04B0` = which of Crash's upgrades (1-7 Spin Attack,
+  8-18 Strength, 19-32 Health; the game's script mixes them: Max Level
+  goes Spin, Strength, Spin...), `sub_820F9938` = the count ("%d/%d" out of
+  32), and at 32 sets stat 20 (`sub_822E0FE0(stats, 0x14, 1)`). Names =
+  "ingame" bank keys 26401 / 52760 / 24418 / 27646, title 37349; its
+  opening step plays three FE_SFX cues at once: `back` (lr `0x820E61E0`),
+  `arm_wipe` (`0x820E6204`) and `objective2` (the reward sting,
+  `0x820E6228`), found by logging the front end's sound player
+  `sub_82261800` with the screen up (an earlier guess, `objective4` =
+  upgrade_reveal, sounded nothing like it);
+* closing: the Exit (`sub_820E5F20`) resets the record (`sub_822FFEF8`)
+  and exit 840 ExitDone's action clears the waiting byte (traced by
+  wrapping the setter: `lr 0x82266FD0`, a fight-tree action thunk).
+
+The port's wrapper of the decision now does the screen's part itself when
+the game picks exit 495: the record reset, the byte cleared, stat 20 at
+32, and a card queued (`achievements::ShowLevelUp`: "Level Up!", the
+upgrade's name, the count on the card's right, the sound); the decision
+becomes "stay".
+
+**The character on the card, with the screen's animation.** The screen
+showed a COPY of the character playing a level-up animation (Spin Attack: a
+spin with arms out; Strength: laughing and flexing; a titan: its roar), built
+by `sub_820E57A0(screen, character)`: a fresh actor from the character's
+template at screen `+0x34`, its animation player at `+0x3C`, the animation
+picked from the upgrade record, placed in front of the camera
+(`sub_820E5B18`), added to the world (`sub_822E6B60`). The screen's Update
+advanced it (`sub_82350F88(player, f1 = seconds)` + `sub_82351710`); its Exit
+let it go (`sub_823516D0`, then `sub_820B0C58` = DESTROY the actor).
+
+The card does the same with a stand-in screen (0x80 zeroed bytes) at the
+level-up, while the record still names the animation; the copy stays in the
+world but is parked 500 units under the level every frame (out of every
+camera's sight), its animation advanced every front-end frame, and it is let
+go the Exit's way when no card wants it. On the card it is DRAWN BY THE
+GAME, like the voodoo doll: a CCharacterObject (render behaviour `+0x98`)
+draws itself at once with its slot 6 (`sub_822AFE80` -> `sub_822B6FB8`:
+skinned with its current pose, lit, its outfit), multiplying its actor's
+world matrix into the context's stack; inside the card picture's draw, the
+inverse of that matrix x the angle it had from the camera on the screen
+(the builder `sub_820E5B18` adds a per-character turn, `f1 = *(r5 +4)`:
+0 degrees for Crash, 35-56 for the titans = the screen's three-quarter
+view; on the small card that looked off to the side, so the card stands
+every character face on, as Crash) x a scale x the icon's spot puts it standing on
+the card, its head above the top edge. Its own draw tests are passed for that
+one draw: `+0x10` bit 0 (shown), `+0x194` bit 0x40 (culled by the level's
+camera: skipped unless r4 is non-zero) and the product of three fades
+`+0x170 x +0x180 x +0x188` (0 = skipped). No turning of the port's: the
+animation's own turns stay (the Spin Attack's IS a spin, as on the screen).
+
+**Its size: measured, then fitted.** Crash is drawn at a set height (1.35
+units = 72 card units). A titan used to be scaled as if every titan stood
+like the Ratcicle (3.2 units), so a Yuktopus spilled far over the card. Now a
+titan is measured once, at its first pose on the card: one draw at a speck's
+size with the skinning's own boxes (`sub_823ED688` writes each skinned
+piece's box, `r6`, in the character's space) joined into one, then it is
+fitted into 58 x 62 card units (the space the Ratcicle filled). Measured:
+Ratcicle 2.56 tall x 2.64 wide, Spike 2.86 x 2.60, Scorporilla 4.63 x 7.55,
+Yuktopus 5.94 x 5.35. The CRenderObject3D's cached box (`+0xA8`) is no
+measure: a loose draw bound (Crash 1.71 tall, the Ratcicle 2.64).
+
+**Its look: jacked, not enemy.** A character object's float `+5648` blends
+its look: 1 on a titan a player rides, 0 on enemies and cutscene actors
+(findings/61 s.5: the render behaviour's per-frame Update `sub_821858C0`
+writes it through the setter `sub_822AFC30`, which also marks the object to
+refresh on a change). The copy's Update never runs, so it kept 0: a ridden
+Ratcicle showed on the card in the darker enemy (dark mojo) look; the game's
+own screen showed its copy that way too. The copied character's value is
+read at the build and set on the copy every frame with the same setter.
+
+Dead ends on the way: `sub_820B0C58` right after the build (it destroys the
+actor: the next animation step read a freed driver); skipping the world add
+(the actor sets up its skeleton only when it joins the world: the builder's
+own puppet set-up read 0); taking it off the world's list (`sub_822E6D68`: its
+draw then called through an empty pointer); the game's hide message (hides
+its own draw too); undoing the hips' turn each frame (the Strength animation's
+hips start turned: Crash showed his back).
+
+If no copy can be built, the card shows a portrait instead: Crash's HUD
+portrait `MugshotCrash.tga` (a texture, wrapped as a sprite of the port's) or
+a titan's enemy-info portrait `EI_<name>.tga` (main menus' package, own
+element `AchBarPortrait`: a picture element sizes every frame by its first),
+else an upgrade achievement's picture. A level-up arriving while another
+still waits replaces it, so Max Level (one a frame) ends in one card.
+
+![Level-up cards: Crash and a ridden Ratcicle](../images/level-up-card.jpg)
+
+**The cards' glass.** The card on the bar and the list's cards stretched
+the game's small glass (`FE_Common_GlassPanel_Rectangle_Small.tga`, 256 x
+64, made for the save list's 4:1 panels) to ~520 x 100 pixels at 720p and
+a 5:1 / 6:1 shape: a thick blurry rim, stepped corners. They now use the
+game's large glass (`FE_Common_GlassPanel_Rectangle_Large.tga`, 256 x 128,
+in every in-game menus package): twice the rows for the same height, so
+the rim stays thin and sharp; its 2:1 shape is squeezed, which shows far
+less than the blur did.
+
+Tested with the debug console on a copy of the saves: Crash level-ups
+(card, counter, his model with the Spin Attack and Strength animations, compared with the game's screen, play goes on: the player walked while it showed),
+a titan's (save 10, the Ratcicle roaring at three-quarter view as on the screen, 2/5), Max Level (18 models built and let go), Max Level for player 2 after
+player 1 dropped out (18/32, one card, no crash), the setting off (the
+game's screen again), the Achievements list's cards. Not checked: other
+titans in play, a level-up earned by real mojo, Crash's 32nd, a real controller, Windows.
+
+### 8.1 Titans show their HUD face
+
+On the card, the titans' 3D models came out small: they had to fit the
+card's height, and a wide titan shrinks a lot. A titan's card now shows the
+round face of its HUD instead, the very picture the HUD draws while riding
+it. Crash's and Coco's cards show their HUD faces too (`MugshotCrash.tga` /
+`MugshotCoco.tga`, chosen as the HUD chooses: `sub_8229F908(skin)` = Coco
+for skins 9 and 10), for the player whose character is on the card; the
+model stays as the fallback when a face is missing.
+
+* **Where the faces are:** textures `Mugshot<Name>.bmp` (64 x 64, a 32-bit
+  TGA inside, see-through outside the face), one in each titan's own package,
+  spread over `default.rcf` (21 of them: Ratcicle, Spike, Scorporilla,
+  Stinky, Yuktopus, TK, the "Hero" versions, bosses...). They are gathered
+  once a run by name from every `.p3d` (about 0.6 s), wrapped as sprites and
+  added as more frames of the card picture `AchBarIcon`. Nothing is shipped:
+  they are read from the player's own disc.
+* **Which face:** each titan template sets `jackable_icon_texture` (for
+  example "MugshotRatcicle.bmp"); its setter (`sub_8214E578`) keeps the
+  name's KEY in the titan's `CJackingBehaviour` at +0x460. The key is
+  `sub_82356F08`'s name hash (start 0, h = h x 0x1003F xor each signed char).
+  The card hashes each face's texture name the same way and picks the match.
+  A titan without one falls back to the model, then the enemy-info portrait.
+* The achievements' square frame round the picture is left off for
+  level-ups (the faces are round). Behind the face instead: the disc the
+  HUD draws behind a pocketed titan's face (`CStoredActorDisplay` set-up
+  `sub_8226E530` looks up `HUD_MIP_Icon.tga`, a 64 x 64 glass disc with a
+  light rim, a texture in the in-game menus packages), wrapped as a sprite,
+  element `AchBarDisc`, 1.38 times the face's box (the face fills about
+  70 % of it, as on the pocket display).
+
+**The card's glass, rebuilt.** The game's large glass (256 x 128, 2:1)
+stretched onto the 5:1 card made its left and right rims about 2.6 times
+thicker than its top and bottom. The card's glass is now that same picture
+laid out for the card at start (`GlassFromGame`), read from the package
+being patched (the player's own disc; nothing shipped): its edge bands
+(12 texels: the 6-texel rim and the corners' curve) are copied at their true
+size and only the middle is widened, the whole drawn pre-squeezed for the
+box's sideways stretch (512 x 128 for a 346 x 67 box). Measured on a 720p
+photo: the rim is ~4 pixels on all four sides. Bilinear sampling weights
+colour by alpha (no dark fringe at the see-through corners). It is the
+element's only frame: a Scrooby picture sizes every frame by its first, so
+a 512-wide frame next to the game's 256-wide glass was cut in half. If the
+picture can't be read, a glass drawn by formulas (`DrawnGlassSprite`, the
+same colours and widths measured off it) takes its place.
+
+Tested on copies of the saves: a ridden Ratcicle (save 10) and a jacked
+Spike (Wumpa Island), both cards with their HUD face; Crash's face, and
+Coco's for a save whose player 1 picked Coco.
+
+The upgrades take effect at once, as with the game's screen. Measured with
+a held spin (Keep Spinning on), from the new `--debug_player_tree_trace`
+(every fight-tree node a player's character enters, timed): every spin
+upgrade adds one more 1-second stage (nodes 624, 622, 620, 618, 616) before
+the spin ends (641 -> 646): 2 s at level 0, 3 s after the first upgrade, up
+to 6 s at level 7, each at the next hold right after the card.
+
+## 8.2 One message at a time, every kind (2026-12-15)
+
+A playtest: a save-progress message was on the card, a voodoo doll was
+picked up while it showed: the card changed to the doll at once (no slide),
+and when the doll's time ended the first message came back, again without a
+slide, then slid away. The rule of section 8 (the game's adds wait while an
+entry of OURS is queued) didn't cover two of the GAME'S messages: the bar's
+add `sub_8226C5E8` with a non-zero flag byte (r5) puts its message at the
+FRONT of the queue, and the bar goes from one queued message to the next
+without any animation.
+
+Now the bar is one queue for everything (`achievements.cpp`
+`HoldGameMessage`): while anything is queued, the bar's page is still on
+screen (sliding away) or older messages are waiting, a new game message is
+held. Each waiting message (an earned achievement, a notice or level-up of
+the port's, a held game message) gets an arrival number; once the bar is
+idle (queue empty, page gone) the OLDEST one is added, and only one: the
+next waits for its slide-away. Every message slides in and out on its own,
+in the order they came.
+
+Tested with the console's `achievement game` (the game's route, asking for
+the front like a real pick-up): a level-up card, then three doll messages
+1-1.5 s apart: each showed on its own, 7.5 s apart, none swapped.
+
+## 8.3 Level-ups are always the card with two or more players (2026-12-15)
+
+The game's "Level Up!" screen pauses the game for everyone: with partners
+that froze them mid-fight. With two or more players in the game a level-up is
+now always the card (`level_up_screen::CardForced`), whatever `level_up_card`
+says; the setting itself isn't changed, so with one player left it counts as
+before. The Options row shows "Card", greyed, with the reason meanwhile.
+Tested: `level_up_card` off, two players, `cheat levelup 1` = the card
+("Level up: a card (two or more players...)").
+
+## 9. Not done yet
 
 * The SDK's own F7 achievements window still shows the SDK's old record.
 * "Going native": achievements were one of several users of Xbox system

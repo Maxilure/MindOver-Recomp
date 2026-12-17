@@ -1,5 +1,8 @@
 # 47. The aiming reticle on the mouse, and the Wii version's gameplay cursor
 
+(Sections 4 and 5 describe the first version, a round bubble; section 10 is
+the current cursor.)
+
 A player riding as a mask (Aku Aku) can aim: a reticle on screen, where the
 mask's projectiles fly. The Xbox 360 version moves it with the left stick,
 so a keyboard player moves it with WASD. The Wii version has a pointer
@@ -157,12 +160,10 @@ TARGETABLES: the nearest in front of the scenery wins), `+0x20` the reach.
 Result `+0x1C` = the targetable hit. The cursor asks `0x90` with mask 0:
 scenery only, never an object. The aiming reticle asks `0xA0` with its mask.
 
-Growing over targets: right after the cursor's ray (return address
-`0x82140124`), a second ray from the same spot with a copy of its query,
-flags `| 0xA0`, mask all, the keyboard player's own Crash ignored. A target in
-its result = the bubble grows to 1.5x (eased over ~0.06 s, back the same).
-Checked with a Roller titan spawned in view (F5 cheats): the pointer over it
-reports it, anywhere else (Crash included) nothing.
+Growing over targets (removed, section 10): a second ray from the cursor's
+spot looked for targets (flags `| 0xA0`, mask all) and grew the bubble over
+one. Wii footage shows no such thing: the cursor's size follows distance
+instead.
 
 ## 6. Every mojo in the level collected at once (fixed)
 
@@ -248,3 +249,128 @@ Checked by console on Wumpa Island with a TK titan, guard held on Shift:
 mouse at 0.3 of the width = reticle x 149.3; controller stick right =
 746.5 (the right edge) and it stays there while the mouse is still; one
 mouse move to 0.2 = 64.0 at once.
+
+## 10. The Wii cursor's own look and size
+
+The bubble (section 4) was a stand-in. Wii gameplay footage, measured frame
+by frame (the cursor found by its cyan colour, its size and place logged per
+frame), shows the real one:
+
+- **Shape**: a hollow "guitar pick": a rounded triangle, point down, its
+  sides bowed outward, a near-white ring fading into a cyan glow, empty
+  inside. It never turns or stretches.
+- **Size**: about 10 pixels across (at 720p) pointed at a far wall, about 20
+  near the player, about 30 on the ground in front of the camera; it jumps
+  between those in one frame when the pointer crosses from near to far. It
+  is not tied to targets: no growth over enemies or breakable things, no
+  extra glow. This fits the cursor being an object in the world (the
+  `MOJO_VAC` collector placed where the pointer's ray lands, section 5),
+  drawn in perspective.
+- **Motion**: a trail of separate copies behind it, one per game frame
+  (30 a second in the footage), each staying where it was left: a plain
+  cyan ring without the white core, starting at about 0.8 x the cursor's
+  size and half its brightness, then shrinking and fading out over about 8
+  frames. A still cursor leaves none.
+- **Steady**: standing still it doesn't pulse or change.
+- **Gone while the player can't play**: it vanishes at once (no fade) the
+  moment Crash dies and comes back as he beams back in, and at a cut into
+  a cutscene, back about two frames after play resumes. It also comes in
+  from the picture's edge when the pointer enters it.
+
+The port's version (`ui/wii_cursor.cpp`):
+
+- **Picture**: the port's own drawing, computed at start-up (no file). A
+  Reuleaux triangle (the intersection of three discs, each the size of its
+  side and centred on a corner, one corner straight down), its outline
+  pushed out a little to soften the corners and stretched 6 % taller; a
+  ring along that line with a soft edge, and a Gaussian glow beyond it.
+  Matched against footage crops at the same sizes, then (second round)
+  drawn onto empty patches of the same footage frames next to the real
+  cursor: the Wii's glow is wider and stronger and its white line thinner
+  than the first version's (ring 0.11 -> 0.075 of the shape, glow reach
+  0.19 -> 0.30, the line slightly cyan, 13 % smaller overall).
+- **Size in play**: the game cursor's own ray already measures the pointed
+  spot. `sub_8224C6C0` unprojects the screen spot into a near point and a
+  unit direction; on a hit its test writes the distance along it (world
+  units) to result `+0` and returns 1; on a miss the spot sits at the
+  query's reach (`+0x20`, 60 for the cursor). Pixels across =
+  440 / distance, kept within 10 to 32, eased over 0.05 s. Measured on
+  Wumpa Island (save at the start of the area): pointer on Crash 22 units
+  (20 px), the ground near the bottom of the picture 10 units (32 px), a
+  miss (nothing within 60 units) 10 px.
+- **Size in menus** (no world, or the game's cursor not measuring in the
+  last 0.2 s): 22 pixels.
+- **Trail**: every 1/30 s (by the clock, so the same at any frame rate) a
+  copy is left where the cursor was, if it has moved 0.35 x its size since
+  the last one; copies are the same picture tinted cyan, from 0.8 to 0.3 x
+  the size and from half alpha to nothing over 0.27 s.
+- **Hidden** in play while the keyboard's player has no hitpoints left
+  (`CDamageableBehaviour` `+64`, read every frame for the F5 menu) or the
+  front end is in a cutscene state (517 to 729). The game object's alive
+  byte (`+36` + player) was tried first: it reads 0 only for about a second
+  at the END of a death, too late. Tested with the cheat Kill: hitpoints 0
+  from the blow until the respawn 4 s later, then full again.
+- The second ray (growing over targets) and the stretch are gone.
+
+Checked through the debug console (crosshair mode, keyboard player): the
+pointer at the middle, bottom, top and left of the picture gave distances
+22.2 / 10.3 / 21.5 / 16.0 and the sizes above; pause menu = 22, back in play
+= by distance again; 0 errors. The overlay is not in F10 photos (drawn by
+ImGui over the picture), so its look was checked by rendering the same
+picture offline against footage crops.
+
+**No pickups while hidden.** Whenever the cursor isn't drawn (asleep until
+the mouse moves, faded out, put away by a controller press, the player dead,
+a cutscene), the spot the game cursor's Update puts its `MOJO_VAC` collector
+on is parked far below the world (the same park as section 6), so a pointer
+nobody sees picks nothing up. The log says `Wii cursor: mojo pull paused` /
+`on` at each change. Checked by console (fade 1 s): paused at start-up, on
+at the first mouse move, paused 1.4 s after it stopped, on again with the
+next move, paused at the cheat Kill, on with the first move after the
+respawn.
+
+## 11. The mouse on the canvas in 4:3 and in split screen (2026-12-15)
+
+A playtest: the reticle and the cursor's aim were off in the game's own 4:3
+mode even alone, and in split screen the mask's / TK's reticle didn't follow
+the mouse, the mojo pull missed, and aiming was "slightly off".
+
+**4:3.** Every mouse user (reticle, menus, house screens) turned the mouse's
+0..1 spot into canvas units with the 16:9 numbers, `(x * 1280 - 160) / 1.5`:
+853 canvas units across the screen. In the game's 4:3 mode (xnDisplay +1656
+bit 0x40 off) the canvas shows 640 across, so the spot drifted up to 107
+units at the screen's edges. Now one helper, `widescreen::CanvasX` =
+`320 + (x - 0.5) * GameCanvasWidth()` (the game's own answer, 853.3 or 640),
+read on the game thread. Checked by console in 4:3: the canvas width reads 640
+and a hover at a row's left end selects it.
+
+**Split screen.** A side-by-side half shows the middle half of its picture's
+width (a band the middle half of its height, a quarter all of it). The mouse
+was read over the whole screen, so player 1's reticle sat a quarter-screen
+off and stopped at the view's limit. `split_screen::PointerInView` maps the
+mouse into the player's own view (held at its edges) and onto their picture;
+the reticle follows that, the Wii cursor is drawn held inside player 1's view
+in play (free in menus). The reticle's limit (`ReticleRange`) is in the same
+canvas units now (it used the 16:9 numbers: in 4:3 a left half's reticle could
+reach 54 units past its view) and keeps 12 units inside, so the reticle's
+picture stays in its own view.
+
+**The aim's lens.** The halves are drawn with a wider lens
+(`split_screen_wider_view`, 1.5 x tan of half the field of view) and each
+view's own volume field of view, but the mask's aim (`sub_822AC668`) and the
+cursor's ray (`sub_8224C6C0`) unprojected the reticle's spot with the game's
+lens. `split_screen::AimCamera` puts the player's view camera AND that lens
+(camera +16) in for the call and restores both after.
+
+**No sticky edges** (a later playtest: "at the edges of the other player's
+screen the cursor gets stuck, I can't pull it back unless quick"). The
+system pointer is free over the whole window, so holding its ABSOLUTE spot
+at the view's edge let it run on unseen into the other view; on the way
+back all of that overshoot had to be undone before the reticle moved.
+`split_screen::HoldInView` now moves a held spot by the pointer's MOVEMENT
+since the last call, clamped to the view; it starts at (and re-syncs to) the
+pointer's own spot after 0.5 s without a call or when the view changes. The
+reticle (`PointerInView`) and the Wii cursor's overlay share it. Checked by
+console (top and bottom, player 1 a mask): the mouse pushed deep into player
+2's view held the reticle at the view's edge (canvas y 132); moving it back
+up by a tenth of the screen moved the reticle at once (168, then 216).

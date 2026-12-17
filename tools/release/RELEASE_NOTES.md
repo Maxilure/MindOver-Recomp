@@ -50,7 +50,8 @@ Activision or the game's other owners.
 - **Widescreen at any shape.** With **Renderer: Native Only**, the picture
   can be wider than 16:9, up to 32:9: wider screens show more of the world
   at the sides, and nothing is stretched. **Options → Display → Aspect
-  Ratio**: Match Window, 16:9 (original), 21:9 or 32:9. **Widescreen HUD**
+  Ratio**: Match Window, 4:3, 16:9 (original), 21:9 or 32:9 (4:3 = the
+  game's own mode for 4:3 TVs, menus and HUD included). **Widescreen HUD**
   keeps the HUD where the game has it, or moves its corners to the screen's
   edges.
 - **Sliding menus fade on wide screens.** The pause menu and other panels
@@ -67,6 +68,12 @@ Activision or the game's other owners.
 - **Resolutions in pixels.** **Options → Graphics → Resolution** lists real
   sizes at the shape in use (for example 2560 x 1080 at 21:9), plus Match
   Window.
+- **Level-ups on a card.** A level-up no longer pauses the game on the
+  "Level Up!" screen: it shows on the same card as the achievements, with
+  the upgrade's name, the count ("3/32", or "2/5" for a titan) and the
+  game's own upgrade sound, while the character who levelled up stands on
+  the card playing the screen's level-up animation, and play goes on. **Options → Display
+  → HUD → Level Ups: Screen** brings back the original screen.
 - **Voodoo dolls get their own card.** The game's messages at the bottom of
   the screen (voodoo dolls, missions, concept art unlocked) now use the
   same card as the achievements, and a voodoo doll you pick up turns on the
@@ -106,6 +113,39 @@ and put back when an update fails).
 
 **Fixes**
 
+- **Split screen: a mask sees the dig.** A player riding as a mask now sees
+  their host's digging circle.
+- **Split screen: other players' mojo.** Mojo collected by another player no
+  longer flies (or glows) across your view; only the collector sees it fly
+  to their portrait.
+- **Messages stay longer.** Every message on the message bar (voodoo dolls,
+  achievements, level-ups...) stays on screen 2 seconds longer.
+- **Co-op: the game closed when the level-up screen opened after player 1
+  had dropped out** (GitHub issue #40). The screen asked the player who
+  had left for an answer. Fixed; a dropped-out player 1 also no longer
+  owns menus' button pictures, and the level-up screen shows the player
+  who is still in.
+- **Sharper card glass.** The achievement card and the Achievements list's
+  cards use the game's larger glass picture: thin, clean edges instead of
+  a thick, blurry rim.
+- **Clean glass helmets on every Stinky.** Enemy Stinkies and the Stinkies
+  in cutscenes had patchy helmets: the glass broke into lighter and darker
+  triangles. A bug of the original game: only the Stinky a player rides got
+  the extra drawing step that keeps the glass one smooth surface. Every
+  character gets it now. `fix_glass_depth_pass = false` in `settings.toml`
+  brings the old look back.
+- **Co-op: Tutorials for players 3 and 4.** A third or fourth player riding a
+  titan now sees that titan's moves under **Pause -> Tutorials** (it showed
+  Crash's pages), and their jack no longer replaces player 2's entry.
+- **No more "super Crash".** Crash on foot could crack or break objects
+  that only a titan should break (stone slabs, ice formations, depleted
+  Wumpa plants). Two bugs of the original game: after a respawn, objects in
+  areas Crash had left lost their protection until their next hit, and
+  Crash's counter attack (dodge + heavy attack against a titan) hits harder
+  than these objects allow, so a counter that swept one broke it. Both are
+  fixed; `fix_breakable_protection = false` and
+  `fix_titan_only_strength = false` in `settings.toml` bring the originals
+  back.
 - **No more tripping on bumpy slopes above 30 fps.** Running down uneven
   ground at a high frame rate, Crash kept dropping into his fall animation for
   a split second. The game remembers which triangle of the ground it is

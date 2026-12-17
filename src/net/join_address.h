@@ -1,4 +1,4 @@
-// Play Online's address field (findings/31 s.13). Validate before starting
+// Play Online's address field (findings/31 s.14). Validate before starting
 // UDP so that the resolver cannot turn a partial IPv4 address into a different
 // host. The name screen supplies at most 32 UTF-16 characters.
 #pragma once

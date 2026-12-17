@@ -12,6 +12,8 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <tuple>
 #include <map>
 #include <set>
 #include <memory>
@@ -48,9 +50,10 @@ uint32_t Le32(const uint8_t* p) {
 // big-endian; format in audio_trace.cpp): the directory (hash, offset, size;
 // sorted by hash) gives each offset its size, the names table lists the
 // files in data order.
-bool ReadFromArchive(const std::filesystem::path& archive, std::string_view wanted, Bytes* out,
-                     std::string* error) {
-  std::ifstream in(archive, std::ios::binary);
+// `visit(name, offset, size)` for every file, in data order; it returns true
+// to stop. (ReadFromArchive below and ReadArchiveFiles use it.)
+bool WalkArchive(std::ifstream& in, const std::filesystem::path& archive, std::string* error,
+                 const std::function<bool(std::string_view, uint32_t, uint32_t)>& visit) {
   uint8_t header[0x3C];
   if (!in.read(reinterpret_cast<char*>(header), sizeof(header)) ||
       std::memcmp(header, "ATG CORE CEMENT LIBRARY", 23) != 0) {
@@ -88,18 +91,31 @@ bool ReadFromArchive(const std::filesystem::path& archive, std::string_view want
     }
     const std::string_view name(reinterpret_cast<const char*>(&names[p]), length - 1);
     p += length + 3;
-    if (name == wanted) {
-      out->resize(files[i].second);
-      in.seekg(files[i].first);
-      if (!in.read(reinterpret_cast<char*>(out->data()), out->size())) {
-        *error = "can't read " + std::string(wanted);
-        return false;
-      }
-      return true;
-    }
+    if (visit(name, files[i].first, files[i].second)) return true;
   }
-  *error = std::string(wanted) + " isn't in " + archive.filename().string();
-  return false;
+  return true;
+}
+
+bool ReadFromArchive(const std::filesystem::path& archive, std::string_view wanted, Bytes* out,
+                     std::string* error) {
+  std::ifstream in(archive, std::ios::binary);
+  bool found = false, failed = false;
+  if (!WalkArchive(in, archive, error, [&](std::string_view name, uint32_t offset, uint32_t size) {
+        if (name != wanted) return false;
+        found = true;
+        out->resize(size);
+        in.seekg(offset);
+        if (!in.read(reinterpret_cast<char*>(out->data()), out->size())) {
+          *error = "can't read " + std::string(wanted);
+          failed = true;
+        }
+        return true;
+      })) {
+    return false;
+  }
+  if (failed) return false;
+  if (!found) *error = std::string(wanted) + " isn't in " + archive.filename().string();
+  return found;
 }
 
 struct Registered {
@@ -197,6 +213,31 @@ bool ReadArchiveFile(std::string_view name, Bytes* out, std::string* error) {
   auto* runtime = rex::Runtime::instance();
   return ReadFromArchive(std::filesystem::path(runtime->game_data_root()) / kArchive, name, out,
                          error);
+}
+
+int ReadArchiveFiles(const std::function<bool(std::string_view)>& wanted,
+                     const std::function<void(std::string_view, const Bytes&)>& use) {
+  const std::filesystem::path archive =
+      std::filesystem::path(rex::Runtime::instance()->game_data_root()) / kArchive;
+  std::ifstream in(archive, std::ios::binary);
+  std::vector<std::tuple<std::string, uint32_t, uint32_t>> chosen;  // (name, offset, size)
+  std::string error;
+  if (!WalkArchive(in, archive, &error, [&](std::string_view name, uint32_t offset, uint32_t size) {
+        if (wanted(name)) chosen.emplace_back(std::string(name), offset, size);
+        return false;
+      })) {
+    REXLOG_WARN("Data: {}", error);
+    return 0;
+  }
+  // (In data order: one pass forward through the file.)
+  Bytes bytes;
+  for (const auto& [name, offset, size] : chosen) {
+    bytes.resize(size);
+    in.seekg(offset);
+    if (!in.read(reinterpret_cast<char*>(bytes.data()), bytes.size())) return 0;
+    use(name, bytes);
+  }
+  return int(chosen.size());
 }
 
 }  // namespace data_patcher

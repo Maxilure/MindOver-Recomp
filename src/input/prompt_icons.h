@@ -145,6 +145,10 @@ struct CoinGroup {
 // What WorldButtonSwap decided for the coin being set up now, until the
 // frame ends (the native renderer reads it at the draw: recorder.cpp).
 const CoinGroup& CurrentCoinGroup();
+// Split screen (players/split_screen.cpp): the floating buttons (CIconBehaviour)
+// shown now, and whether player p alone would see that one. Game main thread.
+std::vector<uint32_t> ShownIcons(uint8_t* base);
+bool IconShownFor(uint8_t* base, uint32_t icon, int p);
 // Is `material` (a mesh draw's xnSimpleShader) a floating button's coin? Then
 // the draw must run its set-up again (recorder.cpp, OnDrawPrimBuffer): see
 // FORGET THE LAST MATERIAL in prompt_icons.cpp. Any thread; cheap.
@@ -283,5 +287,19 @@ uint32_t JackTarget(uint8_t* base, int p);
 // Online: zero a shown floating button's matrix when this PC's player isn't
 // the one near it (its glow too); call right after the icon's update.
 void HideOthersButton(uint8_t* base, uint32_t icon);
+
+// SPLIT SCREEN (2026-12-15): the side prompt beside the HUD (the
+// announcement page) in EACH VIEW, for that view's player only (when they're
+// in the spot), in their own pictures, no "P1:" label: the page's draw
+// (ui/hud_hide.cpp) draws it once per player in `mask`, the text set to
+// line[p] and placed in p's view (hud_scale kAnnouncementView + p), then
+// puts `shown` back. False = not split screen / nothing to show per view.
+struct SideViews {
+  uint32_t text = 0;  // the AnnouncementText element
+  unsigned mask = 0;  // players (bit p) who get it in their view
+  std::u16string line[4];
+  std::u16string shown;  // what the element holds between draws
+};
+bool SidePromptViews(SideViews& out);
 
 }  // namespace prompt_icons

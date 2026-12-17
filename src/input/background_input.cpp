@@ -15,6 +15,7 @@
 #include <rex/ppc/context.h>
 #include <rex/ppc/func.h>
 
+#include "../ui/level_up_screen.h"  // level-ups as a card
 #include "../guest_memory.h"
 #include "../players/more_players.h"
 
@@ -127,6 +128,11 @@ extern "C" REX_FUNC(sub_8211E850) {
   if (net::leave_session::Wanted()) {
     ctx.r3.u64 = uint32_t(net::leave_session::GameRunningExit(int32_t(ctx.r3.u32)));
     return;
+  }
+  // LEVEL-UPS AS A CARD (ui/level_up_screen.h): the level-up screen's exit
+  // becomes a card at the bottom and play stays on.
+  if (int32_t(ctx.r3.u32) == level_up_screen::kExitUpgrade && level_up_screen::TakeInstead(ctx, base)) {
+    ctx.r3.u64 = uint32_t(int32_t(-1));
   }
   // The setting may have changed from the debug console's `flag`: keep SDL
   // in step (no-op when unchanged).

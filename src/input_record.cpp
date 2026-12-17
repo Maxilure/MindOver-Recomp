@@ -118,6 +118,13 @@ void Record(uint32_t player, const Pad& pad) {
     g_fe_exits = fe.exits;
     std::fprintf(g_file, "%lld fe %d\n", (long long)now, fe.state);
   }
+  // Flushed once a second whether or not this poll writes a line (2026-11-22:
+  // the game leaves with a hard exit, so lines still in the buffer were lost;
+  // a 10-minute session's file ended after 97 s).
+  if (NowMs() - g_last_flush_ms > 1000) {
+    std::fflush(g_file);
+    g_last_flush_ms = NowMs();
+  }
   if (g_have_last[player] && g_last[player] == pad) return;
   g_have_last[player] = true;
   g_last[player] = pad;

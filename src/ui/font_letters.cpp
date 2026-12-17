@@ -602,6 +602,71 @@ bool PatchFont(pure3d::Node& font) {
     return (p & 0x80000000u) || (p & 0xFFFF) >= pages.size() || !pages[p & 0xFFFF].data ? nullptr
                                                                                         : &pages[p & 0xFFFF];
   };
+  // STRAY DOTS (2026-12-14): a cell's top rows can hold a few pixels of the
+  // stroke of the glyph ABOVE it on the page, whose own cell ends one row
+  // short: Titans_Small's '4' sits under '(' and ')', whose bottom tips
+  // reach one row into the '4' cell, so every "4" the game drew had two
+  // faint dots over it (the Players screen's card 4, "1/4"...; game_font.cpp
+  // overlays already skipped row 0). The same for '¡' over À Á Â Ä and 'ÿ'
+  // over Ř (2-3 rows, in their corners). Found and cleared like this: a
+  // pixel in the cell's top row that is inked, with the pixel right above
+  // it inked too and lying under ANOTHER glyph's cell (ending at most 2 rows
+  // above) = a seed; the seeds' ink blob inside the cell (4-connected) is
+  // the stray. A blob deeper than 4 rows or bigger than 40 pixels is the
+  // letter's own ink: kept. Checked on the disc's fonts with a prototype
+  // (only those 6 glyphs; the descenders of p q j keep their pixels).
+  {
+    int cleared = 0;
+    for (uint32_t i = 0; i < n; ++i) {
+      const uint8_t* r = &glyphs->data[4 + kRecord * i];
+      Page* p = const_cast<Page*>(page_of(r));
+      if (!p || F32(r + 12) == F32(r + 4)) continue;
+      const Box c = CellOf(r, *p);
+      if (c.x0 < 0 || c.y0 < 1 || c.x1 > p->w || c.y1 > p->h || c.empty()) continue;
+      int clear = -1;
+      for (int k = 0; k < 256 && clear < 0; ++k)
+        if (p->palette[4 * k + 3] == 0) clear = k;
+      if (clear < 0) continue;
+      auto under_other_cell = [&](int x, int y) {
+        for (uint32_t j = 0; j < n; ++j) {
+          if (j == i) continue;
+          const uint8_t* q = &glyphs->data[4 + kRecord * j];
+          if (page_of(q) != p || F32(q + 12) == F32(q + 4)) continue;
+          const Box o = CellOf(q, *p);
+          if (x >= o.x0 && x < o.x1 && o.y1 <= y + 1 && y + 1 - o.y1 <= 2) return true;
+        }
+        return false;
+      };
+      std::vector<std::pair<int, int>> todo, blob;
+      std::vector<uint8_t> seen(size_t(c.w()) * size_t(c.h()), 0);
+      for (int x = c.x0; x < c.x1; ++x) {
+        if (p->Alpha(x, c.y0) && p->Alpha(x, c.y0 - 1) && under_other_cell(x, c.y0 - 1)) {
+          todo.push_back({x, c.y0});
+          seen[size_t(x - c.x0)] = 1;
+        }
+      }
+      bool own_ink = false;
+      while (!todo.empty() && !own_ink) {
+        const auto [x, y] = todo.back();
+        todo.pop_back();
+        blob.push_back({x, y});
+        if (y - c.y0 >= 4 || blob.size() > 40) own_ink = true;
+        const int nx[4] = {x - 1, x + 1, x, x}, ny[4] = {y, y, y - 1, y + 1};
+        for (int k = 0; k < 4; ++k) {
+          if (nx[k] < c.x0 || nx[k] >= c.x1 || ny[k] < c.y0 || ny[k] >= c.y1) continue;
+          uint8_t& s = seen[size_t(ny[k] - c.y0) * size_t(c.w()) + size_t(nx[k] - c.x0)];
+          if (s || !p->Alpha(nx[k], ny[k])) continue;
+          s = 1;
+          todo.push_back({nx[k], ny[k]});
+        }
+      }
+      if (own_ink) continue;
+      for (const auto& [x, y] : blob) p->pixels[y * p->w + x] = uint8_t(clear);
+      cleared += int(blob.size());
+    }
+    if (cleared) REXLOG_INFO("Font letters: {}: {} stray pixel(s) of neighbour glyphs cleared", name, cleared);
+  }
+
   // The font, as the recipes see it: cells read from the pages as they are now.
   Font f;
   f.cell = [&](char16_t ch) -> std::optional<Img> {

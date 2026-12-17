@@ -4,6 +4,9 @@
 #include "options_page.h"
 
 #include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cctype>
 #include <atomic>
 #include <functional>
 #include <string>
@@ -16,6 +19,7 @@
 #include "../data/data_patcher.h"
 #include "../data/fight_tree.h"
 #include "../data/pure3d.h"
+#include "../ui/menu_pictures.h"
 #include "../achievements/achievements.h"
 #include "../players/players_setup.h"
 
@@ -63,6 +67,15 @@ constexpr int kCardAspect[3] = {4, 2, 1};  // width : height of each
 // A picture element's draw mode (the u32 after its box): 1 = stretched to its
 // box, 0 = at its picture's own size, hanging from the box's top.
 constexpr uint32_t kStretchToBox = 1;
+// THE HEADINGS' LINES (2026-12-15, playtest: the headings "look bad and
+// almost like an option"): a heading is centred with a line from it to the
+// glass's edge on each side, drawn with the game's own HUD meter bar
+// (HUD_Meter_Border_Center.tga: a cyan glass bar, from an in-game menus
+// package; HeadingLineSprite below). Two pictures per row slot, OptHeadL<r> /
+// OptHeadR<r>, hidden unless the slot shows a heading (options_menu.cpp
+// places and stretches them).
+constexpr std::string_view kHeadingLineSprite = "PortHeadingLine.tga";
+const std::vector<uint8_t>& HeadingLineSprite();
 constexpr uint32_t kGlassColour = 0xC8FFFFFF;  // white, 78 % opaque: the in-game glass panel's
 constexpr int kShift = kGlassShift;             // options_page.h
 
@@ -256,6 +269,15 @@ constexpr uint32_t kAchGlassColour = 0xDCFFFFFF;  // as the save list's panels (
 
 // The sprites themselves (top-level chunks for RebuildProject's `extra`),
 // and their names into `parts`.
+// THE CARDS' GLASS (2026-12-11): the game's LARGE glass picture
+// (FE_Common_GlassPanel_Rectangle_Large.tga, 256 x 128, 2:1), not the small
+// one (256 x 64, 4:1) the cards had: stretched to a card (~520 x 100 pixels at
+// 720p, ~780 x 150 at 1080p, 5:1 / 6:1) the small one's 64 rows drew a thick,
+// blurry rim and stair-stepped corners. The large one has twice the rows for
+// the same height: its rim and edges stay thin and sharp; its shape doesn't
+// match the cards (squeezed in height), which shows less than the blur did.
+// (The game's own pictures only: no glass of the port's own.)
+constexpr std::string_view kCardGlass = kCardSprites[1];
 std::vector<Bytes> AchievementSprites(Parts* parts) {
   std::vector<Bytes> chunks;
   for (const achievements::MenuSprite& s : achievements::MenuSprites()) {
@@ -399,7 +421,7 @@ void AddLobby(const Parts& p, std::vector<Node>& elements) {
     elements.push_back(MakeText(p.label, p.empty, std::move(name), x, y, w, kLineHeight, justify, colour));
   };
   // Connection card on the same page. Welcome swaps it for the lobby
-  // without another menu wipe. The glass uses its authored size (s.13).
+  // without another menu wipe. The glass uses its authored size (findings/31 s.14).
   picture("JoinGlass", {glass}, 60, 158, 520, 164, kLobRowColour);
   text("JoinTitle", 100, 262, 440, kCentre, kYellow);
   text("JoinHost", 20, 222, 600, kCentre, kCyan);
@@ -528,7 +550,7 @@ std::vector<Node> BuildElements(const Parts& p) {
     }
     for (int k = 0; k < kAchCards; ++k) {
       const int top = kAchCardsTop - kAchCardStep * k, bottom = top - kAchCardH;
-      picture(fmt::format("AchCard{}", k), {std::string(kCardSprites[0])}, kAchCardX, bottom, kAchCardW, kAchCardH,
+      picture(fmt::format("AchCard{}", k), {std::string(kCardGlass)}, kAchCardX, bottom, kAchCardW, kAchCardH,
               kAchGlassColour);
       const int icon_y = bottom + (kAchCardH - kAchIconSide) / 2;
       const int ring_off = (kAchRingSide - kAchIconSide) / 2;
@@ -584,6 +606,21 @@ std::vector<Node> BuildElements(const Parts& p) {
       pure3d::SetNodeName(s, fmt::format("OptStar{}_{}", r, k));
       SetBox(s, kStarsX + kStarStep * k, kRowTopY - kRowStep * r + kStarAboveRow, kStarSize, kStarSize);
       elements.push_back(std::move(s));
+    }
+  }
+  // The headings' lines (kHeadingLineSprite above): a box of
+  // kHeadingLineBoxW x kHeadingLineBoxH units, stretched at run time.
+  if (!HeadingLineSprite().empty()) {
+    for (int r = 0; r < kRows; ++r) {
+      for (int side = 0; side < 2; ++side) {
+        Node n = p.arrow;
+        pure3d::SetNodeName(n, fmt::format("{}{}", side == 0 ? "OptHeadL" : "OptHeadR", r));
+        if (!SetPictureSprite(n, kHeadingLineSprite)) break;
+        SetBox(n, kLabelX, kRowTopY - kRowStep * r, kHeadingLineBoxW, kHeadingLineBoxH);
+        pure3d::SetNodeLe32(n, pure3d::NameEnd(n) + 29, 0xFFFFFFFF);
+        pure3d::SetNodeLe32(n, pure3d::NameEnd(n) + 20, kStretchToBox);
+        elements.push_back(std::move(n));
+      }
     }
   }
   // The page markers, in the prompts' line.
@@ -734,7 +771,7 @@ std::atomic<bool> g_drop_out_removed{false}, g_drop_out_removed_no_save{false};
 // hidden while one of ours is up and this card shows instead, so it is drawn
 // by the game and slides with the bar's page (canvas units, y up; at 720p
 // x = 160 + 1.5 u, y = 720 - 1.5 u: 520 x 100 pixels, 30 above the bottom):
-//   AchPopGlass  the save list's glass (FE_Common_GlassPanel_Rectangle_Small),
+//   AchPopGlass  the game's large glass (FE_Common_GlassPanel_Rectangle_Large: kCardGlass),
 //                white at 78 %, x 147-493, y 20-87
 //   AchBarIcon   the achievement's picture, one FRAME each (SetFrame), 45 x 45
 //   AchBarRing   its dark frame, 49 x 49
@@ -746,6 +783,10 @@ std::atomic<bool> g_drop_out_removed{false}, g_drop_out_removed_no_save{false};
 // screen's edge; title at y 90, message at y 55.)
 constexpr std::string_view kMessageBarPage = "InGame_MessageBar.pag";
 constexpr int kPopX = 147, kPopY = 20, kPopW = 346, kPopH = 67;
+// The disc behind a level-up's face, as a share of the face's box (the
+// pocket display: the face fills ~70-75 % of its disc; 1.38 x 45 = 62 units
+// still fits the 67-unit card).
+constexpr float kDiscScale = 1.38f;
 constexpr int kBarIconSide = 45, kBarRingSide = 49, kBarIconX = kPopX + 11, kBarIconY = kPopY + (kPopH - 45) / 2;
 constexpr uint32_t kPopGlassColour = 0xC8FFFFFF;  // white at 78 %, as the in-game glass panel
 constexpr int kPauseTopY = 280, kPauseLowestY = 70, kPauseStep = 35;
@@ -807,6 +848,326 @@ bool AddPauseAchievements(Node& page) {
   return true;
 }
 
+// CHARACTER PORTRAITS ON THE CARD (2026-12-11, ui/level_up_screen.h: a
+// level-up card shows who levelled up). The game's own pictures, copied once
+// a run from the player's own disc (never shipped):
+//   * the mutants' = the enemy-info portraits of Crash's house (the tiki
+//     face's screen): menu SPRITES EI_<name>.tga, 128 x 128 with a
+//     see-through background, in the main menus' package (cdd70a8c): the
+//     titans, the bosses and some ordinary enemies. A picture element sizes
+//     every frame by its first one's picture (the achievements' are 64 x 64:
+//     a 128 x 128 frame drew twice too big and off its box), so they get an
+//     element of their own, AchBarPortrait, in the same box as AchBarIcon;
+//   * Crash's = his HUD portrait MugshotCrash.tga, a TEXTURE (0x19000, not a
+//     sprite: 0x19001 image > 0x19002 = u32 size + a palettized TGA, 64 x 64)
+//     in the in-game menus packages: its TGA is wrapped as a sprite of our
+//     own name (menu_pictures::MakeSprite) and becomes a frame of AchBarIcon
+//     after the achievements' pictures (same size).
+//   * the TITANS' HUD portraits (2026-12-12: the card's 3D titan looked
+//     small; the round HUD face reads better) = textures "Mugshot<Name>.bmp"
+//     (64 x 64, a 32-bit TGA, type 2) in each titan's own package (one per
+//     template, spread over default.rcf: package\<hash>.p3d, Ratcicle's in
+//     image\<hash>.p3d). Gathered once a run by name from every .p3d (about a
+//     second), wrapped as sprites "PortMugshot<Name>.bmp" and added as more
+//     AchBarIcon frames after Crash's. A titan's jacking behaviour holds its
+//     portrait's NAME KEY (CJackingBehaviour +0x460, set by the template's
+//     jackable_icon_texture, setter sub_8214E578; key = sub_82356F08: h = h x
+//     0x1003F ^ char from 0), the very texture its HUD shows
+//     (level_up_screen.cpp asks MugshotFrame(key)).
+constexpr std::string_view kPortraitPrefix = "EI_";
+constexpr std::string_view kMugshotPrefix = "Mugshot";
+constexpr std::string_view kMugshotSpritePrefix = "Port";
+constexpr std::string_view kCrashTexture = "MugshotCrash.tga";
+constexpr std::string_view kCrashSprite = "PortMugshotCrash.tga";
+constexpr std::string_view kCocoTexture = "MugshotCoco.tga";  // (2026-12-12) Coco's HUD face, same package, same kind
+constexpr std::string_view kCocoSprite = "PortMugshotCoco.tga";
+// (2026-12-12) The disc the HUD draws behind a POCKETED titan's face
+// (CStoredActorDisplay set-up sub_8226E530: HUD_MIP_Icon.tga, a 64 x 64 glass
+// disc with a light rim; same package, a texture): behind the face on a
+// level-up card, element AchBarDisc.
+constexpr std::string_view kDiscTexture = "HUD_MIP_Icon.tga";
+constexpr std::string_view kDiscSprite = "PortHUD_MIP_Icon.tga";
+constexpr std::string_view kMugshotPackage = "package\\7a8185b0.p3d";  // an in-game menus package
+struct Portraits {
+  std::vector<std::string> names;  // the EI sprites' names = AchBarPortrait's frames, in order
+  std::vector<Bytes> chunks;       // their whole 0x19005 chunks
+  Bytes crash;                     // Crash's portrait as a sprite (kCrashSprite; empty = none)
+  Bytes coco;                      // Coco's (kCocoSprite; empty = none)
+  Bytes disc;                      // the pocket display's disc (kDiscSprite; empty = none)
+  // The titans' HUD portraits: sprite name, its chunk, the texture name's key.
+  struct Mugshot {
+    std::string sprite;
+    Bytes chunk;
+    uint64_t key;
+  };
+  std::vector<Mugshot> mugshots;
+};
+// The game's name key (sub_82356F08 with a start of 0): what a jacking
+// behaviour keeps of its jackable_icon_texture.
+uint64_t NameKey(std::string_view name) {
+  uint64_t h = 0;
+  for (char c : name) h = h * 0x1003F ^ uint64_t(int64_t(int8_t(c)));
+  return h;
+}
+// A 0x19000 texture chunk's picture as a TGA (its 0x19001 image > 0x19002 =
+// u32 size + the TGA file); empty if it has none.
+Bytes TextureTga(const Bytes& bytes, const pure3d::Chunk& texture) {
+  for (const pure3d::Chunk& image : pure3d::ChildrenOf(bytes, texture)) {
+    for (const pure3d::Chunk& data : pure3d::ChildrenOf(bytes, image)) {
+      if (data.id != 0x19002 || data.data_size < 16) continue;
+      const uint32_t size = pure3d::Le32(&bytes[data.offset + 12]);
+      if (size < 18 || 16 + size > data.data_size) continue;
+      return Bytes(bytes.begin() + long(data.offset + 16), bytes.begin() + long(data.offset + 16 + size));
+    }
+  }
+  return {};
+}
+const Portraits& CutPortraits() {
+  static Portraits p;
+  static bool cut = false;
+  if (cut) return p;
+  cut = true;
+  std::string error;
+  Bytes bytes;
+  pure3d::Chunk root;
+  std::vector<pure3d::Chunk> top;
+  if (data_patcher::ReadArchiveFile(kMenusPackage, &bytes, &error) && pure3d::Parse(bytes, &root, &top)) {
+    for (const pure3d::Chunk& c : top) {
+      const std::string name(pure3d::NameOf(bytes, c));
+      if (c.id != pure3d::kChunkSprite || name.rfind(kPortraitPrefix, 0) != 0) continue;
+      p.names.push_back(name);
+      p.chunks.push_back(pure3d::Copy(bytes, c));
+    }
+  }
+  if (data_patcher::ReadArchiveFile(kMugshotPackage, &bytes, &error) && pure3d::Parse(bytes, &root, &top)) {
+    for (const pure3d::Chunk& c : top) {
+      const std::string_view name = pure3d::NameOf(bytes, c);
+      if (c.id != 0x19000 || (name != kCrashTexture && name != kCocoTexture && name != kDiscTexture)) continue;
+      if (const Bytes tga = TextureTga(bytes, c); !tga.empty()) {
+        // (the TGA's own size: u16 width / height at 12 / 14)
+        const uint32_t w = uint32_t(tga[12] | tga[13] << 8), h = uint32_t(tga[14] | tga[15] << 8);
+        if (name == kDiscTexture) {
+          p.disc = menu_pictures::MakeSprite(kDiscSprite, w, h, tga);
+          continue;
+        }
+        const bool crash = name == kCrashTexture;
+        (crash ? p.crash : p.coco) = menu_pictures::MakeSprite(crash ? kCrashSprite : kCocoSprite, w, h, tga);
+      }
+    }
+  }
+  // The titans' HUD portraits, from whichever package holds each (the first
+  // copy of a name wins; only 64 x 64 ones, the size of AchBarIcon's frames).
+  const auto started = std::chrono::steady_clock::now();
+  data_patcher::ReadArchiveFiles(
+      [](std::string_view name) { return name.size() > 4 && name.substr(name.size() - 4) == ".p3d"; },
+      [&](std::string_view, const Bytes& file) {
+        if (std::search(file.begin(), file.end(), kMugshotPrefix.begin(), kMugshotPrefix.end()) == file.end()) return;
+        pure3d::Chunk file_root;
+        std::vector<pure3d::Chunk> file_top;
+        if (!pure3d::Parse(file, &file_root, &file_top)) return;
+        for (const pure3d::Chunk& c : file_top) {
+          const std::string_view name = pure3d::NameOf(file, c);
+          if (c.id != 0x19000 || name.rfind(kMugshotPrefix, 0) != 0 || name.size() < 5 ||
+              name.substr(name.size() - 4) != ".bmp") {
+            continue;
+          }
+          const uint64_t key = NameKey(name);
+          if (std::any_of(p.mugshots.begin(), p.mugshots.end(), [&](const auto& m) { return m.key == key; })) continue;
+          const Bytes tga = TextureTga(file, c);
+          if (tga.empty() || (tga[12] | tga[13] << 8) != 64 || (tga[14] | tga[15] << 8) != 64) continue;
+          const std::string sprite = std::string(kMugshotSpritePrefix) + std::string(name);
+          p.mugshots.push_back({sprite, menu_pictures::MakeSprite(sprite, 64, 64, tga), key});
+        }
+      });
+  REXLOG_INFO("Level-up card: {} mutant portraits, {} titan HUD portraits ({} ms){} from the disc", p.names.size(),
+              p.mugshots.size(),
+              std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count(),
+              p.crash.empty() ? ", no Crash portrait" : p.coco.empty() ? " and Crash's" : " and Crash's + Coco's");
+  return p;
+}
+// The headings' line (kHeadingLineSprite): the game's HUD meter bar,
+// read once from an in-game menus package and made a menu sprite.
+const Bytes& HeadingLineSprite() {
+  static Bytes sprite;
+  static bool cut = false;
+  if (cut) return sprite;
+  cut = true;
+  std::string error;
+  Bytes bytes;
+  pure3d::Chunk root;
+  std::vector<pure3d::Chunk> top;
+  if (data_patcher::ReadArchiveFile(kMugshotPackage, &bytes, &error) && pure3d::Parse(bytes, &root, &top)) {
+    for (const pure3d::Chunk& c : top) {
+      if (c.id != 0x19000 || pure3d::NameOf(bytes, c) != "HUD_Meter_Border_Center.tga") continue;
+      if (const Bytes tga = TextureTga(bytes, c); !tga.empty()) {
+        const uint32_t w = uint32_t(tga[12] | tga[13] << 8), h = uint32_t(tga[14] | tga[15] << 8);
+        sprite = menu_pictures::MakeSprite(kHeadingLineSprite, w, h, tga);
+      }
+      break;
+    }
+  }
+  if (sprite.empty()) REXLOG_WARN("Options: no HUD meter bar for the headings' lines ({})", error);
+  return sprite;
+}
+std::atomic<int> g_mugshot_first_frame{-1};  // AchBarIcon's frame of the first titan HUD portrait (-1 = none)
+std::atomic<int> g_crash_portrait_frame{-1};  // AchBarIcon's frame of Crash's portrait (-1 = none)
+std::atomic<int> g_coco_portrait_frame{-1};   // ... of Coco's
+std::atomic<bool> g_portraits_added{false};   // AchBarPortrait exists
+
+// THE CARD'S DRAWN GLASS (2026-12-12, a playtest: the game's glass panels
+// are 2:1 / 4:1 pictures with a big curved highlight; squeezed onto the 5:1
+// card they look odd). A glass of the port's own, DRAWN BY THESE FORMULAS at
+// start (no picture file, nothing of the game's): a rounded rectangle at the
+// card's own shape, pale aqua and see-through, lighter toward the top, a soft
+// wide light band over the upper part, two faint diagonal streaks, and a thin
+// white rim with a softer glow inside it, like the game's glass. The texture
+// is 512 x 128 (4:1) and the card box 346 x 67 units (5.16:1): it is drawn
+// pre-squeezed (in the box's own proportions, sampled kGlassStretch wider) so
+// the stretch puts every corner and rim back round and even.
+constexpr std::string_view kDrawnGlassSprite = "PortCardGlass.tga";
+constexpr int kGlassTexW = 512, kGlassTexH = 128;
+constexpr float kGlassStretch = (float(kPopW) / float(kPopH)) / (float(kGlassTexW) / float(kGlassTexH));
+Bytes DrawnGlassSprite() {
+  const float W = kGlassTexW * kGlassStretch, H = kGlassTexH;  // the drawing's own space (box proportions)
+  const float radius = 9.0f;                                     // corners, in texels of height (as the game glass)
+  auto smooth = [](float a, float b, float x) {
+    const float t = std::clamp((x - a) / (b - a), 0.0f, 1.0f);
+    return t * t * (3 - 2 * t);
+  };
+  // 32-bit TGA, rows top to bottom (descriptor 0x28), pixels B G R A.
+  Bytes tga(18, 0);
+  tga[2] = 2;
+  tga[12] = uint8_t(kGlassTexW), tga[13] = uint8_t(kGlassTexW >> 8);
+  tga[14] = uint8_t(kGlassTexH), tga[15] = uint8_t(kGlassTexH >> 8);
+  tga[16] = 32;
+  tga[17] = 0x28;
+  for (int ty = 0; ty < kGlassTexH; ++ty) {
+    for (int tx = 0; tx < kGlassTexW; ++tx) {
+      const float x = (tx + 0.5f) * kGlassStretch, y = ty + 0.5f;
+      // Distance to the rounded rectangle's edge (negative inside), in texels.
+      const float qx = std::abs(x - W / 2) - (W / 2 - radius), qy = std::abs(y - H / 2) - (H / 2 - radius);
+      const float d = std::hypot(std::max(qx, 0.0f), std::max(qy, 0.0f)) + std::min(std::max(qx, qy), 0.0f) - radius;
+      const float cover = 1 - smooth(-0.8f, 0.8f, d);  // the anti-aliased outline
+      // Colours and widths MEASURED off the game's own glass
+      // (FE_Common_GlassPanel_Rectangle_Large at its own size, texels of its
+      // 128-row height): a faint dark outline 1 texel, a bright rim 3
+      // (232, 254, 255), near-white 2 (246, 255, 255): the SAME widths on every
+      // side here (on the card the game's picture is stretched 2.6x sideways,
+      // so its left / right rims came out thick and its top / bottom thin).
+      // Inside: light (228, 248, 246) above a shallow arc (in the game's at
+      // y 0.33 of the height in the middle, 0.45 at the sides), then a darker
+      // aqua from (190, 238, 234) down to (144, 226, 218); faint diagonal
+      // streaks. Solid like the game's (the card's colour makes it 78 % see-through).
+      float r = 0, g = 0, b = 0, a = 0;
+      if (cover > 0) {
+        const float v = y / H, u = x / W;
+        auto mix = [](float p, float q, float t) { return p + (q - p) * t; };
+        const float arc = 0.33f + 0.12f * (u - 0.5f) * (u - 0.5f) * 4;
+        const float upper = 1 - smooth(arc - 0.012f, arc + 0.012f, v);  // (the game's edge: ~2 texels)
+        const float down = smooth(arc, 0.78f, v);
+        r = mix(mix(190, 144, down), 228, upper);
+        g = mix(mix(238, 226, down), 248, upper);
+        b = mix(mix(234, 218, down), 246, upper);
+        // the streaks: soft diagonal bands toward the light colour
+        const float sl = (x - 0.45f * y) / W;
+        const float streak = 0.35f * std::exp(-std::pow((sl - 0.22f) / 0.030f, 2.0f)) +
+                             0.25f * std::exp(-std::pow((sl - 0.30f) / 0.012f, 2.0f)) +
+                             0.20f * std::exp(-std::pow((sl - 0.71f) / 0.025f, 2.0f));
+        r = mix(r, 228, streak), g = mix(g, 248, streak), b = mix(b, 246, streak);
+        a = 1;
+        // the rim, by distance inside the edge (d is negative inside)
+        const float in = -d;
+        if (in < 1.0f) {
+          r = 100, g = 110, b = 110, a = 0.30f;  // faint dark outline
+        } else if (in < 4.0f) {
+          r = 232, g = 254, b = 255;  // bright rim
+        } else if (in < 6.0f) {
+          r = 246, g = 255, b = 255;  // near-white inner line
+        }
+        a *= cover;
+      }
+      tga.push_back(uint8_t(std::lround(b)));
+      tga.push_back(uint8_t(std::lround(g)));
+      tga.push_back(uint8_t(std::lround(r)));
+      tga.push_back(uint8_t(std::lround(255 * a)));
+    }
+  }
+  return menu_pictures::MakeSprite(kDrawnGlassSprite, kGlassTexW, kGlassTexH, tga);
+}
+
+// THE CARD'S GLASS FROM THE GAME'S OWN PICTURE (2026-12-12, "replicate it
+// with almost 100% accuracy"): the large glass (kCardGlass, 256 x 128, a
+// palettized TGA in every in-game menus package) read from the package being
+// patched, i.e. from the player's own disc, and laid out for the card's
+// shape. Its EDGE BANDS (rims + corners, kGlassBorder texels) are copied at
+// their true size and only the middle is widened: the result is drawn
+// pre-squeezed (the box stretches it kGlassStretch sideways), so the left
+// and right bands take kGlassBorder / kGlassStretch texels here and come out
+// on screen exactly as wide as the top and bottom ones. Sampling is bilinear
+// on the source's texel centres. Empty = the picture isn't there (the drawn
+// glass above then).
+constexpr float kGlassBorder = 12.0f;  // rims (6 texels) + the corners' curve (radius ~9), with room
+Bytes GlassFromGame(const Bytes& package) {
+  pure3d::Chunk root;
+  std::vector<pure3d::Chunk> top;
+  if (!pure3d::Parse(package, &root, &top)) return {};
+  Bytes tga;
+  for (const pure3d::Chunk& c : top) {
+    if (c.id == pure3d::kChunkSprite && pure3d::NameOf(package, c) == kCardGlass) tga = TextureTga(package, c);
+  }
+  // The TGA: type 1 = 8-bit indices + a 256-entry 32-bit B G R A palette.
+  if (tga.size() < 18 || tga[2] != 1 || tga[16] != 8 || tga[7] != 32) return {};
+  const int sw = tga[12] | tga[13] << 8, sh = tga[14] | tga[15] << 8;
+  const size_t map_entries = size_t(tga[5] | tga[6] << 8), id_length = tga[0];
+  const size_t palette_at = 18 + id_length, pixels_at = palette_at + 4 * map_entries;
+  if (sw <= 2 * kGlassBorder || sh <= 2 * kGlassBorder || tga.size() < pixels_at + size_t(sw) * sh) return {};
+  const bool top_down = (tga[17] & 0x20) != 0;
+  auto texel = [&](int x, int y, int ch) -> float {  // channel 0 B, 1 G, 2 R, 3 A
+    x = std::clamp(x, 0, sw - 1), y = std::clamp(y, 0, sh - 1);
+    const int row = top_down ? y : sh - 1 - y;
+    const uint8_t index = tga[pixels_at + size_t(row) * sw + x];
+    return float(tga[palette_at + 4 * size_t(index) + ch]);
+  };
+  // Output column -> source x (texel units, continuous).
+  const float out_band = kGlassBorder / kGlassStretch;  // the side bands here
+  auto source_x = [&](float ox) {
+    if (ox < out_band) return ox * kGlassStretch;
+    if (ox > kGlassTexW - out_band) return float(sw) - (kGlassTexW - ox) * kGlassStretch;
+    const float t = (ox - out_band) / (kGlassTexW - 2 * out_band);
+    return kGlassBorder + t * (float(sw) - 2 * kGlassBorder);
+  };
+  const float ys = float(sh) / kGlassTexH;  // (1 for the 128-row glass)
+  Bytes out(18, 0);
+  out[2] = 2;
+  out[12] = uint8_t(kGlassTexW), out[13] = uint8_t(kGlassTexW >> 8);
+  out[14] = uint8_t(kGlassTexH), out[15] = uint8_t(kGlassTexH >> 8);
+  out[16] = 32;
+  out[17] = 0x28;
+  for (int oy = 0; oy < kGlassTexH; ++oy) {
+    const float sy = (oy + 0.5f) * ys - 0.5f;
+    const int y0 = int(std::floor(sy));
+    const float fy = sy - y0;
+    for (int ox = 0; ox < kGlassTexW; ++ox) {
+      const float sx = source_x(ox + 0.5f) - 0.5f;
+      const int x0 = int(std::floor(sx));
+      const float fx = sx - x0;
+      // Bilinear, colour weighted by alpha (no dark fringe from the
+      // transparent corners' black), then alpha.
+      float c[4] = {0, 0, 0, 0}, alpha = 0;
+      for (int k = 0; k < 4; ++k) {
+        const int dx = k & 1, dy = k >> 1;
+        const float w = (dx ? fx : 1 - fx) * (dy ? fy : 1 - fy);
+        const float a = texel(x0 + dx, y0 + dy, 3) * w;
+        for (int ch = 0; ch < 3; ++ch) c[ch] += texel(x0 + dx, y0 + dy, ch) * a;
+        alpha += a;
+      }
+      for (int ch = 0; ch < 3; ++ch) out.push_back(uint8_t(std::lround(alpha > 0 ? c[ch] / alpha : 0)));
+      out.push_back(uint8_t(std::lround(alpha)));
+    }
+  }
+  return menu_pictures::MakeSprite(kDrawnGlassSprite, kGlassTexW, kGlassTexH, out);
+}
+
 bool PatchInGameMenus(const Bytes& original, Bytes* patched) {
   Node options, map;
   if (!FindInGamePages(original, &options, &map)) return false;  // another package
@@ -833,8 +1194,43 @@ bool PatchInGameMenus(const Bytes& original, Bytes* patched) {
   parts.guide = guide;
   std::vector<Bytes> extra;
   if (!guide_sprite.empty()) extra.push_back(guide_sprite);
+  if (!HeadingLineSprite().empty()) extra.push_back(HeadingLineSprite());
   for (Bytes& b : AchievementSprites(&parts)) extra.push_back(std::move(b));
   for (Bytes& b : PlayersSprites(&parts)) extra.push_back(std::move(b));
+  // The character portraits (only those this package doesn't have already).
+  const Portraits& portraits = CutPortraits();
+  if (!parts.ach_icons.empty() && !portraits.names.empty()) {
+    pure3d::Chunk root;
+    std::vector<pure3d::Chunk> top;
+    std::vector<std::string> present;
+    if (pure3d::Parse(original, &root, &top)) {
+      for (const pure3d::Chunk& c : top) {
+        if (c.id == pure3d::kChunkSprite) present.emplace_back(pure3d::NameOf(original, c));
+      }
+    }
+    for (size_t i = 0; i < portraits.names.size(); ++i) {
+      if (std::find(present.begin(), present.end(), portraits.names[i]) == present.end()) {
+        extra.push_back(portraits.chunks[i]);
+      }
+    }
+  }
+  if (!parts.ach_icons.empty() && !portraits.crash.empty()) extra.push_back(portraits.crash);
+  if (!parts.ach_icons.empty() && !portraits.coco.empty()) extra.push_back(portraits.coco);
+  if (!parts.ach_icons.empty() && !portraits.disc.empty()) extra.push_back(portraits.disc);
+  {
+    // The game's glass laid out for the card (once a run, from the first
+    // package that has it); the drawn one if it can't be read.
+    static Bytes card_glass;
+    if (card_glass.empty()) {
+      card_glass = GlassFromGame(original);
+      if (!card_glass.empty()) REXLOG_INFO("Message card: glass built from the game's {}", kCardGlass);
+    }
+    static const Bytes drawn_glass = DrawnGlassSprite();  // (drawn once a run)
+    extra.push_back(card_glass.empty() ? drawn_glass : card_glass);
+  }
+  if (!parts.ach_icons.empty()) {
+    for (const auto& m : portraits.mugshots) extra.push_back(m.chunk);
+  }
   // The pause pages that this package has (RebuildProject wants every page
   // it's given; a package without one keeps its pause menu as it was).
   std::vector<std::string_view> pages{kPageName};
@@ -885,7 +1281,11 @@ bool PatchInGameMenus(const Bytes& original, Bytes* patched) {
           {
             Node glass = parts.arrow;
             pure3d::SetNodeName(glass, "AchPopGlass");
-            if (SetPictureSprite(glass, kCardSprites[0])) {
+            // The port's drawn glass (DrawnGlassSprite: the game's look, the
+            // rim even on every side). (A picture element sizes every frame
+            // by its first: this 512-wide glass can't share one with the
+            // game's 256-wide ones.)
+            if (SetPictureSprite(glass, kDrawnGlassSprite)) {
               SetBox(glass, kPopX, kPopY, kPopW, kPopH);
               pure3d::SetNodeLe32(glass, pure3d::NameEnd(glass) + 29, kPopGlassColour);
               pure3d::SetNodeLe32(glass, pure3d::NameEnd(glass) + 20, kStretchToBox);
@@ -893,7 +1293,35 @@ bool PatchInGameMenus(const Bytes& original, Bytes* patched) {
             }
           }
           const int off = (kBarRingSide - kBarIconSide) / 2;
-          picture("AchBarIcon", parts.ach_icons, kBarIconX, kBarIconY, kBarIconSide, 0xFFFFFFFF);
+          {
+            // The pocket display's disc behind a level-up's face (drawn
+            // first = under it), kDiscScale times the face's box, centred.
+            if (!portraits.disc.empty()) {
+              const int side = int(std::lround(kBarIconSide * kDiscScale)), d = (side - kBarIconSide) / 2;
+              picture("AchBarDisc", {std::string(kDiscSprite)}, kBarIconX - d, kBarIconY - d, side, 0xFFFFFFFF);
+            }
+            // The achievements' pictures, then Crash's portrait (same size).
+            std::vector<std::string> frames = parts.ach_icons;
+            if (!portraits.crash.empty()) {
+              g_crash_portrait_frame = int(frames.size());
+              frames.emplace_back(kCrashSprite);
+            }
+            if (!portraits.coco.empty()) {
+              g_coco_portrait_frame = int(frames.size());
+              frames.emplace_back(kCocoSprite);
+            }
+            // The titans' HUD portraits (MugshotFrame), same size.
+            if (!portraits.mugshots.empty()) {
+              g_mugshot_first_frame = int(frames.size());
+              for (const auto& m : portraits.mugshots) frames.push_back(m.sprite);
+            }
+            picture("AchBarIcon", frames, kBarIconX, kBarIconY, kBarIconSide, 0xFFFFFFFF);
+            // The mutants' portraits: their own element, same box.
+            if (!portraits.names.empty()) {
+              picture("AchBarPortrait", portraits.names, kBarIconX, kBarIconY, kBarIconSide, 0xFFFFFFFF);
+              g_portraits_added = true;
+            }
+          }
           picture("AchBarRing", {parts.ach_ring}, kBarIconX - off, kBarIconY - off, kBarRingSide, kAchRingColour);
           const int text_x = kBarIconX + kBarIconSide + 11, text_w = kPopX + kPopW - 11 - text_x;
           layer->children.push_back(
@@ -1041,6 +1469,7 @@ bool PatchMainMenu(const Bytes& original, Bytes* patched) {
   Bytes unused_sprite;  // already in this package
   CutGuide(original, &main_guide, &unused_sprite);
   // The Achievements screen's pictures (achievements.h MenuSprites).
+  if (!HeadingLineSprite().empty()) stars.push_back(HeadingLineSprite());
   for (Bytes& b : AchievementSprites(&parts)) stars.push_back(std::move(b));
   for (Bytes& b : PlayersSprites(&parts)) stars.push_back(std::move(b));
 
@@ -1239,5 +1668,28 @@ bool PauseAchievementsAvailable() { return g_pause_patched.load(); }
 bool PauseDropOutRemoved() { return g_drop_out_removed.load(); }
 bool PauseNoSaveDropOutRemoved() { return g_drop_out_removed_no_save.load(); }
 bool PlayersCardsAvailable() { return g_players_cards.load(); }
+int CrashPortraitFrame() { return g_crash_portrait_frame.load(); }
+int CocoPortraitFrame() { return g_coco_portrait_frame.load(); }
+int MugshotFrame(uint64_t key) {
+  const int first = g_mugshot_first_frame.load();
+  if (first < 0 || !key) return -1;
+  const Portraits& p = CutPortraits();
+  for (size_t i = 0; i < p.mugshots.size(); ++i) {
+    if (p.mugshots[i].key == key) return first + int(i);
+  }
+  return -1;
+}
+int PortraitFrame(std::string_view sprite) {
+  if (!g_portraits_added.load()) return -1;
+  const Portraits& p = CutPortraits();
+  for (size_t i = 0; i < p.names.size(); ++i) {
+    if (p.names[i].size() == sprite.size() &&
+        std::equal(sprite.begin(), sprite.end(), p.names[i].begin(),
+                   [](char a, char b) { return std::tolower(uint8_t(a)) == std::tolower(uint8_t(b)); })) {
+      return int(i);
+    }
+  }
+  return -1;
+}
 
 }  // namespace options_page

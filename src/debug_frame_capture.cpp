@@ -21,6 +21,11 @@ REXCVAR_DEFINE_INT32(debug_capture_shrink, 1, "CrashMoM",
                      "above 1, a capture identical to the previous one is skipped and black "
                      "frames are saved too (for frame-by-frame flash hunts: small files, no repeats)");
 
+REXCVAR_DEFINE_BOOL(debug_capture_paused, false, "CrashMoM",
+                    "Debug: frame capture paused (nothing saved) while true; read before every capture, so "
+                    "it can be switched while the game runs (console `flag debug_capture_paused false`): "
+                    "start the game paused, record only the moment being hunted");
+
 void DebugFrameCapture::Start(rex::ui::Presenter* presenter) {
   const std::string& dir = REXCVAR_GET(debug_capture_dir);
   if (dir.empty() || !presenter || thread_.joinable()) {
@@ -61,6 +66,7 @@ void DebugFrameCapture::ThreadMain() {
         return;
       }
     }
+    if (REXCVAR_GET(debug_capture_paused)) continue;  // switched off for now (flag above)
     // CaptureGuestOutput is documented as callable from any thread. It
     // returns false until the game has presented its first frame.
     if (!presenter_->CaptureGuestOutput(image)) {

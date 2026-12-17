@@ -18,8 +18,9 @@
 //      textured quads of the game font's letters on ImGui's foreground draw
 //      list, which the SDK paints over the guest picture in either renderer.
 //
-// THE PICTURE'S RECTANGLE: the game's 16:9 picture fitted into the window
-// (the presenter letterboxes it the same way). The subtitle is centred in
+// THE PICTURE'S RECTANGLE: the game's 16:9 screen = widescreen::Game(), the
+// middle of the picture the presenter fits into the window (bars at the
+// sides, or above and below a picture wider than the window). The subtitle is centred in
 // it, so a wider window (ultrawide, the widescreen option) keeps it in the
 // middle, where the eye is, and never under the HUD's corners.
 // =============================================================================
@@ -57,7 +58,11 @@
 #include "achievements/achievements.h"
 #include "language/language.h"
 #include "language/texts.h"
+#include "data/fight_tree.h"
+#include "input/movie_skip.h"
+#include "native/native_renderer.h"
 #include "input/prompt_icons.h"
+#include "native/widescreen.h"
 #include "subtitles/button_tags.h"
 #include "ui/font_letters.h"
 #include "options/options_menu.h"
@@ -825,6 +830,12 @@ constexpr ImU32 kOutlineColour = IM_COL32(0, 0, 0, 220);
 // over kLiftSeconds so the text doesn't jump.
 constexpr float kCardTop720 = 589.5f, kWideBarTop720 = 517.5f, kBarGap720 = 10.0f;
 constexpr float kLiftSeconds = 0.2f;
+// THE SKIP PROMPT (input/movie_skip.h PromptShown, 2026-12-13: a cartoon
+// cutscene's line covered it): "Skip" + its button at the bottom right, its
+// letters from 720p row ~615 (page InGame_MovieSkip, text box canvas y
+// 40-76). While it shows, the lines stand above it, the same eased way.
+constexpr float kSkipTop720 = 612.0f;
+constexpr int32_t kFirstCutsceneState = 517, kLastCutsceneState = 729;  // front end: 3D cutscenes (native_renderer.cpp)
 // THE STACK (SubtitleDialog::StackLines): a line fades in over
 // kFadeInSeconds and out over kFadeOutSeconds (slower, so the eye can
 // finish it); blocks stand kStackGap720 (720p pixels) apart and slide to a
@@ -858,17 +869,19 @@ class SubtitleDialog : public rex::ui::ImGuiDialog {
  protected:
   void OnDraw(ImGuiIO& io) override {
     if (!FontReady()) return;
-    // The game's 16:9 picture in the window.
+    // The game's 16:9 screen in the window: the middle of the picture,
+    // which itself may be wider than 16:9 (widescreen) and fitted with bars
+    // above and below (a picture shape wider than the window, e.g. 32:9 on a
+    // 16:9 monitor). Assuming a 16:9 picture filling the window's width put
+    // the lines in the black bar UNDER a 32:9 picture.
     const float window_w = io.DisplaySize.x, window_h = io.DisplaySize.y;
     if (window_w <= 0 || window_h <= 0) return;
-    pic_w_ = window_w;
-    pic_h_ = window_w * 9.0f / 16.0f;
-    if (pic_h_ > window_h) {
-      pic_h_ = window_h;
-      pic_w_ = window_h * 16.0f / 9.0f;
-    }
-    pic_x_ = (window_w - pic_w_) * 0.5f;
-    pic_y_ = (window_h - pic_h_) * 0.5f;
+    const widescreen::Rect game = widescreen::Game(window_w, window_h);
+    if (game.w <= 0 || game.h <= 0) return;
+    pic_x_ = game.x;
+    pic_y_ = game.y;
+    pic_w_ = game.w;
+    pic_h_ = game.h;
     unit_ = pic_h_ / 720.0f;  // one pixel of the game's 720p picture
     ImDrawList* list = ImGui::GetForegroundDrawList();
 
@@ -876,6 +889,12 @@ class SubtitleDialog : public rex::ui::ImGuiDialog {
     // chosen size, box and speaker setting, in the usual place, shown even
     // with the subtitles off so their look can be judged before turning
     // them on. Nothing else is drawn meanwhile.
+    // THE OPTIONS SCREEN'S DESCRIPTIONS (2026-12-14, options_menu.h
+    // Description): the selected row's description, its warning under it
+    // ("Note" in front), drawn as subtitles for as long as the row is
+    // selected, whatever the subtitles setting (they replace the screen's
+    // old side card). The sample above them on a subtitle row.
+    std::vector<Line> options_lines;
     if (options_menu::SubtitlePreview()) {
       Line sample;
       if (REXCVAR_GET(subtitles_speakers)) {
@@ -884,7 +903,32 @@ class SubtitleDialog : public rex::ui::ImGuiDialog {
         sample.speaker_colour = ColourOf(*g_data, sample.speaker);
       }
       sample.text = tr(u"This is how the subtitles look.");
-      DrawLines({sample}, list, BaseBottom());
+      options_lines.push_back(std::move(sample));
+    }
+    if (std::u16string description, warning; options_menu::Description(&description, &warning)) {
+      if (!description.empty()) {
+        Line line;
+        line.text = std::move(description);
+        options_lines.push_back(std::move(line));
+      }
+      if (!warning.empty()) {
+        Line line;
+        // TR: in front of a warning under an option's description (Options screen).
+        line.speaker = tr(u"Note");
+        line.text = std::move(warning);
+        options_lines.push_back(std::move(line));
+      }
+    }
+    if (!options_lines.empty()) {
+      // THE OPTIONS DESCRIPTION AT THE TOP (2026-12-15, playtest: at the
+      // bottom it covered the last rows and the button prompts): the empty
+      // band above the glass and its title. Except on the Brightness row,
+      // whose grey-scale guide stands up there (options_menu::GuideShown).
+      if (options_menu::GuideShown() || options_menu::SubtitlePreview()) {
+        DrawLines(options_lines, list, BaseBottom());
+      } else {
+        DrawLinesFromTop(options_lines, list, pic_y_ + kOptionsTop720 * unit_);
+      }
       return;
     }
 
@@ -1066,6 +1110,14 @@ class SubtitleDialog : public rex::ui::ImGuiDialog {
       case achievements::BarLook::kNone:
         break;
     }
+    // (3D cutscenes: the prompt's own show / hide isn't readable, so the
+    // lines stand above its place for the whole cutscene; in the wide
+    // cinema frame the prompt lands below them anyway.)
+    const int32_t fe_state = fight_tree::CurrentFrontEnd().state;
+    const bool cutscene = fe_state >= kFirstCutsceneState && fe_state <= kLastCutsceneState;
+    if (movie_skip::PromptShown() || (cutscene && !native::CinemaFrameShown())) {
+      target = std::max(target, base - (pic_y_ + (kSkipTop720 - kBarGap720) * unit_));
+    }
     const float step = pic_h_ * 0.25f * std::max(dt, 0.0f) / kLiftSeconds;  // a 25 %-of-picture move takes kLiftSeconds
     if (lifted_ < target) lifted_ = std::min(target, lifted_ + step);
     else lifted_ = std::max(target, lifted_ - step);
@@ -1092,6 +1144,14 @@ class SubtitleDialog : public rex::ui::ImGuiDialog {
     std::vector<Row> rows;
     for (const Line& l : shown) Wrap(l, pic_w_ * kWidthShare, rows);
     DrawBlock(rows, list, bottom, 1.0f);
+  }
+  // The same with the block's TOP at `top` (it runs down from there).
+  static constexpr float kOptionsTop720 = 14.0f;  // px of a 720-tall picture
+  void DrawLinesFromTop(const std::vector<Line>& shown, ImDrawList* list, float top) {
+    SetScale();
+    std::vector<Row> rows;
+    for (const Line& l : shown) Wrap(l, pic_w_ * kWidthShare, rows);
+    DrawBlock(rows, list, top + BlockHeight(rows), 1.0f);
   }
 
   // One block: the box, then the outline layer, then the letters, all at

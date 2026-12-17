@@ -282,10 +282,67 @@ d = 240 x (A - 16/9) units: 142 at 21:9, 427 at 32:9):
 
 ![The main menu at 32:9 before and after](../images/main-menu-frame-32x9-before-after.jpg)
 
+* **Players' markers.** The "1".."4" marker asks the camera's slot 19
+  (`sub_82381A40`, an outcode of a view-space point: x scaled by camera +40,
+  y by +44, compared with z) whether its player is in view, from its Update
+  (`sub_8226D0B8`, answer stored at marker +28 by `0x8226D120`); the draw
+  (`sub_8226D358`) puts the banner over the head when only the "far" bit may
+  be set, else an arrow at the screen's edge. +40 is the game's 16:9 scale,
+  so a partner in the wide sides got the edge arrow. The function is
+  rewritten in the port (pure maths, same results); asked from the marker's
+  Update it divides +40 by the wide factor (the Hor+ view). Checked at 21:9:
+  player 2 in either side shows the banner over the head.
+* **Movie sides.** Setting `movie_sides` (Options, Display): 0 black bars,
+  1 blurred (the frame zoomed over the picture, blurred and darkened, the
+  default), 2 aurora (each side glows with the colours of the movie's
+  nearest edge at the same height, spreading and fading outward, with faint
+  curtains). Both are one extra draw of the movie quad before the movie
+  (`bink.vert` / `bink.frag`, push constant `screen_size.w` = 1 / 2; the
+  looks live in `movie_sides.glsl`).
+* **3D cutscenes.** With Blurred or Aurora, in-engine cutscenes keep their
+  16:9 framing too: while the front end is in a cutscene / camera-shot
+  state (`Frontend.bfig` node 517 and everything under it, 518..729), the
+  present pass (`present.frag`) covers the sides with the same look, made
+  from the middle 16:9 of the frame, fading in and out over 0.25 s. The view
+  is Hor+, so that middle 16:9 is exactly the original cutscene picture.
+  Checked at 21:9 with the cutscene after Coco's story movie (Wumpa Island):
+  both looks, and the wide picture back once play resumes.
+
+## 4c. The game's own 4:3 mode, switched during play
+
+Aspect Ratio "4:3" turns on the 360 build's 4:3 TV mode (section 4b: the
+flag at xnDisplay +1656 bit 0x40 cleared, the SD 4:3 display shape). The
+visible canvas is then 640 units wide instead of 853.3. Some HUD pieces ask
+for that width only ONCE, when a level's HUD is built:
+
+* the players' corners: the displays' set-up (`sub_82267B18`) stores
+  x = 320 - 0.45 W (left corner helper `sub_82265AE8`; the right one is
+  640 minus that) at +252;
+* the "counter now" prompts (`sub_8225E3E8`), the same helpers;
+* the announcement text (`sub_8225B5E8`): 50 units in from the visible left
+  edge, x = (W - 640) x -0.5 + 50.
+
+A level started at 16:9 and switched to 4:3 kept its corners 96 units too far
+out (the portrait half off the picture). A test that starts in 4:3 looks
+right, which hid it at first. Now the corners and prompts move by -/+0.45 x
+the width's change when it flips during play, and the announcement by
+-0.5 x the change (a shift in the HUD's draw transform). The Options row
+lists the shapes narrowest first (Match Window, 4:3, 16:9, 21:9, 32:9); the
+saved values are unchanged.
+
+**The corner's texts too** (a later playtest: after 4:3 -> 16:9 the mojo
+count stood beside the portrait, not under it). The display's texts on the
+page InGame (multiplier +36, its effect +48, mojo count +84) are placed once
+by the same set-up, into their element POSITION (+92 x, HUD units x the
+constant at 0x8204701C), and nothing moves them later: they now move by the
+corner's shift with it. The count is shown at 0.9 around its centre (a scale
+in its matrix made around the old place): redone around the new place, as
+the set-up does it. Checked by console: a level started in 4:3, switched to
+16:9 and back = the count under the portrait like a level started in either
+shape.
+
 ## 5. Not done
 
-* Players' markers for a partner standing in the wide sides (the game's
-  "off screen" test is its 16:9 view).
 * The emulated picture stays 16:9 (the rows are greyed out without Native
   Only).
 * Windows: untested.

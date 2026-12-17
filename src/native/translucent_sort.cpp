@@ -113,11 +113,14 @@ void DumpList(const uint8_t* base, uint32_t traversal) {
     const uint32_t record = Load32(base, e + kGroupRecord);
     const uint32_t group = record ? Load32(base, record + 4) : 0;
     REXLOG_INFO("TranslucentSort:  {:3} layer {:2} centre ({:.2f} {:.2f} {:.2f}) r {:.2f} "
-                "z {:.2f}..{:.2f} drawable {:08X} group {:08X}",
+                "z {:.2f}..{:.2f} drawable {:08X} group {:08X} b89 {:02X} w92 {:08X} b96 {:02X}",
                 i, Load8(base, e + kLayer), LoadFloat(base, e + 0), LoadFloat(base, e + 4),
                 LoadFloat(base, e + kCentreZ), LoadFloat(base, e + kRadius),
                 LoadFloat(base, e + kBoxMinZ), LoadFloat(base, e + kBoxMaxZ),
-                Load32(base, e + kDrawable), group);
+                Load32(base, e + kDrawable), group,
+                // Draw loop sub_823ACxxx reads: +89 = layer x 1/64 (prepass
+                // when 0 < it < 1), +92 top 2 bits (prepass when 3), +96 flags.
+                Load8(base, e + 89), Load32(base, e + 92), Load8(base, e + 96));
   }
 }
 

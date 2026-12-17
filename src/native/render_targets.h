@@ -78,6 +78,7 @@
 #include <rex/ui/vulkan/mem_alloc.h>
 
 #include "frame.h"
+#include "../players/split_screen.h"
 
 namespace native {
 
@@ -170,6 +171,20 @@ class RenderTargets {
   // the resolve, as the movies' EndFrame does; findings/11.)
   bool CopyToImage(const GuestTexture& resolved, VkImage dest, VkImageLayout dest_layout,
                    uint32_t width, uint32_t height, VkCommandBuffer cmd);
+
+  // SPLIT SCREEN (frame.h ViewCommand, players/split_screen.cpp).
+  // SaveView: copy the whole surface (the finished picture of view `view`)
+  // into our own image for that view.
+  // ComposeViews: the surface holds the LAST of `count` views; put all of
+  // them on it where split_screen::ViewArea says, each as its shape says
+  // (split_screen::ViewShape): a side-by-side half = the MIDDLE half of its
+  // 16:9 picture's width (cropped, not squeezed), a band (top / bottom
+  // halves, three players' wide view) = the middle half of its height, a
+  // quarter = its whole picture at half size. Uncovered parts stay black
+  // (a 4th quarter without a player, three players' centred view's sides:
+  // the present pass may blur over those, native_renderer.cpp).
+  void SaveView(uint32_t surface, int view, VkCommandBuffer cmd);
+  void ComposeViews(uint32_t surface, int count, const split_screen::Layout& layout, VkCommandBuffer cmd);
 
  private:
   struct Image {
@@ -268,6 +283,7 @@ class RenderTargets {
   PFN_vkCmdCopyImage cmd_copy_image_ = nullptr;
   PFN_vkCmdClearDepthStencilImage cmd_clear_depth_stencil_image_ = nullptr;
   PFN_vkCmdResolveImage cmd_resolve_image_ = nullptr;
+  PFN_vkCmdBlitImage cmd_blit_image_ = nullptr;  // split screen's quarters
   PFN_vkFreeDescriptorSets free_descriptor_sets_ = nullptr;
   // Sample counts surfaces may use on this GPU (bit set = VkSampleCountFlagBits).
   VkSampleCountFlags msaa_supported_ = VK_SAMPLE_COUNT_1_BIT;
@@ -281,6 +297,22 @@ class RenderTargets {
   VkPipeline copy_pipeline_single_ = VK_NULL_HANDLE;  // 1x sources (shaders/depth_copy_single.frag)
   VkSampler copy_sampler_ = VK_NULL_HANDLE;
   VkDescriptorPool copy_pool_ = VK_NULL_HANDLE;
+  // SPLIT SCREEN, three players, blurred sides (shaders/split_sides.frag,
+  // ComposeViews): a colour-only 1x pass on a surface, its pipeline, a linear
+  // sampler, and one descriptor set per saved 3rd-view image (made when that
+  // image is; never freed before shutdown: the image only changes with the
+  // picture's size or anti-aliasing, the pool has room for 32).
+  bool CreateSidesPipeline();
+  void DrawBlurredSides(Image& out, Image& view, float row_top, float row_height, float view_left,
+                        float view_right, VkCommandBuffer cmd);
+  VkRenderPass sides_pass_ = VK_NULL_HANDLE;
+  VkDescriptorSetLayout sides_set_layout_ = VK_NULL_HANDLE;
+  VkPipelineLayout sides_layout_ = VK_NULL_HANDLE;
+  VkPipeline sides_pipeline_ = VK_NULL_HANDLE;
+  VkSampler sides_sampler_ = VK_NULL_HANDLE;
+  VkDescriptorPool sides_pool_ = VK_NULL_HANDLE;
+  VkDescriptorSet sides_set_ = VK_NULL_HANDLE;
+  VkImageView sides_set_view_ = VK_NULL_HANDLE;  // the view image sides_set_ binds
 
   std::unordered_map<uint32_t, Image> surfaces_;  // key: guest D3D surface object
   std::unordered_map<uint32_t, Image> textures_;  // key: physical address of the texture
@@ -297,6 +329,11 @@ class RenderTargets {
   Buffer staging_;
   std::vector<Buffer> buffer_graveyard_;
   Image scratch_depth_[4];  // by SampleIndex
+  // Split screen: views 0-2 saved (SaveView); the last view's copy while
+  // composing goes in the slot after the saved ones.
+  Image views_[4];
+  // Makes views_[i] match `like` (size, format, samples), new if not.
+  Image* EnsureView(int i, const Image& like, VkCommandBuffer cmd);
   std::vector<Framebuffer> framebuffers_;
   // Replaced images and framebuffers, destroyed once the GPU is done.
   std::vector<Image> image_graveyard_;

@@ -483,3 +483,31 @@ stops the small fall, the corner slopes away, and a 180 fps step of gravity
 adds little). Running down the 0.25 stairs is a real 50 ms drop per step
 (the original's is one 33 ms frame, heard once there too). The ground grace
 (40 ms) hides what's left, so it stays on.
+
+## 13. Wall climbing above ~250 fps: a fixed minimum step
+
+A playtest: on a climbing wall, pushing forward barely moved Crash (jumping
+up the wall still worked). It happened in single view, where the frame rate
+runs into the hundreds; in split screen (~200 fps) it climbed normally.
+
+**Measured** on the desert wall of a test save (Crash on foot, jump onto the
+wall, hold forward, the debug console reading the physics position):
+5.0 units/s at 30, 120 and 240 fps; 0.1-0.2 units/s at 500 fps and uncapped.
+The climb behaviour asked for the same speed at every rate (its velocity
+smoother `+0x1C` at 5 units/s), and the physics' transform handler
+`sub_8217E850` got the SAME requested position frame after frame; only the
+odd slower frame (dt 0.0025-0.003 s instead of 0.002) moved him, by ~0.012.
+
+**Cause.** `CControllerWallClimbBehaviour` (vtable 0x8202A684), Update slot 4
+`sub_821160C8` (f1 = frame time): the step is the smoothed speed times the
+frame time, plus (while touching the wall) a pull of 0.3 x the wall offset
+(`+0x58..+0x60`); a VERTICAL step under 0.01 units is dropped
+(`0x82116438`: `fcmpu f4, f13`, f4 = |step y|, f13 = 0.01 from 0x8202833C).
+At 30 fps that's a dead zone of 0.3 units/s; at 500 fps a full-speed climb
+is exactly 0.01 a frame.
+
+**Fix** (`ground_physics.cpp`, setting `climb_speed_fix`, on): the Update is
+wrapped to note its frame time; a mid-function hook at `0x82116438` scales
+the 0.01 by (frame time x 30) below 1/30 s, the same 0.3 units/s dead zone at
+any frame rate. f13 is read only by that compare (overwritten at
+`0x82116454`).

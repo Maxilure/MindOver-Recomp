@@ -42,26 +42,26 @@ msgctxt "fps counter"
 msgid "SWAP {0}"
 msgstr ""
 
-#: src/achievements/achievements.cpp:796
+#: src/achievements/achievements.cpp:952
 msgid "Achievement Unlocked"
 msgstr ""
 
-#: src/achievements/achievements_screen.cpp:34 src/options/options_menu.cpp:1144 src/options/options_menu.cpp:3015 src/options/options_settings.cpp:1598
+#: src/achievements/achievements_screen.cpp:34 src/options/options_menu.cpp:1149 src/options/options_menu.cpp:3029 src/options/options_settings.cpp:1757
 msgid "Achievements"
 msgstr ""
 
 #. The online lobby's left panel heading.
-#: src/achievements/achievements_screen.cpp:45 src/options/options_menu.cpp:2194 launcher/settings_page.cpp:496
+#: src/achievements/achievements_screen.cpp:45 src/options/options_menu.cpp:2199 launcher/settings_page.cpp:496
 msgid "Players"
 msgstr ""
 
 #. {0} = the key that shows the HUD again ("F2").
-#: src/ui/hud_hide.cpp:81 src/ui/hud_hide.cpp:83
+#: src/ui/hud_hide.cpp:86 src/ui/hud_hide.cpp:88
 msgid "HUD Hidden"
 msgstr ""
 
 #. {0} = the key that shows the HUD again ("F2").
-#: src/ui/hud_hide.cpp:81
+#: src/ui/hud_hide.cpp:86
 msgid "Press {0} to show it again"
 msgstr ""
 
@@ -78,18 +78,23 @@ msgid "Are you sure you want to quit the game?"
 msgstr ""
 
 #. a tutorial's extra line: {0} = the Spin key / LB button's picture.
-#: src/input/prompt_icons.cpp:2416
+#: src/input/prompt_icons.cpp:2427
 msgid "Or press {0}"
 msgstr ""
 
 #. a tutorial's 2nd line (capitals like the game's tutorials): {0} = the Spin key / LB button's picture.
-#: src/input/prompt_icons.cpp:2421
+#: src/input/prompt_icons.cpp:2432
 msgid "OR Hold {0}"
 msgstr ""
 
 #. a tutorial's 2nd line (capitals like the game's tutorials): {0} = the game's own line with the Spin key's picture.
-#: src/input/prompt_icons.cpp:2427
+#: src/input/prompt_icons.cpp:2438
 msgid "OR {0}"
+msgstr ""
+
+#. the side prompt in co-op, one line per player: {0} = the player's number, {1} = the game's prompt in their buttons.
+#: src/input/prompt_icons.cpp:2608
+msgid "P{0}: {1}"
 msgstr ""
 
 #: src/input/title_any_button.cpp:46
@@ -103,8 +108,13 @@ msgid ""
 "The game files in the \"game\" folder may be missing or damaged. Open Mind over Recomp (the installer) and update or repair the game, then start it again."
 msgstr ""
 
-#: src/subtitles/subtitles.cpp:886
+#: src/subtitles/subtitles.cpp:905
 msgid "This is how the subtitles look."
+msgstr ""
+
+#. in front of a warning under an option's description (Options screen).
+#: src/subtitles/subtitles.cpp:917
+msgid "Note"
 msgstr ""
 
 #: src/saves/save_library.cpp:775
@@ -143,7 +153,7 @@ msgid "Saving..."
 msgstr ""
 
 #. Online lobby, a session rule: players' attacks hurt each other.
-#: src/net/lobby.cpp:420 src/options/options_settings.cpp:1171
+#: src/net/lobby.cpp:420 src/options/options_settings.cpp:1212
 msgid "Friendly Fire"
 msgstr ""
 
@@ -235,7 +245,7 @@ msgid "New Game: {0}, {1}"
 msgstr ""
 
 #. The online lobby, under the game's name, before the host has answered.
-#: src/net/online_menu.cpp:506 src/options/options_menu.cpp:2180
+#: src/net/online_menu.cpp:506 src/options/options_menu.cpp:2185
 msgid "Connecting..."
 msgstr ""
 
@@ -260,56 +270,56 @@ msgstr ""
 msgid "Couldn't reach the host. Check the address."
 msgstr ""
 
-#: src/net/session_sync.cpp:1118
+#: src/net/session_sync.cpp:1114
 msgid "Exit on Hold"
 msgstr ""
 
-#: src/net/state_sync.cpp:433
+#: src/net/state_sync.cpp:477
 msgid "Player {0}"
 msgstr ""
 
-#: src/net/state_sync.cpp:440 src/cheats/cheats.cpp:255
+#: src/net/state_sync.cpp:484 src/cheats/cheats.cpp:261
 msgid "Cheats Enabled"
 msgstr ""
 
-#: src/net/state_sync.cpp:440
+#: src/net/state_sync.cpp:484
 msgid "A player used a cheat: no achievements this session"
 msgstr ""
 
-#: src/net/state_sync.cpp:492
+#: src/net/state_sync.cpp:536
 msgid "The session is full."
 msgstr ""
 
-#: src/net/state_sync.cpp:494
+#: src/net/state_sync.cpp:538
 msgid "The host plays version {0}, you have {1}. Both need the same version."
 msgstr ""
 
-#: src/net/state_sync.cpp:495
+#: src/net/state_sync.cpp:539
 msgid "The host's build talks differently. Update both games to the same build."
 msgstr ""
 
-#: src/net/state_sync.cpp:496
+#: src/net/state_sync.cpp:540
 msgid "The host's game disc is different from yours (another region or revision)."
 msgstr ""
 
 #. Online: the host removed this player from the session (lobby or game).
-#: src/net/state_sync.cpp:498
+#: src/net/state_sync.cpp:542
 msgid "The host removed you from the session."
 msgstr ""
 
-#: src/net/state_sync.cpp:500
+#: src/net/state_sync.cpp:544
 msgid "The host turned the connection down."
 msgstr ""
 
-#: src/cheats/cheats.cpp:255
+#: src/cheats/cheats.cpp:261
 msgid "No achievements until a save is loaded"
 msgstr ""
 
-#: src/cheats/cheats.cpp:858
+#: src/cheats/cheats.cpp:883
 msgid "Save Made With Cheats"
 msgstr ""
 
-#: src/cheats/cheats.cpp:858
+#: src/cheats/cheats.cpp:883
 msgid "No achievements while playing this save"
 msgstr ""
 
@@ -463,7 +473,7 @@ msgstr ""
 msgid "Crash"
 msgstr ""
 
-#: src/players/outfit_picker.cpp:1106 src/options/options_menu.cpp:1443 src/options/options_menu.cpp:1457 src/options/options_menu.cpp:2126 src/options/options_menu.cpp:3368 launcher/installer.cpp:806 launcher/installer.cpp:913 launcher/installer.cpp:977
+#: src/players/outfit_picker.cpp:1106 src/options/options_menu.cpp:1448 src/options/options_menu.cpp:1462 src/options/options_menu.cpp:2131 src/options/options_menu.cpp:3382 launcher/installer.cpp:806 launcher/installer.cpp:913 launcher/installer.cpp:977
 msgid "Back"
 msgstr ""
 
@@ -552,1834 +562,1766 @@ msgstr ""
 msgid "Drop Out"
 msgstr ""
 
-#: src/options/options_menu.cpp:918 src/options/options_menu.cpp:969
+#: src/options/options_menu.cpp:923 src/options/options_menu.cpp:974
 msgid "Press a Key"
 msgstr ""
 
 #. {0} = the move's name ("Jump"), {1} = the Esc key's picture, {2} = the B button's picture.
-#: src/options/options_menu.cpp:979
+#: src/options/options_menu.cpp:984
 msgid "Press the new second key or mouse button for {0}. {1} or {2}: cancel."
 msgstr ""
 
-#: src/options/options_menu.cpp:980
+#: src/options/options_menu.cpp:985
 msgid "Press the new key or mouse button for {0}. {1} or {2}: cancel."
 msgstr ""
 
-#: src/options/options_menu.cpp:997
+#: src/options/options_menu.cpp:1002
 msgid "Second Key"
 msgstr ""
 
-#: src/options/options_menu.cpp:1003
+#: src/options/options_menu.cpp:1008
 msgid "Remove Key"
 msgstr ""
 
-#: src/options/options_menu.cpp:1177
+#: src/options/options_menu.cpp:1182
 msgid "Locked"
 msgstr ""
 
-#: src/options/options_menu.cpp:1442
+#: src/options/options_menu.cpp:1447
 msgid "Confirm"
 msgstr ""
 
-#: src/options/options_menu.cpp:1446
+#: src/options/options_menu.cpp:1451
 msgid "Swap"
 msgstr ""
 
-#: src/options/options_menu.cpp:1446
+#: src/options/options_menu.cpp:1451
 msgid "Move Here"
 msgstr ""
 
-#: src/options/options_menu.cpp:1448 src/options/options_menu.cpp:2126 launcher/installer.cpp:1681 launcher/setup.cpp:2145
+#: src/options/options_menu.cpp:1453 src/options/options_menu.cpp:2131 launcher/installer.cpp:1681 launcher/setup.cpp:2145
 msgid "Cancel"
 msgstr ""
 
-#: src/options/options_menu.cpp:1451
+#: src/options/options_menu.cpp:1456
 msgid "Buttons"
 msgstr ""
 
-#: src/options/options_menu.cpp:1454
+#: src/options/options_menu.cpp:1459
 msgid "Move"
 msgstr ""
 
-#: src/options/options_menu.cpp:1455
+#: src/options/options_menu.cpp:1460
 msgid "Remove"
 msgstr ""
 
-#: src/options/options_menu.cpp:1583
+#: src/options/options_menu.cpp:1588
 msgid "No room for this player"
 msgstr ""
 
-#: src/options/options_menu.cpp:1587 src/options/options_menu.cpp:1595
+#: src/options/options_menu.cpp:1592 src/options/options_menu.cpp:1600
 msgid "Keyboard and Mouse"
 msgstr ""
 
 #. {0} = a player's number (1-4).
-#: src/options/options_menu.cpp:1592
+#: src/options/options_menu.cpp:1597
 msgid "Moving to Player {0}"
 msgstr ""
 
 #. {0} = a player's number (1-4).
-#: src/options/options_menu.cpp:1592
+#: src/options/options_menu.cpp:1597
 msgid "Pick a player"
 msgstr ""
 
-#: src/options/options_menu.cpp:1597
+#: src/options/options_menu.cpp:1602
 msgid "Press any button to join"
 msgstr ""
 
 #. The online lobby's prompt: the host switches the selected rule on / off.
-#: src/options/options_menu.cpp:2055
+#: src/options/options_menu.cpp:2060
 msgid "Change"
 msgstr ""
 
 #. The online lobby's prompt: the host starts the game for everyone.
-#: src/options/options_menu.cpp:2060
+#: src/options/options_menu.cpp:2065
 msgid "Start"
 msgstr ""
 
 #. The online lobby: Start can't be used yet. {0} = how many players aren't Ready.
-#: src/options/options_menu.cpp:2062
+#: src/options/options_menu.cpp:2067
 msgid "({0} not ready)"
 msgstr ""
 
 #. The online lobby's prompt: the host removes the selected player.
-#: src/options/options_menu.cpp:2065
+#: src/options/options_menu.cpp:2070
 msgid "Kick"
 msgstr ""
 
 #. The online lobby's prompts: a guest says it's ready to play / takes it back.
-#: src/options/options_menu.cpp:2069
+#: src/options/options_menu.cpp:2074
 msgid "Not Ready"
 msgstr ""
 
 #. The online lobby's prompts: a guest says it's ready to play / takes it back.
-#: src/options/options_menu.cpp:2069
+#: src/options/options_menu.cpp:2074
 msgid "Ready"
 msgstr ""
 
 #. The online lobby's prompt: leave (a host: closes the session).
-#: src/options/options_menu.cpp:2072
+#: src/options/options_menu.cpp:2077
 msgid "Leave"
 msgstr ""
 
-#: src/options/options_menu.cpp:2121
+#: src/options/options_menu.cpp:2126
 msgid "Waiting for the host..."
 msgstr ""
 
 #. The online lobby, under the game's name: the port others join on. {0} = port number.
-#: src/options/options_menu.cpp:2177
+#: src/options/options_menu.cpp:2182
 msgid "Hosting on port {0}"
 msgstr ""
 
 #. The online lobby, on a guest's screen while the host plays: joining a running game isn't possible yet.
-#: src/options/options_menu.cpp:2183
+#: src/options/options_menu.cpp:2188
 msgid "The host is playing: you join when they come back to the lobby."
 msgstr ""
 
 #. The online lobby, under the game's name, on a guest's screen. {0} = the host's name.
-#: src/options/options_menu.cpp:2186
+#: src/options/options_menu.cpp:2191
 msgid "{0}'s game"
 msgstr ""
 
 #. The online lobby: how many players are in. {0} = 1-4.
-#: src/options/options_menu.cpp:2202
+#: src/options/options_menu.cpp:2207
 msgid "{0} of 4"
 msgstr ""
 
 #. The online lobby's right panel heading: the session's rules.
-#: src/options/options_menu.cpp:2205
+#: src/options/options_menu.cpp:2210
 msgid "Rules"
 msgstr ""
 
 #. The online lobby, beside "Rules": only the host changes them.
-#: src/options/options_menu.cpp:2208
+#: src/options/options_menu.cpp:2213
 msgid "host's choice"
 msgstr ""
 
 #. The online lobby, beside "Rules": only the host changes them.
-#: src/options/options_menu.cpp:2208
+#: src/options/options_menu.cpp:2213
 msgid "set by the host"
 msgstr ""
 
 #. The online lobby: an empty player row.
-#: src/options/options_menu.cpp:2233
+#: src/options/options_menu.cpp:2238
 msgid "Waiting for a player..."
 msgstr ""
 
 #. The online lobby: this PC's own row.
-#: src/options/options_menu.cpp:2248
+#: src/options/options_menu.cpp:2253
 msgid "You"
 msgstr ""
 
-#: src/options/options_menu.cpp:2251
+#: src/options/options_menu.cpp:2256
 msgid "{0} ms"
 msgstr ""
 
 #. The online lobby: the host's row tag (capitals).
 #. The online lobby: a player who is playing a level right now (capitals).
-#: src/options/options_menu.cpp:2262
+#: src/options/options_menu.cpp:2267
 msgid "IN GAME"
 msgstr ""
 
-#: src/options/options_menu.cpp:2263
+#: src/options/options_menu.cpp:2268
 msgid "HOST"
 msgstr ""
 
 #. The online lobby: a guest's state, seen by everyone (capitals).
-#: src/options/options_menu.cpp:2265
+#: src/options/options_menu.cpp:2270
 msgid "READY"
 msgstr ""
 
-#: src/options/options_menu.cpp:2266
+#: src/options/options_menu.cpp:2271
 msgid "NOT READY"
 msgstr ""
 
 #. The online lobby: a rule's value.
-#: src/options/options_menu.cpp:2288 src/options/options_settings.cpp:335 src/options/options_settings.cpp:420 src/options/options_settings.cpp:647 src/options/options_settings.cpp:876 src/options/options_settings.cpp:1171 src/options/options_settings.cpp:1182 src/options/options_settings.cpp:1339 src/options/options_settings.cpp:1344 src/options/options_settings.cpp:1419 src/options/options_settings.cpp:1451 src/options/options_settings.cpp:1477 src/options/options_settings.cpp:1536 src/options/options_settings.cpp:1546
+#: src/options/options_menu.cpp:2293 src/options/options_settings.cpp:347 src/options/options_settings.cpp:432 src/options/options_settings.cpp:685 src/options/options_settings.cpp:914 src/options/options_settings.cpp:1212 src/options/options_settings.cpp:1223 src/options/options_settings.cpp:1252 src/options/options_settings.cpp:1467 src/options/options_settings.cpp:1472 src/options/options_settings.cpp:1566 src/options/options_settings.cpp:1598 src/options/options_settings.cpp:1624 src/options/options_settings.cpp:1683 src/options/options_settings.cpp:1693
 msgid "On"
 msgstr ""
 
 #. The online lobby: a rule's value.
-#: src/options/options_menu.cpp:2288 src/options/options_settings.cpp:335 src/options/options_settings.cpp:355 src/options/options_settings.cpp:420 src/options/options_settings.cpp:626 src/options/options_settings.cpp:694 src/options/options_settings.cpp:876 src/options/options_settings.cpp:1056 src/options/options_settings.cpp:1083 src/options/options_settings.cpp:1171 src/options/options_settings.cpp:1182 src/options/options_settings.cpp:1339 src/options/options_settings.cpp:1344 src/options/options_settings.cpp:1371 src/options/options_settings.cpp:1419 src/options/options_settings.cpp:1436 src/options/options_settings.cpp:1451 src/options/options_settings.cpp:1477 src/options/options_settings.cpp:1536 src/options/options_settings.cpp:1546
+#: src/options/options_menu.cpp:2293 src/options/options_settings.cpp:347 src/options/options_settings.cpp:367 src/options/options_settings.cpp:432 src/options/options_settings.cpp:664 src/options/options_settings.cpp:732 src/options/options_settings.cpp:914 src/options/options_settings.cpp:1094 src/options/options_settings.cpp:1121 src/options/options_settings.cpp:1212 src/options/options_settings.cpp:1223 src/options/options_settings.cpp:1252 src/options/options_settings.cpp:1467 src/options/options_settings.cpp:1472 src/options/options_settings.cpp:1518 src/options/options_settings.cpp:1566 src/options/options_settings.cpp:1583 src/options/options_settings.cpp:1598 src/options/options_settings.cpp:1624 src/options/options_settings.cpp:1683 src/options/options_settings.cpp:1693
 msgid "Off"
 msgstr ""
 
 #. The online lobby: the host's question before removing a player. {0} = the player's name.
-#: src/options/options_menu.cpp:2348
+#: src/options/options_menu.cpp:2353
 msgid "Kick {0}? They can't come back to this session."
 msgstr ""
 
-#: src/options/options_menu.cpp:2597
+#: src/options/options_menu.cpp:2602
 msgid "Not changed."
 msgstr ""
 
 #. {0} = a key's name ("Enter"), {1} = a menu move's name ("Menu: Confirm").
-#: src/options/options_menu.cpp:2604
+#: src/options/options_menu.cpp:2609
 msgid "{0} is the menus' {1}: pick another key."
 msgstr ""
 
-#: src/options/options_menu.cpp:2616
+#: src/options/options_menu.cpp:2621
 msgid "{0} was {1}'s key: it's {2}'s now."
 msgstr ""
 
-#: src/options/options_menu.cpp:2637
+#: src/options/options_menu.cpp:2642
 msgid "No key to remove."
 msgstr ""
 
 #. {0} = a key's name.
-#: src/options/options_menu.cpp:2645
+#: src/options/options_menu.cpp:2650
 msgid "{0} removed."
 msgstr ""
 
-#. {0} = a controller button's picture, {1} = a key's picture ("[LB] or [Q]").
-#: src/options/options_settings.cpp:178
-msgid "{0} or {1}"
-msgstr ""
-
-#: src/options/options_settings.cpp:183
+#: src/options/options_settings.cpp:195
 msgid "Frame-rate Cap"
 msgstr ""
 
-#: src/options/options_settings.cpp:187
+#: src/options/options_settings.cpp:199
 msgid "30 (original)"
 msgstr ""
 
-#: src/options/options_settings.cpp:187 launcher/settings_page.cpp:348 launcher/settings_page.cpp:356
+#: src/options/options_settings.cpp:199 launcher/settings_page.cpp:348 launcher/settings_page.cpp:356
 msgid "Unlimited"
 msgstr ""
 
-#: src/options/options_settings.cpp:200
-msgid "The most frames a second the game draws. The original runs at 30."
+#: src/options/options_settings.cpp:212
+msgid "The original runs at 30."
 msgstr ""
 
-#: src/options/options_settings.cpp:205
+#: src/options/options_settings.cpp:217
 msgid "Above 60, jumps and timings may feel different."
 msgstr ""
 
-#: src/options/options_settings.cpp:218 launcher/settings_page.cpp:393
+#: src/options/options_settings.cpp:230 launcher/settings_page.cpp:393
 msgid "Renderer"
 msgstr ""
 
-#: src/options/options_settings.cpp:227 src/options/options_settings.cpp:229
+#: src/options/options_settings.cpp:239 src/options/options_settings.cpp:241
 msgid "Native Only"
 msgstr ""
 
-#: src/options/options_settings.cpp:228 src/options/options_settings.cpp:229
+#: src/options/options_settings.cpp:240 src/options/options_settings.cpp:241
 msgid "Emulated"
 msgstr ""
 
-#: src/options/options_settings.cpp:229
+#: src/options/options_settings.cpp:241
 msgid "Emulated Only"
 msgstr ""
 
-#: src/options/options_settings.cpp:229
+#: src/options/options_settings.cpp:241
 msgid "Native"
 msgstr ""
 
-#: src/options/options_settings.cpp:249
+#: src/options/options_settings.cpp:261
 msgid "The port reads the game's graphics commands itself this session (a launch setting): only its own renderer can show the picture."
 msgstr ""
 
-#: src/options/options_settings.cpp:256
-msgid "The Xbox 360's graphics chip, imitated step by step: looks like the original."
+#: src/options/options_settings.cpp:268
+msgid "Imitates the Xbox 360's graphics chip. The heaviest."
 msgstr ""
 
-#: src/options/options_settings.cpp:260
+#: src/options/options_settings.cpp:272
 msgid "Only the imitated Xbox 360 graphics chip: the port's own renderer stays off, and the {0} Tools menu doesn't switch."
 msgstr ""
 
-#: src/options/options_settings.cpp:264
+#: src/options/options_settings.cpp:276
 msgid "The Xbox 360's graphics chip, imitated step by step: looks like the original. The {0} Tools menu switches to the port's renderer."
 msgstr ""
 
-#: src/options/options_settings.cpp:268
+#: src/options/options_settings.cpp:280
 msgid "The port's own renderer, made for PC. The imitation keeps drawing behind it: the {0} Tools menu switches back at once."
 msgstr ""
 
-#: src/options/options_settings.cpp:270
-msgid "The port's own renderer alone: the lightest on your PC."
+#: src/options/options_settings.cpp:282
+msgid "The port's own renderer. The lightest."
 msgstr ""
 
-#: src/options/options_settings.cpp:276
+#: src/options/options_settings.cpp:288
 msgid "Still being finished: an effect may look wrong."
 msgstr ""
 
-#: src/options/options_settings.cpp:287
+#: src/options/options_settings.cpp:299
 msgid "Dual Mode"
 msgstr ""
 
-#: src/options/options_settings.cpp:309
+#: src/options/options_settings.cpp:321
 msgid "Brightness"
 msgstr ""
 
-#: src/options/options_settings.cpp:314
+#: src/options/options_settings.cpp:326
 msgid "0 (original)"
 msgstr ""
 
-#: src/options/options_settings.cpp:326
-msgid "Raise it until the darkest squares above can just be told apart."
+#: src/options/options_settings.cpp:338
+msgid "Raise it until the darkest squares can just be told apart."
 msgstr ""
 
-#: src/options/options_settings.cpp:335
+#: src/options/options_settings.cpp:347
 msgid "V-sync"
 msgstr ""
 
-#: src/options/options_settings.cpp:336
+#: src/options/options_settings.cpp:348
 msgid "Matches your monitor: whole pictures only, no tearing, and the game runs at most at its refresh rate."
 msgstr ""
 
-#: src/options/options_settings.cpp:338
+#: src/options/options_settings.cpp:350
 msgid "Pictures show the moment they're ready: the least delay, but the picture can tear."
 msgstr ""
 
-#: src/options/options_settings.cpp:353
+#: src/options/options_settings.cpp:365
 msgid "FPS Counter"
 msgstr ""
 
-#: src/options/options_settings.cpp:355
+#: src/options/options_settings.cpp:367
 msgid "Simple"
 msgstr ""
 
-#: src/options/options_settings.cpp:355
+#: src/options/options_settings.cpp:367
 msgid "Average"
 msgstr ""
 
-#: src/options/options_settings.cpp:355
+#: src/options/options_settings.cpp:367
 msgid "Detailed"
 msgstr ""
 
-#: src/options/options_settings.cpp:361
-msgid "No frame-rate counter."
-msgstr ""
-
-#: src/options/options_settings.cpp:362
-msgid "The frame rate, in a corner of the screen (FPS Position)."
-msgstr ""
-
-#: src/options/options_settings.cpp:363
-msgid "The frame rate, its average and its slowest 1 % (the 1% low)."
-msgstr ""
-
-#: src/options/options_settings.cpp:364
-msgid "Also how long a frame takes, and how much of it the game works or waits."
-msgstr ""
-
-#: src/options/options_settings.cpp:372
-msgid "FPS Position"
-msgstr ""
-
 #: src/options/options_settings.cpp:374
-msgid "Top Left"
-msgstr ""
-
-#: src/options/options_settings.cpp:374
-msgid "Top Centre"
-msgstr ""
-
-#: src/options/options_settings.cpp:374
-msgid "Top Right"
-msgstr ""
-
-#: src/options/options_settings.cpp:374
-msgid "Bottom Left"
+msgid "Frames per second."
 msgstr ""
 
 #: src/options/options_settings.cpp:375
+msgid "Also the average and the slowest 1 %."
+msgstr ""
+
+#: src/options/options_settings.cpp:376
+msgid "Also how long a frame takes, and where the time goes."
+msgstr ""
+
+#: src/options/options_settings.cpp:384
+msgid "FPS Position"
+msgstr ""
+
+#: src/options/options_settings.cpp:386
+msgid "Top Left"
+msgstr ""
+
+#: src/options/options_settings.cpp:386
+msgid "Top Centre"
+msgstr ""
+
+#: src/options/options_settings.cpp:386
+msgid "Top Right"
+msgstr ""
+
+#: src/options/options_settings.cpp:386
+msgid "Bottom Left"
+msgstr ""
+
+#: src/options/options_settings.cpp:387
 msgid "Bottom Right"
 msgstr ""
 
-#: src/options/options_settings.cpp:382
-msgid "Where the frame-rate counter sits on the screen."
-msgstr ""
-
-#: src/options/options_settings.cpp:393
+#: src/options/options_settings.cpp:405
 msgid "HUD Size"
 msgstr ""
 
-#: src/options/options_settings.cpp:413
-msgid "The original size."
-msgstr ""
-
-#: src/options/options_settings.cpp:414
-msgid "The portraits, bars, counters and combo meters drawn smaller, each toward its own corner of the screen."
-msgstr ""
-
-#: src/options/options_settings.cpp:420
-msgid "Smaller for 3-4 Players"
-msgstr ""
-
-#: src/options/options_settings.cpp:421
-msgid "With a third or fourth player in the game, the HUD is at most 80% so four corners fit. A HUD Size of 80% or less stays as it is."
-msgstr ""
-
-#: src/options/options_settings.cpp:422
-msgid "The HUD keeps the HUD Size above with any number of players."
+#: src/options/options_settings.cpp:426
+msgid "Each piece shrinks toward its own corner."
 msgstr ""
 
 #: src/options/options_settings.cpp:432
-msgid "Window Mode"
+msgid "Smaller for 3-4 Players"
 msgstr ""
 
-#: src/options/options_settings.cpp:434 launcher/settings_page.cpp:450
-msgid "Windowed"
-msgstr ""
-
-#: src/options/options_settings.cpp:434 launcher/settings_page.cpp:450
-msgid "Fullscreen"
+#: src/options/options_settings.cpp:433
+msgid "With 3-4 players the HUD is at most 80% so four corners fit."
 msgstr ""
 
 #: src/options/options_settings.cpp:434
-msgid "Borderless Window"
+msgid "The HUD keeps its size with any number of players."
 msgstr ""
 
 #: src/options/options_settings.cpp:444
-msgid "Plays in a window you can move and resize."
+msgid "Window Mode"
 msgstr ""
 
-#: src/options/options_settings.cpp:445
-msgid "Fills the whole monitor (the one picked under Monitor)."
+#: src/options/options_settings.cpp:446 launcher/settings_page.cpp:450
+msgid "Windowed"
+msgstr ""
+
+#: src/options/options_settings.cpp:446 launcher/settings_page.cpp:450
+msgid "Fullscreen"
 msgstr ""
 
 #: src/options/options_settings.cpp:446
-msgid "Fills the whole monitor as an ordinary window without a border. The system treats it like any other window: switching to other programs and overlays work as in Windowed."
+msgid "Borderless Window"
 msgstr ""
 
-#: src/options/options_settings.cpp:460 src/options/options_settings.cpp:467 launcher/settings_page.cpp:466 launcher/settings_page.cpp:473
+#: src/options/options_settings.cpp:458
+msgid "A window without a border that fills the monitor. Switching programs and overlays work as in a window."
+msgstr ""
+
+#: src/options/options_settings.cpp:472 src/options/options_settings.cpp:479 launcher/settings_page.cpp:466 launcher/settings_page.cpp:473
 msgid "Monitor"
 msgstr ""
 
-#: src/options/options_settings.cpp:471 src/options/options_settings.cpp:840 src/options/options_settings.cpp:1011 launcher/settings_page.cpp:468
+#: src/options/options_settings.cpp:483 src/options/options_settings.cpp:878 src/options/options_settings.cpp:1049 launcher/settings_page.cpp:468
 msgid "Automatic"
 msgstr ""
 
 #. {0} = the monitor's number.
-#: src/options/options_settings.cpp:479
+#: src/options/options_settings.cpp:491
 msgid "{0}: Not Connected"
 msgstr ""
 
-#: src/options/options_settings.cpp:489
-msgid "Fullscreen fills the monitor the game is on."
-msgstr ""
-
-#: src/options/options_settings.cpp:491
-msgid "This monitor isn't connected: fullscreen fills the one the game is on."
-msgstr ""
-
-#: src/options/options_settings.cpp:493
-msgid "Fullscreen fills this monitor."
-msgstr ""
-
-#: src/options/options_settings.cpp:523
-msgid "Needs the port's renderer: set Renderer to Native on the Graphics tab."
+#: src/options/options_settings.cpp:503
+msgid "Not connected: the game stays on its current monitor."
 msgstr ""
 
 #: src/options/options_settings.cpp:535
-msgid "Needs Renderer: Native Only on the Graphics tab."
-msgstr ""
-
-#: src/options/options_settings.cpp:542
-msgid "Aspect Ratio"
-msgstr ""
-
-#: src/options/options_settings.cpp:543
-msgid "Match Window"
-msgstr ""
-
-#: src/options/options_settings.cpp:543
-msgid "16:9 (original)"
-msgstr ""
-
-#: src/options/options_settings.cpp:543
-msgid "21:9"
-msgstr ""
-
-#: src/options/options_settings.cpp:543
-msgid "32:9"
-msgstr ""
-
-#: src/options/options_settings.cpp:544
-msgid "The picture takes the window's shape: a wider window shows more of the world at the sides. Nothing is stretched."
-msgstr ""
-
-#: src/options/options_settings.cpp:545
-msgid "The game's own picture shape. A wider window gets black bars at the sides."
-msgstr ""
-
-#: src/options/options_settings.cpp:546
-msgid "Ultrawide: more of the world at the sides. Nothing is stretched."
+msgid "Needs the port's renderer: set Renderer to Native on the Graphics tab."
 msgstr ""
 
 #: src/options/options_settings.cpp:547
-msgid "Super ultrawide, like two screens side by side: much more of the world at the sides."
+msgid "Needs Renderer: Native Only on the Graphics tab."
 msgstr ""
 
-#: src/options/options_settings.cpp:553
-msgid "Widescreen HUD"
+#: src/options/options_settings.cpp:559
+msgid "Aspect Ratio"
 msgstr ""
 
-#: src/options/options_settings.cpp:553
-msgid "In Place"
+#: src/options/options_settings.cpp:560
+msgid "Match Window"
 msgstr ""
 
-#: src/options/options_settings.cpp:553
-msgid "Screen Edges"
+#: src/options/options_settings.cpp:560
+msgid "4:3"
 msgstr ""
 
-#: src/options/options_settings.cpp:554
-msgid "In a wide picture, the HUD stays where the 16:9 game has it."
+#: src/options/options_settings.cpp:560
+msgid "16:9 (original)"
 msgstr ""
 
-#: src/options/options_settings.cpp:555
-msgid "In a wide picture, the HUD's corner pieces move out to the corners of the screen."
+#: src/options/options_settings.cpp:560
+msgid "21:9"
+msgstr ""
+
+#: src/options/options_settings.cpp:560
+msgid "32:9"
+msgstr ""
+
+#: src/options/options_settings.cpp:561
+msgid "A wider window shows more of the world. Nothing is stretched."
 msgstr ""
 
 #: src/options/options_settings.cpp:562
-msgid "Motion Blur"
-msgstr ""
-
-#: src/options/options_settings.cpp:562 src/options/options_settings.cpp:647 src/options/options_settings.cpp:682
-msgid "Off (original)"
-msgstr ""
-
-#: src/options/options_settings.cpp:562 src/options/options_settings.cpp:682 src/options/options_settings.cpp:1083 src/options/options_settings.cpp:1436
-msgid "Low"
-msgstr ""
-
-#: src/options/options_settings.cpp:562 src/options/options_settings.cpp:682 src/options/options_settings.cpp:1436 src/options/options_settings.cpp:1492
-msgid "Medium"
-msgstr ""
-
-#: src/options/options_settings.cpp:562 src/options/options_settings.cpp:682 src/options/options_settings.cpp:1083
-msgid "High"
+msgid "The game's own mode for old 4:3 TVs."
 msgstr ""
 
 #: src/options/options_settings.cpp:563
-msgid "No motion blur, like the original game."
+msgid "The original shape. Wider windows get black bars."
 msgstr ""
 
 #: src/options/options_settings.cpp:564
-msgid "A light smear of the scenery when the camera moves. The players stay sharp."
+msgid "More of the world at the sides. Nothing is stretched."
 msgstr ""
 
 #: src/options/options_settings.cpp:565
-msgid "The scenery smears more when the camera moves. The players stay sharp."
+msgid "Much more of the world at the sides."
 msgstr ""
 
-#: src/options/options_settings.cpp:566
-msgid "A strong smear, as long as one frame of the original game's movement."
+#: src/options/options_settings.cpp:579
+msgid "Widescreen HUD"
 msgstr ""
 
-#: src/options/options_settings.cpp:585
-msgid "Resolution"
+#: src/options/options_settings.cpp:579
+msgid "In Place"
+msgstr ""
+
+#: src/options/options_settings.cpp:579
+msgid "Screen Edges"
+msgstr ""
+
+#: src/options/options_settings.cpp:580
+msgid "Wide pictures: the HUD stays where it is at 16:9."
+msgstr ""
+
+#: src/options/options_settings.cpp:581
+msgid "Wide pictures: the HUD moves out to the screen's corners."
 msgstr ""
 
 #: src/options/options_settings.cpp:590
-msgid "Match Window ({0})"
+msgid "Movie Sides"
+msgstr ""
+
+#: src/options/options_settings.cpp:590
+msgid "Black"
+msgstr ""
+
+#: src/options/options_settings.cpp:590
+msgid "Blurred"
+msgstr ""
+
+#: src/options/options_settings.cpp:590
+msgid "Aurora"
+msgstr ""
+
+#: src/options/options_settings.cpp:591
+msgid "Wide pictures: black bars beside movies."
 msgstr ""
 
 #: src/options/options_settings.cpp:592
-msgid "{0} (original)"
+msgid "Wide pictures: a blurred copy beside movies and cutscenes."
 msgstr ""
 
-#: src/options/options_settings.cpp:612
-msgid "Drawn at the window's own size: the sharpest it can look on this screen. A big screen is heavy on your graphics card."
+#: src/options/options_settings.cpp:593
+msgid "Wide pictures: the movie's edge colours glow beside it."
 msgstr ""
 
-#: src/options/options_settings.cpp:613
-msgid "Drawn at the Xbox 360's size."
+#: src/options/options_settings.cpp:600
+msgid "Motion Blur"
 msgstr ""
 
-#: src/options/options_settings.cpp:614
-msgid "Sharper than the original. Light on your graphics card."
+#: src/options/options_settings.cpp:600 src/options/options_settings.cpp:685 src/options/options_settings.cpp:720
+msgid "Off (original)"
 msgstr ""
 
-#: src/options/options_settings.cpp:615
-msgid "Sharper still, heavier on your graphics card."
+#: src/options/options_settings.cpp:600 src/options/options_settings.cpp:720 src/options/options_settings.cpp:1121 src/options/options_settings.cpp:1583
+msgid "Low"
 msgstr ""
 
-#: src/options/options_settings.cpp:616
-msgid "The sharpest picture, the heaviest on your graphics card."
+#: src/options/options_settings.cpp:600 src/options/options_settings.cpp:720 src/options/options_settings.cpp:1583 src/options/options_settings.cpp:1639
+msgid "Medium"
 msgstr ""
 
-#: src/options/options_settings.cpp:626
-msgid "Anti-aliasing"
+#: src/options/options_settings.cpp:600 src/options/options_settings.cpp:720 src/options/options_settings.cpp:1121
+msgid "High"
 msgstr ""
 
-#: src/options/options_settings.cpp:626
-msgid "2x (original)"
+#: src/options/options_settings.cpp:602
+msgid "The scenery smears a little when the camera moves. Players stay sharp."
 msgstr ""
 
-#: src/options/options_settings.cpp:626
-msgid "4x"
+#: src/options/options_settings.cpp:603
+msgid "More smear when the camera moves. Players stay sharp."
 msgstr ""
 
-#: src/options/options_settings.cpp:626
-msgid "8x"
+#: src/options/options_settings.cpp:604
+msgid "A strong smear. Players stay sharp."
 msgstr ""
 
-#: src/options/options_settings.cpp:627
-msgid "No smoothing: jagged, shimmering edges, the lightest on your graphics card."
+#: src/options/options_settings.cpp:623
+msgid "Resolution"
 msgstr ""
 
 #: src/options/options_settings.cpp:628
-msgid "Edges smoothed with 2 samples per pixel, like the Xbox 360."
-msgstr ""
-
-#: src/options/options_settings.cpp:629
-msgid "Smoother edges, 4 samples per pixel."
+msgid "Match Window ({0})"
 msgstr ""
 
 #: src/options/options_settings.cpp:630
-msgid "The smoothest edges, 8 samples per pixel: the heaviest on your graphics card."
-msgstr ""
-
-#: src/options/options_settings.cpp:647
-msgid "Smooth Leaves"
-msgstr ""
-
-#: src/options/options_settings.cpp:648
-msgid "Leaves, fences and other cut-out shapes keep their hard, shimmering edges, like the original game."
+msgid "{0} (original)"
 msgstr ""
 
 #: src/options/options_settings.cpp:650
-msgid "Smooths the edges of leaves, fences and other cut-out shapes. Needs Anti-aliasing on."
+msgid "The window's own size. Heavy on big screens."
 msgstr ""
 
-#: src/options/options_settings.cpp:659
-msgid "Texture Sharpness"
+#: src/options/options_settings.cpp:651
+msgid "The Xbox 360's size."
 msgstr ""
 
-#: src/options/options_settings.cpp:659 src/options/options_settings.cpp:670 src/options/options_settings.cpp:694 src/options/options_settings.cpp:1200 src/options/options_settings.cpp:1222 src/options/options_settings.cpp:1356 src/options/options_settings.cpp:1436
-msgid "Original"
+#: src/options/options_settings.cpp:654 src/options/options_settings.cpp:668
+msgid "The heaviest."
 msgstr ""
 
-#: src/options/options_settings.cpp:659 src/options/options_settings.cpp:670
-msgid "Sharper"
+#: src/options/options_settings.cpp:664
+msgid "Anti-aliasing"
 msgstr ""
 
-#: src/options/options_settings.cpp:659
-msgid "Sharpest"
+#: src/options/options_settings.cpp:664
+msgid "2x (original)"
 msgstr ""
 
-#: src/options/options_settings.cpp:660
-msgid "Textures soften in the distance like the Xbox 360's."
+#: src/options/options_settings.cpp:664
+msgid "4x"
 msgstr ""
 
-#: src/options/options_settings.cpp:661
-msgid "Textures stay crisper in the distance and on slanted ground."
+#: src/options/options_settings.cpp:664
+msgid "8x"
 msgstr ""
 
-#: src/options/options_settings.cpp:662
-msgid "The crispest distance, with a little more shimmer when moving."
+#: src/options/options_settings.cpp:665
+msgid "Jagged edges. The lightest."
 msgstr ""
 
-#: src/options/options_settings.cpp:670
-msgid "Shadow Softness"
-msgstr ""
-
-#: src/options/options_settings.cpp:670
-msgid "Softer"
-msgstr ""
-
-#: src/options/options_settings.cpp:670
-msgid "Softest"
-msgstr ""
-
-#: src/options/options_settings.cpp:671
-msgid "Shadows under the characters get a crisper edge."
-msgstr ""
-
-#: src/options/options_settings.cpp:672
-msgid "Shadows fade at their edge like the Xbox 360's."
-msgstr ""
-
-#: src/options/options_settings.cpp:673
-msgid "Shadows fade over a wider edge."
-msgstr ""
-
-#: src/options/options_settings.cpp:674
-msgid "The softest shadows, fading the widest."
-msgstr ""
-
-#: src/options/options_settings.cpp:682
-msgid "Sharpening"
-msgstr ""
-
-#: src/options/options_settings.cpp:683
-msgid "No sharpening, like the original game."
-msgstr ""
-
-#: src/options/options_settings.cpp:684
-msgid "Fine detail a little crisper. Hard edges stay clean."
+#: src/options/options_settings.cpp:666 src/options/options_settings.cpp:698 src/options/options_settings.cpp:710
+msgid "Like the Xbox 360."
 msgstr ""
 
 #: src/options/options_settings.cpp:685
-msgid "Crisper detail across the picture."
+msgid "Smooth Leaves"
 msgstr ""
 
 #: src/options/options_settings.cpp:686
-msgid "The crispest picture: may look grainy in places."
+msgid "Leaves, fences and other cut-out shapes keep their hard, shimmering edges, like the original game."
 msgstr ""
 
-#: src/options/options_settings.cpp:694
-msgid "Depth of Field"
-msgstr ""
-
-#: src/options/options_settings.cpp:694
-msgid "Strong"
-msgstr ""
-
-#: src/options/options_settings.cpp:695
-msgid "The distance stays sharp."
-msgstr ""
-
-#: src/options/options_settings.cpp:696
-msgid "The distance is gently blurred, like the original game."
+#: src/options/options_settings.cpp:688
+msgid "Smooths the edges of leaves, fences and other cut-out shapes. Needs Anti-aliasing on."
 msgstr ""
 
 #: src/options/options_settings.cpp:697
-msgid "The distance is blurred twice as much."
+msgid "Texture Sharpness"
 msgstr ""
 
-#: src/options/options_settings.cpp:764
+#: src/options/options_settings.cpp:697 src/options/options_settings.cpp:708 src/options/options_settings.cpp:732 src/options/options_settings.cpp:1237 src/options/options_settings.cpp:1293 src/options/options_settings.cpp:1344 src/options/options_settings.cpp:1485 src/options/options_settings.cpp:1583
+msgid "Original"
+msgstr ""
+
+#: src/options/options_settings.cpp:697 src/options/options_settings.cpp:708
+msgid "Sharper"
+msgstr ""
+
+#: src/options/options_settings.cpp:697
+msgid "Sharpest"
+msgstr ""
+
+#: src/options/options_settings.cpp:699
+msgid "Crisper in the distance."
+msgstr ""
+
+#: src/options/options_settings.cpp:700
+msgid "Crispest, with a little shimmer when moving."
+msgstr ""
+
+#: src/options/options_settings.cpp:708
+msgid "Shadow Softness"
+msgstr ""
+
+#: src/options/options_settings.cpp:708
+msgid "Softer"
+msgstr ""
+
+#: src/options/options_settings.cpp:708
+msgid "Softest"
+msgstr ""
+
+#: src/options/options_settings.cpp:709
+msgid "Crisper shadow edges."
+msgstr ""
+
+#: src/options/options_settings.cpp:720
+msgid "Sharpening"
+msgstr ""
+
+#: src/options/options_settings.cpp:724
+msgid "May look grainy in places."
+msgstr ""
+
+#: src/options/options_settings.cpp:732
+msgid "Depth of Field"
+msgstr ""
+
+#: src/options/options_settings.cpp:732
+msgid "Strong"
+msgstr ""
+
+#: src/options/options_settings.cpp:734
+msgid "The distance is gently blurred."
+msgstr ""
+
+#: src/options/options_settings.cpp:802
 msgid "Device"
 msgstr ""
 
-#: src/options/options_settings.cpp:789
+#: src/options/options_settings.cpp:827
 msgid "Output Device"
 msgstr ""
 
-#: src/options/options_settings.cpp:795
+#: src/options/options_settings.cpp:833
 msgid "System Default"
 msgstr ""
 
-#: src/options/options_settings.cpp:797
+#: src/options/options_settings.cpp:835
 msgid "Not Connected"
 msgstr ""
 
 #. {0} = the sound device's full name.
-#: src/options/options_settings.cpp:820
-msgid "Plays on the system's sound output, and follows it when you switch."
+#: src/options/options_settings.cpp:858
+msgid "Follows the system's sound output."
 msgstr ""
 
-#: src/options/options_settings.cpp:821
-msgid "Plays on the system's sound output (now: {0}), and follows it when you switch."
-msgstr ""
-
-#. {0} = the sound device's full name.
-#: src/options/options_settings.cpp:827
-msgid "{0} isn't connected: the system's sound output plays instead."
+#: src/options/options_settings.cpp:859
+msgid "Follows the system's sound output (now: {0})."
 msgstr ""
 
 #. {0} = the sound device's full name.
-#: src/options/options_settings.cpp:830
-msgid "Plays on {0} only."
+#: src/options/options_settings.cpp:865
+msgid "{0} isn't connected: the system's output plays instead."
 msgstr ""
 
-#: src/options/options_settings.cpp:838
+#: src/options/options_settings.cpp:876
 msgid "Speakers"
 msgstr ""
 
-#: src/options/options_settings.cpp:840
+#: src/options/options_settings.cpp:878
 msgid "Stereo"
 msgstr ""
 
-#: src/options/options_settings.cpp:840
+#: src/options/options_settings.cpp:878
 msgid "Headphones"
 msgstr ""
 
-#: src/options/options_settings.cpp:841
+#: src/options/options_settings.cpp:879
 msgid "5.1 Surround"
 msgstr ""
 
-#: src/options/options_settings.cpp:841
+#: src/options/options_settings.cpp:879
 msgid "7.1 Surround"
 msgstr ""
 
-#: src/options/options_settings.cpp:850
-msgid "Two speakers: the game's surround sound folded into left and right."
-msgstr ""
-
-#: src/options/options_settings.cpp:851
-msgid "Stereo for headphones: a little of each side reaches the other ear, like speakers in a room, so nothing sits inside one ear."
-msgstr ""
-
-#: src/options/options_settings.cpp:852
-msgid "Six speakers: front, centre, bass and the two behind you, as the game mixes them."
-msgstr ""
-
-#: src/options/options_settings.cpp:853
-msgid "Eight speakers: the surround pair plays on both the side and the back speakers."
-msgstr ""
-
-#: src/options/options_settings.cpp:854
-msgid "The game's surround sound goes to the device as it is, and your system fits it to your speakers."
-msgstr ""
-
-#: src/options/options_settings.cpp:875
-msgid "Invert Axis"
-msgstr ""
-
 #: src/options/options_settings.cpp:888
-msgid "Up and down are flipped when you aim the reticle."
+msgid "Surround sound folded into two speakers."
 msgstr ""
 
 #: src/options/options_settings.cpp:889
-msgid "Aiming the reticle: up is up."
+msgid "Each side leaks a little into the other ear, like speakers in a room."
 msgstr ""
 
-#: src/options/options_settings.cpp:916
-msgid "Move up."
+#: src/options/options_settings.cpp:890
+msgid "As the game mixes it."
 msgstr ""
 
-#: src/options/options_settings.cpp:916
-msgid "{0} up."
+#: src/options/options_settings.cpp:891
+msgid "The surround pair plays on the side and back speakers."
 msgstr ""
 
-#: src/options/options_settings.cpp:917
-msgid "Move down."
+#: src/options/options_settings.cpp:892
+msgid "Your system fits the game's surround sound to your speakers."
 msgstr ""
 
-#: src/options/options_settings.cpp:917
-msgid "{0} down."
-msgstr ""
-
-#: src/options/options_settings.cpp:918
-msgid "Move left."
-msgstr ""
-
-#: src/options/options_settings.cpp:918
-msgid "{0} left."
-msgstr ""
-
-#: src/options/options_settings.cpp:919
-msgid "Move right."
-msgstr ""
-
-#: src/options/options_settings.cpp:919
-msgid "{0} right."
-msgstr ""
-
-#: src/options/options_settings.cpp:920
-msgid "Hold while moving to walk instead of run."
-msgstr ""
-
-#: src/options/options_settings.cpp:920
-msgid "lean {0} part of the way."
-msgstr ""
-
-#: src/options/options_settings.cpp:921
-msgid "The spin attack."
-msgstr ""
-
-#: src/options/options_settings.cpp:922
-msgid "Jump. Press again in the air to double jump."
-msgstr ""
-
-#: src/options/options_settings.cpp:925
-msgid "Use a save totem, or jump on a stunned titan. Again to get off."
-msgstr ""
-
-#: src/options/options_settings.cpp:926
-msgid "A quick attack."
-msgstr ""
-
-#: src/options/options_settings.cpp:927
-msgid "A strong attack."
-msgstr ""
-
-#: src/options/options_settings.cpp:928
-msgid "Hold to block attacks."
-msgstr ""
-
-#: src/options/options_settings.cpp:929
-msgid "Your titan's special attack."
-msgstr ""
-
-#: src/options/options_settings.cpp:930
-msgid "Store your titan, and bring it back later."
-msgstr ""
-
-#: src/options/options_settings.cpp:931
-msgid "Open the map. In the pause menu: drop out (someone else stays in)."
+#: src/options/options_settings.cpp:913
+msgid "Invert Axis"
 msgstr ""
 
 #: src/options/options_settings.cpp:954
+msgid "Move up."
+msgstr ""
+
+#: src/options/options_settings.cpp:954
+msgid "{0} up."
+msgstr ""
+
+#: src/options/options_settings.cpp:955
+msgid "Move down."
+msgstr ""
+
+#: src/options/options_settings.cpp:955
+msgid "{0} down."
+msgstr ""
+
+#: src/options/options_settings.cpp:956
+msgid "Move left."
+msgstr ""
+
+#: src/options/options_settings.cpp:956
+msgid "{0} left."
+msgstr ""
+
+#: src/options/options_settings.cpp:957
+msgid "Move right."
+msgstr ""
+
+#: src/options/options_settings.cpp:957
+msgid "{0} right."
+msgstr ""
+
+#: src/options/options_settings.cpp:958
+msgid "Hold while moving to walk instead of run."
+msgstr ""
+
+#: src/options/options_settings.cpp:958
+msgid "lean {0} part of the way."
+msgstr ""
+
+#: src/options/options_settings.cpp:959
+msgid "The spin attack."
+msgstr ""
+
+#: src/options/options_settings.cpp:960
+msgid "Jump. Press again in the air to double jump."
+msgstr ""
+
+#: src/options/options_settings.cpp:963
+msgid "Use a save totem, or jump on a stunned titan. Again to get off."
+msgstr ""
+
+#: src/options/options_settings.cpp:964
+msgid "A quick attack."
+msgstr ""
+
+#: src/options/options_settings.cpp:965
+msgid "A strong attack."
+msgstr ""
+
+#: src/options/options_settings.cpp:966
+msgid "Hold to block attacks."
+msgstr ""
+
+#: src/options/options_settings.cpp:967
+msgid "Your titan's special attack."
+msgstr ""
+
+#: src/options/options_settings.cpp:968
+msgid "Store your titan, and bring it back later."
+msgstr ""
+
+#: src/options/options_settings.cpp:969
+msgid "Open the map. In the pause menu: drop out (someone else stays in)."
+msgstr ""
+
+#: src/options/options_settings.cpp:992
 msgctxt "key name"
 msgid "Left Mouse"
 msgstr ""
 
-#: src/options/options_settings.cpp:954
+#: src/options/options_settings.cpp:992
 msgctxt "key name"
 msgid "Right Mouse"
 msgstr ""
 
-#: src/options/options_settings.cpp:955
+#: src/options/options_settings.cpp:993
 msgctxt "key name"
 msgid "Middle Mouse"
 msgstr ""
 
-#: src/options/options_settings.cpp:955
+#: src/options/options_settings.cpp:993
 msgctxt "key name"
 msgid "Mouse 4 (Back)"
 msgstr ""
 
-#: src/options/options_settings.cpp:956
+#: src/options/options_settings.cpp:994
 msgctxt "key name"
 msgid "Mouse 5 (Forward)"
 msgstr ""
 
-#: src/options/options_settings.cpp:956
+#: src/options/options_settings.cpp:994
 msgctxt "key name"
 msgid "Wheel Up"
 msgstr ""
 
-#: src/options/options_settings.cpp:957
+#: src/options/options_settings.cpp:995
 msgctxt "key name"
 msgid "Wheel Down"
 msgstr ""
 
-#: src/options/options_settings.cpp:957
+#: src/options/options_settings.cpp:995
 msgctxt "key name"
 msgid "Space"
 msgstr ""
 
-#: src/options/options_settings.cpp:958
+#: src/options/options_settings.cpp:996
 msgctxt "key name"
 msgid "Enter"
 msgstr ""
 
-#: src/options/options_settings.cpp:958
+#: src/options/options_settings.cpp:996
 msgctxt "key name"
 msgid "Backspace"
 msgstr ""
 
-#: src/options/options_settings.cpp:959
+#: src/options/options_settings.cpp:997
 msgctxt "key name"
 msgid "Caps Lock"
 msgstr ""
 
-#: src/options/options_settings.cpp:959
+#: src/options/options_settings.cpp:997
 msgctxt "key name"
 msgid "Up Arrow"
 msgstr ""
 
-#: src/options/options_settings.cpp:960
+#: src/options/options_settings.cpp:998
 msgctxt "key name"
 msgid "Down Arrow"
 msgstr ""
 
-#: src/options/options_settings.cpp:960
+#: src/options/options_settings.cpp:998
 msgctxt "key name"
 msgid "Left Arrow"
 msgstr ""
 
-#: src/options/options_settings.cpp:961
+#: src/options/options_settings.cpp:999
 msgctxt "key name"
 msgid "Right Arrow"
 msgstr ""
 
-#: src/options/options_settings.cpp:961
+#: src/options/options_settings.cpp:999
 msgctxt "key name"
 msgid "Insert"
 msgstr ""
 
-#: src/options/options_settings.cpp:962
+#: src/options/options_settings.cpp:1000
 msgctxt "key name"
 msgid "Delete"
 msgstr ""
 
-#: src/options/options_settings.cpp:962
+#: src/options/options_settings.cpp:1000
 msgctxt "key name"
 msgid "Home"
 msgstr ""
 
-#: src/options/options_settings.cpp:963
+#: src/options/options_settings.cpp:1001
 msgctxt "key name"
 msgid "End"
 msgstr ""
 
-#: src/options/options_settings.cpp:963
+#: src/options/options_settings.cpp:1001
 msgctxt "key name"
 msgid "Page Up"
 msgstr ""
 
-#: src/options/options_settings.cpp:964
+#: src/options/options_settings.cpp:1002
 msgctxt "key name"
 msgid "Page Down"
 msgstr ""
 
-#: src/options/options_settings.cpp:964
+#: src/options/options_settings.cpp:1002
 msgctxt "key name"
 msgid "Pause"
 msgstr ""
 
-#: src/options/options_settings.cpp:965
+#: src/options/options_settings.cpp:1003
 msgctxt "key name"
 msgid "Scroll Lock"
 msgstr ""
 
-#: src/options/options_settings.cpp:965
+#: src/options/options_settings.cpp:1003
 msgctxt "key name"
 msgid "Num Lock"
 msgstr ""
 
-#: src/options/options_settings.cpp:966
+#: src/options/options_settings.cpp:1004
 msgctxt "key name"
 msgid "Print Screen"
 msgstr ""
 
-#: src/options/options_settings.cpp:966
+#: src/options/options_settings.cpp:1004
 msgctxt "key name"
 msgid "Menu Key"
 msgstr ""
 
-#: src/options/options_settings.cpp:979
+#: src/options/options_settings.cpp:1017
 msgid "The keyboard and mouse are turned off."
 msgstr ""
 
-#: src/options/options_settings.cpp:987
+#: src/options/options_settings.cpp:1025
 msgid "Keyboard Icons"
 msgstr ""
 
-#: src/options/options_settings.cpp:988
+#: src/options/options_settings.cpp:1026
 msgid "Light"
 msgstr ""
 
-#: src/options/options_settings.cpp:988
+#: src/options/options_settings.cpp:1026
 msgid "Dark"
 msgstr ""
 
-#: src/options/options_settings.cpp:995
-msgid "Dark keys in the button prompts."
-msgstr ""
-
-#: src/options/options_settings.cpp:995
-msgid "Light keys in the button prompts."
-msgstr ""
-
 #. {0} = a key's picture (Jump's key), drawn in this style.
-#: src/options/options_settings.cpp:999
+#: src/options/options_settings.cpp:1037
 msgid "Dark keys in the button prompts, like {0}"
 msgstr ""
 
 #. {0} = a key's picture (Jump's key), drawn in this style.
-#: src/options/options_settings.cpp:999
+#: src/options/options_settings.cpp:1037
 msgid "Light keys in the button prompts, like {0}"
 msgstr ""
 
-#: src/options/options_settings.cpp:1007
+#: src/options/options_settings.cpp:1045
 msgid "Controller Icons"
 msgstr ""
 
-#: src/options/options_settings.cpp:1022
-msgid "Matches player 1's controller."
+#: src/options/options_settings.cpp:1060
+msgid "Matches the controller in use."
 msgstr ""
 
-#: src/options/options_settings.cpp:1023
+#: src/options/options_settings.cpp:1061
 msgid "The game's own buttons."
 msgstr ""
 
-#: src/options/options_settings.cpp:1024
+#: src/options/options_settings.cpp:1062
 msgid "Always these buttons."
 msgstr ""
 
-#: src/options/options_settings.cpp:1032
+#: src/options/options_settings.cpp:1070
 msgid "Default Keys"
 msgstr ""
 
-#: src/options/options_settings.cpp:1035
-msgid "Every keyboard and mouse key back as it came."
+#: src/options/options_settings.cpp:1073
+msgid "Every key back as it came."
 msgstr ""
 
-#: src/options/options_settings.cpp:1038
+#: src/options/options_settings.cpp:1076
 msgid "Revert Keybinds to Defaults?"
 msgstr ""
 
-#: src/options/options_settings.cpp:1056
+#: src/options/options_settings.cpp:1094
 msgid "Mouse Aiming"
 msgstr ""
 
-#: src/options/options_settings.cpp:1056
+#: src/options/options_settings.cpp:1094
 msgid "Reticle"
 msgstr ""
 
-#: src/options/options_settings.cpp:1056
+#: src/options/options_settings.cpp:1094
 msgid "Crosshair"
 msgstr ""
 
-#: src/options/options_settings.cpp:1057
-msgid "As a mask, the aiming reticle moves with the movement keys, like the original game."
+#: src/options/options_settings.cpp:1095
+msgid "The reticle moves with the movement keys."
 msgstr ""
 
-#: src/options/options_settings.cpp:1058
-msgid "As a mask, the aiming reticle follows the mouse."
+#: src/options/options_settings.cpp:1096
+msgid "Control the reticle with your mouse."
 msgstr ""
 
-#: src/options/options_settings.cpp:1059
-msgid "Like the Wii version: your mouse pointer becomes the Wii cursor, a glowing bubble that grows over targets and pulls in mojo, and as a mask the reticle follows it."
+#: src/options/options_settings.cpp:1097
+msgid "Like the Wii version: your mouse pointer becomes the Wii cursor. It pulls in mojo, and the reticle follows it."
 msgstr ""
 
-#: src/options/options_settings.cpp:1069
+#: src/options/options_settings.cpp:1107
 msgid "Cursor Fades"
 msgstr ""
 
-#: src/options/options_settings.cpp:1069
+#: src/options/options_settings.cpp:1107
 msgid "Never"
 msgstr ""
 
-#: src/options/options_settings.cpp:1069
+#: src/options/options_settings.cpp:1107
 msgid "After 1 s"
 msgstr ""
 
-#: src/options/options_settings.cpp:1069
+#: src/options/options_settings.cpp:1107
 msgid "After 3 s"
 msgstr ""
 
-#: src/options/options_settings.cpp:1069
+#: src/options/options_settings.cpp:1107
 msgid "After 5 s"
 msgstr ""
 
-#: src/options/options_settings.cpp:1070
-msgid "The cursor stays on screen until a controller is used."
-msgstr ""
-
-#: src/options/options_settings.cpp:1071
-msgid "The cursor fades out 1 second after the mouse stops. Move the mouse to bring it back."
-msgstr ""
-
-#: src/options/options_settings.cpp:1072
-msgid "The cursor fades out 3 seconds after the mouse stops. Move the mouse to bring it back."
-msgstr ""
-
-#: src/options/options_settings.cpp:1073
-msgid "The cursor fades out 5 seconds after the mouse stops. Move the mouse to bring it back."
-msgstr ""
-
-#: src/options/options_settings.cpp:1083
+#: src/options/options_settings.cpp:1121
 msgid "Vibration"
 msgstr ""
 
-#: src/options/options_settings.cpp:1084
-msgid "Controllers never vibrate."
+#: src/options/options_settings.cpp:1124
+msgid "Twice the original strength."
 msgstr ""
 
-#: src/options/options_settings.cpp:1085
-msgid "Controllers vibrate like the original game."
-msgstr ""
-
-#: src/options/options_settings.cpp:1086
-msgid "Controllers vibrate twice as strongly as the original game."
-msgstr ""
-
-#: src/options/options_settings.cpp:1100
+#: src/options/options_settings.cpp:1138
 msgid "Window Not Focused"
 msgstr ""
 
-#: src/options/options_settings.cpp:1100
+#: src/options/options_settings.cpp:1138
 msgid "Keep Playing"
 msgstr ""
 
-#: src/options/options_settings.cpp:1100 src/options/options_settings.cpp:1695
+#: src/options/options_settings.cpp:1138 src/options/options_settings.cpp:1850
 msgid "Pause"
 msgstr ""
 
-#: src/options/options_settings.cpp:1101
+#: src/options/options_settings.cpp:1139
 msgid "Controllers keep playing while another window is in front. The keyboard and mouse stop until you click back into the game."
 msgstr ""
 
-#: src/options/options_settings.cpp:1103
-msgid "The game pauses by itself when its window loses the focus in a level."
+#: src/options/options_settings.cpp:1141
+msgid "The game pauses when its window loses focus."
 msgstr ""
 
-#: src/options/options_settings.cpp:1114
+#: src/options/options_settings.cpp:1153
+msgid "Mouse"
+msgstr ""
+
+#: src/options/options_settings.cpp:1154
 msgid "Button Pictures"
 msgstr ""
 
-#: src/options/options_settings.cpp:1117
+#: src/options/options_settings.cpp:1156
 msgid "Keyboard and Mouse Keys"
 msgstr ""
 
 #. {0} = the LB button's picture, {1} = the left stick's picture.
-#: src/options/options_settings.cpp:1130
+#: src/options/options_settings.cpp:1171
 msgid "{0}, or circle {1}"
 msgstr ""
 
 #. {0} = the left stick's picture.
-#: src/options/options_settings.cpp:1132
+#: src/options/options_settings.cpp:1173
 msgid "circle {0}"
 msgstr ""
 
 #. {0} = what the move does (a sentence above), {1} = how a controller does it, with its picture.
-#: src/options/options_settings.cpp:1138
+#: src/options/options_settings.cpp:1179
 msgid "{0} Controller: {1}"
 msgstr ""
 
 #. {0} = the left stick's picture.
-#: src/options/options_settings.cpp:1151
+#: src/options/options_settings.cpp:1192
 msgid "To spin, circle a controller's {0}, or turn on Simple Spinning (Gameplay tab) to spin with this key."
 msgstr ""
 
-#: src/options/options_settings.cpp:1172
-msgid "Players' attacks hurt each other, as in the original game."
+#: src/options/options_settings.cpp:1213
+msgid "Players' attacks hurt each other."
 msgstr ""
 
-#: src/options/options_settings.cpp:1173
-msgid "A partner's hits pass harmlessly: no damage, combos untouched."
-msgstr ""
-
-#: src/options/options_settings.cpp:1174
-msgid "Partner Hits"
-msgstr ""
-
-#: src/options/options_settings.cpp:1174
-msgid "End Combos"
-msgstr ""
-
-#: src/options/options_settings.cpp:1174
-msgid "Keep Combos"
-msgstr ""
-
-#: src/options/options_settings.cpp:1175
-msgid "Getting hit by a partner ends your hit combo, as in the original game."
-msgstr ""
-
-#: src/options/options_settings.cpp:1176
-msgid "A partner's hit doesn't end your combo."
-msgstr ""
-
-#: src/options/options_settings.cpp:1180
-msgid "Friendly Fire is off: partners can't hit you."
-msgstr ""
-
-#: src/options/options_settings.cpp:1182
-msgid "Simple Spinning"
-msgstr ""
-
-#. {0} = the LB button's picture, {1} = the left stick's picture.
-#: src/options/options_settings.cpp:1189
-msgid "One button spins: {0} on a controller. Circling {1} still works."
-msgstr ""
-
-#. {0} = the LB button's picture, {1} = the Spin key's picture, {2} = the left stick's picture.
-#: src/options/options_settings.cpp:1192
-msgid "One button spins: {0} on a controller, {1} on the keyboard. Circling {2} still works."
-msgstr ""
-
-#. {0} = the left stick's picture.
-#: src/options/options_settings.cpp:1196
-msgid "Circle {0} to spin, as in the original game."
-msgstr ""
-
-#. {0} = the left stick's picture, {1} = the Spin key's picture.
-#: src/options/options_settings.cpp:1198
-msgid "Circle {0} to spin, as in the original game. {1} does nothing."
-msgstr ""
-
-#: src/options/options_settings.cpp:1200
-msgid "Keep Spinning"
-msgstr ""
-
-#: src/options/options_settings.cpp:1200
-msgid "Hold to Spin"
-msgstr ""
-
-#. {0} = the spin button / key pictures ("[LB] or [Q]"), {1} = the left stick's picture.
-#: src/options/options_settings.cpp:1205
-msgid "Hold {0} (or keep circling {1}) and Crash keeps spinning, until he gets dizzy."
-msgstr ""
-
-#. {0} = the light attack's button / key pictures ("[X] or [LMB]").
-#: src/options/options_settings.cpp:1209
-msgid "Spin, then press {0} again and again to keep spinning, as in the original game."
+#: src/options/options_settings.cpp:1214
+msgid "A partner's hits do nothing."
 msgstr ""
 
 #: src/options/options_settings.cpp:1215
-msgid "Turn on Simple Spinning first."
+msgid "Partner Hits"
 msgstr ""
 
-#: src/options/options_settings.cpp:1219 launcher/settings_page.cpp:494
-msgid "Co-op"
+#: src/options/options_settings.cpp:1215
+msgid "End Combos"
 msgstr ""
 
-#: src/options/options_settings.cpp:1222
-msgid "Co-op Camera"
+#: src/options/options_settings.cpp:1215
+msgid "Keep Combos"
 msgstr ""
 
-#: src/options/options_settings.cpp:1222
-msgid "Frame Everyone"
+#: src/options/options_settings.cpp:1216
+msgid "A partner's hit ends your combo."
+msgstr ""
+
+#: src/options/options_settings.cpp:1221
+msgid "Friendly Fire is off: partners can't hit you."
 msgstr ""
 
 #: src/options/options_settings.cpp:1223
-msgid "The camera pulls back to keep every player on screen."
+msgid "Simple Spinning"
 msgstr ""
 
-#: src/options/options_settings.cpp:1224
-msgid "The camera of the original game."
+#. {0} = the spin button's or key's picture.
+#: src/options/options_settings.cpp:1231
+msgid "{0} spins."
 msgstr ""
 
-#: src/options/options_settings.cpp:1225
-msgid "Spinning"
+#. {0} = the left stick's picture.
+#: src/options/options_settings.cpp:1234
+msgid "Circle {0} to spin."
 msgstr ""
 
-#: src/options/options_settings.cpp:1250
-msgid "Takes effect when the game starts again: Restart Now, or next time you play."
+#: src/options/options_settings.cpp:1235
+msgid "Circle the movement keys to spin."
+msgstr ""
+
+#: src/options/options_settings.cpp:1237
+msgid "Keep Spinning"
+msgstr ""
+
+#: src/options/options_settings.cpp:1237
+msgid "Hold to Spin"
+msgstr ""
+
+#. {0} = the spin button's or key's picture.
+#: src/options/options_settings.cpp:1241
+msgid "Hold {0} to keep spinning."
+msgstr ""
+
+#. {0} = the light attack's button or key picture.
+#: src/options/options_settings.cpp:1243
+msgid "Spin, then tap {0} to keep spinning."
+msgstr ""
+
+#: src/options/options_settings.cpp:1248
+msgid "Turn on Simple Spinning first."
+msgstr ""
+
+#: src/options/options_settings.cpp:1252 src/options/options_settings.cpp:1349
+msgid "Split Screen"
 msgstr ""
 
 #: src/options/options_settings.cpp:1253
-msgid "Restart Now"
+msgid "Every player gets their own view and camera."
 msgstr ""
 
-#: src/options/options_settings.cpp:1257
-msgid "Restart now? Anything since your last save will be lost."
+#: src/options/options_settings.cpp:1260
+msgid "Two Players View"
 msgstr ""
 
-#: src/options/options_settings.cpp:1270
-msgid "Text"
+#: src/options/options_settings.cpp:1262
+msgid "Side by Side"
+msgstr ""
+
+#: src/options/options_settings.cpp:1262
+msgid "Top and Bottom"
+msgstr ""
+
+#: src/options/options_settings.cpp:1267
+msgid "Two players: one tall view each."
+msgstr ""
+
+#: src/options/options_settings.cpp:1268
+msgid "Two players: one wide view each."
 msgstr ""
 
 #: src/options/options_settings.cpp:1280
-msgid "Menus, tutorials and messages in this language. The voices are chosen below."
-msgstr ""
-
-#: src/options/options_settings.cpp:1284
-msgid "The port's own menus in this language. The game's own texts stay in English: the disc has no Portuguese."
+msgid "Turn on Split Screen first."
 msgstr ""
 
 #: src/options/options_settings.cpp:1290
-msgid "The port's own texts are a machine translation, not yet checked by a native speaker."
+msgid "Two Players Lens"
 msgstr ""
 
-#: src/options/options_settings.cpp:1300
-msgid "Voices"
+#: src/options/options_settings.cpp:1293 src/options/options_settings.cpp:1316
+msgid "Wide"
 msgstr ""
 
-#: src/options/options_settings.cpp:1303
-msgid "Same as Text"
+#: src/options/options_settings.cpp:1293
+msgid "Wider"
+msgstr ""
+
+#: src/options/options_settings.cpp:1293
+msgid "Widest"
+msgstr ""
+
+#: src/options/options_settings.cpp:1305
+msgid "The game's own lens: close up."
+msgstr ""
+
+#: src/options/options_settings.cpp:1306
+msgid "A wider lens: more of the world around each player."
+msgstr ""
+
+#: src/options/options_settings.cpp:1314
+msgid "Three Players View"
+msgstr ""
+
+#: src/options/options_settings.cpp:1316
+msgid "Blurred Sides"
+msgstr ""
+
+#: src/options/options_settings.cpp:1316
+msgid "Black Sides"
+msgstr ""
+
+#: src/options/options_settings.cpp:1321
+msgid "Player 3's view takes its whole row."
+msgstr ""
+
+#: src/options/options_settings.cpp:1323
+msgid "Player 3's view is a quarter, its picture blurred beside it."
 msgstr ""
 
 #: src/options/options_settings.cpp:1325
-msgid "The disc has no voices in the text's language: the characters speak English."
+msgid "Player 3's view is a quarter, black beside it."
 msgstr ""
 
-#. {0} = the language's name in its own language ("Deutsch").
-#: src/options/options_settings.cpp:1328
-msgid "The characters speak the text's language: {0}."
+#: src/options/options_settings.cpp:1329
+msgid "Third Player's Row"
 msgstr ""
 
 #: src/options/options_settings.cpp:1330
-msgid "The characters speak this language, whatever the text is."
+msgid "Bottom"
 msgstr ""
 
-#: src/options/options_settings.cpp:1339
-msgid "Notifications"
+#: src/options/options_settings.cpp:1330
+msgid "Top"
 msgstr ""
 
-#: src/options/options_settings.cpp:1340
-msgid "A card slides up at the bottom of the screen when you earn an achievement."
+#: src/options/options_settings.cpp:1334
+msgid "Player 3 at the bottom."
 msgstr ""
 
-#: src/options/options_settings.cpp:1341
-msgid "No card: achievements are still earned and kept."
+#: src/options/options_settings.cpp:1335
+msgid "Player 3 at the top."
+msgstr ""
+
+#: src/options/options_settings.cpp:1343 launcher/settings_page.cpp:494
+msgid "Co-op"
 msgstr ""
 
 #: src/options/options_settings.cpp:1344
-msgid "Jingle"
+msgid "Co-op Camera"
+msgstr ""
+
+#: src/options/options_settings.cpp:1344
+msgid "Frame Everyone"
 msgstr ""
 
 #: src/options/options_settings.cpp:1345
-msgid "One of the game's own jingles plays with the card."
-msgstr ""
-
-#: src/options/options_settings.cpp:1345
-msgid "The card shows without a sound."
-msgstr ""
-
-#: src/options/options_settings.cpp:1348
-msgid "Notifications are off."
-msgstr ""
-
-#: src/options/options_settings.cpp:1356
-msgid "Messages"
-msgstr ""
-
-#: src/options/options_settings.cpp:1356
-msgid "Card"
-msgstr ""
-
-#: src/options/options_settings.cpp:1357
-msgid "The game's messages at the bottom (voodoo dolls, missions) use the achievement card, with the voodoo doll turning on it."
-msgstr ""
-
-#: src/options/options_settings.cpp:1359
-msgid "The game's own wide message bar."
-msgstr ""
-
-#: src/options/options_settings.cpp:1370
-msgid "Correction"
-msgstr ""
-
-#: src/options/options_settings.cpp:1371
-msgid "Protanopia"
-msgstr ""
-
-#: src/options/options_settings.cpp:1371
-msgid "Protanomaly"
-msgstr ""
-
-#: src/options/options_settings.cpp:1371
-msgid "Deuteranopia"
-msgstr ""
-
-#: src/options/options_settings.cpp:1372
-msgid "Deuteranomaly"
-msgstr ""
-
-#: src/options/options_settings.cpp:1372
-msgid "Tritanopia"
-msgstr ""
-
-#: src/options/options_settings.cpp:1372
-msgid "Tritanomaly"
-msgstr ""
-
-#: src/options/options_settings.cpp:1372
-msgid "Achromatopsia"
-msgstr ""
-
-#: src/options/options_settings.cpp:1373
-msgid "Achromatomaly"
-msgstr ""
-
-#: src/options/options_settings.cpp:1374
-msgid "The game's own colours."
-msgstr ""
-
-#: src/options/options_settings.cpp:1375
-msgid "No red cones: reds and greens that look alike are pushed apart."
-msgstr ""
-
-#: src/options/options_settings.cpp:1376
-msgid "Weak red cones: reds and greens that look alike are pushed apart."
+msgid "The camera pulls back to keep everyone on screen."
 msgstr ""
 
 #: src/options/options_settings.cpp:1377
-msgid "No green cones: greens and reds that look alike are pushed apart."
-msgstr ""
-
-#: src/options/options_settings.cpp:1378
-msgid "Weak green cones: greens and reds that look alike are pushed apart."
-msgstr ""
-
-#: src/options/options_settings.cpp:1379
-msgid "No blue cones: blues and yellows that look alike are pushed apart."
+msgid "Takes effect after a restart."
 msgstr ""
 
 #: src/options/options_settings.cpp:1380
-msgid "Weak blue cones: blues and yellows that look alike are pushed apart."
+msgid "Restart Now"
 msgstr ""
 
-#: src/options/options_settings.cpp:1381
-msgid "No colour vision: colours of the same brightness get a little lighter or darker."
+#: src/options/options_settings.cpp:1384
+msgid "Restart now? Anything since your last save will be lost."
 msgstr ""
 
-#: src/options/options_settings.cpp:1382
-msgid "Weak colour vision: colours of the same brightness get a little lighter or darker."
+#: src/options/options_settings.cpp:1397
+msgid "Text"
 msgstr ""
 
-#: src/options/options_settings.cpp:1391
-msgid "Correction Strength"
+#: src/options/options_settings.cpp:1411
+msgid "The port's own menus in this language. The game's own texts stay in English: the disc has no Portuguese."
 msgstr ""
 
-#: src/options/options_settings.cpp:1406
-msgid "How strongly the colours are corrected: 0% keeps the original colours."
+#: src/options/options_settings.cpp:1417
+msgid "The port's own texts are a machine translation, not yet checked by a native speaker."
 msgstr ""
 
-#: src/options/options_settings.cpp:1419
-msgid "Reduce Screen Flashes"
+#: src/options/options_settings.cpp:1427
+msgid "Voices"
 msgstr ""
 
-#: src/options/options_settings.cpp:1420
-msgid "The game's flashes and glows are much weaker."
-msgstr ""
-
-#: src/options/options_settings.cpp:1421
-msgid "Flashes and glows as in the original game."
-msgstr ""
-
-#: src/options/options_settings.cpp:1436
-msgid "Camera Shake"
-msgstr ""
-
-#: src/options/options_settings.cpp:1437
-msgid "The camera doesn't shake in play. Cutscenes keep their own shaking."
-msgstr ""
-
-#: src/options/options_settings.cpp:1438
-msgid "The camera shakes a little when something heavy lands, explodes or hits. Cutscenes are unchanged."
-msgstr ""
-
-#: src/options/options_settings.cpp:1439
-msgid "The camera shakes a bit over half as much as in the original game. Cutscenes are unchanged."
-msgstr ""
-
-#: src/options/options_settings.cpp:1440
-msgid "The camera shakes as in the original game."
-msgstr ""
-
-#: src/options/options_settings.cpp:1451
-msgid "Reduce Motion"
+#: src/options/options_settings.cpp:1430
+msgid "Same as Text"
 msgstr ""
 
 #: src/options/options_settings.cpp:1452
-msgid "Menus appear without sliding or bouncing, nothing pulses, slow-motion moments run at normal speed and motion blur stays off."
+msgid "The disc has no voices in the text's language: English plays."
 msgstr ""
 
-#: src/options/options_settings.cpp:1454
-msgid "Menus, pulses and slow motion as in the original game."
+#. {0} = the language's name in its own language ("Deutsch").
+#: src/options/options_settings.cpp:1455
+msgid "Same as the text: {0}."
 msgstr ""
 
-#: src/options/options_settings.cpp:1476
-msgid "Show Subtitles"
+#: src/options/options_settings.cpp:1467
+msgid "Notifications"
 msgstr ""
 
-#: src/options/options_settings.cpp:1481
-msgid "The spoken lines as text at the bottom of the screen: the story cartoons, cutscenes, characters and Aku Aku."
+#: src/options/options_settings.cpp:1469
+msgid "Achievements are still earned."
 msgstr ""
 
-#: src/options/options_settings.cpp:1483
-msgid "No subtitles. The voices play as always."
+#: src/options/options_settings.cpp:1472
+msgid "Sound"
 msgstr ""
 
-#: src/options/options_settings.cpp:1490
-msgid "Subtitle Size"
+#: src/options/options_settings.cpp:1473
+msgid "The sound you hear when you earn an achievement."
 msgstr ""
 
-#: src/options/options_settings.cpp:1492
-msgid "Small"
+#: src/options/options_settings.cpp:1474
+msgid "No sound when you earn an achievement."
 msgstr ""
 
-#: src/options/options_settings.cpp:1492
-msgid "Large"
+#: src/options/options_settings.cpp:1477
+msgid "Notifications are off."
+msgstr ""
+
+#: src/options/options_settings.cpp:1485 src/options/options_settings.cpp:1755
+msgid "Messages"
+msgstr ""
+
+#: src/options/options_settings.cpp:1485 src/options/options_settings.cpp:1496
+msgid "Card"
+msgstr ""
+
+#: src/options/options_settings.cpp:1486
+msgid "The game's messages at the bottom (voodoo dolls, missions) use the achievement card, with the voodoo doll turning on it."
+msgstr ""
+
+#: src/options/options_settings.cpp:1488
+msgid "The game's own message bar."
+msgstr ""
+
+#: src/options/options_settings.cpp:1496
+msgid "Level Ups"
+msgstr ""
+
+#: src/options/options_settings.cpp:1496
+msgid "Screen"
 msgstr ""
 
 #: src/options/options_settings.cpp:1497
-msgid "How big the subtitles' letters are. Long lines wrap onto a second row."
+msgid "A card at the bottom: play goes on."
 msgstr ""
 
-#: src/options/options_settings.cpp:1509
-msgid "Subtitle Background"
+#: src/options/options_settings.cpp:1498
+msgid "The game's own \"Level Up!\" screen, which pauses the game until it is closed."
+msgstr ""
+
+#: src/options/options_settings.cpp:1503
+msgid "Always a card with two or more players: the screen would pause everyone."
+msgstr ""
+
+#: src/options/options_settings.cpp:1517
+msgid "Correction"
+msgstr ""
+
+#: src/options/options_settings.cpp:1518
+msgid "Protanopia"
+msgstr ""
+
+#: src/options/options_settings.cpp:1518
+msgid "Protanomaly"
+msgstr ""
+
+#: src/options/options_settings.cpp:1518
+msgid "Deuteranopia"
+msgstr ""
+
+#: src/options/options_settings.cpp:1519
+msgid "Deuteranomaly"
+msgstr ""
+
+#: src/options/options_settings.cpp:1519
+msgid "Tritanopia"
+msgstr ""
+
+#: src/options/options_settings.cpp:1519
+msgid "Tritanomaly"
+msgstr ""
+
+#: src/options/options_settings.cpp:1519
+msgid "Achromatopsia"
+msgstr ""
+
+#: src/options/options_settings.cpp:1520
+msgid "Achromatomaly"
+msgstr ""
+
+#: src/options/options_settings.cpp:1522
+msgid "No red cones: reds and greens that look alike are pushed apart."
+msgstr ""
+
+#: src/options/options_settings.cpp:1523
+msgid "Weak red cones: reds and greens that look alike are pushed apart."
+msgstr ""
+
+#: src/options/options_settings.cpp:1524
+msgid "No green cones: greens and reds that look alike are pushed apart."
+msgstr ""
+
+#: src/options/options_settings.cpp:1525
+msgid "Weak green cones: greens and reds that look alike are pushed apart."
+msgstr ""
+
+#: src/options/options_settings.cpp:1526
+msgid "No blue cones: blues and yellows that look alike are pushed apart."
+msgstr ""
+
+#: src/options/options_settings.cpp:1527
+msgid "Weak blue cones: blues and yellows that look alike are pushed apart."
 msgstr ""
 
 #: src/options/options_settings.cpp:1528
-msgid "No box behind the subtitles: only the letters and their dark outline."
+msgid "No colour vision: colours of the same brightness get a little lighter or darker."
 msgstr ""
 
 #: src/options/options_settings.cpp:1529
-msgid "A solid black box behind the subtitles."
-msgstr ""
-
-#: src/options/options_settings.cpp:1530
-msgid "A dark box behind the subtitles; the higher, the less of the picture shows through it."
-msgstr ""
-
-#: src/options/options_settings.cpp:1536
-msgid "Speaker Names"
-msgstr ""
-
-#: src/options/options_settings.cpp:1537
-msgid "Who is speaking, in front of the line (when it is known)."
+msgid "Weak colour vision: colours of the same brightness get a little lighter or darker."
 msgstr ""
 
 #: src/options/options_settings.cpp:1538
-msgid "Only the spoken words."
+msgid "Correction Strength"
 msgstr ""
 
-#: src/options/options_settings.cpp:1546
-msgid "Character Colours"
+#: src/options/options_settings.cpp:1566
+msgid "Reduce Screen Flashes"
 msgstr ""
 
-#: src/options/options_settings.cpp:1547
-msgid "Each speaker's name in its character's own colour."
+#: src/options/options_settings.cpp:1567
+msgid "Flashes and glows are much weaker."
 msgstr ""
 
-#: src/options/options_settings.cpp:1548
-msgid "Every speaker's name in yellow."
+#: src/options/options_settings.cpp:1583
+msgid "Camera Shake"
 msgstr ""
 
-#: src/options/options_settings.cpp:1559
-msgid "Stay on Screen"
+#: src/options/options_settings.cpp:1584
+msgid "No shaking in play. Cutscenes are unchanged."
 msgstr ""
 
-#: src/options/options_settings.cpp:1579
-msgid "A subtitle disappears as soon as its line has been spoken."
+#: src/options/options_settings.cpp:1585
+msgid "A little shaking in play. Cutscenes are unchanged."
 msgstr ""
 
-#: src/options/options_settings.cpp:1580
-msgid "How long a subtitle stays after its line has been spoken, so it can be read to the end."
+#: src/options/options_settings.cpp:1586
+msgid "About half the shaking in play. Cutscenes are unchanged."
 msgstr ""
 
-#: src/options/options_settings.cpp:1592
-msgid "Display"
+#: src/options/options_settings.cpp:1598
+msgid "Reduce Motion"
 msgstr ""
 
-#: src/options/options_settings.cpp:1595
-msgid "HUD"
-msgstr ""
-
-#: src/options/options_settings.cpp:1596
-msgid "Frame Counter"
-msgstr ""
-
-#: src/options/options_settings.cpp:1600
-msgid "Graphics"
-msgstr ""
-
-#: src/options/options_settings.cpp:1601
-msgid "Quality"
-msgstr ""
-
-#: src/options/options_settings.cpp:1602
-msgid "Effects"
-msgstr ""
-
-#: src/options/options_settings.cpp:1605
-msgid "Audio"
-msgstr ""
-
-#: src/options/options_settings.cpp:1606
-msgid "Music"
-msgstr ""
-
-#: src/options/options_settings.cpp:1607
-msgid "How loud the music plays."
-msgstr ""
-
-#: src/options/options_settings.cpp:1608
-msgid "Dialogue"
-msgstr ""
-
-#: src/options/options_settings.cpp:1609
-msgid "How loud the characters talk."
-msgstr ""
-
-#: src/options/options_settings.cpp:1610
-msgid "SFX"
-msgstr ""
-
-#: src/options/options_settings.cpp:1611
-msgid "How loud hits, crates, footsteps and the rest are."
-msgstr ""
-
-#: src/options/options_settings.cpp:1612
-msgid "Movies"
-msgstr ""
-
-#: src/options/options_settings.cpp:1613
-msgid "How loud the movies play: the intros and the story cartoons."
-msgstr ""
-
-#: src/options/options_settings.cpp:1614
-msgid "Output"
-msgstr ""
-
-#: src/options/options_settings.cpp:1615 launcher/settings_page.cpp:532
-msgid "Controls"
-msgstr ""
-
-#: src/options/options_settings.cpp:1616
-msgid "Gameplay"
-msgstr ""
-
-#: src/options/options_settings.cpp:1617
-msgid "Language"
-msgstr ""
-
-#: src/options/options_settings.cpp:1620
-msgid "Accessibility"
-msgstr ""
-
-#: src/options/options_settings.cpp:1621
-msgid "Colour Blindness"
-msgstr ""
-
-#: src/options/options_settings.cpp:1622
-msgid "Visual Sensitivity"
+#: src/options/options_settings.cpp:1599
+msgid "Menus appear without sliding or bouncing, nothing pulses, slow-motion moments run at normal speed and motion blur stays off."
 msgstr ""
 
 #: src/options/options_settings.cpp:1623
+msgid "Show Subtitles"
+msgstr ""
+
+#: src/options/options_settings.cpp:1628
+msgid "The spoken lines as text at the bottom of the screen: the story cartoons, cutscenes, characters and Aku Aku."
+msgstr ""
+
+#: src/options/options_settings.cpp:1637
+msgid "Subtitle Size"
+msgstr ""
+
+#: src/options/options_settings.cpp:1639
+msgid "Small"
+msgstr ""
+
+#: src/options/options_settings.cpp:1639
+msgid "Large"
+msgstr ""
+
+#: src/options/options_settings.cpp:1656
+msgid "Subtitle Background"
+msgstr ""
+
+#: src/options/options_settings.cpp:1675
+msgid "Only the letters and their outline."
+msgstr ""
+
+#: src/options/options_settings.cpp:1683
+msgid "Speaker Names"
+msgstr ""
+
+#: src/options/options_settings.cpp:1693
+msgid "Character Colours"
+msgstr ""
+
+#: src/options/options_settings.cpp:1706
+msgid "Stay on Screen"
+msgstr ""
+
+#: src/options/options_settings.cpp:1744
+msgid "Display"
+msgstr ""
+
+#: src/options/options_settings.cpp:1746
+msgid "Frame Rate"
+msgstr ""
+
+#: src/options/options_settings.cpp:1747
+msgid "Movies"
+msgstr ""
+
+#: src/options/options_settings.cpp:1749
+msgid "Graphics"
+msgstr ""
+
+#: src/options/options_settings.cpp:1751
+msgid "Detail"
+msgstr ""
+
+#: src/options/options_settings.cpp:1752
+msgid "Effects"
+msgstr ""
+
+#: src/options/options_settings.cpp:1753
+msgid "Interface"
+msgstr ""
+
+#: src/options/options_settings.cpp:1759
+msgid "Audio"
+msgstr ""
+
+#: src/options/options_settings.cpp:1763
+msgid "Music"
+msgstr ""
+
+#: src/options/options_settings.cpp:1764
+msgid "Also the music and effects in movies."
+msgstr ""
+
+#: src/options/options_settings.cpp:1765
+msgid "Dialogue"
+msgstr ""
+
+#: src/options/options_settings.cpp:1766
+msgid "Also the dialogue in movies."
+msgstr ""
+
+#: src/options/options_settings.cpp:1767
+msgid "SFX"
+msgstr ""
+
+#: src/options/options_settings.cpp:1768
+msgid "Hits, crates, footsteps and the rest."
+msgstr ""
+
+#: src/options/options_settings.cpp:1769
+msgid "Output"
+msgstr ""
+
+#: src/options/options_settings.cpp:1770 launcher/settings_page.cpp:532
+msgid "Controls"
+msgstr ""
+
+#: src/options/options_settings.cpp:1771
+msgid "Gameplay"
+msgstr ""
+
+#: src/options/options_settings.cpp:1772
+msgid "Language"
+msgstr ""
+
+#: src/options/options_settings.cpp:1775
+msgid "Accessibility"
+msgstr ""
+
+#: src/options/options_settings.cpp:1776
+msgid "Colour Blindness"
+msgstr ""
+
+#: src/options/options_settings.cpp:1777
+msgid "Visual Sensitivity"
+msgstr ""
+
+#: src/options/options_settings.cpp:1778
 msgid "Motion"
 msgstr ""
 
-#: src/options/options_settings.cpp:1624
+#: src/options/options_settings.cpp:1779
 msgid "Subtitles"
 msgstr ""
 
-#: src/options/options_settings.cpp:1671 launcher/main.cpp:953
+#: src/options/options_settings.cpp:1826 launcher/main.cpp:953
 msgid "None"
 msgstr ""
 
-#: src/options/options_settings.cpp:1693
+#: src/options/options_settings.cpp:1848
 msgid "Move Up"
 msgstr ""
 
-#: src/options/options_settings.cpp:1693
+#: src/options/options_settings.cpp:1848
 msgid "Move Down"
 msgstr ""
 
-#: src/options/options_settings.cpp:1693
+#: src/options/options_settings.cpp:1848
 msgid "Move Left"
 msgstr ""
 
-#: src/options/options_settings.cpp:1693
+#: src/options/options_settings.cpp:1848
 msgid "Move Right"
 msgstr ""
 
-#: src/options/options_settings.cpp:1693
+#: src/options/options_settings.cpp:1848
 msgid "Walk (Hold)"
 msgstr ""
 
-#: src/options/options_settings.cpp:1694
+#: src/options/options_settings.cpp:1849
 msgid "Spin"
 msgstr ""
 
-#: src/options/options_settings.cpp:1694
+#: src/options/options_settings.cpp:1849
 msgid "Jump"
 msgstr ""
 
-#: src/options/options_settings.cpp:1694
+#: src/options/options_settings.cpp:1849
 msgid "Light Attack"
 msgstr ""
 
-#: src/options/options_settings.cpp:1694
+#: src/options/options_settings.cpp:1849
 msgid "Heavy Attack"
 msgstr ""
 
-#: src/options/options_settings.cpp:1694
+#: src/options/options_settings.cpp:1849
 msgid "Block (Hold)"
 msgstr ""
 
-#: src/options/options_settings.cpp:1695
+#: src/options/options_settings.cpp:1850
 msgid "Jack / Use"
 msgstr ""
 
-#: src/options/options_settings.cpp:1695
+#: src/options/options_settings.cpp:1850
 msgid "Titan Special Attack"
 msgstr ""
 
-#: src/options/options_settings.cpp:1695
+#: src/options/options_settings.cpp:1850
 msgid "Pocket / Unpocket"
 msgstr ""
 
-#: src/options/options_settings.cpp:1695
+#: src/options/options_settings.cpp:1850
 msgid "Map"
 msgstr ""
 
-#: src/options/options_settings.cpp:1696
+#: src/options/options_settings.cpp:1851
 msgid "Menu: Confirm"
 msgstr ""
 
-#: src/options/options_settings.cpp:1696
+#: src/options/options_settings.cpp:1851
 msgid "Menu: Back"
 msgstr ""
 
-#: src/options/options_settings.cpp:1696
+#: src/options/options_settings.cpp:1851
 msgid "Menu: Previous Tab"
 msgstr ""
 
-#: src/options/options_settings.cpp:1696
+#: src/options/options_settings.cpp:1851
 msgid "Menu: Next Tab"
 msgstr ""
 
-#: src/options/options_settings.cpp:1697
+#: src/options/options_settings.cpp:1852
 msgid "Menu: X Action"
 msgstr ""
 
-#: src/options/options_settings.cpp:1697
+#: src/options/options_settings.cpp:1852
 msgid "Menu: Y Action"
 msgstr ""
 
-#: src/options/options_settings.cpp:1697
+#: src/options/options_settings.cpp:1852
 msgid "D-pad Up"
 msgstr ""
 
-#: src/options/options_settings.cpp:1697
+#: src/options/options_settings.cpp:1852
 msgid "D-pad Down"
 msgstr ""
 
-#: src/options/options_settings.cpp:1697
+#: src/options/options_settings.cpp:1852
 msgid "D-pad Left"
 msgstr ""
 
-#: src/options/options_settings.cpp:1698
+#: src/options/options_settings.cpp:1853
 msgid "D-pad Right"
 msgstr ""
 
-#: src/options/options_settings.cpp:1698
+#: src/options/options_settings.cpp:1853
 msgid "Right Stick Up"
 msgstr ""
 
-#: src/options/options_settings.cpp:1698
+#: src/options/options_settings.cpp:1853
 msgid "Right Stick Down"
 msgstr ""
 
-#: src/options/options_settings.cpp:1698
+#: src/options/options_settings.cpp:1853
 msgid "Right Stick Left"
 msgstr ""
 
-#: src/options/options_settings.cpp:1699
+#: src/options/options_settings.cpp:1854
 msgid "Right Stick Right"
 msgstr ""
 
-#: src/options/options_settings.cpp:1699
+#: src/options/options_settings.cpp:1854
 msgid "Left Bumper"
 msgstr ""
 
-#: src/options/options_settings.cpp:1699
+#: src/options/options_settings.cpp:1854
 msgid "Left Stick Click"
 msgstr ""
 
-#: src/options/options_settings.cpp:1699
+#: src/options/options_settings.cpp:1854
 msgid "Right Stick Click"
 msgstr ""
 

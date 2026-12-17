@@ -3,6 +3,7 @@
 // =============================================================================
 #include "game_text_banks.h"
 
+#include <algorithm>
 #include <mutex>
 #include <unordered_map>
 
@@ -53,6 +54,44 @@ void Collect(const data_patcher::Bytes& d, const std::vector<pure3d::Chunk>& chu
 
 using Swap = std::unordered_map<texts::GameTextKey, std::u16string, texts::GameTextKeyHash>;
 
+// BARE BUTTON HINTS (a bug of the original): the in-game control hints at
+// the screen's side read "Jump (A)", "Double Jump (A) (A)", "Jack (B)"...,
+// but "ingame" key 13042 is the X button ALONE, in every language: the hint
+// shows a lone button picture with no words. It becomes "Press (X)" in the
+// language's own wording, taken from the game's "Press (RB)" (key 13100,
+// e.g. "Press ¸", "¸ drücken", "Appuie sur ¸") with its button swapped.
+// Only a string that is still the bare button is changed (a translation that
+// already gave it words is left alone). Returns how many it changed.
+struct BareButton {
+  uint32_t key;       // the bare string
+  char16_t button;    // its button character (font glyph, findings/23)
+};
+constexpr BareButton kBareButtons[] = {{13042, u'³'}};   // X
+constexpr uint32_t kPressTemplateKey = 13100;                 // "Press ¸" (RB)
+constexpr char16_t kPressTemplateButton = u'¸';
+
+size_t FixBareButtons(const std::string& bank, const pure3d::Bytes& d, size_t keys_at, uint32_t count,
+                      std::vector<std::u16string>* strings) {
+  if (bank != "ingame") return 0;
+  const std::u16string* press = nullptr;
+  for (uint32_t i = 0; i < count; ++i) {
+    if (pure3d::Le32(&d[keys_at + 4 * size_t(i)]) == kPressTemplateKey) press = &(*strings)[i];
+  }
+  if (!press || std::count(press->begin(), press->end(), kPressTemplateButton) != 1) return 0;
+  size_t fixed = 0;
+  for (uint32_t i = 0; i < count; ++i) {
+    const uint32_t key = pure3d::Le32(&d[keys_at + 4 * size_t(i)]);
+    for (const BareButton& b : kBareButtons) {
+      std::u16string& text = (*strings)[i];
+      if (key != b.key || text != std::u16string(1, b.button)) continue;
+      text = *press;
+      std::replace(text.begin(), text.end(), kPressTemplateButton, b.button);
+      ++fixed;
+    }
+  }
+  return fixed;
+}
+
 // One language sub-chunk's data (name, letter, count / modulus / size, keys,
 // offsets, strings) with `swap`'s strings put in. Returns how many it swapped.
 size_t RebuildLanguage(pure3d::Node& node, const std::string& bank, const Swap& swap) {
@@ -77,6 +116,7 @@ size_t RebuildLanguage(pure3d::Node& node, const std::string& bank, const Swap& 
     size_t p = area_at + pure3d::Le32(&d[offsets_at + 4 * size_t(i)]);
     for (; p + 1 < d.size() && (d[p] | d[p + 1]) != 0; p += 2) strings[i] += char16_t(d[p] | d[p + 1] << 8);
   }
+  swapped += FixBareButtons(bank, d, keys_at, count, &strings);
   if (!swapped) return 0;
   // The new string area: each string UTF-16 LE + a 0 character, in key
   // order, padded to 4 bytes.
@@ -122,8 +162,7 @@ size_t RebuildBanks(pure3d::Node& n, char letter, int depth, const Swap& swap) {
 // Data patch for every menu package (data_patcher.h): runs after the save
 // wording one, so it starts from that one's strings.
 bool PatchTranslation(const data_patcher::Bytes& original, data_patcher::Bytes* patched) {
-  const Swap& swap = texts::GameTranslation();
-  if (swap.empty()) return false;
+  const Swap& swap = texts::GameTranslation();  // (may be empty: the bare-button fix still runs)
   pure3d::Chunk root;
   std::vector<pure3d::Chunk> top;
   if (!pure3d::Parse(original, &root, &top)) return false;
@@ -134,7 +173,7 @@ bool PatchTranslation(const data_patcher::Bytes& original, data_patcher::Bytes* 
   const size_t swapped = RebuildBanks(tree, RunningLetter(), 1, swap);
   if (!swapped) return false;
   *patched = pure3d::ToBytes(tree);
-  REXLOG_INFO("Game texts: {} strings of a package in the player's language ({} -> {} bytes)", swapped,
+  REXLOG_INFO("Game texts: {} strings of a package changed (player's language / bare button hints; {} -> {} bytes)", swapped,
               original.size(), patched->size());
   return true;
 }

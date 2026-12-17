@@ -122,6 +122,12 @@ float ColourHue(int index);
 
 // Player p's outfit as the port sees it (0-10 the game's skins, 11 Carbon, 12-17 colours).
 int OutfitOf(int p);
+// The CCharacterObject of the level-up model built last (sub_820E57A0, the
+// render behaviour seen in its set-up), 0 = none. Game thread.
+uint32_t LevelUpModelObject();
+// The CCharacterObject of the character that model copies (its render
+// behaviour seen lately), 0 = none. Game thread.
+uint32_t LevelUpSourceObject();
 
 // FOR THE CO-OP PICKER (players/outfit_picker.h), which drives the chest's
 // screen: where an outfit is in the screen's list (-1 = not there: colours

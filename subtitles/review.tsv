@@ -1,0 +1,8 @@
+# Lines flagged for reviewing and notes left on them (tools/subtitle_editor). Not read by the game.
+# The same for every language. <sound ID or movie> TAB <needs reviewing: yes|no> TAB <who wrote last> TAB <date, UTC> TAB <note, line breaks as \n>
+
+798fbb14a829faf2	yes	Maxilure/BlueCheese	2026-11-16	Brutal ? Brutes ? needs confirmation...
+Crash_01_51	no	Maxilure/BlueCheese	2026-11-16	Doesn't need Subtitles, kept as unused
+a68ed7cf91f2951d	yes	Maxilure/BlueCheese	2026-11-16	McGuffin. correct or...?
+aa189f0d3cedb404	yes	Maxilure/BlueCheese	2026-11-16	Couldn't figure out the first line "thingamah", probably just "thing on my hoowee" or such.
+e56a7b417e7c2a5a	yes	Maxilure/BlueCheese	2026-11-16	not sure if she said "Hottie" or such, probably just "Haughty", also "madly" is probably "manly" but i can't seem put my finger on it.

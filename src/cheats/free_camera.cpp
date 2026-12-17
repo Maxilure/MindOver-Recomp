@@ -19,8 +19,10 @@
 #include <rex/ui/window.h>
 #include <rex/ui/window_listener.h>
 
+#include "../guest_memory.h"
 #include "../input/keyboard_mouse.h"
 #include "../players/coop_camera.h"
+#include "../players/split_screen.h"
 #include "../players/victory_scenes.h"
 
 namespace free_camera {
@@ -215,6 +217,42 @@ void ResetToGameCamera() {
   std::lock_guard<std::mutex> lock(g_mutex);
   g_state.need_start = true;
 }
+// Puts the free camera in front of an actor, looking at it (debug console
+// `cheat freecam_face <actor|last> [distance] [height] [look height]`, for close-up photos:
+// steering by timed key taps flew past things). The actor's world matrix is at
+// *(actor+44): rows of 16 bytes, row 2 (+32) = its forward axis, row 3 (+48) =
+// its position. A negative distance = behind it. Turns the free camera on. False = no readable matrix.
+bool PlaceFacing(uint32_t actor, float distance, float height, float look_height) {
+  if (!actor) return false;
+  if (!guest_memory::Readable(actor + 44, 4)) return false;
+  const uint32_t matrix = Read32(actor + 44);
+  if (!matrix || !guest_memory::Readable(matrix, 64)) return false;
+  float pos[3], fwd[3];
+  for (int i = 0; i < 3; ++i) {
+    fwd[i] = ReadFloat(matrix + 32 + 4 * i);
+    pos[i] = ReadFloat(matrix + 48 + 4 * i);
+  }
+  // Level forward (the camera looks horizontally at the actor's chest).
+  const float len = std::sqrt(fwd[0] * fwd[0] + fwd[2] * fwd[2]);
+  if (!(len > 1e-4f) || !std::isfinite(pos[0] + pos[1] + pos[2])) return false;
+  fwd[0] /= len;
+  fwd[2] /= len;
+  std::lock_guard<std::mutex> lock(g_mutex);
+  g_state.position[0] = pos[0] + fwd[0] * distance;
+  g_state.position[1] = pos[1] + height;
+  g_state.position[2] = pos[2] + fwd[2] * distance;
+  // Looking back along -forward (yaw 0 = +z, sin(yaw) = x), tilted at the
+  // point `look_height` above the actor's feet.
+  g_state.yaw = std::atan2(-fwd[0], -fwd[2]);
+  g_state.pitch = std::atan2(look_height - height, std::fabs(distance));
+  g_state.need_start = false;
+  g_state.enabled = true;
+  g_state.last_move = Clock::time_point{};
+  UpdateFlags();
+  REXLOG_INFO("Cheats: free camera placed {:.1f} units in front of actor {:08X} ({:.2f} {:.2f} {:.2f})",
+              distance, actor, pos[0], pos[1], pos[2]);
+  return true;
+}
 Pose CurrentPose() {
   std::lock_guard<std::mutex> lock(g_mutex);
   Pose pose;
@@ -250,6 +288,10 @@ extern "C" REX_FUNC(__imp__sub_82373D18);
 extern "C" REX_FUNC(sub_82373D18) {
   using namespace free_camera;
   const uint32_t camera = ctx.r3.u32;
+  if (split_screen::DrawingExtraView()) {  // another player's view: leave it as set
+    __imp__sub_82373D18(ctx, base);
+    return;
+  }
   if (!g_enabled.load()) {
     victory_scenes::BeforeCameraRebuild(camera);  // (players 3-4 in a victory shot)
     coop_camera::OnGameCameraRebuilt(camera);

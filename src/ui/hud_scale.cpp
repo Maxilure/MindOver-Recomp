@@ -3,6 +3,8 @@
 // =============================================================================
 #include "hud_scale.h"
 
+#include "../players/split_screen.h"
+
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -40,7 +42,8 @@ REXCVAR_DEFINE_BOOL(hud_smaller_four_players, true, "CrashMoM",
 namespace hud_scale {
 
 float ViewHalfHeight() { return 0.5f / widescreen::CurrentAspect(); }
-float ViewHalfWidth() { return 0.5f * widescreen::kGameAspect / widescreen::CurrentAspect(); }
+// (4:3 mode: the game's screen is the whole picture: 0.5.)
+float ViewHalfWidth() { return 0.5f / widescreen::Wide(); }
 
 namespace {
 
@@ -84,6 +87,19 @@ float AnnouncementY() {
   return (kAnnouncementCanvasY - 240.0f) / (480.0f * widescreen::CurrentAspect());
 }
 uint32_t g_matrix = 0;  // guest scratch: the matrix we load (64 bytes)
+// The canvas width the announcement's set-up (sub_8225B5E8, wrapped below)
+// placed it for: 50 units in from the visible LEFT edge, x = (W - 640) x -0.5
+// + 50, asked once when the level's HUD is built. After a 4:3 <-> 16:9 switch
+// in play (2026-12-14: started at 16:9, then 4:3 = "Attack" cut in half at
+// the picture's left edge) it moves by -0.5 x the width's change.
+// 0 = not set up yet.
+float g_announcement_width = 0.0f;
+// That move in the stack's output space (canvas units are 1 / (480 x aspect)).
+float AnnouncementFix() {
+  if (g_announcement_width <= 0.0f) return 0.0f;
+  const float d = -0.5f * (widescreen::GameCanvasWidth() - g_announcement_width);
+  return d / (480.0f * widescreen::CurrentAspect());
+}
 
 uint32_t Read32(uint8_t* base, uint32_t a) {
   const uint8_t* p = rex::system::kernel_memory()->TranslateVirtual<uint8_t*>(a);
@@ -137,7 +153,11 @@ bool Fresh(const Noted& n, Clock::time_point now) { return now - n.when < std::c
 
 float Scale() {
   float s = std::clamp(REXCVAR_GET(hud_size), 30, 100) / 100.0f;
-  if (REXCVAR_GET(hud_smaller_four_players) && more_players::FourPlayerLayout()) {
+  // The four-player ceiling is for four corners sharing ONE picture; in
+  // split screen each player's corner sits in their own view (sized by
+  // split_screen::HudScaleFor instead).
+  if (REXCVAR_GET(hud_smaller_four_players) && more_players::FourPlayerLayout() &&
+      split_screen::ViewCount() < 2) {
     s = std::min(s, kFourPlayerMaxSize);
   }
   return s;
@@ -147,13 +167,85 @@ bool CornerMove(int where, float* s_out, float* sx_out, float* dx_out, float* dy
   if (where == kNone) return false;
   // The stretched kind: x times the picture's width over the game's 16:9
   // (around the screen's centre, x = 0 in the stack's output space).
-  const float wide = widescreen::CurrentAspect() / widescreen::kGameAspect;
+  const float wide = widescreen::Wide();
   if (where == kStretchWide) {
     if (wide < 1.001f) return false;
     *s_out = 1.0f, *sx_out = wide, *dx_out = 0.0f, *dy_out = 0.0f;
     return true;
   }
+  // The message bar in the game's 4:3 mode with players 3-4's corners up
+  // (kMessageBarLift, hud_scale.h): moved up by kMessageBarLiftPx of a
+  // 720-high picture (the card was 584..688 of 720, their health bars at
+  // 650..680; photo 2026-12-14), a little more than the bars' height.
+  if (where == kMessageBarLift) {
+    constexpr float kMessageBarLiftPx = 64.0f;
+    if (!widescreen::Original43() || !more_players::FourPlayerLayout() || split_screen::Active()) {
+      return false;
+    }
+    *s_out = 1.0f, *sx_out = 1.0f, *dx_out = 0.0f;
+    *dy_out = kMessageBarLiftPx / 720.0f * 2.0f * ViewHalfHeight();
+    return true;
+  }
+  // SPLIT SCREEN, a whole-screen drawing into a player's view (kWholeView).
+  if (where >= kWholeView && where <= kWholeView + 3) {
+    float vx0, vy0, vx1, vy1;
+    if (!split_screen::ViewOfPlayer(where - kWholeView, vx0, vy0, vx1, vy1)) return false;
+    const float hh = ViewHalfHeight();
+    split_screen::Shape shape = split_screen::Shape::kQuarter;
+    split_screen::ShapeOfPlayer(where - kWholeView, shape);
+    const float scale = shape == split_screen::Shape::kQuarter ? 0.5f : 1.0f;  // halves and bands are crops
+    *s_out = scale, *sx_out = scale;
+    *dx_out = (vx0 + vx1) * 0.5f - 0.5f;
+    *dy_out = (0.5f - (vy0 + vy1) * 0.5f) * 2.0f * hh;
+    return true;
+  }
+  // SPLIT SCREEN, the side prompt into a player's view (kAnnouncementView):
+  // the screen's anchor a = (left edge, the prompt's height) goes to the
+  // view's left edge at the same share of the view's height, scaled like
+  // that player's corner pieces: x' = S (x - a) + b.
+  if (where >= kAnnouncementView && where <= kAnnouncementView + 3) {
+    const int p = where - kAnnouncementView;
+    float vx0, vy0, vx1, vy1;
+    if (!split_screen::ViewOfPlayer(p, vx0, vy0, vx1, vy1)) return false;
+    const float hw = ViewHalfWidth(), hh = ViewHalfHeight();
+    const float ax = -hw, ay = AnnouncementY();
+    const float share_down = (hh - ay) / (2.0f * hh);  // 0 top .. 1 bottom
+    const float bx = vx0 - 0.5f;
+    const float by = (0.5f - (vy0 + share_down * (vy1 - vy0))) * 2.0f * hh;
+    split_screen::Shape shape = split_screen::Shape::kQuarter;
+    split_screen::ShapeOfPlayer(p, shape);
+    const float total = Scale() * split_screen::HudScaleFor(shape);
+    // A little lower than the plain share: the corner pieces above it shrink
+    // toward the view's corner, the prompt's own top stays where the share
+    // puts it, and in a half-height view the key pictures touched the mojo
+    // count (photo 2026-12-15): (1 - size) x 4 % of the picture's height.
+    const float lower = (1.0f - total) * 0.04f * 2.0f * hh;
+    *s_out = total, *sx_out = total;
+    *dx_out = bx - total * ax;
+    *dy_out = by - lower - total * ay;
+    return true;
+  }
   const float s = Scale();
+  // SPLIT SCREEN (players/split_screen.h): a player's corner pieces go into
+  // THEIR OWN view: shrunk toward the screen corner (HUD Size x the view's
+  // share, split_screen::HudScaleFor), then moved to the same corner of the
+  // player's view. In the stack's output space: x' = S (x - a) + b, a = the
+  // screen corner, b = the view's corner.
+  float vx0, vy0, vx1, vy1;
+  if (where >= 0 && where <= 3 && split_screen::ViewOfPlayer(where, vx0, vy0, vx1, vy1)) {
+    const float hw = ViewHalfWidth(), hh = ViewHalfHeight();
+    const float ax = (where & 1) ? hw : -hw, ay = where >= 2 ? -hh : hh;
+    // View area (0..1, y down) -> output space (x -0.5 .. 0.5, y up).
+    const float bx = ((where & 1) ? vx1 : vx0) - 0.5f;
+    const float by = (0.5f - (where >= 2 ? vy1 : vy0)) * 2.0f * hh;
+    split_screen::Shape shape = split_screen::Shape::kQuarter;
+    split_screen::ShapeOfPlayer(where, shape);
+    const float total = s * split_screen::HudScaleFor(shape);
+    *s_out = total, *sx_out = total;
+    *dx_out = bx - total * ax;
+    *dy_out = by - total * ay;
+    return true;
+  }
   // WIDESCREEN HUD "screen edges": the corner pieces (and the announcement,
   // on the left) move sideways by the room between the game's 16:9 edge and
   // the wide picture's edge; the top-centre ones stay.
@@ -161,6 +253,24 @@ bool CornerMove(int where, float* s_out, float* sx_out, float* dx_out, float* dy
   if (REXCVAR_GET(widescreen_hud) == 1 && where != kTopCentre) {
     const float room = 0.5f - ViewHalfWidth();
     shift = where == kAnnouncement ? -room : (where & 1) ? room : -room;
+  }
+  if (where == kAnnouncement) shift += s * AnnouncementFix();  // placed for another canvas width
+  // SPLIT SCREEN, the top centre (the pocketed titan's display, 2026-12-15
+  // playtest: "the stored mutant didn't size down"): at the views' HUD size
+  // (the top view's shape: a band top and bottom, a half side by side,
+  // quarters), like the corner pieces around it. Still toward the screen's
+  // top centre (one pocket for everyone).
+  float top_s = s;
+  if (where == kTopCentre && split_screen::ViewCount() >= 2) {
+    const split_screen::Layout& l = split_screen::CurrentLayout();
+    top_s = s * split_screen::HudScaleFor(split_screen::ViewShape(split_screen::ViewCount(), 0, l));
+  }
+  if (where == kTopCentre && top_s < 0.999f) {
+    const float ay = ViewHalfHeight();
+    *s_out = top_s, *sx_out = top_s;
+    *dx_out = 0.0f;
+    *dy_out = ay * (1.0f - top_s);
+    return true;
   }
   if (s >= 0.999f && shift == 0.0f) return false;
   // The anchor in the stack's OUTPUT space (x -0.5 .. 0.5 across the
@@ -280,3 +390,11 @@ void ShowTestParts(PPCContext& ctx, uint8_t* base, int what) {
 }
 
 }  // namespace hud_scale
+
+// The announcement's set-up (r3 = its object; see g_announcement_width): the
+// canvas width it placed the text for.
+extern "C" REX_FUNC(__imp__sub_8225B5E8);
+extern "C" REX_FUNC(sub_8225B5E8) {
+  __imp__sub_8225B5E8(ctx, base);
+  hud_scale::g_announcement_width = widescreen::GameCanvasWidth();
+}

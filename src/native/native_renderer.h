@@ -100,6 +100,7 @@
 
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <condition_variable>
@@ -131,6 +132,13 @@ class Presenter;
 namespace rex::graphics {
 class CommandProcessor;
 }
+
+namespace native {
+// THE CINEMA FRAME (NativeRenderer::UpdateCutsceneSides): a 3D cutscene in a
+// wide picture shown as the part between the game's bars, scaled up (the
+// Skip prompt then lands below the subtitles). Any thread.
+bool CinemaFrameShown();
+}  // namespace native
 
 class NativeRenderer {
  public:
@@ -315,6 +323,18 @@ class NativeRenderer {
     VkDeviceSize vertex_base = 0, index_base = 0;
     VkDescriptorPool descriptor_pool = VK_NULL_HANDLE;  // the slot's (draw sets)
     bool submitted = false;  // RecordAndSubmit (or SubmitPrepared) ran
+    // The frame's immediate vertices and indices: space in the upload pool
+    // reserved by PrepareScene (game thread), COPIED by SubmitCommands right
+    // before the flush (normally the record thread). ~770 KB a frame on
+    // Wumpa Island: the copy was ~3% of the game thread uncapped
+    // (findings/57 s.15). The sources live in pass_frame_ (frame_ before the
+    // swap: the vectors' storage moves with it) until the next frame's hand-over.
+    struct PendingCopy {
+      uint8_t* to;
+      const void* from;
+      size_t bytes;
+    };
+    std::vector<PendingCopy> copies;
   } scene_;
   // The record thread and its one job (a frame for `job_target_`).
   std::thread record_thread_;
@@ -341,6 +361,18 @@ class NativeRenderer {
   // WIDESCREEN: a flat 2D quad covering the game's whole 16:9 screen (a fade)?
   bool CoversGameScreen(const native::Frame& frame, const native::DrawCommand& d) const;
   float frame_wide_ = 1.0f;  // WIDESCREEN: this frame's aspect / 16:9 (widescreen.h)
+  // 3D CUTSCENE SIDES (UpdateCutsceneSides, movie_sides): the fade (game
+  // thread) and the copies the present pass reads (record thread).
+  void UpdateCutsceneSides();
+  float sides_amount_ = 0.0f;
+  int sides_style_ = 0;
+  bool sides_logged_cinematic_ = false;
+  std::chrono::steady_clock::time_point sides_last_{};
+  float pass_sides_wide_ = 1.0f;
+  int pass_sides_style_ = 0;
+  float pass_sides_amount_ = 0.0f;
+  float pass_sides_top_ = 0.0f, pass_sides_height_ = 1.0f;  // the cinema frame (UpdateCutsceneSides)
+  float cinema_top_ = 0.0f, cinema_bottom_ = 1.0f;          // the bars' last measured inner edges
   uint32_t out_width_ = kWidth, out_height_ = kHeight;  // The game's surfaces and resolved textures (render_targets.h).
   VkFormat depth_format_ = VK_FORMAT_UNDEFINED;
   // The GPU can bilinear-filter R32_SFLOAT images (the depth copies).
@@ -356,6 +388,14 @@ class NativeRenderer {
   VkPipelineLayout draw_layout_ = VK_NULL_HANDLE;
   std::unordered_map<PipelineKey, VkPipeline, PipelineKeyHash> pipelines_;
   std::unordered_map<uint64_t, VkSampler> samplers_;
+  // A small direct-mapped copy in front of samplers_ (GetSampler runs per
+  // texture bind, ~1,000 a frame; the hash map's find was ~0.8% of the game
+  // thread uncapped, findings/57 s.16). Key ~0 = empty (real keys use 35 bits).
+  struct SamplerSlot {
+    uint64_t key = ~uint64_t(0);
+    VkSampler sampler = VK_NULL_HANDLE;
+  };
+  std::array<SamplerSlot, 64> sampler_slots_{};
   std::unique_ptr<native::TextureCache> texture_cache_;
   std::unique_ptr<native::BufferCache> buffer_cache_;
   // A frame's immediate vertices and indices (and the gamma ramp's staging).
@@ -446,6 +486,9 @@ class NativeRenderer {
   struct Cost {
     double total_ms = 0, gpu_wait_ms = 0, textures_ms = 0, buffers_ms = 0, worst_ms = 0;
     double thread_ms = 0;  // the record thread's half (not on the game thread)
+    // Per-draw texture / mesh-buffer lookups, in time-stamp-counter ticks
+    // (TickTimer in the .cpp: no clock call per lookup); LogCost adds them.
+    uint64_t texture_ticks = 0, buffer_ticks = 0;
     uint32_t frames = 0;
   };
   static constexpr uint32_t kCostFrames = 300;  // ~5 s at 60 fps

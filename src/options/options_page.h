@@ -55,11 +55,16 @@
 // =============================================================================
 #pragma once
 
+#include <cstdint>
+#include <string_view>
+
 namespace options_page {
 
 // Rows shown at a time (the page has this many; unused ones are hidden). A
 // tab with more rows is shown in PAGES of this many (options_menu.cpp).
 constexpr int kRows = 7;
+// The headings' lines (options_page.cpp kHeadingLineSprite): their data box.
+constexpr int kHeadingLineBoxW = 100, kHeadingLineBoxH = 6;
 constexpr int kStars = 5;
 // THE LAYOUT, two glass panels centred together on the 16:9 picture (x
 // -107-747 in Scrooby units), the same margin (~66) on both sides; inside
@@ -70,7 +75,9 @@ constexpr int kStars = 5;
 //   the pause menu, and the button prompts, while the screen is up)
 //   a gap of 10, then the CARD  kCardWidth wide: x 470-680, its height fitted
 //   to its contents by options_menu.cpp, centred on the glass's centre (y 211)
-constexpr int kGlassShift = -110;
+// 2026-12-14: the card is gone (a description line under the glass,
+// options_menu.cpp LayOutCard): the glass stays CENTRED, shift 0.
+constexpr int kGlassShift = 0;
 constexpr int kCardX = 470, kCardWidth = 210;
 constexpr int kCardCentreY = 211;
 constexpr int kCardPadding = 14;  // text's room from the card's edges (each side)
@@ -123,6 +130,17 @@ bool PauseNoSaveDropOutRemoved();
 // Whether the pages have the Players screen's cards (the device pictures
 // were made: players/players_setup.h MenuSprites).
 bool PlayersCardsAvailable();
+// CHARACTER PORTRAITS on the message bar's card (options_page.cpp CHARACTER
+// PORTRAITS; the game's own, copied from the disc): Crash's = a frame of the
+// card picture AchBarIcon (-1 = none); a mutant's EI_<name>.tga (any case) =
+// a frame of its own element AchBarPortrait (-1 = none).
+int CrashPortraitFrame();
+// Coco's HUD face (MugshotCoco.tga), the same way; -1 = none.
+int CocoPortraitFrame();
+// A titan's HUD portrait as an AchBarIcon frame, by its texture name's key
+// (CJackingBehaviour +0x460); -1 = none on the disc / not added.
+int MugshotFrame(uint64_t key);
+int PortraitFrame(std::string_view sprite);
 // THE ACHIEVEMENTS LIST (options_page.cpp; options_menu.cpp fills it), in
 // page units, y up: kAchCards glass cards INSIDE the game's glass panel,
 // which stays centred for the list (x 70-570, y 34-388: the Options screen

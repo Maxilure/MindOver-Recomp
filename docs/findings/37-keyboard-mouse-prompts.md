@@ -589,6 +589,73 @@ Ratcicles 4.6 units apart: Crash between them (3.7 and 4.8 units) = the
 button on the nearer one only, the other the symbol, the save totem its B;
 nearer the other = the button moves over; B jacked the titan that showed it.
 
+## 7.1 The symbol in a top-and-bottom split screen (2026-12-15)
+
+Two players with split screen as top and bottom bands: each view is wide and
+low, and the 1.7x jack symbol looked too big in it. There it is drawn at
+0.75 of that (`kJackSymbolStackedFactor`); side by side, one view, three or
+four views: unchanged.
+
+## 7.2 The side prompt: a line per player (2026-12-15)
+
+The prompt beside the HUD (`InGame_Announcement.pag` `AnnouncementText`,
+font Titans_Small: "press <button>" when a player walks into a spot, a dig
+spot's stick-and-arrow) is one text in player 1's pictures. With two or more
+players it now gets one line per player standing in the spot, each with the
+player's number in their colour (the Players screen's: red, blue, green,
+purple) and their own button pictures:
+
+    P1: (W A S D) (rotate)     <- keyboard
+    P2: (L) (rotate)           <- a PlayStation-style pad
+
+**Who is in the spot.** These prompts come from the level scripts'
+objectives; their "player in this trigger volume" check is
+`CRequirementTriggerVolume` `sub_822A6188` (+8 = the volume). The volume
+keeps its own list of the actors inside (+32 up to the end pointer at +48,
+the list `sub_82175708` searches; players' Crashes and titans are in it).
+`sub_822A6188` is wrapped: the volume whose check just turned true is
+remembered with its time; a new prompt text within 1.5 s of it belongs to
+that volume, and every frame the lines are the players in its list (someone
+walking in later gets a line; nobody left inside = the last lines stay while
+the game shows the text). No such volume = a line for every player.
+One player in the game, or a text without a button = the game's text as
+before. The big centred hint (`InGame.pag` `HintMessage`) stays one text:
+its font, Titans_Large, has no room for per-player pictures.
+
+**The colours** are drawn by the game, in both renderers: the scrolling-text
+hook (`ui/marquee.h`, Text@frontend slot 6 `sub_82371D68` + the recorder's
+BeginPrims / EndPrims) got a third mode, `TintLabels`: every line of the text
+has its own transform (VS c7.y), so per line the glyphs' x are collected (the
+text pages and the button-picture pages alike) and the first three
+characters' right edge measured (the game also draws empty glyphs under a
+unit wide: not counted); from the next draw the glyphs left of it get the
+line's colour in their vertex colours (alpha kept).
+A text's colour is NOT in its vertex colours (all white) nor in the
+material's tint (white): it is the font page's PALETTE, recoloured by the
+game to the text's colour, and the vertex colour multiplies it (the first
+try, red vertices on the green prompt, came out nearly black). So while the
+lines show, the text element's own colour (+80) is set to white
+(`sub_82370840`), the labels get the players' colours and the other letters
+of the label's batches the text's own colour back; the button pictures
+(batches of their own) keep theirs. The text's colour is put back when the
+lines end.
+
+**In split screen** each player's view shows the prompt for that player
+only, when they're in the spot, in their own pictures and without the label:
+the announcement page's draw (`ui/hud_hide.cpp`, Parent slot 6 wrapper) runs
+once per such player with the text set to their line and the page moved into
+their view (`hud_scale` `kAnnouncementView + p`: the screen's anchor, the left
+edge at the prompt's height, goes to the view's left edge at the same share
+of its height, at the view's HUD size, a little lower so it clears the mojo
+count), then the text is put back. Tested top and bottom with a PlayStation-
+style second controller: keys in player 1's view, stick + arrow in player
+2's; player 2 walking off = only player 1's left.
+
+Tested at the Wumpa Island dig spot (fake second controller in the
+PlayStation style, player 1 on keys): both lines with their own pictures; the
+spot found from its volume; player 2 walking out = their line gone; player 2
+dying and rejoining = the spot still known.
+
 ## 8. Tests
 
 On a copy of the saves, with the debug console: both fonts found and checked

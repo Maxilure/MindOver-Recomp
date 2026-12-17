@@ -22,6 +22,7 @@
 #include "../ui/scrooby.h"
 #include "prompt_icons.h"
 #include "keyboard_mouse.h"
+#include "../native/widescreen.h"
 #include "mouse_screens.h"
 #include "players.h"
 
@@ -131,8 +132,8 @@ bool PointerCanvas(float* cx, float* cy, uint32_t* moves) {
   kbm::KeyboardMouseDriver* driver = kbm::KeyboardMouseDriver::Get();
   float px = 0, py = 0;
   if (!driver || !driver->Pointer(&px, &py, moves)) return false;
-  *cx = (px * 1280.0f - 160.0f) / 1.5f;
-  *cy = (1.0f - py) * 480.0f;
+  *cx = widescreen::CanvasX(px);
+  *cy = widescreen::CanvasY(py);
   return true;
 }
 
@@ -317,7 +318,7 @@ bool TakeClickOver(uint8_t* base, uint32_t element, uint32_t page, uint32_t laye
   float px = 0, py = 0;
   if (!driver || !driver->PeekMenuClick(&px, &py)) return false;
   // Where the click was made (see PeekMenuClick).
-  if (!Inside(base, element, (px * 1280.0f - 160.0f) / 1.5f, (1.0f - py) * 480.0f, page, layer)) {
+  if (!Inside(base, element, widescreen::CanvasX(px), widescreen::CanvasY(py), page, layer)) {
     return false;
   }
   return driver->TakeMenuClick();
@@ -345,7 +346,7 @@ bool TakeClickNear(uint8_t* base, uint32_t element, float half_w, float half_h, 
   float px = 0, py = 0;
   if (!driver || !driver->PeekMenuClick(&px, &py)) return false;
   if (!Cell(base, element, half_w, half_h, page)
-           .contains((px * 1280.0f - 160.0f) / 1.5f, (1.0f - py) * 480.0f)) {
+           .contains(widescreen::CanvasX(px), widescreen::CanvasY(py))) {
     return false;
   }
   return driver->TakeMenuClick();
@@ -407,7 +408,7 @@ int HoverAndClickImpl(PPCContext& ctx, uint8_t* base, uint32_t menu, const uint3
   AgeClick(base);
   float kx = 0, ky = 0;
   const bool click_waiting = driver->PeekMenuClick(&kx, &ky);
-  const int clicked = click_waiting ? item_at((kx * 1280.0f - 160.0f) / 1.5f, (1.0f - ky) * 480.0f) : -1;
+  const int clicked = click_waiting ? item_at(widescreen::CanvasX(kx), widescreen::CanvasY(ky)) : -1;
   // A slide (no menu input) or a click still pending: the clicked item stays
   // selected, nothing else follows the pointer. A new click on the SAME item
   // while the screen still takes input (it didn't slide: a value changed on
