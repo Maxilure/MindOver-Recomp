@@ -656,6 +656,49 @@ PlayStation style, player 1 on keys): both lines with their own pictures; the
 spot found from its volume; player 2 walking out = their line gone; player 2
 dying and rejoining = the spot still known.
 
+**One owner, kept while the spot is busy (2026-12-17).** With two players in
+a spot, the prompt showed again (its slide and its sound) when the FIRST
+player walked away, though the second one had been in all along. The game
+has ONE announcement display (`CAnnouncementDisplay`, front end +0x48: time
++0x10, text key +0x14, owner +0x18, slide fader +0x1C) and every player in a
+spot gets an objective of their own with a `CActionDisplayAnnouncement`
+(vtable 0x8203F614): its "may I show?" (slot 1, `sub_822947D0`) says no while
+the display shows anything, its show (slot 2, `sub_82294810`) sets time /
+text / owner and plays FE_SFX "back". A player walking out ends their
+objective with a `CActionDisplayAnnouncementKill` (`sub_82294930`), which
+clears the display whoever shows it, and their show event is destroyed
+(`sub_82294728`; its body clears the display if it owns it). The second
+player's event, refused all along, then shows: slide + sound again.
+Fix (`input/prompt_icons.cpp` `KeepSidePrompt`): with 2+ players and the
+prompt's spot known, while anyone is still in it the kill is skipped and an
+owner that stops / is destroyed lets go first (owner 0); the waiting events
+stay refused (nothing new shows, no sound), the leaver's line goes. When the
+spot is empty, a display left without an owner is cleared
+(`sub_8225B928(display, 0)`, `KeepSidePromptTick`). Found by tracing the
+three calls: at the owner's end the display was already empty (the kill).
+That clear first let the last player's own waiting event (refused while the
+prompt was kept up) show it for one frame with the enter sound before its
+objective saw the player leave (traced: clear, "may I show?" -> yes, show,
+kill). The events refused while it was kept up are now refused on after
+the clear, until someone stands in the spot again or 2 s pass
+(`QuietSidePromptEvent`); checked: the display's owner stays 0 after the
+spot empties, and stepping back in shows it again.
+
+**Split screen: each view slides on its own.** A player stepping into a spot
+whose prompt already shows in a partner's view gets the game's slide and the
+"back" sound in THEIR view; a player stepping out slides out of theirs. The
+slide is the display's own fader run at that view's progress (its speed
++0x14, its x offset curve = fader vtable slot 0, alpha = progress), set on
+the page around each view's draw the way the display's update
+`sub_8225B750` sets it (`sub_82370A58` reset, `sub_82370E98` move,
+`sub_82370888` alpha), the game's look put back after the last view
+(`SideViewLook`). A player there when the prompt itself appears follows the
+game's slide. Tested at the dig spot with a fake second controller, both
+split and not: player 2 in = slides into their view (split) / their line
+appears (not split); player 1 out = slides out of player 1's view, player 2's
+stays, no second sound; player 1 back in = slides into their view; player 2
+out, then player 1 out = gone.
+
 ## 8. Tests
 
 On a copy of the saves, with the debug console: both fonts found and checked

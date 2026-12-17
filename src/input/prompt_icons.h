@@ -95,6 +95,7 @@
 #include <string_view>
 
 #include <rex/cvar.h>
+#include <rex/ppc/context.h>
 
 struct PPCContext;
 
@@ -288,7 +289,11 @@ struct SideViews {
   unsigned mask = 0;  // players (bit p) who get it in their view
   std::u16string line[4];
   std::u16string shown;  // what the element holds between draws
+  float progress[4] = {-1.0f, -1.0f, -1.0f, -1.0f};  // each view's slide (0..1; < 0 = the game's)
 };
 bool SidePromptViews(SideViews& out);
+// One view's slide of the side prompt's page (its progress; -1 = the game's
+// own look, put back after the last view). Game main thread.
+void SideViewLook(PPCContext& ctx, uint8_t* base, float progress);
 
 }  // namespace prompt_icons
