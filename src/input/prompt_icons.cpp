@@ -2,6 +2,7 @@
 // input/prompt_icons.cpp -- see prompt_icons.h
 // =============================================================================
 #include "prompt_icons.h"
+#include "world/trigger_volume_hooks.h"
 
 #include <algorithm>
 #include <array>
@@ -3467,11 +3468,12 @@ extern "C" REX_FUNC(sub_82269480) {
 // CRequirementTriggerVolume's check (sub_822A6188; r3 = the requirement):
 // remembers the volume whose check just turned true (see "EACH PLAYER'S
 // BUTTON IN THE SIDE PROMPT" above). Game main thread.
-extern "C" REX_FUNC(__imp__sub_822A6188);
-extern "C" REX_FUNC(sub_822A6188) {
+// The override itself lives in world/trigger_volume_hooks.cpp (one owner for
+// every feature: online co-op listens too); this is a WATCH listener (it sees
+// the final answer, after any listener that changes it).
+namespace {
+void WatchTriggerVolume(PPCContext& ctx, uint8_t* base, uint32_t requirement) {
   using namespace prompt_icons;
-  const uint32_t requirement = ctx.r3.u32;
-  __imp__sub_822A6188(ctx, base);
   const bool yes = (ctx.r3.u32 & 0xFF) != 0;
   bool& was = g_requirement_was[requirement];
   if (yes && !was) {
@@ -3481,3 +3483,6 @@ extern "C" REX_FUNC(sub_822A6188) {
   was = yes;
   if (g_requirement_was.size() > 4096) g_requirement_was.clear();  // (levels come and go)
 }
+const trigger_volume_hooks::Register kWatchTriggerVolume(&trigger_volume_hooks::AfterCheckWatch,
+                                                         &WatchTriggerVolume);
+}  // namespace

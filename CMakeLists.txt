@@ -68,6 +68,8 @@ set(CRASHMOM_SOURCES
     src/world/zone_lists.cpp     # every character in an area drawn: the zones' 32-character lists grow
     src/world/test_course.cpp    # dev: an invisible test course (ramps, stairs) for frame-rate probes (findings/69)
     src/world/tilting_platforms.cpp  # tilting / rolling platforms react alike above 60 fps (findings/69 s.10)
+    src/world/breakable_hooks.cpp  # the only overrides of Breakable sub_82195AE0 / sub_821959F0; features listen
+    src/world/trigger_volume_hooks.cpp  # the only override of CRequirementTriggerVolume sub_822A6188; features listen
     src/ground_physics.cpp       # above 30 fps: keeps characters on bumpy ground; --debug_ground_trace
     src/png_writer.cpp           # tiny dependency-free PNG writer (F10 photos)
     src/guest_memory.cpp         # guest_memory::Readable: committed pages only (issue #25)

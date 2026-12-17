@@ -54,15 +54,14 @@
 #include "game_bugs/breakable_protection.h"
 #include "debug/guest_stack.h"
 #include "guest_memory.h"
+#include "world/breakable_hooks.h"
 
 REXCVAR_DEFINE_BOOL(debug_damage_trace, false, "CrashMoM",
                     "Developer: log every 'does this hit count?' check of a damageable object "
                     "(strength, threshold, verdict) to find the 'super Crash' bug");
 
 extern "C" REX_FUNC(__imp__sub_821347B8);  // the check (see the header)
-extern "C" REX_FUNC(__imp__sub_8226FCD8);
-extern "C" REX_FUNC(__imp__sub_821959F0);  // Breakable slot 21: "has my state changed?" -> apply
-extern "C" REX_FUNC(__imp__sub_82195AE0);  // Breakable: apply the current state's protection  // which player is this actor (-1 = none)
+extern "C" REX_FUNC(__imp__sub_8226FCD8);  // which player is this actor (-1 = none)
 
 namespace {
 
@@ -150,41 +149,55 @@ void damage_trace::RunHitCheck(PPCContext& ctx, uint8_t* base) {
 // state differs from +176, and by slot 10 sub_82195C98. Lines:
 //   Damage: state <owner> applied state <n> needs <+0x78> destroy <+200> d4 <+0xD4>
 //   Damage: slot21 <owner> first call (state <+176>)   (once per prop)
-extern "C" REX_FUNC(sub_82195AE0) {
-  const uint32_t self = ctx.r3.u32, caller = uint32_t(ctx.lr);
-  // The state the apply will read: state prop +0x50 -> +0x1C entity, state byte +0x5C
-  // (sub_8218DE88 / sub_8218D878); no entity = "Can't get state", every key missing.
+// The two hooks belong to world/breakable_hooks.cpp (one owner for both
+// branches: online co-op listens to the same functions); these are listeners.
+namespace {
+// The state the apply will read, seen before it runs (same thread, no nesting).
+thread_local int g_state_before = -1;
+thread_local uint32_t g_entity_before = 0, g_apply_caller = 0;
+
+void BeforeApply(PPCContext& ctx, uint8_t* /*base*/, uint32_t self) {
+  if (!REXCVAR_GET(debug_damage_trace)) return;
+  g_apply_caller = uint32_t(ctx.lr);
+  // state prop +0x50 -> +0x1C entity, state byte +0x5C (sub_8218DE88 /
+  // sub_8218D878); no entity = "Can't get state", every key missing.
   const uint32_t sp = Word(self + 184), holder = sp ? Word(sp + 0x50) : 0;
-  const uint32_t entity = holder ? Word(holder + 0x1C) : 0;
-  const int state_now = entity ? int(Word(entity + 0x5C) >> 24) : -1;
-  __imp__sub_82195AE0(ctx, base);
+  g_entity_before = holder ? Word(holder + 0x1C) : 0;
+  g_state_before = g_entity_before ? int(Word(g_entity_before + 0x5C) >> 24) : -1;
+}
+
+void AfterApply(PPCContext& /*ctx*/, uint8_t* /*base*/, uint32_t self) {
   breakable_protection::NoteApply(self);  // "super Crash" fix: which damageables are breakables
   if (!REXCVAR_GET(debug_damage_trace)) return;
+  const uint32_t caller = g_apply_caller;
   const uint32_t dmg = Word(self + 180);
   const uint32_t owner = dmg ? Word(dmg + 0x1C) : 0;
   const uint32_t fn = guest_stack::FunctionContaining(caller);
   const uint32_t matrix = owner ? Word(owner + 44) : 0;
   REXLOG_INFO("Damage: state {:08X} at ({:.1f} {:.1f} {:.1f}) applied state {} (prop's state {}, entity {:08X}) needs {:.2f} destroy {:.2f} d4 {:02X} (from sub_{:08X}+{:X})",
               owner, matrix ? Float(matrix + 48) : 0.f, matrix ? Float(matrix + 52) : 0.f,
-              matrix ? Float(matrix + 56) : 0.f, int32_t(Word(self + 176)), state_now, entity, dmg ? Float(dmg + 0x78) : 0.f, dmg ? Float(dmg + 200) : 0.f,
+              matrix ? Float(matrix + 56) : 0.f, int32_t(Word(self + 176)), g_state_before, g_entity_before,
+              dmg ? Float(dmg + 0x78) : 0.f, dmg ? Float(dmg + 200) : 0.f,
               dmg ? Word(dmg + 0xD4) >> 24 : 0u, fn, caller - fn);
 }
 
-extern "C" REX_FUNC(sub_821959F0) {
-  if (REXCVAR_GET(debug_damage_trace)) {
-    static std::mutex m;
-    static std::unordered_set<uint32_t> seen;
-    const uint32_t self = ctx.r3.u32;
-    bool first;
-    {
-      std::lock_guard<std::mutex> lock(m);
-      first = seen.insert(self).second;
-    }
-    if (first) {
-      const uint32_t dmg = Word(self + 180);
-      REXLOG_INFO("Damage: slot21 {:08X} first call (state {}, prop {:08X})", dmg ? Word(dmg + 0x1C) : 0u,
-                  int32_t(Word(self + 176)), self);
-    }
+void BeforeUpdate(PPCContext& /*ctx*/, uint8_t* /*base*/, uint32_t self) {
+  if (!REXCVAR_GET(debug_damage_trace)) return;
+  static std::mutex m;
+  static std::unordered_set<uint32_t> seen;
+  bool first;
+  {
+    std::lock_guard<std::mutex> lock(m);
+    first = seen.insert(self).second;
   }
-  __imp__sub_821959F0(ctx, base);
+  if (first) {
+    const uint32_t dmg = Word(self + 180);
+    REXLOG_INFO("Damage: slot21 {:08X} first call (state {}, prop {:08X})", dmg ? Word(dmg + 0x1C) : 0u,
+                int32_t(Word(self + 176)), self);
+  }
 }
+
+const breakable_hooks::Register kBeforeApply(&breakable_hooks::BeforeApply, &BeforeApply);
+const breakable_hooks::Register kAfterApply(&breakable_hooks::AfterApply, &AfterApply);
+const breakable_hooks::Register kBeforeUpdate(&breakable_hooks::BeforeUpdate, &BeforeUpdate);
+}  // namespace
