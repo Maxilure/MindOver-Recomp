@@ -3,6 +3,7 @@
 // partner's hit, simple spinning (what each does and why: game_mods.h)
 // =============================================================================
 #include "game_mods.h"
+#include "../cheats/cheats.h"
 #include "../net/session_sync.h"
 #include "../net/state_sync.h"
 #include "../net/world_sync.h"
@@ -116,6 +117,13 @@ void Expect(uint32_t actor, int subtype, Clock::time_point now) {
     if (p.until < slot->until) slot = &p;  // the oldest (or an empty one)
   }
   *slot = {actor, kMsgScore, subtype, now + std::chrono::milliseconds(250)};
+}
+
+void KeepComboOnPartnerHit(uint32_t actor) {
+  std::lock_guard lock(g_mutex);
+  // The victim gets a combo-break message. The original awards no combo
+  // point for hitting a partner (findings/40 s.3).
+  Expect(actor, 1, Clock::now());
 }
 
 // Drops one expected message: true = drop it.
@@ -309,24 +317,15 @@ extern "C" REX_FUNC(sub_82132FF8) {
   }
   const int type = int32_t(Read32(base, message + kMsgType));
   const int subtype = int32_t(Read32(base, message + kMsgSubtype));
-  // ONLINE HITS (reworked 2026-11-27; findings: the online notes).
-  //   * A player inside an in-game menu (Outfit Chest, Pause, Save Totem/List,
-  //     Upgrade screen) can't be hit by other PLAYERS; enemies still hit them.
-  //   * A hit on ANOTHER PC's player (a puppet here) now PLAYS: hurt animation,
-  //     knockback, combo messages. Antigravity's version dropped the whole
-  //     message, so an attacker never saw their partner flinch (playtest). The
-  //     damage here is only for show (cheats.cpp's sub_821349E0 wrapper keeps
-  //     the puppet above 0); the owner's PC decides the real health, which
-  //     state_sync then shows here (kFlagHasHealth).
-  //   * On the HOST, a remote player's puppet hitting an enemy: that player's
-  //     own PC already sent the same hit as kMsgDamageReq, so the copy's damage
-  //     here is dropped (reaction kept) = no double damage.
-  //   * On the HOST, an enemy hitting a remote player's puppet: guests run no
-  //     enemy AI, so the hit would never reach that player at all; its damage
-  //     is sent to their PC (kMsgPlayerHit).
+  // Enemy damage still uses the existing host/guest hit scope below. A
+  // partner's contact has one authority, the player whose body was hit.
   std::optional<net::OnlineHitScope> online_hit;
   if (net::Active() && type == kMsgDamage &&
       (subtype == kDamageHit || subtype == kDamageChange || subtype == kDamageBreakCombo)) {
+    // A breakable's native hit includes the strength and collision needed
+    // to select its stage. The host evaluates it for every player (findings/72 s.15).
+    const bool breakable = net::world_sync::IsBreakable(base, ctx.r3.u32);
+    if (breakable && !net::IsHost()) return;
     const int hurt_online = PlayerOf(ctx, base, victim);
     const uint32_t record = Read32(base, message + kMsgData);
     const uint32_t hit_rec = record && guest_memory::Readable(record + 4, 4) ? Read32(base, record + 4) : 0;
@@ -334,29 +333,38 @@ extern "C" REX_FUNC(sub_82132FF8) {
     const uint32_t from_actor = rec_ok ? Read32(base, hit_rec + kHitFrom) : 0;
     int by = PlayerOf(ctx, base, from_actor);
     if (by < 0 && rec_ok) by = PlayerOf(ctx, base, Read32(base, hit_rec + kHitScorer));
-    // A player in a menu (pause, chest, save totem / list, level-up screen) can't
-    // be hit by ANOTHER PLAYER: the whole message is dropped (no damage, no
-    // flinch). Enemies still hit them (2026-11-27 decision: pausing must not be
-    // a shield against enemies; a death in a menu was tested and is the game's
-    // ordinary co-op death once the menu closes).
-    // PLAYTEST LOGS (2026-11-28, "attacks on the guest usually don't land"):
-    // every player-on-player hit message on THIS PC, landed or dropped and
-    // why; one line per pair per 0.25 s (a punch is several messages).
-    const bool pvp = hurt_online >= 0 && by >= 0 && by != hurt_online;
-    const bool menu_shield = pvp && net::IsPlayerInMenu(hurt_online, base);
-    if (pvp && net::DebugTraceOn()) {
-      static Clock::time_point last[4][4];
-      const auto now = Clock::now();
-      if (now - last[by][hurt_online] > std::chrono::milliseconds(250)) {
-        last[by][hurt_online] = now;
-        REXLOG_INFO("Hits: P{} hit P{} here (message {}/{}, P{} is {}): {}", by + 1, hurt_online + 1, type, subtype,
-                    hurt_online + 1, hurt_online == net::LocalSlot() ? "ours" : "a copy",
-                    menu_shield ? "DROPPED (they're in a menu)" : friendly_fire ? "plays" : "friendly fire off");
-      }
-    }
-    if (menu_shield) return;
     const int local = net::LocalSlot();
-    const bool remote_hitter_on_enemy = net::IsHost() && hurt_online < 0 && by >= 0 && by != local;
+    const bool pvp = hurt_online >= 0 && by >= 0 && by != hurt_online;
+    if (pvp && local >= 0) {
+      const bool trace = net::DebugTraceOn() && subtype != kDamageBreakCombo;
+      // Even with the same attack state, the two simulations can produce
+      // different contacts (findings/72 s.12). Do not run a second reaction or
+      // HP write on a copy. Its owner's fight-tree states and snapshots will
+      // play the reaction and update the displayed health, respectively.
+      const char* ignored = hurt_online != local ? "copy" :
+                            !friendly_fire ? "friendly fire off" :
+                            net::IsPlayerInMenu(local, base) ? "menu" : nullptr;
+      if (ignored) {
+        if (trace) {
+          REXLOG_INFO("OnlineTrace: partner contact P{} -> P{} subtype {} ignored ({})",
+                      by + 1, hurt_online + 1, subtype, ignored);
+        }
+        return;
+      }
+      // Run the original once on the defender. Its own guard, damage, combo
+      // and reaction rules are evaluated against the defender's real body.
+      online_hit.emplace(false, -1, false, by);
+      if (keep_combo && subtype == kDamageHit) KeepComboOnPartnerHit(victim);
+      float before = 0.0f, after = 0.0f, max_hp = 0.0f;
+      const bool trace_hp = trace && cheats::PlayerHealth(local, before, max_hp);
+      __imp__sub_82132FF8(ctx, base);
+      if (trace_hp && cheats::PlayerHealth(local, after, max_hp)) {
+        REXLOG_INFO("OnlineTrace: partner contact P{} -> P{} subtype {} owner HP {:.1f} -> {:.1f}",
+                    by + 1, hurt_online + 1, subtype, before, after);
+      }
+      return;
+    }
+    const bool remote_hitter_on_enemy = net::IsHost() && !breakable && hurt_online < 0 && by >= 0 && by != local;
     const int remote_victim = hurt_online >= 0 && hurt_online != local ? hurt_online : -1;
     // With online_guest_enemy_ai every PC's enemies attack that PC's own
     // player there (a real hit), so the host forwards nothing (double).
@@ -401,14 +409,7 @@ extern "C" REX_FUNC(sub_82132FF8) {
     return;
   }
   // Friendly fire on, combos kept: the hit lands; its combo messages don't.
-  if (subtype == kDamageHit) {
-    std::lock_guard<std::mutex> lock(g_mutex);
-    const auto now = Clock::now();
-    // Only the hit one's "you were hit": the game gives the hitter no combo
-    // point for a partner (measured: their meter stays at 0), so nothing to
-    // drop there, and a pending entry could eat a real point.
-    Expect(victim, 1, now);
-  }
+  if (subtype == kDamageHit) KeepComboOnPartnerHit(victim);
   if (REXCVAR_GET(debug_coop_trace)) {
     REXLOG_INFO("Gameplay: player {} hit player {}: combos kept", hitter + 1, hurt + 1);
   }

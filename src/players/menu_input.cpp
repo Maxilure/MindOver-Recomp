@@ -526,6 +526,12 @@ constexpr uint32_t kTitleChars = 63;                    // our copy's room (+ th
 void PauseTitleForOwner(PPCContext& ctx, uint8_t* base, uint32_t action) {
   const uint32_t front_end = Read32(Read32(kGameGlobal) + 52);
   const int owner = int32_t(Read32(front_end + kOwner));
+  // ONLINE (2026-12-05 playtest): every PC's menus are its own player's, and
+  // the numbers mean little there: plain "Paused" (the game's own text).
+  if (net::Active()) {
+    if (const uint32_t title = Read32(action + kPauseTitle)) CallGame(__imp__sub_82371CE0, ctx, base, title, kKeyPaused);
+    return;
+  }
   if (owner < 2 || owner > 3) return;  // players 1-2: the game's own; 3-4 here
   const uint32_t title = Read32(action + kPauseTitle);
   if (!title) return;

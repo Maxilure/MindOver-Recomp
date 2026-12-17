@@ -82,6 +82,14 @@ bool PlayerAssignment::IsConnected(const std::string& key) const {
 }
 
 bool PlayerAssignment::KeyboardAnswersFor(uint32_t user) const {
+  // Online, a guest in a level: the keyboard is its own player's (see players.h).
+  if (net::Active() && !net::IsHost() && net::LocalSlot() > 0 && in_play_ && in_play_()) {
+    return user == uint32_t(net::LocalSlot()) && KeyboardOnSocket(0);
+  }
+  return KeyboardOnSocket(user);
+}
+
+bool PlayerAssignment::KeyboardOnSocket(uint32_t user) const {
   std::lock_guard<std::mutex> lock(mutex_);
   const bool everyone_is_player_one = user == 0 && in_play_ && !in_play_();
   for (const Known& d : devices_) {

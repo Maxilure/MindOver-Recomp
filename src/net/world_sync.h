@@ -38,18 +38,20 @@ namespace net {
 constexpr uint8_t kMsgWorldSnapshot = 10;  // Host -> Clients (unreliable @ 20 Hz)
 constexpr uint8_t kMsgDamageReq = 11;      // Client -> Host (reliable): hit an enemy/titan
 constexpr uint8_t kMsgCheatSpawn = 12;     // Any -> Host -> All (reliable): F5 cheat spawn
-// Host -> Clients (reliable): [1..4] net_id [5..8] f32 hitpoints = an entity's
-// health just reached 0 on the host. Breakable props (crates, plants) vanish the
-// moment they break: they stopped updating before the next 20 Hz snapshot, so
-// clients never heard "0" and kept them whole (2026-11-27 playtest: player 2's
-// hits broke a prop on player 1's screen only). Enemies were fine: their death
-// animation keeps them updating.
+// Host -> clients (reliable): entity ID, zero HP, snapshot sequence, area
+// epoch. A death can arrive before the corresponding world snapshot.
 constexpr uint8_t kMsgEntityHp = 15;
+constexpr uint8_t kMsgPropState = 36;  // Host -> guests: native breakable state, findings/72 s.15
 
 namespace world_sync {
 
-// Reset all tracked actors and pending RPCs (called on session start / leave).
-void Reset();
+// Reset tracked actors and RPCs on session or area changes.
+void Reset(uint32_t epoch = 0);
+uint32_t Epoch();
+uint32_t RegisterScriptedEnemy(uint8_t* base, uint32_t actor, uint32_t host_id);
+void ExpectArea(uint32_t epoch);
+bool IsBreakable(uint8_t* base, uint32_t damageable);
+void SendChangedProps(uint32_t peer);
 
 // Called from cheats/spawn.cpp when a player spawns an enemy/titan/pickup via
 // F5 Cheats so every connected PC spawns the same actor(s) too.

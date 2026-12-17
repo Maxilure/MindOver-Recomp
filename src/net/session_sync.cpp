@@ -38,6 +38,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include <fmt/format.h>
@@ -53,6 +54,7 @@
 #include "../data/fight_tree.h"
 #include "../guest_memory.h"
 #include "../input/keyboard_mouse.h"
+#include "../input/movie_skip.h"
 #include "../language/texts.h"
 #include "../input/prompt_icons.h"
 #include "../players/more_players.h"
@@ -66,7 +68,6 @@
 #include "titan_sync.h"
 
 // Recompiled game functions we override or invoke on the main guest thread.
-extern "C" REX_FUNC(__imp__sub_8211AF40);  // FrontEnd fight-tree decision dispatcher
 extern "C" REX_FUNC(__imp__sub_8227C8E8);  // CUberManager::SetPaused(uber, on)
 extern "C" REX_FUNC(__imp__sub_8227C950);  // CUberManager::SetPausedWithSound(uber, on, sound)
 extern "C" REX_FUNC(__imp__sub_8225DE68);  // CConfirmBox::Update(box, dt)
@@ -265,12 +266,13 @@ struct State {
   bool local_interact_opened_menu = false;
   bool replaying_remote_interact = false;
   std::vector<PendingRemoteInteract> pending_remote_interacts;
-  std::atomic<int32_t> pending_fe_skip_from{-1};
-  std::atomic<int32_t> pending_fe_skip_exit{-1};
+  uint32_t remote_movie_key = 0;
+  uint32_t remote_movie_epoch = 0;
+  Clock::time_point remote_movie_at{};
+  bool stopping_remote_movie = false;
   // Another PC left a 3D cutscene (543 -> 544): skip ours the game's way.
   bool remote_scene_skip = false;
   Clock::time_point remote_scene_skip_at{};
-  bool applying_remote_fe_exit = false;
 
   // Stats & pickups sync.
   bool stats_baseline_valid = false;
@@ -1035,42 +1037,35 @@ void EnsureFrontEndHooksRegistered() {
   if (g_ss.fe_hooks_registered) return;
   g_ss.fe_hooks_registered = true;
 
-  // Sync FMV movie skips (state 492 -> exit 494) and 3D NIS cutscene skips
-  // (state 543 -> exit 544) natively through FrontEnd's decision dispatcher.
-  auto make_movie_or_nis_decision = [](int32_t state_id) {
-    return [state_id](PPCContext& ctx, uint8_t* base) -> int32_t {
-      if (net::Active() && g_ss.pending_fe_skip_from.load(std::memory_order_relaxed) == state_id) {
-        const int32_t exit_id = g_ss.pending_fe_skip_exit.exchange(-1, std::memory_order_relaxed);
-        g_ss.pending_fe_skip_from.store(-1, std::memory_order_relaxed);
-        if (exit_id >= 0) {
-          g_ss.applying_remote_fe_exit = true;
-          REXLOG_INFO("Online: applying synced cutscene/movie skip (state {} -> exit {})",
-                      state_id, exit_id);
-          return exit_id;
-        }
-      }
-      __imp__sub_8211AF40(ctx, base);
-      return int32_t(ctx.r3.u32);
-    };
-  };
-  fight_tree::SetFrontEndDecision(492, make_movie_or_nis_decision(492));
-  // 3D cutscenes (543) are NOT forced out any more: see AnswerRemoteSceneSkip.
-
   fight_tree::AddFrontEndExitListener(
       [](PPCContext& /*ctx*/, uint8_t* base, int32_t from, int32_t exit) {
+        if (from == 492 && exit == 494) {
+          // During the movie exit the game state can leave InPlay.
+          // A recent story movie update supplies the identity independently.
+          const uint32_t key = movie_skip::TakeStoryMovieKey();
+          bool remote = false;
+          {
+            std::lock_guard lock(g_ss.mutex);
+            remote = std::exchange(g_ss.stopping_remote_movie, false);
+          }
+          if (!key || remote || !net::Active() || net::LocalSlot() < 0) return;
+          uint8_t pkt[14] = {kMsgCutsceneSync, 0};
+          PutLE16(pkt + 2, uint16_t(from));
+          PutLE16(pkt + 4, uint16_t(exit));
+          PutLE32(pkt + 6, world_sync::Epoch());
+          PutLE32(pkt + 10, key);
+          if (net::IsHost()) BroadcastFromHost(pkt, sizeof(pkt), /*reliable=*/true);
+          else SendToHost(pkt, sizeof(pkt), /*reliable=*/true);
+          return;
+        }
         if (!net::Active() || !more_players::InPlay()) return;
         if (from == 543) {
           std::lock_guard lock(g_ss.mutex);
           g_ss.remote_scene_skip = false;  // our cutscene is over (skipped or ended)
         }
-        if (g_ss.applying_remote_fe_exit) {
-          g_ss.applying_remote_fe_exit = false;
-          return;
-        }
-        // Broadcast movie/cutscene entries (489 -> 491 FMV, 489 -> 767 3D NIS)
-        // and skips (492 -> 494, 543 -> 544) so all players stay in step!
+        // Share the in-world cinematic's entry and native skip.
         const bool is_start = (from == 489 && (exit == 491 || exit == 767));
-        const bool is_skip = (from == 492 && exit == 494) || (from == 543 && exit == 544);
+        const bool is_skip = from == 543 && exit == 544;
         if (!is_start && !is_skip) return;
         ExtendGrace(5.0, "cutscene / movie start or skip");
         uint8_t pkt[6] = {kMsgCutsceneSync, uint8_t(CurrentLevelId(base))};
@@ -1292,10 +1287,9 @@ void Reset() {
   g_ss.local_interact_opened_menu = false;
   g_ss.replaying_remote_interact = false;
   g_ss.pending_remote_interacts.clear();
-  g_ss.pending_fe_skip_from = -1;
-  g_ss.pending_fe_skip_exit = -1;
+  g_ss.remote_movie_key = 0;
+  g_ss.stopping_remote_movie = false;
   g_ss.remote_scene_skip = false;
-  g_ss.applying_remote_fe_exit = false;
   g_ss.stats_baseline_valid = false;
   g_ss.pending_stats_apply = false;
   g_ss.host_pickup_queue.clear();
@@ -1435,6 +1429,10 @@ void TickFrame(PPCContext& ctx, uint8_t* base) {
     }
   }
   if (trans.pending && more_players::InPlay()) {
+    if (world_sync::Epoch() != trans.epoch) {
+      world_sync::Reset(trans.epoch);
+      net::enemy_input::Reset();
+    }
     const int cur_lvl = CurrentLevelId(base);
     const int cur_ent = int(int8_t(*GuestPtr(base, uber + kUberLoadedEntry)));
     if (cur_lvl != int(trans.level) || cur_ent != int(trans.entry)) {
@@ -1444,8 +1442,6 @@ void TickFrame(PPCContext& ctx, uint8_t* base) {
       g_ss.applying_transition = true;
       ChangeLevelLikeTheGame(ctx, base, uber, trans.level, trans.entry);
       g_ss.applying_transition = false;
-      world_sync::Reset();
-      net::enemy_input::Reset();
       return;
     }
   }
@@ -1573,6 +1569,7 @@ void HandlePacket(const uint8_t* data, size_t size, bool is_host, uint32_t sende
         if (epoch > g_ss.transition_epoch) {
           g_ss.transition_epoch = epoch;
           g_ss.pending_transition = {true, level, entry, epoch};
+          world_sync::ExpectArea(epoch);
         }
       }
       ExtendGrace(4.0, "area transition from the host");
@@ -1587,8 +1584,11 @@ void HandlePacket(const uint8_t* data, size_t size, bool is_host, uint32_t sende
       const int32_t from = int32_t(int16_t(GetLE16(data + 2)));
       const int32_t exit = int32_t(int16_t(GetLE16(data + 4)));
       if (from == 492 && exit == 494) {
-        g_ss.pending_fe_skip_exit.store(exit, std::memory_order_relaxed);
-        g_ss.pending_fe_skip_from.store(from, std::memory_order_relaxed);
+        if (size != 14) break;
+        std::lock_guard lock(g_ss.mutex);
+        g_ss.remote_movie_epoch = GetLE32(data + 6);
+        g_ss.remote_movie_key = GetLE32(data + 10);
+        g_ss.remote_movie_at = Clock::now();
       } else if (from == 543 && exit == 544) {
         // Another PC left the 3D cutscene: skip ours through the game's own
         // Skip prompt (AnswerRemoteSceneSkip), never by forcing the exit.
@@ -1870,6 +1870,16 @@ bool AnswerRemoteSceneSkip(uint32_t lr, uint32_t button) {
     g_ss.remote_scene_skip = false;
     return false;
   }
+  return true;
+}
+
+bool TakeRemoteMovieStop(uint32_t movie_key) {
+  const uint32_t epoch = world_sync::Epoch();
+  std::lock_guard lock(g_ss.mutex);
+  if (g_ss.remote_movie_key != movie_key || g_ss.remote_movie_epoch != epoch ||
+      Clock::now() - g_ss.remote_movie_at > std::chrono::seconds(5)) return false;
+  g_ss.remote_movie_key = 0;
+  g_ss.stopping_remote_movie = true;
   return true;
 }
 
@@ -2292,7 +2302,7 @@ extern "C" REX_FUNC(sub_8227B640) {
       uint8_t pkt[8] = {net::kMsgAreaTransition, uint8_t(level), uint8_t(entry), 0};
       net::session_sync::PutLE32(pkt + 4, epoch);
       net::BroadcastFromHost(pkt, sizeof(pkt), /*reliable=*/true);
-      net::world_sync::Reset();
+      net::world_sync::Reset(epoch);
       net::enemy_input::Reset();
     } else if (net::LocalSlot() >= 0) {  // (no host any more: change here)
       uint8_t pkt[8] = {net::kMsgAreaTransition, uint8_t(level), uint8_t(entry),

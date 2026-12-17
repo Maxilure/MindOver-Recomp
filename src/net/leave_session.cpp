@@ -3,6 +3,7 @@
 // (see leave_session.h for the route and why it is the game's own)
 // =============================================================================
 #include "leave_session.h"
+#include "../data/fight_tree.h"
 
 #include <atomic>
 
@@ -14,6 +15,10 @@
 
 #include "../players/more_players.h"
 #include "state_sync.h"
+
+namespace net {
+void BroadcastFromHost(const uint8_t* data, size_t size, bool reliable);
+}  // namespace net
 
 namespace net::leave_session {
 namespace {
@@ -48,6 +53,7 @@ void SetOwnerToUs() {
 }
 
 std::atomic<bool> g_wanted{false};
+std::atomic<bool> g_keep_session{false};
 std::atomic<bool> g_saw_level_go{false};
 
 bool HostLinkBad() {
@@ -58,10 +64,11 @@ bool HostLinkBad() {
 
 }  // namespace
 
-void Request(const char* why) {
+void Request(const char* why, bool keep_session) {
   if (g_wanted.exchange(true)) return;
+  g_keep_session = keep_session;
   g_saw_level_go = false;
-  REXLOG_INFO("Online: back to the main menu ({})", why);
+  REXLOG_INFO("Online: back to the {} ({})", keep_session ? "lobby" : "main menu", why);
 }
 
 bool Wanted() { return g_wanted.load(); }
@@ -93,8 +100,30 @@ void FrontEndFrame() {
   if (!g_wanted.load()) return;
   if (more_players::InPlay()) return;  // still in the level (or its pause / quit fade)
   g_wanted = false;
+  if (g_keep_session.exchange(false)) {
+    REXLOG_INFO("Online: the level is gone: back to the lobby");
+    return;
+  }
   REXLOG_INFO("Online: the level is gone: closing the session");
   net::Leave();
+}
+
+void Install() {
+  // The host's own quit from its pause menu (875 / 907, after "Quit Game" ->
+  // Yes): every guest's game quits its level too.
+  fight_tree::AddFrontEndExitListener([](PPCContext&, uint8_t*, int32_t from, int32_t exit) {
+    (void)from;
+    if ((exit != kExitQuit && exit != kExitQuitNoSave) || !Active() || !IsHost() || g_wanted.load()) return;
+    const uint8_t msg[1] = {kMsgBackToLobby};
+    BroadcastFromHost(msg, sizeof(msg), /*reliable=*/true);
+    REXLOG_INFO("Online: the host quit its level: everyone back to the lobby");
+  });
+}
+
+void OnReceive(const uint8_t* data, size_t size) {
+  (void)data;
+  if (size < 1 || IsHost() || !more_players::InPlay()) return;
+  Request("the host quit its level", /*keep_session=*/true);
 }
 
 }  // namespace net::leave_session

@@ -1112,10 +1112,9 @@ extern "C" REX_FUNC(sub_821349E0) {
     for (const auto& [actor, dmg] : g_damageable_of) {
       if (dmg != ctx.r3.u32) continue;
       if (net::session_sync::IsRemotePlayerActor(actor)) {
-        // Another PC's player: their PC decides their health. The hit still
-        // plays here (hurt animation; game_mods.cpp), with damage FOR SHOW
-        // only, never below 1 (no death here: it comes from their PC), and
-        // the shown health is set back to their PC's number next frame.
+        // Partner hits on copies are already filtered by the message hook.
+        // Remaining damage here (such as an enemy's hit) can never kill
+        // the copy. Its owner reports the actual health and death.
         net::NoteRemotePlayerDamage(float(ctx.f1.f64));
         const uint32_t hp = Read32(ctx.r3.u32 + kDmgHitpoints);
         const float now_hp = Readable(hp, 4) ? ReadFloat(hp) : 0.0f;

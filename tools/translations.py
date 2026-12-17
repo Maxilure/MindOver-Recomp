@@ -70,11 +70,12 @@ FONT -= BUTTON_PICTURES
 FONT |= set("ĆćČčŁłŃńŘřŚśŠšŸŽž")                           # some Central European
 FONT |= set(chr(c) for c in range(0x0410, 0x0450))         # Cyrillic А-я
 FONT |= set("Ёё«»")  # composed by src/ui/font_letters.cpp (« » swapped to its private codes on load)
-FONT |= set("’†…")
+FONT |= set("’…")  # (not †: the game's non-breaking space, drawn empty)
 FONT |= set(chr(c) for c in range(0xE000, 0xE200))         # the port's button pictures
 # Listed in the font but EMPTY on the disc (zero width, no picture; findings/49
 # s.8): " * < > ^ _ ` { | } ~ † Ã ã. src/ui/font_letters.cpp composes all of
-# them from the font's own pictures since 2026-11-16 (s.8.4): nothing to remove.
+# them from the font's own pictures since 2026-11-16 (s.8.4), except † (the
+# game's own texts use it as a non-breaking space: it must stay empty).
 FONT |= {"\n"}
 # What translators reach for that the font lacks, and what to use instead.
 FONT_HINTS = {

@@ -53,6 +53,7 @@
 #include "../cheats/cheats.h"
 #include "../players/outfits.h"
 #include "quick_load.h"
+#include "../net/online_menu.h"
 #include "../net/session_start.h"
 #include "rename_screen.h"
 #include "save_files.h"
@@ -1722,6 +1723,20 @@ extern "C" REX_FUNC(sub_8211BF88) {
   if (exit == 235 || exit == 236) {
     ctx.r3.u64 = uint32_t(-1);
   }
+  // Online (net/online_menu.h): a host PICKING the save to host. The list's
+  // load exits (slot 1-3's ExitSlotNotEmpty: 187 / 208 / 229, -> 278 the
+  // load) become "back to the main menu" (233), the pick kept: the session
+  // and its lobby open there, the save loads at Start.
+  if (net::online_menu::HostPickingSave() && (exit == 187 || exit == 208 || exit == 229)) {
+    const int slot = (exit - 187) / 21;
+    const int number = g.picked && g.picked_slot == slot ? g.picked_number : PanelFile(slot);
+    g.picked = false;
+    if (number > 0) {
+      net::online_menu::OnHostPickedSave(number);
+      ctx.r3.u64 = 233u;
+      return;
+    }
+  }
   TakeGameRenameJump(ctx, base, false);
   TakeCreateJump(ctx, base, false);
   TakeDeleteJump(ctx, kExitIntoQuestion);
@@ -1759,6 +1774,10 @@ extern "C" REX_FUNC(sub_822596D8) {
 extern "C" REX_FUNC(sub_8211B8E8) {
   using namespace save_library;
   __imp__sub_8211B8E8(ctx, base);
+  // Online (net/online_menu.h): a host PICKING a New Game to host goes back
+  // to the main menu here with its choice; a started one takes the picked
+  // difficulty at once.
+  ctx.r3.u64 = uint32_t(net::online_menu::OnDifficulty(base, int32_t(ctx.r3.u32)));
   const int32_t exit = int32_t(ctx.r3.u32);
   if (exit >= kDifficultyFirst && exit <= kDifficultyLast) {
     g.new_game = true;
@@ -1832,7 +1851,9 @@ extern "C" REX_FUNC(sub_824742F0) {
   if (state && ctx.r3.u32 == 0) {
     auto* kbm_driver = kbm::KeyboardMouseDriver::Get();
     auto* assignment = kbm::PlayerAssignment::Get();
-    if (kbm_driver && assignment && assignment->KeyboardAnswersFor(user)) {
+    // (The device's own socket: online the network then moves this state onto
+    // the guest's player, input/players.h KeyboardOnSocket.)
+    if (kbm_driver && assignment && assignment->KeyboardOnSocket(user)) {
       std::memcpy(kb_before, GuestPtr(base, state + 4), 12);
       kbm_driver->MergeInto(GuestPtr(base, state + 4));
       std::memcpy(kb_after, GuestPtr(base, state + 4), 12);

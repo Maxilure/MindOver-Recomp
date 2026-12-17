@@ -445,7 +445,7 @@ extern "C" REX_FUNC(sub_8217D0A0) {
     }
     __imp__sub_8217D0A0(ctx, base);
     if (net::Active()) {
-      net::NoteLocalGroundState(base, self, Contact(base, self, kGroundIndex) != 0);
+      net::FinishLocalPhysics(base, self, Contact(base, self, kGroundIndex) != 0);
       net::FinishRemotePhysics(base, self);
       net::world_sync::FinishRemoteEntityPhysics(base, self);
     }
@@ -461,7 +461,7 @@ extern "C" REX_FUNC(sub_8217D0A0) {
   }
   __imp__sub_8217D0A0(ctx, base);
   if (net::Active()) {
-    net::NoteLocalGroundState(base, self, Contact(base, self, kGroundIndex) != 0);
+    net::FinishLocalPhysics(base, self, Contact(base, self, kGroundIndex) != 0);
     net::FinishRemotePhysics(base, self);
     net::world_sync::FinishRemoteEntityPhysics(base, self);
   }

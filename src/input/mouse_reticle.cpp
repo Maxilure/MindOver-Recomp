@@ -21,6 +21,7 @@
 #include "prompt_icons.h"
 #include "../players/more_players.h"
 #include "../players/reticle_idle.h"
+#include "../net/session_sync.h"
 #include "../net/state_sync.h"
 #include "../net/aim_sync.h"
 #include "../ui/wii_cursor.h"
@@ -184,6 +185,14 @@ extern "C" REX_FUNC(sub_82255160) {
   // (players/reticle_idle.h hides a plain mask's reticle while they don't).
   const float x0 = mouse_reticle::ReadFloat(base, reticle + 0x14);
   const float y0 = mouse_reticle::ReadFloat(base, reticle + 0x28);
+  // ONLINE, THIS PC'S MENU OPEN (2026-12-05 playtest): menus don't pause an
+  // online game, so a mask's reticle kept following the mouse / stick under
+  // the pause menu. Its update is skipped meanwhile: it stays where it was
+  // (the other PCs' copies follow their owner's aim as before).
+  if (net::Active() && int32_t(mouse_reticle::Read32(base, reticle + 44)) == net::LocalSlot() &&
+      net::session_sync::IsLocalMenuOpenCached()) {
+    return;
+  }
   __imp__sub_82255160(ctx, base);
   const float xg = mouse_reticle::ReadFloat(base, reticle + 0x14);
   const float yg = mouse_reticle::ReadFloat(base, reticle + 0x28);

@@ -8,13 +8,11 @@
 // AUTHORITY MODEL:
 //   * Players (owner-authoritative): each PC simulates its own local player
 //     character natively (0 ms local input delay, independent FPS, own camera)
-//     and sends compact snapshots (~30 Hz, unreliable UDP): position, velocity,
-//     facing yaw, co-op state, and current gamepad state (which drives the
-//     remote puppet's Radical Engine fight tree for animations/VFX/audio).
-//   * Remote players on each PC act as hybrid puppets: their fight tree runs
-//     from the owner's replicated controls, while CPhysicsBehaviour::Update
-//     (sub_8217D0A0) smoothly blends their position, velocity, and facing to
-//     the owner's interpolated snapshots so they never drift or desync.
+//     and sends timestamped snapshots (up to 60 Hz, unreliable UDP):
+//     position, velocity, facing yaw, co-op state, and current gamepad state.
+//   * Remote copies replay their owner's fight-tree states. The hooks around
+//     CPhysicsBehaviour::Update (sub_8217D0A0) blend their motion toward
+//     the owner's interpolated snapshots.
 //   * Host (Player 1, slot 0) assigns slots 1..3, relays player snapshots to
 //     other clients, and serves as the referee for shared world state (Phase 2).
 //
@@ -22,7 +20,7 @@
 //   --online_host          host a LAN session on --online_port as Player 1
 //   --online_join=<ip>     join a host at <ip>:--online_port as Player 2..4
 //   --online_port=37373    UDP port (default 37373)
-//   --online_rate=30       player snapshot rate in Hz (10..60, default 30)
+//   --online_rate=60       player snapshot rate in Hz (10..60, default 60)
 // =============================================================================
 #pragma once
 
@@ -72,8 +70,8 @@ uint32_t ConnectedMask();
 bool HasVirtualController(uint32_t user);
 
 // Called from the game's XInputGetState wrapper (sub_824742F0) for each socket
-// 0..3. When `user == 0`, also drives the once-per-frame network poll and
-// outgoing player snapshot broadcast.
+// 0..3. When `user == 0`, also drives the network poll and sends snapshots
+// when the local body is not producing them after physics.
 //   gamepad_be12: 12-byte big-endian XINPUT_GAMEPAD inside guest memory.
 //   xinput_result: in/out X_ERROR_* return code (0 = connected, 1167 = absent).
 void FilterControllerState(uint32_t user, uint8_t* gamepad_be12, uint32_t& xinput_result,
@@ -100,12 +98,10 @@ bool AnyPlayerInMenu(uint8_t* base);
 // applies the owner's interpolated facing yaw to the world matrix.
 void FinishRemotePhysics(uint8_t* base, uint32_t physics_behaviour);
 
-// Authoritative ground-contact sync (ground_physics.cpp: sub_8217D0A0 and
-// sub_82182B18 IsOnGround). The owner records whether their active body (Crash
-// or ridden titan) has ground contact; remote PCs return that authoritative
-// answer to the fight tree so slopes never trigger false falling animations and
-// jumps/jump-attacks enter airborne state immediately.
-void NoteLocalGroundState(uint8_t* base, uint32_t physics_behaviour, bool on_ground);
+// Called after sub_8217D0A0 (ground_physics.cpp). Records the active local
+// body's ground contact and publishes its new snapshot if due. Remote copies
+// use that contact answer in sub_82182B18 IsOnGround.
+void FinishLocalPhysics(uint8_t* base, uint32_t physics_behaviour, bool on_ground);
 int RemoteOnGroundOverride(uint8_t* base, uint32_t physics_behaviour);
 
 // Spin replication (gameplay/game_mods.cpp): Spin is a stick-circle gesture or
@@ -205,6 +201,16 @@ bool CheatsAllowed();
 // host, which tells everyone. Any thread.
 void NoteCheatsUsed();
 bool SessionCheatsUsed();
+
+// THE LOBBY (net/lobby.h): the host removes the guest in `slot` (told with a
+// refusal, then dropped like a guest who left).
+void HostKickSlot(int slot);
+// HOST: its online_allow_cheats changed (the lobby's rules): re-read, told to everyone.
+void HostRulesChanged();
+// The refusal that closed this PC's last session as a guest (the host's
+// version check, a full session, a kick), once; "" = none. The main menu
+// says it (net/online_menu.h).
+std::u16string TakeLastRefusal();
 
 // The port's version line the version check compares (VERSION.txt).
 const char* PortVersion();

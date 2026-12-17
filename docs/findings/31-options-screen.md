@@ -618,3 +618,72 @@ Tested with the debug console on the test copy: Extras and back with B, the
 transition (photos 60 ms apart), the cursor wrapping inside each set, Credits
 and back (cursor on Credits), Players and back (cursor on Players), Quit Game
 in its new place and its question; 0 errors. The pause menu is unchanged.
+
+## 13. Play Online, from address entry to the lobby
+
+An incomplete address such as `127.0.0` could start a join. The IPv4 resolver
+accepts abbreviated numeric addresses. A reply from a different address
+could then leave the guest waiting while the host announced a new player.
+The address screen now checks the full host and optional decimal port before
+sending anything (`src/net/join_address.h`). Host names still work. A numeric
+address needs four decimal octets. An invalid port no longer silently selects
+the configured port.
+
+The address screen (1006) returns through exit 1007 on Done. Main menu 68
+takes exit 77 to the same Options page (96) as the lobby. Separate Scrooby
+elements on that page show the target and Cancel while waiting. A refusal,
+timeout or input error keeps the card visible with Back even after the socket
+closes. A successful join replaces the card with the player rows and rules
+without a second transition. The outgoing page keeps its contents through
+exit 106. Drawing it again after clearing the session used to replace the
+players with empty rows.
+
+The main menu page still exists under the lobby. Setting its selection
+immediately on Cancel looked sufficient, but the next A opened Host Game.
+The debug console showed the selection was consumed during state 96.
+`main_menu_extras.cpp` now waits for state 68 with input enabled before
+selecting Join Game.
+
+On the host, Hello reserves a slot. Welcome includes the guest's own slot,
+but the public roster and join notification wait for the first LobbyInfo
+(message 33). The guest sends this only after receiving Welcome. Repeated
+Hellos therefore need no extra packet type. A reservation that times out
+without confirmation has no matching departure announcement.
+
+Checks on Linux with two local game processes and copies of saves and
+controls. The console supplied the address screen's Done result (front end
++8593, bit 3) and captured the page with `photo`. The incomplete address
+`127.0.0` produced the input message with no connection attempt. Cancel and
+Back both returned to Join Game. An unanswered request timed out after 16 s.
+With a host on loopback the roster was 0x1 at reservation and 0x3 on
+confirmation. The host received the guest's Ready change. A separate parser
+test covered 35 cases including incomplete octets, whitespace, host names,
+port bounds and trailing characters. Windows, remote connections and packet
+loss remain untested.
+
+A second check opened the host from main menu 68 with the console's
+`online host`. Both screens reached 96, the host displayed READY on row 2,
+and Leave returned the host to 68. The guest saw the reason and stayed on
+96 until Back. The heading for a session that had already opened was then
+changed from “Connection failed” to “Session ended”.
+
+## 14. Connection prompts during the Options slide
+
+The connecting card used the first Players action label at bottom centre.
+That label belongs to the moving OptionsMenu layer. Keeping the outgoing
+card intact (section 13) also kept the label visible through the slide.
+The normal menu uses a separate page, FE_Buttons (section 7).
+
+The connection card now uses LowerLeftButton and LowerLeftText on that
+page. The front end's input flag (+8592, bit 0x40) gates their appearance.
+Cancel hides both immediately, before the closing step sub_820D9360 moves
+the layer. Welcome also hides them when replacing the card in place. The
+lobby keeps its multi-action row, centred below the panels at y = 52 on
+the 640 by 480 canvas, and hides it when closing begins.
+
+Linux, two local processes, 16:9. Frame captures at a requested 65 ms
+interval showed Cancel appearing after the opening slide and disappearing
+before the card moved out. Back behaved the same after the host left. Both
+prompts matched the main menu's lower-left B position. The guest could
+cancel, retry, join, mark Ready and return to Join Game. Mouse clicks,
+other aspect ratios and Windows remain untested.

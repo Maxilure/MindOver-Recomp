@@ -26,6 +26,9 @@
 // =============================================================================
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
+
 #include <cstdint>
 
 struct PPCContext;
@@ -33,7 +36,20 @@ struct PPCContext;
 namespace net::leave_session {
 
 // Go back to the main menu (game's main thread or any thread). `why` = log.
-void Request(const char* why);
+// `keep_session` (2026-12-05, the lobby): the session stays open and the main
+// menu opens its lobby again (the HOST quit its level: everyone comes back to
+// the lobby with it, BackToLobby); else the session closes once the level is gone.
+void Request(const char* why, bool keep_session = false);
+
+// THE HOST QUIT ITS LEVEL (2026-12-05, design rule: the game depends on the
+// host, so its quit is everyone's): the host's pause-menu quit (exits 875 /
+// 907) sends kMsgBackToLobby to every guest; a guest's game then quits its
+// level the same way (Request with keep_session). A guest's own quit only
+// takes that guest back to the lobby. In a session the title screen is skipped
+// (online_menu.cpp): the quit lands in the lobby.
+constexpr uint8_t kMsgBackToLobby = 35;
+void Install();                                      // the host's exit listener
+void OnReceive(const uint8_t* data, size_t size);    // a guest heard it
 // A request is under way (any thread).
 bool Wanted();
 

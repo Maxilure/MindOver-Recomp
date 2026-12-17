@@ -30,6 +30,9 @@
 #include "../players/players_setup.h"
 #include "../ui/quit_game.h"
 #include "../saves/quick_load.h"
+#include "../net/lobby.h"
+#include "../net/state_sync.h"
+#include "../fps_overlay.h"
 #include "../net/online_menu.h"
 #include "../ui/marquee.h"
 #include "../native/render_targets.h"
@@ -228,6 +231,21 @@ struct Screen {
     uint32_t back = 0, glass = 0, aura = 0, ring = 0, pic = 0, title = 0, info = 0, style = 0, left = 0, right = 0;
   };
   std::vector<PlyCard> ply_cards;
+  // THE ONLINE LOBBY's elements (options_page.h THE ONLINE LOBBY).
+  struct LobRow {
+    uint32_t glass = 0, num = 0, name = 0, sub = 0, tag = 0;
+  };
+  struct LobRule {
+    uint32_t glass = 0, name = 0, value = 0;
+  };
+  std::array<LobRow, 4> lob_rows{};
+  std::array<LobRule, options_page::kLobRuleRows> lob_rules{};
+  uint32_t join_glass = 0, join_title = 0, join_host = 0, join_detail = 0;
+  uint32_t lob_game = 0, lob_line = 0, lob_panel_p = 0, lob_panel_r = 0, lob_players_head = 0, lob_count = 0,
+           lob_rules_head = 0, lob_rules_note = 0, lob_ring = 0, lob_rule_ring = 0;
+  // The lobby's cursor: players 0-3, then rules 4.. (left / right switch
+  // columns, up / down move in one).
+  int lob_sel = 0;
   // Player 1's card: keys + controller side by side (options_page.cpp
   // PlyPairKeys / PlyPairPad), instead of PlyPic0 while they have a controller.
   uint32_t ply_pair_keys = 0, ply_pair_pad = 0;
@@ -257,6 +275,11 @@ struct Screen {
   // the selection is where it would be dropped (A).
   int ply_moving = -1;
   bool ply_hold_b = false;  // the B that cancelled a mode: hidden from the game until let go
+  // THE ONLINE LOBBY (net/online_menu.h): the Players screen in its online
+  // mode (main menu, in a session). lobby_asking = the guest slot whose
+  // "Kick <name>?" is in the game's Yes / No box (-1 = none).
+  bool lobby = false;
+  int lobby_asking = -1;
   std::vector<uint32_t> ply_hidden;  // the game's prompts / title hidden while the screen is up
   std::string ply_drawn;
 };
@@ -590,6 +613,34 @@ void FindElements(PPCContext& ctx, uint8_t* base) {
     c.right = FindPicture(ctx, base, g.page, fmt::format("PlyRight{}", k));
     g.ply_cards.push_back(c);
   }
+  for (int k = 0; k < 4; ++k) {
+    Screen::LobRow& row = g.lob_rows[size_t(k)];
+    row.glass = FindPicture(ctx, base, g.page, fmt::format("LobRow{}", k));
+    row.num = FindTextElement(ctx, base, g.page, fmt::format("LobNum{}", k));
+    row.name = FindTextElement(ctx, base, g.page, fmt::format("LobName{}", k));
+    row.sub = FindTextElement(ctx, base, g.page, fmt::format("LobSub{}", k));
+    row.tag = FindTextElement(ctx, base, g.page, fmt::format("LobTag{}", k));
+  }
+  for (int i = 0; i < options_page::kLobRuleRows; ++i) {
+    Screen::LobRule& rule = g.lob_rules[size_t(i)];
+    rule.glass = FindPicture(ctx, base, g.page, fmt::format("LobRule{}", i));
+    rule.name = FindTextElement(ctx, base, g.page, fmt::format("LobRuleName{}", i));
+    rule.value = FindTextElement(ctx, base, g.page, fmt::format("LobRuleValue{}", i));
+  }
+  g.join_glass = FindPicture(ctx, base, g.page, "JoinGlass");
+  g.join_title = FindTextElement(ctx, base, g.page, "JoinTitle");
+  g.join_host = FindTextElement(ctx, base, g.page, "JoinHost");
+  g.join_detail = FindTextElement(ctx, base, g.page, "JoinDetail");
+  g.lob_game = FindTextElement(ctx, base, g.page, "LobGame");
+  g.lob_line = FindTextElement(ctx, base, g.page, "LobLine");
+  g.lob_panel_p = FindPicture(ctx, base, g.page, "LobPanelP");
+  g.lob_panel_r = FindPicture(ctx, base, g.page, "LobPanelR");
+  g.lob_players_head = FindTextElement(ctx, base, g.page, "LobPlayersHead");
+  g.lob_count = FindTextElement(ctx, base, g.page, "LobCount");
+  g.lob_rules_head = FindTextElement(ctx, base, g.page, "LobRulesHead");
+  g.lob_rules_note = FindTextElement(ctx, base, g.page, "LobRulesNote");
+  g.lob_ring = FindPicture(ctx, base, g.page, "LobRing");
+  g.lob_rule_ring = FindPicture(ctx, base, g.page, "LobRuleRing");
   g.ply_pair_keys = FindPicture(ctx, base, g.page, "PlyPairKeys");
   g.ply_pair_pad = FindPicture(ctx, base, g.page, "PlyPairPad");
   g.ply_hinge = FindPicture(ctx, base, g.page, "PlyHinge");
@@ -1735,7 +1786,13 @@ void PlayersAct(PPCContext& ctx, uint8_t* base, int action) {
   }
 }
 
+void UpdateLobby(PPCContext& ctx, uint8_t* base, uint32_t fe, int owner);
+
 void UpdatePlayers(PPCContext& ctx, uint8_t* base, uint32_t fe, int owner) {
+  if (g.lobby) {
+    UpdateLobby(ctx, base, fe, owner);
+    return;
+  }
   g_players_take_input = fe && (*GuestPtr(base, fe + kMenuFlags) & 0x40);  // (the prompt row: RefreshPlayers)
   scrooby::SetText(ctx, base, g.select_button, u"");
   scrooby::SetText(ctx, base, g.select_text, u"");
@@ -1914,6 +1971,520 @@ void UpdatePlayers(PPCContext& ctx, uint8_t* base, uint32_t fe, int owner) {
   }
   g_players_take_b = g.ply_styling != kPlyNone || g.ply_moving != kPlyNone || g.ply_hold_b;
   RefreshPlayers(env);
+}
+
+// =============================================================================
+// THE ONLINE LOBBY (2026-12-05, net/online_menu.h + net/lobby.h; layout "A" of
+// the mockups): while a session is open at the main menu, the Players screen's
+// place shows the lobby instead: the game picked on top, the four players as
+// long rows on the left (number in the player's colour, name, "You" / ping,
+// HOST / READY / NOT READY for everyone to see), the session's RULES on the
+// right (the host changes them; guests see them dimmed). The prompt row under
+// them: host A Start (dimmed until every guest is Ready) / Y Kick (a guest's
+// row, after the game's own Yes / No box) / B Leave; on a rule A changes it;
+// guest A Ready / Not Ready, B Leave. Names are NOT changed here (they're
+// chosen before hosting / joining: online_menu.h). The Options panel, the
+// Players cards and their hinge stay hidden meanwhile.
+// =============================================================================
+enum { kLobbyStart = 100, kLobbyReady, kLobbyKick, kLobbyLeave, kLobbyRule };
+// The game's Yes / No box (defined below with the rows' questions).
+void Ask(Env& env, int row_index, const std::u16string& question);
+int Answer(uint8_t* base);
+void ShowContent(uint8_t* base, bool shown);
+
+// ONE SIZE per kind of text (playtest: shrinking long texts to fit made the
+// sizes uneven): a text longer than its room scrolls inside it (ui/marquee.h).
+// (The numbers at 1.25x, not 1.5x: the font's cells catch a sliver of the
+// glyph above them, which showed as two dots over a big "4".)
+constexpr float kLobNameScale = 0.85f, kLobSubScale = 0.55f, kLobTagScale = 0.7f, kLobNumScale = 1.25f;
+constexpr float kLobRuleScale = 0.6f, kLobHeadScale = 0.8f, kLobGameScale = 1.05f, kLobLineScale = 0.6f;
+constexpr uint32_t kLobGrey = 0xFFB8C7D4, kLobRed = 0xFFFF5A3C;
+// THE SELECTION: the selected row's glass turns a pale yellow (the players
+// screen's ring, stretched round these long rows, looked "very weirdly
+// stretched": playtest 2026-12-05); the others keep the white glass.
+// (Bright, solid glass: a yellow tint came out green over the cyan glass.)
+constexpr uint32_t kLobRowGlass = 0x8CFFFFFF, kLobRowGlassEmpty = 0x55FFFFFF, kLobRowGlassSelected = 0xFFFFFFFF;
+
+bool LobbyOnRule(int sel) { return sel >= 4; }
+
+// A lobby text at `scale`: its left (or right) edge at x, its middle at
+// `centre_y` (page units; PlaceScaled: the game scales a text round its box's
+// centre, so a smaller one drifted off its edge: first build, 2026-12-05).
+// `room` = the width it may take on screen: the box is room / scale wide (the
+// box is scaled with the letters, and a long text's scrolling window is that
+// scaled box: a box of `room` scrolled texts that fit, playtest 2026-12-05).
+void LobPlace(PPCContext& ctx, uint8_t* base, uint32_t text, float x, float centre_y, float room, float scale,
+              bool right_edge) {
+  PlaceScaled(ctx, base, text, x, centre_y - 18.0f, room / scale, scale, right_edge);
+}
+
+void ShowLobbyElements(uint8_t* base, bool shown) {
+  // Hidden on ordinary Options, Players and the full lobby, including
+  // when the page is reused after a failed connection.
+  for (const uint32_t e : {g.join_glass, g.join_title, g.join_host, g.join_detail})
+    scrooby::SetVisible(base, e, false);
+  for (const Screen::LobRow& r : g.lob_rows) {
+    for (const uint32_t e : {r.glass, r.num, r.name, r.sub, r.tag}) scrooby::SetVisible(base, e, shown);
+  }
+  for (const Screen::LobRule& r : g.lob_rules) {
+    for (const uint32_t e : {r.glass, r.name, r.value}) scrooby::SetVisible(base, e, shown);
+  }
+  for (const uint32_t e : {g.lob_game, g.lob_line, g.lob_panel_p, g.lob_panel_r, g.lob_players_head, g.lob_count,
+                           g.lob_rules_head, g.lob_rules_note, g.lob_ring, g.lob_rule_ring}) {
+    scrooby::SetVisible(base, e, shown);
+  }
+}
+
+// The Options panel's own pieces (glass, cogs, hinges): hidden for the lobby
+// (it uses the whole width), back with the prompts at Exit (ply_hidden).
+void HideOptionsPanel(PPCContext& ctx, uint8_t* base) {
+  for (const char* name : {"OptionsMenu_Panel", "cog1", "OptCog2", "OptionsMenu_PanelHinge", "PlyHinge"}) {
+    const uint32_t e = scrooby::FindPicture(ctx, base, g.page, name);
+    if (e && scrooby::Visible(base, e)) {
+      g.ply_hidden.push_back(e);
+      scrooby::SetVisible(base, e, false);
+    }
+  }
+}
+
+std::vector<PlyPrompt> LobbyPrompts(const std::array<net::lobby::Player, 4>& players) {
+  std::vector<PlyPrompt> out;
+  if (net::IsHost()) {
+    if (LobbyOnRule(g.lob_sel)) {
+      // TR: The online lobby's prompt: the host switches the selected rule on / off.
+      out.push_back({kGlyphA, tr(u"Change"), kLobbyRule});
+    } else {
+      int waiting = 0;
+      for (int k = 1; k < 4; ++k) waiting += players[size_t(k)].here && !players[size_t(k)].ready ? 1 : 0;
+      // TR: The online lobby's prompt: the host starts the game for everyone.
+      std::u16string start = tr(u"Start");
+      // TR: The online lobby: Start can't be used yet. {0} = how many players aren't Ready.
+      if (waiting) start += u" " + trf(tr(u"({0} not ready)"), {Utf16(std::to_string(waiting))});
+      out.push_back({kGlyphA, start, waiting ? -1 : kLobbyStart});
+      // TR: The online lobby's prompt: the host removes the selected player.
+      if (g.lob_sel != 0 && players[size_t(g.lob_sel)].here) out.push_back({kGlyphY, tr(u"Kick"), kLobbyKick});
+    }
+  } else if (net::LocalSlot() >= 0) {
+    // TR: The online lobby's prompts: a guest says it's ready to play / takes it back.
+    out.push_back({kGlyphA, net::lobby::Ready() ? tr(u"Not Ready") : tr(u"Ready"), kLobbyReady});
+  }
+  // TR: The online lobby's prompt: leave (a host: closes the session).
+  out.push_back({kGlyphB, tr(u"Leave"), kLobbyLeave});
+  return out;
+}
+
+void HideLobbyBackground(PPCContext& ctx, uint8_t* base) {
+  // No rows, tabs, page texts or Players cards: the lobby is the screen.
+  for (int r = 0; r < kRows; ++r) {
+    scrooby::SetSelectable(base, scrooby::Item(base, g.menu, r), false);
+    scrooby::SetVisible(base, g.label[r], false);
+    scrooby::SetVisible(base, g.value[r], false);
+    for (int k = 0; k < kStars; ++k) scrooby::SetVisible(base, g.star[r][k], false);
+  }
+  for (const uint32_t e : {g.tab_prev, g.tab_text, g.tab_next, g.lb, g.rb, g.page_text, g.page_up, g.page_down}) {
+    scrooby::SetVisible(base, e, false);
+  }
+  ShowAchievementElements(base, false);
+  ShowOptionsFurniture(ctx, base, false);
+  ShowPlayersElements(base, false);
+  HideOptionsPanel(ctx, base);
+}
+
+// The corner belongs to FE_Buttons, outside the sliding OptionsMenu layer.
+// The lobby has its own action row. Neither should ride out with the glass
+// (findings/31 s.14). Hide them on the very frame that starts the slide.
+void HideOnlinePrompts(uint8_t* base) {
+  for (const uint32_t e : g.ply_prompt) scrooby::SetVisible(base, e, false);
+  scrooby::SetVisible(base, g.prompts[0], false);  // LowerLeftButton
+  scrooby::SetVisible(base, g.prompts[1], false);  // LowerLeftText
+}
+
+// The page is already in its final position when a guest times out or
+// is refused. Keep the reason up until Back, even though the socket closed.
+void UpdateConnectionCard(Env& env, int owner) {
+  auto& ctx = env.ctx;
+  uint8_t* base = env.base;
+  const auto& error = net::online_menu::JoinError();
+  const bool waiting = error.empty();
+  const std::string key = waiting ? "join-wait" : "join-error";
+  if (g.ply_drawn != key) {
+    g.ply_drawn = key;
+    HideLobbyBackground(ctx, base);
+    ShowLobbyElements(base, false);
+    for (const uint32_t e : {g.join_glass, g.join_title, g.join_host, g.join_detail})
+      scrooby::SetVisible(base, e, true);
+    // The text boxes and their scales give long translations room to scroll.
+    scrooby::SetText(ctx, base, g.join_title, net::online_menu::ConnectionTitle());
+    scrooby::SetScale(ctx, base, g.join_title, kLobGameScale);
+    scrooby::SetText(ctx, base, g.join_host, net::online_menu::JoinTarget());
+    scrooby::SetScale(ctx, base, g.join_host, kLobHeadScale);
+    scrooby::SetText(ctx, base, g.join_detail, waiting ? tr(u"Waiting for the host...") : error);
+    scrooby::SetScale(ctx, base, g.join_detail, kLobLineScale);
+    // Reuse the game's lower-left B and its normal hit targets. The icon
+    // follows the menu owner's bindings through prompt_icons::FrontEndFrame.
+    scrooby::SetText(ctx, base, g.prompts[0], std::u16string(1, prompt_icons::MenuGlyph(kGlyphB)));
+    scrooby::SetText(ctx, base, g.prompts[1], waiting ? tr(u"Cancel") : tr(u"Back"));
+  }
+  scrooby::SetVisible(base, g.prompts[0], g_players_take_input);
+  scrooby::SetVisible(base, g.prompts[1], g_players_take_input);
+  g_players_take_b = true;
+  const uint16_t pad = g_pad[size_t(owner)].load(std::memory_order_relaxed) & ~HiddenOn(owner);
+  const bool cancel = (pad & ~g.seen & kPadB) != 0;
+  g.seen = pad;  // a held A must not make the guest Ready on arrival
+  if (g_players_take_input && (cancel || mouse_menus::TakeClickOver(base, g.prompts[0]) ||
+                               mouse_menus::TakeClickOver(base, g.prompts[1]))) {
+    HideOnlinePrompts(base);
+    net::online_menu::LobbyLeave();
+    CloseMainMenuOptions(ctx, base);
+  }
+}
+
+void RefreshLobby(Env& env) {
+  PPCContext& ctx = env.ctx;
+  uint8_t* base = env.base;
+  const auto players = net::lobby::Players();
+  const std::vector<PlyPrompt> prompts = LobbyPrompts(players);
+  const int n = std::min(int(prompts.size()), options_page::kPlyPrompts);
+  std::array<std::u16string, options_page::kPlyPrompts> texts;
+  for (int i = 0; i < n; ++i) {
+    texts[size_t(i)] = prompt_icons::TextForPlayer(
+        std::u16string(1, prompt_icons::MenuGlyph(prompts[size_t(i)].glyph)) + u" " + prompts[size_t(i)].label,
+        env.player);
+  }
+  const std::u16string game = net::lobby::Game();
+  std::string drawn = fmt::format("lobby|{}|{}|{}|", g.lob_sel, g_players_take_input ? 1 : 0, net::LocalSlot());
+  for (int i = 0; i < n; ++i) {
+    for (const char16_t c : texts[size_t(i)]) drawn += fmt::format("{:x}.", uint32_t(c));
+    drawn += '|';
+  }
+  for (const char16_t c : game) drawn += fmt::format("{:x}.", uint32_t(c));
+  for (const net::lobby::Player& p : players) {
+    drawn += fmt::format("{}:{}:{}:{}:{};", p.here, p.ready, p.ping_ms, p.name, p.in_game);
+  }
+  for (int i = 0; i < net::lobby::kRuleCount; ++i) drawn += net::lobby::RuleValue(i) ? '1' : '0';
+  if (drawn == g.ply_drawn) return;
+  g.ply_drawn = drawn;
+  HideLobbyBackground(ctx, base);
+  HideOnlinePrompts(base);  // Welcome can replace the card without a page exit.
+  ShowLobbyElements(base, true);
+  g_wheel_list = true;
+  // The top lines: the game, and the port (host) / whose game (guest).
+  scrooby::SetText(ctx, base, g.lob_game, game);
+  scrooby::SetScale(ctx, base, g.lob_game, kLobGameScale);
+  std::u16string line;
+  if (net::IsHost()) {
+    // TR: The online lobby, under the game's name: the port others join on. {0} = port number.
+    line = trf(tr(u"Hosting on port {0}"), {Utf16(std::to_string(REXCVAR_GET(online_port)))});
+  } else if (net::LocalSlot() < 0) {
+    // TR: The online lobby, under the game's name, before the host has answered.
+    line = tr(u"Connecting...");
+  } else if (players[0].here && players[0].in_game) {
+    // TR: The online lobby, on a guest's screen while the host plays: joining a running game isn't possible yet.
+    line = tr(u"The host is playing: you join when they come back to the lobby.");
+  } else if (players[0].here) {
+    // TR: The online lobby, under the game's name, on a guest's screen. {0} = the host's name.
+    line = trf(tr(u"{0}'s game"), {net::online_menu::NameForCard(players[0].name)});
+  }
+  scrooby::SetText(ctx, base, g.lob_line, line);
+  scrooby::SetScale(ctx, base, g.lob_line, kLobLineScale);
+  // The headings.
+  int here = 0;
+  for (const net::lobby::Player& p : players) here += p.here ? 1 : 0;
+  // TR: The online lobby's left panel heading.
+  scrooby::SetText(ctx, base, g.lob_players_head, tr(u"Players"));
+  const float head_y = float(options_page::kLobHeadTop) - 18.0f;
+  const float px = float(options_page::kLobPlayersX + options_page::kLobRowInset);
+  const float pw = float(options_page::kLobPlayersW - 2 * options_page::kLobRowInset);
+  const float rx = float(options_page::kLobRulesX + options_page::kLobRowInset);
+  const float rw = float(options_page::kLobRulesW - 2 * options_page::kLobRowInset);
+  LobPlace(ctx, base, g.lob_players_head, px + 4, head_y, 200, kLobHeadScale, false);
+  // TR: The online lobby: how many players are in. {0} = 1-4.
+  scrooby::SetText(ctx, base, g.lob_count, trf(tr(u"{0} of 4"), {Utf16(std::to_string(here))}));
+  LobPlace(ctx, base, g.lob_count, px + pw - 8, head_y, 200, kLobRuleScale, true);
+  // TR: The online lobby's right panel heading: the session's rules.
+  scrooby::SetText(ctx, base, g.lob_rules_head, tr(u"Rules"));
+  LobPlace(ctx, base, g.lob_rules_head, rx + 4, head_y, 120, kLobHeadScale, false);
+  // TR: The online lobby, beside "Rules": only the host changes them.
+  scrooby::SetText(ctx, base, g.lob_rules_note, net::IsHost() ? tr(u"host's choice") : tr(u"set by the host"));
+  // (A guest's screen only, under the last rule with room to spare: beside
+  // the heading the menu frame's cog covered it, right under the rules it sat
+  // on the last one's value: playtests.)
+  scrooby::SetVisible(base, g.lob_rules_note, !net::IsHost());
+  LobPlace(ctx, base, g.lob_rules_note, rx + 10,
+           float(options_page::kLobRuleTop - options_page::kLobRuleStep * (net::lobby::kRuleCount - 1) -
+                 options_page::kLobRuleH) - 20.0f,
+           200, kLobLineScale, false);
+  const int me = net::IsHost() ? 0 : net::LocalSlot();
+  const float name_room = float(options_page::kLobPlayersW - 2 * options_page::kLobRowInset - 50 - 110);
+  for (int k = 0; k < 4; ++k) {
+    const Screen::LobRow& row = g.lob_rows[size_t(k)];
+    const net::lobby::Player& p = players[size_t(k)];
+    const float top = float(options_page::kLobRowsTop - options_page::kLobRowStep * k);
+    const float middle = top - options_page::kLobRowH / 2.0f;
+    // An empty row: its glass dimmed, the number faded, "Waiting for a player...".
+    scrooby::SetColour(ctx, base, row.glass,
+                       k == g.lob_sel ? kLobRowGlassSelected : p.here ? kLobRowGlass : kLobRowGlassEmpty);
+    scrooby::SetText(ctx, base, row.num, Utf16(fmt::format("{}", k + 1)));
+    SetBox(base, row.num, px + 2, middle - 18.0f, 44, 36.0f);
+    scrooby::SetColour(ctx, base, row.num, players_setup::kPlayerColour[k]);
+    scrooby::SetScale(ctx, base, row.num, kLobNumScale);
+    scrooby::SetAlpha(ctx, base, row.num, p.here ? 0xFF : 0x99);
+    // TR: The online lobby: an empty player row.
+    const std::u16string name = p.here ? net::online_menu::NameForCard(p.name) : tr(u"Waiting for a player...");
+    scrooby::SetText(ctx, base, row.name, name);
+    scrooby::SetColour(ctx, base, row.name, p.here ? kPlyYellow : kPlyCyan);
+    {
+      const float scale = p.here ? kLobNameScale : kLobRuleScale;
+      // (An empty row has no tag on its right: its line may use the room.)
+      const float room = p.here ? name_room : pw - 60.0f;
+      // A player's name in the row's upper half (their "You" / ping under
+      // it); an empty row's line in its middle.
+      LobPlace(ctx, base, row.name, px + 50, p.here ? top - 17 : middle, room, scale, false);
+      marquee::Fit(row.name, TextWidth(name, 1.0f) / kPageScale * scale, room);
+    }
+    std::u16string sub;
+    if (p.here) {
+      // TR: The online lobby: this PC's own row.
+      if (k == me) sub = tr(u"You");
+      if (k != 0 && p.ping_ms > 0) {
+        if (!sub.empty()) sub += u" - ";
+        sub += trf(tr(u"{0} ms"), {Utf16(std::to_string(p.ping_ms))});
+      }
+    }
+    scrooby::SetText(ctx, base, row.sub, sub);
+    LobPlace(ctx, base, row.sub, px + 50, top - options_page::kLobRowH + 12, name_room, kLobSubScale, false);
+    scrooby::SetVisible(base, row.sub, !sub.empty());
+    std::u16string tag;
+    uint32_t colour = kPlyGreen;
+    if (p.here) {
+      // TR: The online lobby: the host's row tag (capitals).
+      // TR: The online lobby: a player who is playing a level right now (capitals).
+      if (p.in_game) tag = tr(u"IN GAME"), colour = 0xFF3BA7FF;
+      else if (k == 0) tag = tr(u"HOST"), colour = kLobRed;
+      // TR: The online lobby: a guest's state, seen by everyone (capitals).
+      else if (p.ready) tag = tr(u"READY"), colour = kPlyGreen;
+      else tag = tr(u"NOT READY"), colour = kLobGrey;
+    }
+    scrooby::SetText(ctx, base, row.tag, tag);
+    scrooby::SetColour(ctx, base, row.tag, colour);
+    LobPlace(ctx, base, row.tag, px + pw - 10, middle, 150, kLobTagScale, true);
+    scrooby::SetVisible(base, row.tag, !tag.empty());
+  }
+  // The rules (dimmed on a guest's screen: the host's choice).
+  for (int i = 0; i < options_page::kLobRuleRows; ++i) {
+    const Screen::LobRule& rule = g.lob_rules[size_t(i)];
+    const bool used = i < net::lobby::kRuleCount;
+    for (const uint32_t e : {rule.glass, rule.name, rule.value}) scrooby::SetVisible(base, e, used);
+    if (!used) continue;
+    const uint8_t alpha = net::IsHost() ? 0xFF : 0xA0;
+    const std::u16string rule_name = net::lobby::RuleName(i);
+    const float rule_middle = float(options_page::kLobRuleTop - options_page::kLobRuleStep * i) -
+                              options_page::kLobRuleH / 2.0f;
+    const float rule_room = rw - 56.0f;
+    scrooby::SetText(ctx, base, rule.name, rule_name);
+    LobPlace(ctx, base, rule.name, rx + 8, rule_middle, rule_room, kLobRuleScale, false);
+    marquee::Fit(rule.name, TextWidth(rule_name, 1.0f) / kPageScale * kLobRuleScale, rule_room);
+    // TR: The online lobby: a rule's value.
+    scrooby::SetText(ctx, base, rule.value, net::lobby::RuleValue(i) ? tr(u"On") : tr(u"Off"));
+    LobPlace(ctx, base, rule.value, rx + rw - 8, rule_middle, 50, kLobRuleScale, true);
+    const bool selected = g.lob_sel == 4 + i;
+    scrooby::SetColour(ctx, base, rule.name, selected ? kPlyYellow : kPlyCyan);
+    for (const uint32_t e : {rule.name, rule.value}) scrooby::SetAlpha(ctx, base, e, alpha);
+    scrooby::SetColour(ctx, base, rule.glass,
+                       selected ? kLobRowGlassSelected : (kLobRowGlass & 0x00FFFFFF) | (uint32_t(alpha * 0x8C / 0xFF) << 24));
+  }
+  // (No ring: the selected row's glass is tinted above.)
+  scrooby::SetVisible(base, g.lob_ring, false);
+  scrooby::SetVisible(base, g.lob_rule_ring, false);
+  // The prompt row, centred under the panels (a prompt that can't be used
+  // yet is dimmed).
+  float widths[options_page::kPlyPrompts] = {};
+  float total = 0;
+  for (int i = 0; i < n; ++i) {
+    widths[i] = TextWidth(texts[size_t(i)], 1.0f) / kPageScale * kPlyPromptScale;
+    total += widths[i] + (i ? 30.0f : 0.0f);
+  }
+  float left = 320.0f - total / 2;
+  for (int i = 0; i < options_page::kPlyPrompts; ++i) {
+    const uint32_t t = g.ply_prompt[size_t(i)];
+    scrooby::SetVisible(base, t, i < n && g_players_take_input);
+    g.ply_prompt_action[size_t(i)] = i < n ? prompts[size_t(i)].action : -1;
+    if (i >= n) continue;
+    scrooby::SetText(ctx, base, t, texts[size_t(i)]);
+    scrooby::SetAlpha(ctx, base, t, prompts[size_t(i)].action < 0 ? 0x80 : 0xFF);
+    const float w = widths[i] / kPlyPromptScale;
+    // Centre the actions in the space under the lobby panels. The Players
+    // page's original baseline put the letters against the purple frame.
+    constexpr float centre_y = options_page::kLobPanelBottom / 2.0f;
+    SetBox(base, t, left + widths[i] / 2 - w / 2, centre_y - 18.0f, w, 36.0f);
+    scrooby::SetScale(ctx, base, t, kPlyPromptScale);
+    left += widths[i] + 30.0f;
+  }
+}
+
+void LobbyAct(Env& env, int action) {
+  PPCContext& ctx = env.ctx;
+  uint8_t* base = env.base;
+  const auto players = net::lobby::Players();
+  switch (action) {
+    case kLobbyStart:
+      if (net::online_menu::LobbyStart()) {
+        scrooby::PlayMenuSound(ctx, base, scrooby::Sound::kChange);
+        REXLOG_INFO("Online lobby: Start");
+      }
+      break;
+    case kLobbyReady:
+      net::lobby::SetReady(!net::lobby::Ready());
+      scrooby::PlayMenuSound(ctx, base, scrooby::Sound::kChange);
+      break;
+    case kLobbyRule:
+      net::lobby::ToggleRule(g.lob_sel - 4);
+      scrooby::PlayMenuSound(ctx, base, scrooby::Sound::kChange);
+      break;
+    case kLobbyKick: {
+      const int k = g.lob_sel;
+      if (!net::IsHost() || k <= 0 || k > 3 || !players[size_t(k)].here) break;
+      // TR: The online lobby: the host's question before removing a player. {0} = the player's name.
+      Ask(env, -1, trf(tr(u"Kick {0}? They can't come back to this session."),
+                       {net::online_menu::NameForCard(players[size_t(k)].name)}));
+      g.lobby_asking = k;
+      ShowLobbyElements(base, false);
+      for (const uint32_t e : g.ply_prompt) scrooby::SetVisible(base, e, false);
+      break;
+    }
+    case kLobbyLeave:
+      net::online_menu::LobbyLeave();
+      break;
+    default:
+      break;
+  }
+}
+
+void UpdateLobby(PPCContext& ctx, uint8_t* base, uint32_t fe, int owner) {
+  g_players_take_input = fe && (*GuestPtr(base, fe + kMenuFlags) & 0x40);
+  scrooby::SetText(ctx, base, g.select_button, u"");
+  scrooby::SetText(ctx, base, g.select_text, u"");
+  ShowOptionsFurniture(ctx, base, false);
+  Env env{ctx, base, owner};
+  if (!g.lob_ring) return;
+  fps_overlay::SetStatusLine(u"");
+  // The kick question in the game's box: its answer, nothing else meanwhile.
+  if (g.lobby_asking >= 0) {
+    const int answer = Answer(base);
+    if (answer < 0) return;
+    const int k = g.lobby_asking;
+    g.lobby_asking = -1;
+    g.asking_row = -1;
+    ShowContent(base, true);
+    g.ply_drawn.clear();
+    if (answer == 1) net::lobby::Kick(k);
+    g.seen = g_pad[size_t(owner)].load(std::memory_order_relaxed);  // (the A that answered)
+  }
+  // The game starting, the session gone: the lobby slides out (back to the
+  // main menu, which goes on: online_menu.h).
+  if (net::online_menu::LobbyClosing()) {
+    // Preserve the outgoing page during the slide. Refreshing after Leave
+    // would draw four empty rows and the guest controls over the old lobby.
+    HideOnlinePrompts(base);
+    if (g_players_take_input) CloseMainMenuOptions(ctx, base);
+    return;
+  }
+  if (net::online_menu::Connecting() || !net::online_menu::JoinError().empty()) {
+    UpdateConnectionCard(env, owner);
+    return;
+  }
+  // The selected row's name pulses a little.
+  {
+    const double t = double(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                std::chrono::steady_clock::now().time_since_epoch())
+                                .count()) /
+                     1000.0;
+    const float pulse = 1.0f + 0.04f * float(std::cos(t * 2 * 3.14159265 / 0.9));
+    const auto players = net::lobby::Players();
+    for (int k = 0; k < 4; ++k) {
+      scrooby::SetScale(ctx, base, g.lob_rows[size_t(k)].num, kLobNumScale * (k == g.lob_sel ? pulse : 1.0f));
+      if (!players[size_t(k)].here) {
+        const float blink = 0.675f + 0.325f * float(std::cos(t * 2 * 3.14159265 / 1.2));
+        scrooby::SetAlpha(ctx, base, g.lob_rows[size_t(k)].name, uint8_t(255 * blink));
+      } else {
+        scrooby::SetAlpha(ctx, base, g.lob_rows[size_t(k)].name, 0xFF);
+      }
+    }
+  }
+  if (!g_players_take_input) {  // sliding
+    RefreshLobby(env);
+    return;
+  }
+  // The cursor: up / down in a column, left / right between the players and
+  // the rules (the same row number as near as there is one).
+  int sel = g.lob_sel;
+  const bool left = Pressed(ctx, base, kButtonLeft), right = Pressed(ctx, base, kButtonRight);
+  const bool up = Pressed(ctx, base, 45), down = Pressed(ctx, base, 16);
+  const int rules = net::lobby::kRuleCount;
+  if (LobbyOnRule(sel)) {
+    if (up) sel = sel == 4 ? 4 + rules - 1 : sel - 1;
+    if (down) sel = sel == 4 + rules - 1 ? 4 : sel + 1;
+    if (left || right) sel = std::min(sel - 4, 3);
+  } else {
+    if (up) sel = (sel + 3) % 4;
+    if (down) sel = (sel + 1) % 4;
+    if (left || right) sel = 4 + std::min(sel, rules - 1);
+  }
+  // The mouse: the row under the pointer once it moves; a click on a row
+  // selects it (on a rule, the host's click changes it), on a prompt = it.
+  const uint32_t layer = MainMenuLayer(base);
+  const uint32_t moves = mouse_menus::PointerMoves();
+  auto row_element = [&](int i) {
+    return i < 4 ? g.lob_rows[size_t(i)].glass : g.lob_rules[size_t(i - 4)].glass;
+  };
+  if (moves != g.pointer_moves) {
+    g.pointer_moves = moves;
+    for (int i = 0; i < 4 + rules; ++i) {
+      if (mouse_menus::PointerOver(base, row_element(i), g.page, layer)) sel = i;
+    }
+  }
+  int clicked = -1;
+  for (int i = 0; i < 4 + rules; ++i) {
+    if (!mouse_menus::TakeClickOver(base, row_element(i), g.page, layer)) continue;
+    if (i >= 4 && sel == i && net::IsHost()) clicked = kLobbyRule;
+    sel = i;
+  }
+  for (int i = 0; i < options_page::kPlyPrompts; ++i) {
+    if (g.ply_prompt_action[size_t(i)] >= 0 &&
+        mouse_menus::TakeClickOver(base, g.ply_prompt[size_t(i)], g.page, layer)) {
+      clicked = g.ply_prompt_action[size_t(i)];
+    }
+  }
+  if (auto* driver = kbm::KeyboardMouseDriver::Get()) driver->TakeListWheel();
+  if (sel != g.lob_sel) {
+    scrooby::PlayMenuSound(ctx, base, scrooby::Sound::kMove);
+    g.lob_sel = sel;
+  }
+  const uint16_t pad = g_pad[size_t(owner)].load(std::memory_order_relaxed) & ~HiddenOn(owner);
+  const uint16_t pressed = pad & ~g.seen;
+  g.seen = pad;
+  // Only what the prompt row offers works (Start while someone isn't Ready
+  // is shown dimmed, not offered).
+  const std::vector<PlyPrompt> prompts = LobbyPrompts(net::lobby::Players());
+  auto offered = [&](int action) {
+    for (const PlyPrompt& p : prompts) {
+      if (p.action == action) return true;
+    }
+    return false;
+  };
+  int action = clicked;
+  if (pressed & kPadA) action = !net::IsHost() ? kLobbyReady : LobbyOnRule(g.lob_sel) ? kLobbyRule : kLobbyStart;
+  else if (pressed & kPadY) action = kLobbyKick;
+  else if (pressed & kPadB) action = kLobbyLeave;
+  if (action >= 0 && offered(action)) {
+    LobbyAct(env, action);
+    if (g.lobby_asking >= 0 || net::online_menu::LobbyClosing()) {
+      HideOnlinePrompts(base);
+      return;
+    }
+  }
+  g_players_take_b = true;  // B is the lobby's (Leave), not the screen's own back
+  RefreshLobby(env);
 }
 
 // The Options screen (not Players / Achievements, which share it) on a tab
@@ -2273,7 +2844,7 @@ void Register() {
   options_page::Register();
   for (const int32_t state : kOptionsStates) {
     fight_tree::SetFrontEndDecision(state, [](PPCContext& ctx, uint8_t* base) -> int32_t {
-      if (g.asking_row >= 0) return -1;  // stay
+      if (g.asking_row >= 0 || g.lobby_asking >= 0) return -1;  // stay
       __imp__sub_8211AF40(ctx, base);
       return int32_t(ctx.r3.u32);
     });
@@ -2381,6 +2952,9 @@ extern "C" REX_FUNC(sub_820D2828) {
   // THE PLAYERS SCREEN (players/players_setup.h): the third mode, when the
   // main / pause menu's "Players" asked (and the page has its cards).
   g.players = players_setup::TakeOpenNext() && !g.achievements;
+  g.lobby = g.players && main_menu && net::online_menu::LobbyOpen();
+  g.lobby_asking = -1;
+  g.lob_sel = 0;
   g.ply_drawn.clear();
   g.selection = -1;
   g.focused = -1;
@@ -2434,6 +3008,7 @@ extern "C" REX_FUNC(sub_820D2828) {
   scrooby::SetVisible(base, g.tab_text, true);
   if (!g.achievements) ShowAchievementElements(base, false);  // (shown by RefreshAchievements)
   if (!g.players) ShowPlayersElements(base, false);            // (shown by RefreshPlayers)
+  if (!g.lobby) ShowLobbyElements(base, false);                // (shown by RefreshLobby)
   g.title = main_menu ? scrooby::FindTextElement(ctx, base, g.page, "OptTitle") : 0;
   g.paused_title = main_menu ? 0 : scrooby::FindTextElement(ctx, base, g.page, "Paused");
   if (g.title && g.achievements) {
@@ -2789,6 +3364,8 @@ extern "C" REX_FUNC(sub_820D2F08) {
     }
     if (g.players) {
       ShowPlayersElements(base, false);
+      // FE_Buttons is shared. Cancel must not carry over to the next menu.
+      if (g.lobby) scrooby::SetText(ctx, base, g.prompts[1], tr(u"Back"));
       HideGamePrompts(base, false);
       g.ply_styling = -1;
       g.ply_moving = -1;
@@ -2797,6 +3374,10 @@ extern "C" REX_FUNC(sub_820D2F08) {
       ShowOptionsFurniture(ctx, base, true);
       PutBackAfterList(base);
       g.players = false;
+      if (g.lobby) ShowLobbyElements(base, false);
+      g.lobby = false;
+      g.lobby_asking = -1;
+      fps_overlay::SetStatusLine(u"");
       players_setup::Closed();
     }
     if (!g.main_menu) {  // in game the pause menu sets its own corners again
@@ -2882,6 +3463,12 @@ extern "C" REX_FUNC(sub_8211B6C8) {
   // An online start (net/session_start.h) or another "load save N from the main
   // menu" request: the main menu's own "Load Game" exit (saves/quick_load.h).
   if (const int32_t exit = quick_load::MainMenuExit(); exit >= 0) {
+    ctx.r3.s64 = exit;
+    return;
+  }
+  // Online (net/online_menu.h): the lobby (in a session), a started New Game,
+  // the name screen for the player's name.
+  if (const int32_t exit = net::online_menu::MainMenuDecision(ctx, base); exit != -2) {
     ctx.r3.s64 = exit;
     return;
   }

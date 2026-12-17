@@ -372,6 +372,69 @@ void AddPlayersCards(const Parts& p, std::vector<Node>& elements) {
   }
 }
 
+// THE ONLINE LOBBY's elements (options_page.h THE ONLINE LOBBY).
+constexpr uint32_t kLobPanelColour = 0x8CFFFFFF;  // the panels' glass (55 %)
+constexpr uint32_t kLobRowColour = 0xB4FFFFFF;    // a row's glass over it (70 %)
+void AddLobby(const Parts& p, std::vector<Node>& elements) {
+  if (p.ply_pics.empty()) return;  // (the Players screen's pictures: the ring comes from them)
+  auto picture = [&](std::string name, const std::vector<std::string>& sprites, int x, int y, int w, int h,
+                     uint32_t colour) {
+    Node n = p.arrow;
+    pure3d::SetNodeName(n, name);
+    if (!(sprites.size() == 1 ? SetPictureSprite(n, sprites[0]) : SetPictureSprites(n, sprites))) return;
+    SetBox(n, x, y, w, h);
+    pure3d::SetNodeLe32(n, pure3d::NameEnd(n) + 29, colour);
+    pure3d::SetNodeLe32(n, pure3d::NameEnd(n) + 20, kStretchToBox);
+    elements.push_back(std::move(n));
+  };
+  // Rows: the save list's wide glass (4:1, about their shape). Panels: the
+  // SQUARE glass (about theirs): the wide one stretched over a near-square
+  // panel looked blurry (playtest, 2026-12-05).
+  const std::string glass(kCardSprites[0]);
+  const std::string panel_glass(kCardSprites[2]);
+  const int panel_h = kLobPanelTop - kLobPanelBottom;
+  picture("LobPanelP", {panel_glass}, kLobPlayersX, kLobPanelBottom, kLobPlayersW, panel_h, kLobPanelColour);
+  picture("LobPanelR", {panel_glass}, kLobRulesX, kLobPanelBottom, kLobRulesW, panel_h, kLobPanelColour);
+  auto text = [&](std::string name, int x, int y, int w, uint32_t justify, uint32_t colour) {
+    elements.push_back(MakeText(p.label, p.empty, std::move(name), x, y, w, kLineHeight, justify, colour));
+  };
+  // Connection card on the same page. Welcome swaps it for the lobby
+  // without another menu wipe. The glass uses its authored size (s.13).
+  picture("JoinGlass", {glass}, 60, 158, 520, 164, kLobRowColour);
+  text("JoinTitle", 100, 262, 440, kCentre, kYellow);
+  text("JoinHost", 20, 222, 600, kCentre, kCyan);
+  text("JoinDetail", -80, 182, 800, kCentre, kYellow);
+  text("LobGame", 320 - 400, kLobGameY - kLineHeight, 800, kCentre, kYellow);
+  text("LobLine", 320 - 400, kLobLineY - kLineHeight, 800, kCentre, kCyan);
+  const int px = kLobPlayersX + kLobRowInset, pw = kLobPlayersW - 2 * kLobRowInset;
+  text("LobPlayersHead", px, kLobHeadTop - kLineHeight, 200, kLeft, kCyan);
+  text("LobCount", px + pw - 200, kLobHeadTop - kLineHeight, 200, kRight, kCyan);
+  for (int k = 0; k < 4; ++k) {
+    const int top = kLobRowsTop - kLobRowStep * k, bottom = top - kLobRowH;
+    picture(fmt::format("LobRow{}", k), {glass}, px, bottom, pw, kLobRowH, kLobRowColour);
+    text(fmt::format("LobNum{}", k), px + 4, bottom + (kLobRowH - kLineHeight) / 2, 40, kCentre, kGreen);
+    text(fmt::format("LobName{}", k), px + 52, top - 32, pw - 200, kLeft, kYellow);
+    text(fmt::format("LobSub{}", k), px + 52, bottom - 4, pw - 200, kLeft, kCyan);
+    text(fmt::format("LobTag{}", k), px + pw - 160, bottom + (kLobRowH - kLineHeight) / 2, 148, kRight, kGreen);
+  }
+  const int rx = kLobRulesX + kLobRowInset, rw = kLobRulesW - 2 * kLobRowInset;
+  text("LobRulesHead", rx, kLobHeadTop - kLineHeight, 120, kLeft, kCyan);
+  text("LobRulesNote", rx + rw - 140, kLobHeadTop - kLineHeight, 140, kRight, kCyan);
+  for (int i = 0; i < kLobRuleRows; ++i) {
+    const int top = kLobRuleTop - kLobRuleStep * i, bottom = top - kLobRuleH;
+    picture(fmt::format("LobRule{}", i), {glass}, rx, bottom, rw, kLobRuleH, kLobRowColour);
+    text(fmt::format("LobRuleName{}", i), rx + 8, bottom, rw - 60, kLeft, kCyan);
+    text(fmt::format("LobRuleValue{}", i), rx + rw - 58, bottom, 50, kRight, kYellow);
+  }
+  // The selection rings, one per row shape (options_menu.cpp moves the one in
+  // use onto the selected row: a picture keeps the size it was made with,
+  // only its place changes at run time).
+  picture("LobRing", players_setup::RingFrames(), px - kPlyRingMargin, kLobRowsTop - kLobRowH - kPlyRingMargin,
+          pw + 2 * kPlyRingMargin, kLobRowH + 2 * kPlyRingMargin, 0xFFFFFFFF);
+  picture("LobRuleRing", players_setup::RingFrames(), rx - kPlyRingMargin, kLobRuleTop - kLobRuleH - kPlyRingMargin,
+          rw + 2 * kPlyRingMargin, kLobRuleH + 2 * kPlyRingMargin, 0xFFFFFFFF);
+}
+
 // The in-game Options page's parts (`page` = InGame_Options_XENON.pag,
 // `map` = InGame_Map.pag of the same project).
 bool CutInGameParts(Node& page, const Node& map, Parts* parts, std::string* error) {
@@ -482,6 +545,8 @@ std::vector<Node> BuildElements(const Parts& p) {
   }
   // The Players screen's cards (hidden unless the screen is in that mode).
   AddPlayersCards(p, elements);
+  // The online lobby (hidden unless the Players screen is in that mode).
+  AddLobby(p, elements);
   // The menu: kRows rows, each a copy of the Dialogue row.
   Node menu = p.menu;
   for (int r = 0; r < kRows; ++r) {

@@ -206,9 +206,10 @@ void Swap(PPCContext& ctx, uint8_t* base, uint32_t screen, uint32_t menu, int se
 
 void FrontEndFrame(PPCContext& ctx, uint8_t* base) {
   const uint32_t menu = MainMenu(ctx, base);
-  // The status line under the list while it's on screen (the main menu
-  // state; its page lives on behind other menu screens).
-  net::online_menu::FrontEndFrame(menu != 0 && fight_tree::CurrentFrontEnd().state == kMainMenuState);
+  // The list lives behind the lobby too. Wait until the main menu owns
+  // input before restoring Join Game, or its entry resets focus to Host.
+  const bool shown = menu && fight_tree::CurrentFrontEnd().state == kMainMenuState;
+  net::online_menu::FrontEndFrame(shown);
   if (!menu) {
     if (!g_home_x.empty()) g_home_x.clear();  // (the page is gone: its elements too)
     if (!g_home_y.empty()) g_home_y.clear();
@@ -225,7 +226,9 @@ void FrontEndFrame(PPCContext& ctx, uint8_t* base) {
     REXLOG_INFO("Main menu: a session is open: the Play Online items");
   }
   ShowSet(ctx, base, menu);
-  if (g_set == 2 && net::online_menu::TakeSelectJoin()) {
+  const uint32_t fe = shown && g_set == 2 ? FrontEnd(base) : 0;
+  if (fe && (*GuestPtr(base, fe + kMenuFlags) & kMenusTakeInput) &&
+      !net::online_menu::LobbyOpen() && net::online_menu::TakeSelectJoin()) {
     scrooby::Select(ctx, base, menu, options_page::kMainMenuJoinItem);
   }
 }
@@ -268,6 +271,13 @@ void AfterScreenUpdate(PPCContext& ctx, uint8_t* base, uint32_t screen, uint32_t
     // done right here; Start Game / Join Game leave (the decision's exit).
     if (!net::online_menu::OnPick(ctx, base, picked)) TakeBack(base, screen);
   } else if (g_set != 0 && after == kStateBack) {
+    if (g_set == 2 && net::online_menu::OnBack()) {
+      // Host Game's choice of game closed: Host Game / Join Game again.
+      scrooby::PlayMenuSound(ctx, base, scrooby::Sound::kMove);
+      TakeBack(base, screen);
+      scrooby::Select(ctx, base, menu, options_page::kMainMenuHostItem);
+      return;
+    }
     if (g_set == 2 && net::online_menu::StayInOnlineSet()) {
       // A session is open: B stays (the other items would start a game of
       // this PC's own). Its closing sound was dropped (DropSound).

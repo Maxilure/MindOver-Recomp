@@ -12,13 +12,12 @@
 //                        bit 2 = disconnect notice
 //   +5  u8   reserved    0
 //   +6  u16  seq         reliable sequence number (1..65535; 0 for unreliable)
-//   +8  u16  ack         last reliable sequence received from the sender
+//   +8  u16  ack         last contiguous reliable sequence received (0 = none)
 //   +10 u16  payload_len bytes following this 12-byte header
 //
-// RELIABILITY: reliable packets are queued per peer and resent every 120 ms
-// until the peer's `ack` advances past their `seq` (duplicate reliable packets
-// are silently ACKed and dropped). Unreliable packets (30 Hz state snapshots)
-// are sent fire-and-forget with zero resend overhead.
+// RELIABILITY (findings/72 s.8): send a bounded window and hold reordered
+// packets until every earlier sequence arrives. Retry the oldest unacknowledged
+// packet every 120 ms. Unreliable snapshots bypass the window.
 // =============================================================================
 #include "transport.h"
 
@@ -27,6 +26,7 @@
 #include <chrono>
 #include <cstring>
 #include <deque>
+#include <map>
 #include <vector>
 
 #ifdef _WIN32
@@ -64,6 +64,9 @@ constexpr uint8_t kFlagAckOnly = 1u << 1;
 constexpr uint8_t kFlagDisconnect = 1u << 2;
 
 constexpr auto kResendInterval = std::chrono::milliseconds(120);
+// Enough for a normal save (21 chunks), small enough to bound each peer's
+// reorder buffer. The sender counts only packets already put on the wire.
+constexpr size_t kReliableWindow = 32;
 // A peer silent this long is gone. 16 s (was 8, 2026-11-28): a guest shows
 // "waiting for the host" from 3 s and gives up at 15 s on its own clock
 // (state_sync.cpp HOST LINK); the transport must not drop the host first. The
@@ -106,8 +109,12 @@ uint32_t ReadLE32(const uint8_t* p) {
   return uint32_t(p[0]) | (uint32_t(p[1]) << 8) | (uint32_t(p[2]) << 16) | (uint32_t(p[3]) << 24);
 }
 
-// Wrap-safe 16-bit sequence comparison: is `a` strictly newer than `b`?
-bool SeqNewer(uint16_t a, uint16_t b) { return a != b && uint16_t(a - b) < 32768u; }
+uint16_t NextReliableSeq(uint16_t seq) { return seq == UINT16_MAX ? 1 : uint16_t(seq + 1); }
+
+// Reliable sequence numbers skip zero. Call with two nonzero numbers.
+unsigned ReliableDistance(uint16_t start, uint16_t seq) {
+  return seq >= start ? seq - start : unsigned(UINT16_MAX) - start + seq;
+}
 
 struct PendingReliable {
   uint16_t seq = 0;
@@ -121,7 +128,9 @@ struct Peer {
   Clock::time_point last_heard;
   uint16_t next_reliable_seq = 1;
   uint16_t last_recv_reliable_seq = 0;
+  size_t in_flight = 0;
   std::deque<PendingReliable> pending;
+  std::map<uint16_t, std::vector<uint8_t>> received;
 };
 
 bool SameAddr(const sockaddr_in& a, const sockaddr_in& b) {
@@ -282,10 +291,16 @@ class UdpTransport final : public ITransport {
 
       peer->last_heard = now;
 
-      // Clear any pending reliable packets acknowledged by `ack`.
-      if (ack != 0) {
-        while (!peer->pending.empty() && !SeqNewer(peer->pending.front().seq, ack)) {
-          peer->pending.pop_front();
+      // Accept only ACKs within the sent window. A late duplicate can refer
+      // to a packet already popped, including across the wrap from 65535 to 1.
+      if (ack != 0 && peer->in_flight != 0) {
+        const size_t acknowledged = ReliableDistance(peer->pending.front().seq, ack) + 1;
+        if (acknowledged <= peer->in_flight) {
+          peer->in_flight -= acknowledged;
+          for (size_t i = 0; i < acknowledged; ++i) {
+            peer->pending.pop_front();
+          }
+          FillReliableWindow(*peer);
         }
       }
 
@@ -304,16 +319,9 @@ class UdpTransport final : public ITransport {
 
       if (flags & kFlagAckOnly) continue;
 
-      const bool is_reliable = (flags & kFlagReliable) != 0;
-      if (is_reliable) {
-        const bool is_new =
-            (peer->last_recv_reliable_seq == 0) || SeqNewer(seq, peer->last_recv_reliable_seq);
-        if (is_new) {
-          peer->last_recv_reliable_seq = seq;
-        }
-        // Always ACK reliable packets promptly (even duplicates so sender stops resending).
-        SendControl(*peer, kFlagAckOnly);
-        if (!is_new) continue;
+      if (flags & kFlagReliable) {
+        ReceiveReliable(*peer, seq, buf.data() + kHeaderSize, payload_len, cb);
+        continue;
       }
 
       if (cb && payload_len > 0) {
@@ -322,7 +330,6 @@ class UdpTransport final : public ITransport {
         ev.peer = peer->id;
         ev.data = buf.data() + kHeaderSize;
         ev.size = payload_len;
-        ev.reliable = is_reliable;
         cb(ev);
       }
     }
@@ -334,7 +341,10 @@ class UdpTransport final : public ITransport {
         timed_out.push_back(peer.id);
         continue;
       }
-      for (PendingReliable& item : peer.pending) {
+      // Everything beyond the gap can already be waiting on the receiver.
+      // Retry the head alone. Its ACK opens the window or exposes the next gap.
+      if (peer.in_flight != 0) {
+        PendingReliable& item = peer.pending.front();
         if (now - item.last_sent >= kResendInterval) {
           // Refresh the piggybacked ACK field before resending.
           WriteLE16(item.datagram.data() + 8, peer.last_recv_reliable_seq);
@@ -407,30 +417,52 @@ class UdpTransport final : public ITransport {
     RawSend(peer.addr, hdr.data(), hdr.size());
   }
 
+  void ReceiveReliable(Peer& peer, uint16_t seq, const uint8_t* data, size_t size,
+                       const EventCallback& cb) {
+    uint16_t next = NextReliableSeq(peer.last_recv_reliable_seq);
+    // Drop old duplicates and packets outside the sender's window. ACK even
+    // duplicates so a lost ACK cannot hold the sender at the same gap.
+    if (seq != 0 && ReliableDistance(next, seq) < kReliableWindow &&
+        !peer.received.contains(seq)) {
+      peer.received.emplace(seq, std::vector<uint8_t>(data, data + size));
+    }
+    while (auto packet = peer.received.extract(next)) {
+      peer.last_recv_reliable_seq = next;
+      next = NextReliableSeq(next);
+      const auto& payload = packet.mapped();
+      if (cb && !payload.empty()) {
+        cb(PeerEvent{PeerEvent::Type::kPacket, peer.id, payload.data(), payload.size(), true});
+      }
+    }
+    SendControl(peer, kFlagAckOnly);
+  }
+
+  void FillReliableWindow(Peer& peer) {
+    while (peer.in_flight < kReliableWindow && peer.in_flight < peer.pending.size()) {
+      PendingReliable& item = peer.pending[peer.in_flight++];
+      item.seq = peer.next_reliable_seq;
+      peer.next_reliable_seq = NextReliableSeq(item.seq);
+      WriteLE16(item.datagram.data() + 6, item.seq);
+      WriteLE16(item.datagram.data() + 8, peer.last_recv_reliable_seq);
+      RawSend(peer.addr, item.datagram.data(), item.datagram.size());
+      item.last_sent = Clock::now();
+    }
+  }
+
   bool SendToPeer(Peer& peer, const uint8_t* data, size_t size, bool reliable) {
     std::vector<uint8_t> dgram(kHeaderSize + size);
-    uint16_t seq = 0;
-    if (reliable) {
-      seq = peer.next_reliable_seq++;
-      if (peer.next_reliable_seq == 0) peer.next_reliable_seq = 1;
-    }
     WriteLE32(dgram.data(), kWireMagic);
     dgram[4] = reliable ? kFlagReliable : 0;
     dgram[5] = 0;
-    WriteLE16(dgram.data() + 6, seq);
+    WriteLE16(dgram.data() + 6, 0);  // assigned when a reliable packet enters the window
     WriteLE16(dgram.data() + 8, peer.last_recv_reliable_seq);
     WriteLE16(dgram.data() + 10, uint16_t(size));
     if (size > 0) std::memcpy(dgram.data() + kHeaderSize, data, size);
 
-    const bool ok = RawSend(peer.addr, dgram.data(), dgram.size());
-    if (reliable) {
-      PendingReliable item;
-      item.seq = seq;
-      item.datagram = std::move(dgram);
-      item.last_sent = Clock::now();
-      peer.pending.push_back(std::move(item));
-    }
-    return ok;
+    if (!reliable) return RawSend(peer.addr, dgram.data(), dgram.size());
+    peer.pending.push_back(PendingReliable{0, std::move(dgram), {}});
+    FillReliableWindow(peer);
+    return true;  // queued, including when the socket needs a retry
   }
 
   SocketHandle sock_ = kInvalidSocket;

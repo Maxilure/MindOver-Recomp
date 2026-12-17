@@ -54,10 +54,11 @@ constexpr size_t kTreeStateSize = 16;
 // ENEMIES (online_enemy_states, world_sync.h): host -> guests (reliable):
 // [0] 17, [1..4] u32 LE host net id, [5..8] u32 LE sequence (host-wide),
 // [9..16] state, variant, exit, second variant (u16 LE each), [17] how (as [3] above).
+// [18..21] u32 LE area epoch because entity IDs restart on a transition.
 // Guests' enemy AI is off (cheats.cpp sub_820B8688); each enemy copy is put
 // into the host's states and makes no decisions (like a player's copy).
 constexpr uint8_t kMsgEnemyState = 17;
-constexpr size_t kEnemyStateSize = 18;
+constexpr size_t kEnemyStateSize = 22;
 void OnReceiveEnemy(const uint8_t* data, size_t size);
 
 // --- game thread (fight tree hooks) -----------------------------------------
@@ -85,6 +86,9 @@ void AllowOwnDecisions(int p, int ms);
 // which the host already drives as an enemy again).
 void FreeEnemyCopy(uint32_t actor, int ms);
 // Connection gone / new session: forget everything.
+// Retire both body counters when a remote player leaves a reusable slot.
+void Forget(int slot);
+void ForgetEnemies(uint32_t epoch);
 void Reset();
 
 }  // namespace net::action_sync

@@ -121,6 +121,7 @@ set(CRASHMOM_SOURCES
     src/players/menu_input.cpp  # which player's controller a menu listens to (findings/26)
     src/net/udp_transport.cpp   # online co-op: pluggable IPv4 UDP transport with reliable ACKs
     src/net/state_sync.cpp      # online co-op: host-authoritative state synchronization (Phase 1)
+    src/net/lobby.cpp           # online S2: the lobby's facts (names, Ready, ping, kicks)
     src/net/online_menu.cpp     # online S2: main menu Play Online (Host / Join / Start), status line
     src/net/session_start.cpp   # online S2: the host starts the game, its save goes to every guest
     src/net/leave_session.cpp   # online: a guest whose host is gone goes back to the main menu (S1)
@@ -129,6 +130,7 @@ set(CRASHMOM_SOURCES
     src/net/mask_sync.cpp     # online masks: the owner announces mask / on foot, copies follow
     src/net/titan_sync.cpp    # online titans: the owner announces ridden + pocketed, copies follow
     src/net/world_sync.cpp      # online co-op: host-authoritative enemies, titans & combat (Phase 2)
+    src/net/wave_sync.cpp        # native objective enemy spawn outcomes
     src/net/enemy_input.cpp     # online co-op: guests' enemies driven by the host's AI inputs (puppets)
     src/net/session_sync.cpp    # online co-op: non-pausing menus, pickups, saves, areas & pocketed titans
     src/players/outfits.cpp     # every player picks an outfit at the chest (findings/46)

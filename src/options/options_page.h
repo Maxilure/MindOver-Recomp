@@ -173,4 +173,31 @@ constexpr int kPlyArrowInset = 26;   // from the card's left / right edge
 constexpr int kPlyPrompts = 4;       // the prompt row: up to four
 constexpr int kPlyPromptTop = 36;    // its boxes' top (the panel's bottom = 34)
 
+// THE ONLINE LOBBY (2026-12-05, net/online_menu.h; design "A" picked from
+// mockups): the whole width of the 16:9 picture (canvas x about -107..747),
+// the Options panel hidden. Page units, y up; options_menu.cpp fills them.
+//   LobGame / LobLine    the game picked (big, centred) and a small line under
+//                        it (the port / whose game)
+//   LobPanelP / LobPanelR  the two glass panels: players left, rules right
+//   LobPlayersHead / LobCount  "Players" / "3 of 4" over the rows
+//   LobRow<k>            player k's row glass; LobNum<k> its number (big, in
+//                        the player's colour), LobName<k> the name, LobSub<k>
+//                        "You" / the ping (small), LobTag<k> HOST / READY /
+//                        NOT READY (right)
+//   LobRulesHead / LobRulesNote  "Rules" / "host's choice"
+//   LobRule<i>           rule i's row glass, LobRuleName<i> / LobRuleValue<i>
+//   LobRing              the selection ring, moved onto the selected row
+// The prompt row is the Players screen's (PlyPrompt0-3).
+// COMPACT (2026-12-05 playtest of the first build: "stretches to the entire
+// screen, preferably compact"): both panels together 600 units wide, centred.
+constexpr int kLobPlayersX = 20, kLobPlayersW = 340;     // the players panel
+constexpr int kLobRulesX = 372, kLobRulesW = 248;        // the rules panel
+constexpr int kLobPanelTop = 389, kLobPanelBottom = 104;
+constexpr int kLobHeadTop = 380;                         // the panels' headings (box top)
+constexpr int kLobRowsTop = 346, kLobRowH = 50, kLobRowStep = 58;   // player rows
+constexpr int kLobRowInset = 10;                         // a row's glass inside its panel
+constexpr int kLobRuleRows = 5;
+constexpr int kLobRuleTop = 346, kLobRuleH = 34, kLobRuleStep = 42; // rule rows
+constexpr int kLobGameY = 420, kLobLineY = 448;          // the top lines' boxes (bottom)
+
 }  // namespace options_page

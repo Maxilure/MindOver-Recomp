@@ -110,6 +110,7 @@ bool ShouldBlockLocalGameplayInput(uint8_t* base);
 // (START at lr 0x82242E98, A at lr 0x82242E1C) with yes, from the front end's
 // IsButtonPressed wrapper (players/menu_input.cpp). True = answer "pressed".
 bool AnswerRemoteSceneSkip(uint32_t lr, uint32_t button);
+bool TakeRemoteMovieStop(uint32_t movie_key);
 
 // Current level ID on this PC (CUberManager + 20, signed byte; -1 if not in play).
 int CurrentLevelId(uint8_t* base);

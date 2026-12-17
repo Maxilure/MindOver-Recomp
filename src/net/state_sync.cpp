@@ -41,11 +41,15 @@
 #include "../input/players.h"
 #include "../players/coop_camera.h"
 #include "../players/more_players.h"
+#include "leave_session.h"
+#include "lobby.h"
+#include "online_menu.h"
 #include "session_start.h"
 #include "session_sync.h"
 #include "transport.h"
 #include "enemy_input.h"
 #include "world_sync.h"
+#include "wave_sync.h"
 #include "action_sync.h"
 #include "mask_sync.h"
 #include "titan_sync.h"
@@ -70,6 +74,8 @@ REXCVAR_DEFINE_STRING(debug_online_version, "", "CrashMoM",
                       "Online co-op TEST: pretend to be this port version in the version check (\"\" = the real one)");
 REXCVAR_DEFINE_BOOL(debug_online_trace, false, "CrashMoM",
                     "Online co-op: log spins, mask state changes, and sync events to the game log");
+REXCVAR_DEFINE_BOOL(debug_online_movement, false, "CrashMoM",
+                    "Online co-op: log movement snapshots and physics positions for latency tests");
 
 namespace net {
 namespace {
@@ -97,7 +103,7 @@ constexpr uint16_t kBtnB = 0x2000;
 // Protocol message IDs (first byte of payload).
 enum MsgType : uint8_t {
   kMsgHello = 1,        // C -> H (reliable): request a slot
-  kMsgWelcome = 2,      // H -> C (reliable): [1] slot, [2] connected_mask
+  kMsgWelcome = 2,      // H -> C (reliable): [1] slot, [2] connected_mask, [3..6] area epoch
   kMsgRoster = 3,       // H -> C (reliable): [1] connected_mask
   kMsgPlayerState = 4,  // Owner -> H -> others (unreliable @ 30 Hz)
   kMsgPing = 5,         // bidirectional (unreliable @ 1 Hz): [1..8] timestamp_us
@@ -111,7 +117,7 @@ enum MsgType : uint8_t {
   kMsgCheatsUsed = 31,   // C -> H (reliable): a cheat was used on that PC
 };
 
-// Wire layout for kMsgPlayerState (58 bytes):
+// Wire layout for kMsgPlayerState (74 bytes):
 //   +0  u8       type = kMsgPlayerState
 //   +1  u8       slot (0..3)
 //   +2  u8       coop_state (0..4)
@@ -126,15 +132,12 @@ enum MsgType : uint8_t {
 //   +56 s8       level_id (loaded level ID on owner's PC, -1 if not in level)
 //   +57 u8       digging_byte (0x8259B124 + slot per-player digging flag)
 //   +58 f32      hitpoints of the owner's body (valid with kFlagHasHealth)
-// (58-byte packets of an older build are still read: no health in them.)
 //   +62 u16      combo hits of the owner's combo meter (2026-11-28, with kFlag2HasCombo)
 //   +64 u8       combo level (the multiplier step, meter +3136)
 //   +65 u8       flags2 (bit 0 = has combo)
-// (62-byte packets: no combo.)
-constexpr size_t kPlayerStateWireSize = 66;
-constexpr size_t kPlayerStateHealthWireSize = 62;
+//   +66 u64      owner snapshot time in steady-clock microseconds (LE)
+constexpr size_t kPlayerStateWireSize = 74;
 constexpr uint8_t kFlag2HasCombo = 1u << 0;
-constexpr size_t kPlayerStateOldWireSize = 58;
 constexpr int32_t kFrontEndGameRunning = 489;  // Frontend.bfig "GameRunning"
 constexpr uint32_t kDiggingFlagTable = 0x8259B124;
 constexpr uint8_t kFlagHasActor = 1u << 0;
@@ -157,12 +160,22 @@ constexpr uint8_t kFlagHasHealth = 1u << 7;
 //          (0x820B0000-0x824D0000, the recompiled image's code: the SAME disc
 //          gives the same bytes; a different disc revision / region doesn't)
 //   +7 u8  length, then the port's version line (VERSION.txt)
+//   then (protocol 3, the lobby: net/lobby.h) [8] the install's client id,
+//          [1] length, the player's name
 // The host compares all three and answers kMsgRefuse on any difference (an
 // old build's 1-byte Hello = "older version"). Two different builds of the
 // same version with the same protocol number play together (by design).
-constexpr uint16_t kProtocolVersion = 2;  // 2: combo in the player snapshot (66 bytes)
+// Version 8 adds shared challenge choices, scripted spawn IDs and movie outcomes.
+// Version 7 adds area-scoped enemy state and native prop outcomes
+// (findings/72 s.15). Version 6 adds the owner's capture timestamp to motion snapshots
+// (findings/72 s.14). Version 5 introduced defender-authoritative partner hits.
+constexpr uint16_t kProtocolVersion = 8;
 constexpr uint32_t kCodeStart = 0x820B0000, kCodeEnd = 0x824D0000;
-enum RefuseReason : uint8_t { kRefuseFull = 1, kRefuseVersion = 2, kRefuseProtocol = 3, kRefuseDisc = 4 };
+// kRefuseKicked: the host removed this player (net/lobby.h Kick); sent to a
+// guest who is IN the session too, and to its later Hellos (by client id).
+enum RefuseReason : uint8_t {
+  kRefuseFull = 1, kRefuseVersion = 2, kRefuseProtocol = 3, kRefuseDisc = 4, kRefuseKicked = 5
+};
 
 // HOST LINK timings (notes/online-coop.md s.16.6): the transport's own peer
 // timeout is 16 s (udp_transport.cpp), so the guest decides first.
@@ -170,10 +183,18 @@ constexpr auto kHostSilentAfter = std::chrono::seconds(3);
 constexpr auto kHostGoneAfter = std::chrono::seconds(15);
 
 // Interpolation buffer tuning (cubic Hermite + adaptive smooth catch-up).
-constexpr double kInterpDelaySec = 0.025;        // ~25 ms (~1.5 snapshots at 60 Hz, crisp jumps/attacks)
-constexpr double kMaxExtrapSec = 0.14;           // dead-reckon up to 140 ms with velocity damping
+constexpr int64_t kMotionGapUs = 250000;         // stop interpolating across a paused stream
+constexpr int64_t kBaseMotionDelayUs = 8000;    // short buffer for a steady stream
+constexpr int64_t kMaxExtraMotionDelayUs = 24000;
+constexpr auto kPhysicsSnapshotFallback = std::chrono::milliseconds(100);
+constexpr float kCoastSec = 0.025f;             // keep velocity for a short frame or packet gap
+constexpr float kMaxExtrapSec = 0.085f;          // fade velocity to zero by the prediction limit
 constexpr float kSnapDistanceSq = 28.0f * 28.0f; // > 28 units: real teleport only (never snaps during titan sprints)
-constexpr float kBlendRate = 20.0f;              // base convergence rate (ramps smoothly under lag spikes)
+constexpr float kBlendRate = 32.0f;              // follow the target more closely between physics ticks
+
+int64_t MotionUs(Clock::time_point t) {
+  return std::chrono::duration_cast<std::chrono::microseconds>(t.time_since_epoch()).count();
+}
 
 struct PlayerSnapshot {
   uint32_t seq = 0;
@@ -191,15 +212,48 @@ struct PlayerSnapshot {
   uint8_t gamepad[12] = {};
   float reticle_x = 320.0f;
   float reticle_y = 240.0f;
+  int64_t sample_us = 0;          // owner's clock, never used for receive timeouts
   Clock::time_point recv_time;
 };
 
+struct MotionClock {
+  int64_t offset_us = 0;  // receiver minus sender clock, including minimum path delay
+  int64_t last_arrival_us = 0;
+  double jitter_us = 0.0;
+
+  void Observe(int64_t sample, int64_t arrival) {
+    const int64_t observed = arrival - sample;
+    const int64_t elapsed = arrival - last_arrival_us;
+    if (last_arrival_us == 0 || elapsed > kMotionGapUs) {
+      offset_us = observed;
+      jitter_us = 0.0;
+    } else {
+      // An early arrival can reduce the offset immediately. Let the floor
+      // rise slowly (12 ms per second) so one late poll does not shift time.
+      offset_us = std::min(observed, offset_us + elapsed * 12 / 1000);
+      const double late = double(std::clamp(observed - offset_us, int64_t(0), int64_t(64000)));
+      const double weight = 1.0 - std::exp(-double(elapsed) / 180000.0);
+      jitter_us += (late - jitter_us) * weight;
+    }
+    last_arrival_us = arrival;
+  }
+
+  int64_t Target(Clock::time_point now) const {
+    const auto extra = std::min(int64_t(jitter_us * 0.75), kMaxExtraMotionDelayUs);
+    return MotionUs(now) - offset_us - kBaseMotionDelayUs - extra;
+  }
+};
+
 struct RemoteSlot {
+  // Host only. Hello reserves a slot. LobbyInfo is sent only after Welcome
+  // reached the guest, so a one-way connection never earns a join card.
+  bool confirmed = false;
   bool connected = false;
   PeerId peer = kInvalidPeer;  // used on host to map slot -> client peer
   uint32_t latest_seq = 0;
   bool has_snapshot = false;
   std::deque<PlayerSnapshot> history;  // newest at back, up to 8 entries
+  MotionClock motion_clock;
   uint32_t join_pulse_frames = 0;
   uint32_t mask_pulse_frames = 0;
   bool pending_spin = false;
@@ -242,10 +296,14 @@ struct SessionState {
   Clock::time_point last_host_heard{};
   std::atomic<int> host_end{0};  // 0 = not ended, else HostLink (kGone / kEnded / kRefused)
   std::u16string refused_reason;  // under `mutex`
+  std::u16string last_refusal;    // the refusal that closed the last session (TakeLastRefusal)
   // Session rules (kMsgSessionInfo): the host's values, guests' copy.
   std::atomic<bool> cheats_allowed{false};
   std::atomic<bool> cheats_used{false};
   Clock::time_point last_send_time{};
+  Clock::time_point next_send_time{};
+  std::chrono::microseconds snapshot_period{};
+  Clock::time_point last_local_physics_time{};
   Clock::time_point last_hello_time{};
   Clock::time_point last_ping_time{};
   double rtt_ms = 0.0;
@@ -359,10 +417,11 @@ void SerializePlayerState(uint8_t* out, uint8_t slot, const PlayerSnapshot& snap
   out[63] = uint8_t(snap.combo_hits >> 8);
   out[64] = snap.combo_level;
   out[65] = snap.flags2;
+  PutLE64(out + 66, uint64_t(snap.sample_us));
 }
 
 bool DeserializePlayerState(const uint8_t* data, size_t size, uint8_t& slot, PlayerSnapshot& out) {
-  if (size < kPlayerStateOldWireSize || data[0] != kMsgPlayerState) return false;
+  if (size < kPlayerStateWireSize || data[0] != kMsgPlayerState) return false;
   slot = data[1];
   if (slot >= kMaxPlayers) return false;
   out.coop_state = data[2];
@@ -385,17 +444,15 @@ bool DeserializePlayerState(const uint8_t* data, size_t size, uint8_t& slot, Pla
   }
   out.level_id = int8_t(data[56]);
   out.digging_byte = data[57];
-  if (size >= kPlayerStateHealthWireSize) {
-    out.hitpoints = GetF32(data + 58);
-    if (!std::isfinite(out.hitpoints)) out.flags &= ~kFlagHasHealth;
-  } else {
-    out.flags &= ~kFlagHasHealth;
-  }
-  if (size >= kPlayerStateWireSize) {
-    out.combo_hits = uint16_t(data[62] | data[63] << 8);
-    out.combo_level = data[64];
-    out.flags2 = data[65];
-  }
+  out.hitpoints = GetF32(data + 58);
+  if (!std::isfinite(out.hitpoints)) out.flags &= ~kFlagHasHealth;
+  out.combo_hits = uint16_t(data[62] | data[63] << 8);
+  out.combo_level = data[64];
+  out.flags2 = data[65];
+  const uint64_t sample = GetLE64(data + 66);
+  // Keep elapsed-time and clock-offset arithmetic in signed range.
+  if (sample > uint64_t(INT64_MAX / 4)) return false;
+  out.sample_us = int64_t(sample);
   return true;
 }
 
@@ -407,7 +464,7 @@ enum RosterHow : uint8_t { kRosterLeft = 1, kRosterLost = 2 };
 void HostBroadcastRosterLocked(int left_slot = -1, RosterHow how = kRosterLeft) {
   uint32_t mask = 1u;  // Host is always slot 0.
   for (int s = 1; s < kMaxPlayers; ++s) {
-    if (g_net.slots[s].connected) mask |= (1u << s);
+    if (g_net.slots[s].confirmed) mask |= (1u << s);
   }
   g_net.connected_mask = mask;
   uint8_t msg[4] = {kMsgRoster, uint8_t(mask), uint8_t(left_slot < 0 ? 0xFF : left_slot), uint8_t(how)};
@@ -481,6 +538,8 @@ std::u16string RefuseText(uint8_t reason, const std::string& host_version) {
       return trf(tr(u"The host plays version {0}, you have {1}. Both need the same version."), {hv, ours});
     case kRefuseProtocol: return tr(u"The host's build talks differently. Update both games to the same build.");
     case kRefuseDisc: return tr(u"The host's game disc is different from yours (another region or revision).");
+    // TR: Online: the host removed this player from the session (lobby or game).
+    case kRefuseKicked: return tr(u"The host removed you from the session.");
   }
   return tr(u"The host turned the connection down.");
 }
@@ -492,6 +551,15 @@ int HostFindSlotByPeerLocked(PeerId peer) {
   return -1;
 }
 
+void ClearRemoteSlotLocked(int slot) {
+  g_net.slots[slot] = RemoteSlot{};
+  // These modules cache owners' sequences outside RemoteSlot. Retire them with
+  // the old occupant on the host and on each guest (findings/72 s.9).
+  action_sync::Forget(slot);
+  mask_sync::Forget(slot);
+  titan_sync::Forget(slot);
+}
+
 void HandlePacketLocked(const PeerEvent& ev, Clock::time_point now) {
   if (ev.type == PeerEvent::Type::kDisconnected) {
     if (g_net.is_host) {
@@ -499,9 +567,10 @@ void HandlePacketLocked(const PeerEvent& ev, Clock::time_point now) {
       if (s > 0) {
         REXLOG_INFO("Online: Player {} (peer {}) {}", s + 1, ev.peer,
                     ev.closed_by_peer ? "left the session" : "lost connection (timed out)");
-        g_net.slots[s] = RemoteSlot{};
-        mask_sync::Forget(s);  // their last "mask" no longer holds the copy
-        titan_sync::Forget(s);
+        const bool announced = g_net.slots[s].confirmed;
+        ClearRemoteSlotLocked(s);
+        lobby::Forget(s);
+        if (!announced) return;  // no matching join was shown
         lost_controller::NetworkLeft(s);  // their copy drops out (lost_controller.h ONLINE)
         HostBroadcastRosterLocked(s, ev.closed_by_peer ? kRosterLeft : kRosterLost);
         PlayerCard(s, ev.closed_by_peer ? u"left the game" : u"lost connection");
@@ -539,7 +608,20 @@ void HandlePacketLocked(const PeerEvent& ev, Clock::time_point now) {
         }
         break;
       }
-      const bool is_new = slot < 0;
+      // The lobby's part (net/lobby.h): the install's client id and the name.
+      uint64_t client_id = 0;
+      std::string hello_name;
+      {
+        const size_t after_version = 8 + size_t(ev.size >= 8 ? ev.data[7] : 0);
+        if (ev.size > after_version) {
+          lobby::ReadHelloTail(ev.data + after_version, ev.size - after_version, &client_id, &hello_name);
+        }
+      }
+      if (slot < 0 && lobby::Refused(client_id)) {  // removed by the host this session
+        uint8_t msg[3] = {kMsgRefuse, kRefuseKicked, 0};
+        g_net.transport->Send(ev.peer, msg, sizeof(msg), /*reliable=*/true);
+        break;
+      }
       if (slot < 0) {
         for (int s = 1; s < kMaxPlayers; ++s) {
           if (!g_net.slots[s].connected) {
@@ -556,19 +638,22 @@ void HandlePacketLocked(const PeerEvent& ev, Clock::time_point now) {
       }
       g_net.slots[slot].connected = true;
       g_net.slots[slot].peer = ev.peer;
-      HostBroadcastRosterLocked();
-
-      uint8_t welcome[3] = {kMsgWelcome, uint8_t(slot), uint8_t(g_net.connected_mask)};
+      lobby::NoteHello(slot, client_id, hello_name);
+      // Only the joining guest sees its reservation. Everyone else sees
+      // it once the guest answers (findings/31 s.13).
+      uint8_t welcome[7] = {kMsgWelcome, uint8_t(slot), uint8_t(g_net.connected_mask | (1u << slot))};
+      PutLE32(welcome + 3, world_sync::Epoch());
       g_net.transport->Send(ev.peer, welcome, sizeof(welcome), /*reliable=*/true);
       HostSendSessionInfoLocked(ev.peer);
       REXLOG_INFO("Online: assigned Player {} to peer {} (roster=0x{:X})", slot + 1, ev.peer,
                   g_net.connected_mask.load());
-      if (is_new) PlayerCard(slot, u"joined the game");
       break;
     }
 
     case kMsgRefuse: {
-      if (g_net.is_host || ev.size < 3 || g_net.local_slot >= 0 || g_net.host_end.load()) break;
+      // (A refusal only counts before the welcome, except a KICK: anytime.)
+      if (g_net.is_host || ev.size < 3 || g_net.host_end.load()) break;
+      if (g_net.local_slot >= 0 && ev.data[1] != kRefuseKicked) break;
       const size_t len = std::min<size_t>(ev.data[2], ev.size - 3);
       const std::string host_version(reinterpret_cast<const char*>(ev.data + 3), len);
       g_net.refused_reason = RefuseText(ev.data[1], host_version);
@@ -595,9 +680,11 @@ void HandlePacketLocked(const PeerEvent& ev, Clock::time_point now) {
     }
 
     case kMsgWelcome: {
-      if (g_net.is_host || ev.size < 3) break;
+      if (g_net.is_host || ev.size < 7) break;
       const int assigned = int(ev.data[1]);
       if (assigned < 1 || assigned >= kMaxPlayers) break;
+      const uint32_t epoch = GetLE32(ev.data + 3);
+      if (g_net.local_slot < 0 && world_sync::Epoch() != epoch) world_sync::Reset(epoch);
       g_net.local_slot = assigned;
       g_net.connected_mask = ev.data[2];
       for (int s = 0; s < kMaxPlayers; ++s) {
@@ -626,9 +713,7 @@ void HandlePacketLocked(const PeerEvent& ev, Clock::time_point now) {
       for (int s = 0; s < kMaxPlayers; ++s) {
         const bool now_conn = (g_net.connected_mask & (1u << s)) != 0;
         if (!now_conn && g_net.slots[s].connected) {
-          g_net.slots[s] = RemoteSlot{};
-          mask_sync::Forget(s);
-          titan_sync::Forget(s);
+          ClearRemoteSlotLocked(s);
           lost_controller::NetworkLeft(s);
         } else {
           g_net.slots[s].connected = now_conn;
@@ -643,6 +728,9 @@ void HandlePacketLocked(const PeerEvent& ev, Clock::time_point now) {
       PlayerSnapshot snap;
       if (!DeserializePlayerState(ev.data, ev.size, slot, snap)) break;
       if (int(slot) == g_net.local_slot) break;  // ignore echoed self-state
+      RemoteSlot& rs = g_net.slots[slot];
+      if (rs.has_snapshot && (!SeqNewer32(snap.seq, rs.latest_seq) ||
+                              snap.sample_us <= rs.history.back().sample_us)) break;
 
       // Host validates sender owns `slot` and relays to all other connected clients.
       if (g_net.is_host) {
@@ -652,10 +740,11 @@ void HandlePacketLocked(const PeerEvent& ev, Clock::time_point now) {
         g_net.transport->Broadcast(ev.data, ev.size, /*reliable=*/false, /*exclude=*/ev.peer);
       }
 
-      RemoteSlot& rs = g_net.slots[slot];
       rs.connected = true;
-      if (rs.has_snapshot && !SeqNewer32(snap.seq, rs.latest_seq)) break;  // out-of-order/old
       snap.recv_time = now;
+      if (REXCVAR_GET(debug_online_movement) && (snap.flags & kFlagHasActor) && snap.coop_state == 2) {
+        REXLOG_INFO("Movement: RX {} {} {}", MotionUs(now), slot + 1, snap.seq);
+      }
       // PLAYTEST LOGS (2026-11-28): their menu opening / closing, as they say it.
       if (rs.has_snapshot && !rs.history.empty() &&
           ((rs.history.back().flags ^ snap.flags) & kFlagInMenu)) {
@@ -671,6 +760,19 @@ void HandlePacketLocked(const PeerEvent& ev, Clock::time_point now) {
       const bool old_spin = !REXCVAR_GET(online_action_sync);
       if (old_spin && (snap.flags & kFlagSpinPulse)) rs.pending_spin = true;
       rs.spin_holding = old_spin && (snap.flags & kFlagSpinHold) != 0;
+      if (!rs.history.empty()) {
+        const auto& prev = rs.history.back();
+        const float dx = snap.pos[0] - prev.pos[0], dy = snap.pos[1] - prev.pos[1],
+                    dz = snap.pos[2] - prev.pos[2];
+        // A mount, mask or area change starts a new spatial path. So does a
+        // teleport or a pause in capture. Keep the owner's clock across them.
+        if (prev.level_id != snap.level_id || prev.coop_state != snap.coop_state ||
+            ((prev.flags ^ snap.flags) & (kFlagHasActor | kFlagRidingTitan)) ||
+            snap.sample_us - prev.sample_us > kMotionGapUs ||
+            dx * dx + dy * dy + dz * dz >= kSnapDistanceSq) {
+          rs.history.clear();
+        }
+      }
       rs.history.push_back(snap);
       while (rs.history.size() > 8) rs.history.pop_front();
       break;
@@ -817,16 +919,45 @@ void HandlePacketLocked(const PeerEvent& ev, Clock::time_point now) {
       break;
     }
 
+    case leave_session::kMsgBackToLobby: {  // the host quit its level (leave_session.h)
+      if (g_net.is_host) break;
+      leave_session::OnReceive(ev.data, ev.size);
+      break;
+    }
+
+    case lobby::kMsgLobbyInfo:
+    case lobby::kMsgLobbyState: {  // the lobby's cards (lobby.h)
+      const int slot = g_net.is_host ? HostFindSlotByPeerLocked(ev.peer) : -1;
+      if (msg_type == lobby::kMsgLobbyInfo && slot > 0 && !g_net.slots[slot].confirmed) {
+        // LobbyInfo: five fixed bytes, length + name, then the in-game flag.
+        if (ev.size < 7 || ev.size != 7u + ev.data[5]) break;
+        g_net.slots[slot].confirmed = true;
+        HostBroadcastRosterLocked();
+        world_sync::SendChangedProps(ev.peer);
+        PlayerCard(slot, more_players::InPlay() ? u"is waiting in the lobby" : u"joined the game");
+      }
+      lobby::OnReceive(ev.data, ev.size, slot);
+      break;
+    }
+
     case session_start::kMsgStartGame: {  // the host starts the game: its save (session_start.h)
       if (g_net.is_host) break;
       session_start::OnReceive(ev.data, ev.size);
       break;
     }
 
+    case wave_sync::kMsgMenuChoice:
+    case wave_sync::kMsgSpawn: {
+      if (!g_net.is_host) wave_sync::OnReceive(ev.data, ev.size);
+      break;
+    }
+
     case kMsgWorldSnapshot:
     case kMsgDamageReq:
     case kMsgEntityHp:
+    case kMsgPropState:
     case kMsgCheatSpawn: {
+      if (msg_type == kMsgDamageReq && g_net.is_host && HostFindSlotByPeerLocked(ev.peer) < 0) break;
       world_sync::HandlePacket(ev.data, ev.size, g_net.is_host);
       break;
     }
@@ -858,43 +989,41 @@ bool SampleRemoteStateLocked(int slot, Clock::time_point now, float out_pos[3], 
   const PlayerSnapshot& latest = rs.history.back();
   if (!(latest.flags & kFlagHasActor)) return false;
 
-  const auto target_time =
-      now - std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(kInterpDelaySec));
+  const int64_t target_us = rs.motion_clock.Target(now);
 
-  // Find bracketing pair [a, b] where a.recv_time <= target_time <= b.recv_time.
-  if (rs.history.size() >= 2 && target_time < latest.recv_time) {
+  // The owner sampled a and b on different ticks even if we drained both
+  // packets in a single poll. The curve uses their actual capture interval.
+  if (target_us < latest.sample_us) {
     for (size_t i = rs.history.size() - 1; i > 0; --i) {
       const PlayerSnapshot& b = rs.history[i];
       const PlayerSnapshot& a = rs.history[i - 1];
-      if (a.recv_time <= target_time && target_time <= b.recv_time) {
-        const double span = std::chrono::duration<double>(b.recv_time - a.recv_time).count();
-        const float dt_seg = float(std::clamp(span, 0.0, 0.25));
-        const float t =
-            (span > 1e-6)
-                ? std::clamp(float(std::chrono::duration<double>(target_time - a.recv_time).count() /
-                                   span),
-                             0.0f, 1.0f)
-                : 1.0f;
-        // Cubic Hermite basis functions (unless segment is a teleport > 20 u).
-        const float seg_dx = b.pos[0] - a.pos[0];
-        const float seg_dy = b.pos[1] - a.pos[1];
-        const float seg_dz = b.pos[2] - a.pos[2];
-        const bool use_hermite =
-            dt_seg > 1e-4f && (seg_dx * seg_dx + seg_dy * seg_dy + seg_dz * seg_dz) < 400.0f;
+      if (a.sample_us <= target_us && target_us <= b.sample_us) {
+        const int64_t span_us = b.sample_us - a.sample_us;  // strictly increasing
+        const float dt_seg = float(span_us) * 1e-6f;
+        const float t = float(target_us - a.sample_us) / float(span_us);
+        // Cubic Hermite with bounded tangents. The equivalent Bezier control
+        // points stay ordered on each axis so a stop or reversal can't bulge
+        // past either recorded endpoint.
         const float t2 = t * t;
         const float t3 = t2 * t;
-        const float h00 = 2.0f * t3 - 3.0f * t2 + 1.0f;
         const float h10 = t3 - 2.0f * t2 + t;
         const float h01 = -2.0f * t3 + 3.0f * t2;
         const float h11 = t3 - t2;
         for (int k = 0; k < 3; ++k) {
-          if (use_hermite) {
-            out_pos[k] = h00 * a.pos[k] + h10 * (a.vel[k] * dt_seg) + h01 * b.pos[k] +
-                         h11 * (b.vel[k] * dt_seg);
-          } else {
-            out_pos[k] = a.pos[k] + (b.pos[k] - a.pos[k]) * t;
+          // Retain the owner's continuous velocity at shared endpoints.
+          // Limited curve tangents can differ on either side of a reversal.
+          out_vel[k] = std::lerp(a.vel[k], b.vel[k], t);
+          const float delta = b.pos[k] - a.pos[k];
+          if (std::fabs(delta) <= 1e-5f || dt_seg <= 1e-4f) {
+            out_pos[k] = std::lerp(a.pos[k], b.pos[k], t);
+            continue;
           }
-          out_vel[k] = a.vel[k] + (b.vel[k] - a.vel[k]) * t;
+          float m0 = std::clamp(a.vel[k] * dt_seg / delta, 0.0f, 3.0f);
+          float m1 = std::clamp(b.vel[k] * dt_seg / delta, 0.0f, 3.0f);
+          const float scale = 3.0f / std::max(3.0f, m0 + m1);
+          m0 *= scale;
+          m1 *= scale;
+          out_pos[k] = a.pos[k] + delta * (h01 + h10 * m0 + h11 * m1);
         }
         out_yaw = LerpAngle(a.yaw, b.yaw, t);
         return true;
@@ -908,14 +1037,15 @@ bool SampleRemoteStateLocked(int slot, Clock::time_point now, float out_pos[3], 
     return true;
   }
 
-  // Latest snapshot is older than target_time: damped dead-reckoning so brief
-  // jitter never overshoots or snaps back.
-  const double extrap = std::clamp(
-      std::chrono::duration<double>(target_time - latest.recv_time).count(), 0.0, kMaxExtrapSec);
-  const float damp = float(std::exp(-4.0 * extrap));
+  // Predict short gaps at full speed. Integrate a linear fade after that so
+  // position and velocity agree and a missing stream eventually stops.
+  const float extrap = std::clamp(float(target_us - latest.sample_us) * 1e-6f, 0.0f, kMaxExtrapSec);
+  const float fade_span = kMaxExtrapSec - kCoastSec;
+  const float fade = std::max(0.0f, extrap - kCoastSec) / fade_span;
+  const float projected = std::min(extrap, kCoastSec) + fade_span * fade * (1.0f - 0.5f * fade);
   for (int k = 0; k < 3; ++k) {
-    out_pos[k] = latest.pos[k] + latest.vel[k] * float(extrap) * damp;
-    out_vel[k] = latest.vel[k] * damp;
+    out_pos[k] = latest.pos[k] + latest.vel[k] * projected;
+    out_vel[k] = latest.vel[k] * (1.0f - fade);
   }
   out_yaw = latest.yaw;
   return true;
@@ -936,6 +1066,14 @@ bool BodyPositionHere(uint8_t* base, int p, float out[3]) {
   uint32_t mat = 0;
   return ReadGuestU32(base, body + kActorMatrix, mat) && mat && ReadGuestF32(base, mat + 48, out[0]) &&
          ReadGuestF32(base, mat + 52, out[1]) && ReadGuestF32(base, mat + 56, out[2]);
+}
+
+void TraceMovementBody(uint8_t* base, const char* role, int player, uint32_t seq) {
+  float pos[3];
+  if (BodyPositionHere(base, player, pos)) {
+    REXLOG_INFO("Movement: {} {} {} {} {:.6f} {:.6f} {:.6f}", role, MotionUs(Clock::now()),
+                player + 1, seq, pos[0], pos[1], pos[2]);
+  }
 }
 
 // SYNC CHECK (playtest logs, 2026-11-28: "add more logs to see where they
@@ -1012,15 +1150,23 @@ void SyncCheckLocked(uint8_t* base, Clock::time_point now) {
   }
 }
 
-void SendLocalSnapshotLocked(uint8_t* base, Clock::time_point now) {
+void SendLocalSnapshotLocked(uint8_t* base, Clock::time_point now, uint32_t updated_physics = 0) {
   if (g_net.local_slot < 0 || !g_net.transport || !g_net.transport->IsOpen()) return;
   const int hz = std::clamp(REXCVAR_GET(online_rate), 10, 60);
   const auto period = std::chrono::microseconds(1000000 / hz);
-  if (now - g_net.last_send_time < period) return;
+  if (period != g_net.snapshot_period || g_net.next_send_time == Clock::time_point{}) {
+    g_net.snapshot_period = period;
+    g_net.next_send_time = now;
+  }
+  if (now < g_net.next_send_time || now - g_net.last_send_time < period / 2) return;
+  // Preserve the schedule after a late controller poll. Skip elapsed
+  // deadlines and send one current sample, with no catch-up packet bursts.
+  g_net.next_send_time += period * (1 + (now - g_net.next_send_time) / period);
   g_net.last_send_time = now;
 
   PlayerSnapshot snap;
   snap.seq = ++g_net.local_seq;
+  snap.sample_us = MotionUs(Clock::now());
   snap.coop_state = uint8_t(ReadCoOpState(base, g_net.local_slot));
   snap.level_id = int8_t(session_sync::CurrentLevelId(base));
   if (base && guest_memory::Readable(kDiggingFlagTable + uint32_t(g_net.local_slot), 1)) {
@@ -1074,7 +1220,8 @@ void SendLocalSnapshotLocked(uint8_t* base, Clock::time_point now) {
     const uint32_t body = titan ? titan : more_players::CharacterOfPlayer(g_net.local_slot);
     if (body) {
       uint32_t mat = 0;
-      const uint32_t phys = FindPhysicsOf(base, body);
+      // The post-physics caller already matched this behaviour to our actor.
+      const uint32_t phys = updated_physics ? updated_physics : FindPhysicsOf(base, body);
       bool got_pos = false;
       if (phys) {
         got_pos = ReadGuestF32(base, phys + kPhysicsPosition, snap.pos[0]) &&
@@ -1119,6 +1266,10 @@ void SendLocalSnapshotLocked(uint8_t* base, Clock::time_point now) {
   }
 
   uint8_t wire[kPlayerStateWireSize];
+  if (REXCVAR_GET(debug_online_movement) && (snap.flags & kFlagHasActor) && snap.coop_state == 2) {
+    REXLOG_INFO("Movement: TX {} {} {} {:.6f} {:.6f} {:.6f}", snap.sample_us, g_net.local_slot + 1,
+                snap.seq, snap.pos[0], snap.pos[1], snap.pos[2]);
+  }
   SerializePlayerState(wire, uint8_t(g_net.local_slot), snap);
 
   if (g_net.is_host) {
@@ -1135,11 +1286,23 @@ void TickNetworkLocked(uint8_t* base) {
 
   g_net.transport->Poll([&](const PeerEvent& ev) { HandlePacketLocked(ev, now); });
 
+  // For clock alignment, observe just the newest snapshot per slot in this
+  // poll. Earlier snapshots in a batch naturally look later than they were.
+  for (auto& rs : g_net.slots) {
+    if (!rs.history.empty() && rs.history.back().recv_time == now) {
+      rs.motion_clock.Observe(rs.history.back().sample_us, MotionUs(now));
+    }
+  }
+
   // Refused by the host (version check / full): the session closes here, the
   // player is told (a banner for now: the Join screen of stage S2 will say it
   // in the game's look). Not inside Poll: Leave destroys the transport.
-  if (!g_net.is_host && g_net.host_end.load() == int(HostLink::kRefused) && g_net.local_slot < 0) {
-    overlay_banner::Show("Couldn't join", ToUtf8(g_net.refused_reason));
+  // (Kicked while in = refused too, any time.) The main menu says it
+  // (online_menu.h: TakeLastRefusal).
+  if (!g_net.is_host && g_net.host_end.load() == int(HostLink::kRefused) &&
+      (g_net.local_slot < 0 || g_net.refused_reason == RefuseText(kRefuseKicked, ""))) {
+    g_net.last_refusal = g_net.refused_reason;
+    REXLOG_INFO("Online: refused ({}): leaving", ToUtf8(g_net.refused_reason));
     Leave();
     return;
   }
@@ -1156,12 +1319,17 @@ void TickNetworkLocked(uint8_t* base) {
                                     uint8_t(hash), uint8_t(hash >> 8), uint8_t(hash >> 16), uint8_t(hash >> 24),
                                     uint8_t(v.size())};
       hello.insert(hello.end(), v.begin(), v.end());
+      const std::vector<uint8_t> tail = lobby::HelloTail();  // client id + name (lobby.h)
+      hello.insert(hello.end(), tail.begin(), tail.end());
       g_net.transport->Send(g_net.host_peer, hello.data(), hello.size(), /*reliable=*/true);
       g_net.last_hello_time = now;
       g_net.packets_sent++;
     }
     return;
   }
+
+  // The lobby's cards: this PC's info / the host's lobby state (lobby.h).
+  lobby::Tick(g_net.rtt_ms);
 
   // Heartbeat / RTT measurement (1 Hz).
   if (now - g_net.last_ping_time >= std::chrono::seconds(1)) {
@@ -1198,7 +1366,13 @@ void TickNetworkLocked(uint8_t* base) {
     g_net.packets_sent++;
   }
 
-  SendLocalSnapshotLocked(base, now);
+  // During ordinary play, the owner's physics hook sends a fresh pose after
+  // simulation. Keep the poll as the producer for menus, loading and when
+  // there is no independently simulated body (such as the co-op mask).
+  if (!more_players::InPlay() || more_players::Loading() || ReadCoOpState(base, g_net.local_slot) != 2 ||
+      now - g_net.last_local_physics_time >= kPhysicsSnapshotFallback) {
+    SendLocalSnapshotLocked(base, Clock::now());
+  }
   SyncCheckLocked(base, now);
 }
 
@@ -1215,6 +1389,8 @@ uint16_t GetBeButtons(const uint8_t* gamepad_be12) {
 
 void Install() {
   session_start::Install();
+  online_menu::Install();
+  leave_session::Install();
   const uint16_t port = uint16_t(std::clamp(REXCVAR_GET(online_port), 1024, 65535));
   if (REXCVAR_GET(online_host)) {
     StartHost(port);
@@ -1230,6 +1406,9 @@ bool StartHost(uint16_t port) {
     std::lock_guard lock(g_net.mutex);
     if (g_net.transport) g_net.transport->Close();
     g_net.slots = {};
+    g_net.last_send_time = {};
+    g_net.next_send_time = {};
+    g_net.last_local_physics_time = {};
     g_net.transport = CreateUdpTransport();
     if (!g_net.transport->Host(port)) {
       REXLOG_ERROR("Online: failed to host on port {}: {}", port, g_net.transport->LastError());
@@ -1250,9 +1429,11 @@ bool StartHost(uint16_t port) {
     g_net.packets_recv = 0;
     g_net.remote_physics_applied = 0;
     world_sync::Reset();
+    action_sync::Reset();
     enemy_input::Reset();
     session_sync::Reset();
     session_start::Reset();
+    lobby::Reset();
     mask_sync::Reset();
     titan_sync::Reset();
   }
@@ -1265,6 +1446,9 @@ bool StartJoin(std::string_view address, uint16_t port) {
     std::lock_guard lock(g_net.mutex);
     if (g_net.transport) g_net.transport->Close();
     g_net.slots = {};
+    g_net.last_send_time = {};
+    g_net.next_send_time = {};
+    g_net.last_local_physics_time = {};
     g_net.transport = CreateUdpTransport();
     if (!g_net.transport->Connect(address, port)) {
       REXLOG_ERROR("Online: failed to connect to {}:{}: {}", address, port,
@@ -1288,9 +1472,11 @@ bool StartJoin(std::string_view address, uint16_t port) {
     g_net.packets_recv = 0;
     g_net.remote_physics_applied = 0;
     world_sync::Reset();
+    action_sync::Reset();
     enemy_input::Reset();
     session_sync::Reset();
     session_start::Reset();
+    lobby::Reset();
     mask_sync::Reset();
     titan_sync::Reset();
   }
@@ -1318,6 +1504,7 @@ void Leave() {
     enemy_input::Reset();
     session_sync::Reset();
     session_start::Reset();
+    lobby::Reset();
   }
   // Immediately restore normal local multi-controller routing (P1..P4) on leave!
   if (auto* pa = kbm::PlayerAssignment::Get()) pa->AnnounceIfChanged();
@@ -1688,8 +1875,10 @@ void PrepareRemotePhysics(uint8_t* base, uint32_t physics_behaviour, float dt) {
   const int local_lvl = session_sync::CurrentLevelId(base);
   // Cross-area & transition/cutscene guard: if the remote player is in a
   // different loaded level/area (or a transition/cutscene just ran), NEVER
-  // drag their puppet into unloaded void geometry!
+  // drag their puppet into unloaded void geometry. Mount changes must also
+  // be applied on both PCs before one body can follow the new snapshots.
   if (session_sync::InTransitionOrCutsceneGrace() ||
+      ((latest.flags & kFlagRidingTitan) != 0) != (more_players::TitanOfPlayer(remote_slot) != 0) ||
       (latest.level_id >= 0 && local_lvl >= 0 && int(latest.level_id) != local_lvl)) {
     WriteGuestF32(base, physics_behaviour + kPhysicsStuckTimer, 0.0f);
     return;
@@ -1703,9 +1892,8 @@ void PrepareRemotePhysics(uint8_t* base, uint32_t physics_behaviour, float dt) {
                         ReadGuestF32(base, physics_behaviour + kPhysicsPosition + 4, cur_pos[1]) &&
                         ReadGuestF32(base, physics_behaviour + kPhysicsPosition + 8, cur_pos[2]);
 
-  // When airborne (jumping / jump-attacking), use the latest snapshot's Y and
-  // vertical velocity directly so the 25 ms interpolation delay never pins a
-  // jumping Crash/Titan back to the ground.
+  // The horizontal path is sampled on the new timeline. While airborne, keep
+  // the latest height and vertical velocity for the game's ground sweep.
   const float desired_y = remote_on_ground ? target_pos[1] : latest.pos[1];
   float new_pos[3] = {target_pos[0], desired_y, target_pos[2]};
   if (have_cur) {
@@ -1715,9 +1903,8 @@ void PrepareRemotePhysics(uint8_t* base, uint32_t physics_behaviour, float dt) {
     const float dist_sq = dx * dx + dy * dy + dz * dz;
     if (dist_sq < kSnapDistanceSq) {
       const float clamped_dt = std::clamp(dt, 0.001f, 0.1f);
-      // Adaptive smooth convergence: gentle 16/s under normal play, ramping up
-      // smoothly to 38/s under larger lag gaps so players glide back into step
-      // instead of abruptly teleporting!
+      // Correct the remaining error without stepping past the target. Larger
+      // errors from packet gaps recover faster, under the snap threshold.
       const float dist = std::sqrt(dist_sq);
       const float rate = kBlendRate + std::clamp((dist - 1.5f) * 1.4f, 0.0f, 22.0f);
       const float alpha = 1.0f - std::exp(-rate * clamped_dt);
@@ -1793,6 +1980,7 @@ void FinishRemotePhysics(uint8_t* base, uint32_t physics_behaviour) {
   const PlayerSnapshot& latest = rs.history.back();
   const int local_lvl = session_sync::CurrentLevelId(base);
   if (session_sync::InTransitionOrCutsceneGrace() ||
+      ((latest.flags & kFlagRidingTitan) != 0) != (more_players::TitanOfPlayer(remote_slot) != 0) ||
       (latest.level_id >= 0 && local_lvl >= 0 && int(latest.level_id) != local_lvl)) {
     return;
   }
@@ -1805,6 +1993,9 @@ void FinishRemotePhysics(uint8_t* base, uint32_t physics_behaviour) {
   }
 
   // Apply owner facing yaw to the actor's 4x4 world matrix (rows 0 & 2).
+  if (REXCVAR_GET(debug_online_movement)) {
+    TraceMovementBody(base, "copy", remote_slot, latest.seq);
+  }
   uint32_t mat = 0;
   if (ReadGuestU32(base, actor + kActorMatrix, mat) && mat) {
     const float s = std::sin(target_yaw);
@@ -2095,7 +2286,7 @@ bool BlockRemoteMaskEntry(int player) {
   return (remote_state != 1 && remote_state != 3);
 }
 
-void NoteLocalGroundState(uint8_t* base, uint32_t physics_behaviour, bool on_ground) {
+void FinishLocalPhysics(uint8_t* base, uint32_t physics_behaviour, bool on_ground) {
   if (!g_net.active.load(std::memory_order_relaxed)) return;
   const int slot = g_net.local_slot.load(std::memory_order_relaxed);
   if (slot < 0 || !more_players::InPlay() || more_players::Loading()) return;
@@ -2105,7 +2296,16 @@ void NoteLocalGroundState(uint8_t* base, uint32_t physics_behaviour, bool on_gro
   const uint32_t body = titan ? titan : more_players::CharacterOfPlayer(slot);
   if (actor != body) return;
   std::lock_guard lock(g_net.mutex);
+  if (!g_net.active || g_net.local_slot != slot) return;
   g_net.local_on_ground = on_ground;
+  if (ReadCoOpState(base, slot) == 2) {
+    const auto now = Clock::now();
+    g_net.last_local_physics_time = now;
+    // In particular at 30 FPS, the poll can read last frame's body just
+    // before the new physics step (findings/72 s.14). Send after the step.
+    if (REXCVAR_GET(debug_online_movement)) TraceMovementBody(base, "own", slot, 0);
+    SendLocalSnapshotLocked(base, now, physics_behaviour);
+  }
 }
 
 int RemoteOnGroundOverride(uint8_t* base, uint32_t physics_behaviour) {
@@ -2202,6 +2402,35 @@ std::string DebugStatus(uint8_t* base) {
   out += world_sync::DebugStatus();
   out += enemy_input::DebugStatus();
   out += session_sync::DebugStatus() + "\n";
+  return out;
+}
+
+// THE LOBBY'S KICK (net/lobby.h Kick): the guest is told (a refusal it obeys
+// even while in the session) and its slot dropped like a guest who left.
+void HostKickSlot(int slot) {
+  std::lock_guard lock(g_net.mutex);
+  if (!g_net.is_host || !g_net.transport || slot < 1 || slot >= kMaxPlayers || !g_net.slots[slot].connected) return;
+  const PeerId peer = g_net.slots[slot].peer;
+  uint8_t msg[3] = {kMsgRefuse, kRefuseKicked, 0};
+  g_net.transport->Send(peer, msg, sizeof(msg), /*reliable=*/true);
+  ClearRemoteSlotLocked(slot);
+  lost_controller::NetworkLeft(slot);
+  HostBroadcastRosterLocked(slot, kRosterLeft);
+  // TR: Online: a card on the message bar when the host removed a player.
+  PlayerCard(slot, u"was removed from the session");
+}
+
+void HostRulesChanged() {
+  std::lock_guard lock(g_net.mutex);
+  if (!g_net.is_host || !g_net.transport) return;
+  g_net.cheats_allowed = REXCVAR_GET(online_allow_cheats);
+  HostSendSessionInfoLocked(kInvalidPeer);
+}
+
+std::u16string TakeLastRefusal() {
+  std::lock_guard lock(g_net.mutex);
+  std::u16string out;
+  out.swap(g_net.last_refusal);
   return out;
 }
 

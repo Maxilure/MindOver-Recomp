@@ -2,44 +2,36 @@
 // net/online_menu.h -- the main menu's "Play Online": Host Game / Join Game
 // =============================================================================
 //
-// WHAT (2026-12-05, notes/online-coop.md s.16.14, stage S2 step 2): online
-// play reached from the game's own main menu, in its own look, instead of
-// launch options (--online_host / --online_join) and the debug console:
+// WHAT (2026-12-05, notes/online-coop.md s.16.14-15, stage S2): online play
+// reached from the game's own main menu, in its own look:
 //
 //   Main menu:   New Game, Load Game, PLAY ONLINE, Options, Extras, Quit Game
 //   Play Online -> the menu's third set of items (ui/main_menu_extras.h):
-//     not in a session:  HOST GAME        JOIN GAME
-//     hosting:           NEW GAME         LOAD GAME        STOP HOSTING
-//     joined / joining:  LEAVE SESSION    (one item)
-//   A STATUS LINE under the list says what's going on ("Hosting on port 37373:
-//   2 of 4 players here", "Connected as player 2: waiting for the host to
-//   start", the host's refusal, ...), drawn in the game's font over the
-//   picture (fps_overlay.h SetStatusLine).
+//     HOST GAME   -> NEW GAME / LOAD GAME (B: back): the host PICKS THE GAME
+//                    first (the design, s.16.7): New Game = the game's own
+//                    name + difficulty screens, Load Game = its save list;
+//                    the pick is caught at its end (OnDifficulty /
+//                    OnHostPickedSave) instead of starting, the menu comes
+//                    back, the session opens (StartHost) and the LOBBY too.
+//     JOIN GAME   -> the game's NAME SCREEN asks for the host's address (its
+//                    own route: saves/rename_screen.h AddressExit; "." and ":"
+//                    keys added to its keyboard meanwhile; "host:port" picks
+//                    the port), prefilled with the last one (setting
+//                    online_last_address); Done opens the connection card, then the LOBBY.
+//   THE LOBBY = the Players screen's four cards in their online mode
+//   (options/options_menu.cpp, layout "A": long player rows + the rules; facts:
+//   net/lobby.h): name, "You" / ping, HOST / READY / NOT READY, the session's
+//   rules. Host: A Start (everyone Ready), Y Kick (the game's Yes / No box), A
+//   on a rule changes it, B Leave (the session closes). Guest: A Ready / Not
+//   Ready, B Leave. In a session at the main menu = the lobby (MainMenuDecision
+//   opens it again after a quit to the menu...).
+//   NAMES are chosen only BEFORE hosting / joining (Play Online's Change Name;
+//   the first Host / Join asks once), never in a lobby or a game.
+//   START: Load = the save loads (quick_load); New = the New Game route
+//   REPLAYED with the picked name and difficulty. Either way the save goes to
+//   every guest (net/session_start.h) and everyone loads it.
+//   Connection failures stay on the card until dismissed (findings/31 s.13).
 //
-// THE PICKS:
-//   Host Game     opens the session at once (net::StartHost, port
-//                 online_port); guests can join from then on.
-//   New Game      the game's own New Game (name, difficulty); its first save,
-//                 written before the level starts, is sent to every guest and
-//                 they load it (net/session_start.h OnFrontEndExit).
-//   Load Game     the game's own Load Game list: the save the host picks is
-//                 sent to every guest and everyone loads it
-//                 (net/session_start.h: the save library's LoadGame tells it).
-//   Stop Hosting  closes the session (guests are told: S1's "ended" box).
-//   Join Game     the game's NAME SCREEN asks for the host's address (its own
-//                 route in the menus' tree: saves/rename_screen.h
-//                 AddressExit), prefilled with the last one used (setting
-//                 online_last_address); "." and ":" keys are added to its
-//                 keyboard meanwhile (online_menu.cpp). Done connects (port
-//                 online_port, or the one in a typed "host:port").
-//   Leave Session leaves (net::Leave).
-// While a session is open the menu stays on this set (B does nothing): the
-// other items (New Game, Load Game, ...) would start a game of this PC's own.
-//
-// INTERIM (until the lobby, S2's next steps): no lobby screen, no Ready, no
-// usernames, no kick; the host picks the game at the end (the design picks it
-// BEFORE the lobby, s.16.7).
-// =============================================================================
 #pragma once
 
 #include <cstdint>
@@ -56,11 +48,14 @@ namespace net::online_menu {
 // The words of main menu item `index` (options_page.h: Play Online, Host,
 // Join), in the player's language; empty = not ours.
 std::u16string ItemWords(int index);
-// Whether item `index` of the Online set shows now (a guest has one item).
+// Whether item `index` of the Online set shows now.
 bool ItemShown(int index);
 
-// The menu must stay on the Online set (a session is open).
+// The menu must stay on the Online set (a session is open, or Host Game's
+// choice of game is up).
 bool StayInOnlineSet();
+// B in the Online set: true = handled here (Host Game's choice closed).
+bool OnBack();
 
 // Item `index` of the Online set was picked (main menu screen, A). True =
 // the pick leaves the menu (the main menu's decision then returns
@@ -69,13 +64,43 @@ bool OnPick(PPCContext& ctx, uint8_t* base, int index);
 // The main menu's decision for a pick of item `index` that leaves the menu:
 // its exit, or -1 = stay.
 int32_t MainMenuExit(PPCContext& ctx, uint8_t* base, int index);
+// The main menu's decision, asked FIRST every time (options_menu.cpp): an
+// exit of ours (the lobby, a started New Game, the name screen) or -2 = none.
+int32_t MainMenuDecision(PPCContext& ctx, uint8_t* base);
+
+// The New Game route's two decisions (game thread): the name screen (93;
+// `game_exit` = its own answer) and the difficulty screen (save library's
+// wrapper of sub_8211B8E8). Return the exit to take (the game's when not ours).
+int32_t NameDecision(PPCContext& ctx, uint8_t* base, int32_t game_exit);
+int32_t OnDifficulty(uint8_t* base, int32_t game_exit);
+// The save list (save library): a host picking a save to host? Its pick.
+bool HostPickingSave();
+void OnHostPickedSave(int number);
+
+// The lobby's buttons (options_menu.cpp). LobbyStart: false = not now (a
+// guest isn't Ready). LobbyClosing: the lobby screen should close now.
+bool LobbyStart();
+void LobbyLeave();
+bool LobbyClosing();
+// The connection card shares the lobby page. It can outlive the socket
+// (invalid address, timeout or refusal). These calls run on the menu thread.
+bool LobbyOpen();
+bool Connecting();
+std::u16string ConnectionTitle();
+const std::u16string& JoinError();
+const std::u16string& JoinTarget();
+// A player's name (UTF-8, as the lobby carries it) for a card.
+std::u16string NameForCard(const std::string& name);
+
+// At startup (net::Install): the name screen's decision (state 93).
+void Install();
 
 // Every front-end frame with the main menu's list on screen (`shown`) or
-// not: the status line.
+// not: the status line, a session's end seen from the menus.
 void FrontEndFrame(bool shown);
 
-// The address screen's Done (true) / Back: reads the typed address and
-// connects. Returns nothing; the screen goes back to the main menu either way.
+// The name screen's own route ended (rename_screen.cpp): Done (true) / Back.
+// The address typed (connects) or the new name (saved).
 void OnAddressEntered(uint8_t* base, bool done);
 
 // Back from the address screen (once): the main menu puts its cursor on Join Game.

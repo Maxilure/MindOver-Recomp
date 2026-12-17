@@ -26,6 +26,7 @@
 #include <chrono>
 #include <cstring>
 #include <mutex>
+#include <vector>
 
 #include <rex/logging.h>
 #include <rex/ppc/context.h>
@@ -75,6 +76,10 @@ constexpr uint32_t kModeSlave = 3;
 // A state message older than this when its copy could first take it was meant
 // for another moment (e.g. on foot before the ride): skipped, not applied.
 constexpr auto kTooOld = std::chrono::milliseconds(2000);
+// These are transitions, so keep short bursts, including two that arrive
+// in one poll. Bound catch-up after a stall (findings/72 s.13).
+constexpr size_t kMaxPendingStates = 16;
+constexpr auto kStateBurstWindow = std::chrono::milliseconds(250);
 
 uint8_t* Guest(uint32_t a) { return rex::system::kernel_memory()->TranslateVirtual<uint8_t*>(a); }
 uint32_t Read32(uint32_t a) {
@@ -91,7 +96,7 @@ int NodeNumber(uint32_t node) {
   return int(p[0] << 8 | p[1]);
 }
 
-struct Wanted {        // the newest state an owner told us about
+struct Wanted {        // one state an owner entered
   bool valid = false;
   uint32_t seq = 0;    // owner's counter (re-entries of one state differ)
   int node = 0;
@@ -104,10 +109,13 @@ struct Wanted {        // the newest state an owner told us about
 };
 
 std::mutex g_mutex;
-// One slot per player AND body: a rider and the titan they ride are two trees
-// with their own states (one shared slot made them overwrite each other).
-std::array<std::array<Wanted, 2>, kPlayers> g_wanted{};
-std::array<std::array<uint32_t, 2>, kPlayers> g_applied{};  // seq last put on each copy
+struct StateBuffer {
+  Wanted newest;  // kept after draining for sequence checks and the drive gate
+  std::vector<Wanted> pending;  // received in owner's order on the reliable channel
+};
+// A rider and its titan have separate trees. Neither may consume the other's
+// transitions, even when both are run on the same game update.
+std::array<std::array<StateBuffer, 2>, kPlayers> g_player_states{};
 uint32_t g_local_seq = 0;
 std::vector<std::vector<uint8_t>> g_outgoing;
 bool g_forcing = false;  // game thread: our own state change is running
@@ -116,11 +124,12 @@ int g_forcing_variant = 0;   // the variant picker's answers for that tree meanw
 int g_forcing_variant2 = 0;
 int g_inside_slave_change = 0;  // owner: inside sub_820C1BB8 (its inner sub_820C1578 isn't sent alone)
 uint32_t g_refused = 0;   // copy state changes refused (for the trace)
-// ENEMIES (host -> guests, online_enemy_states): newest state per host net id,
+// ENEMIES (host -> guests, online_enemy_states): ordered states per host net id,
 // and the sequence last put on each local copy (by actor).
-std::unordered_map<uint32_t, Wanted> g_enemy_wanted;
+std::unordered_map<uint32_t, StateBuffer> g_enemy_states;
 std::unordered_map<uint32_t, uint32_t> g_enemy_applied;
 uint32_t g_enemy_seq = 0;
+uint32_t g_enemy_epoch = 0;
 // RIDER LINKS (2026-11-27 playtest crash): jacking links the rider's tree to
 // the titan's (titan = master +0x94 2, slave at +0x98; rider = slave mode 3);
 // the game unlinks them when the titan's tree runs out of states (sub_820C20A8
@@ -133,6 +142,18 @@ std::array<std::chrono::steady_clock::time_point, kPlayers> g_free_until{};
 std::unordered_map<uint32_t, std::chrono::steady_clock::time_point> g_enemy_free_until;  // actor -> until
 
 bool SeqNewer(uint32_t a, uint32_t b) { return int32_t(a - b) > 0; }
+
+void QueueState(StateBuffer& states, const Wanted& incoming) {
+  if (states.newest.valid && !SeqNewer(incoming.seq, states.newest.seq)) return;
+  states.newest = incoming;
+  auto& pending = states.pending;
+  // Retain only a recent tail if the receiver has been unable to drain it.
+  while (!pending.empty() &&
+         (pending.size() >= kMaxPendingStates || incoming.received - pending.front().received > kStateBurstWindow)) {
+    pending.erase(pending.begin());
+  }
+  pending.push_back(incoming);
+}
 
 // Which player's body is `actor`, and is it their titan?
 int PlayerOfActor(uint32_t actor, uint8_t& body) {
@@ -162,12 +183,42 @@ bool Driving(int p, uint8_t body) {
   if (Free(p)) return false;
   {
     std::lock_guard lock(g_mutex);
-    if (!g_wanted[p][body & 1].valid) return false;
+    if (!g_player_states[p][body].newest.valid) return false;
   }
   return net::PuppetOnFoot(p);
 }
 
 bool Trace() { return net::DebugTraceOn(); }
+
+// During a mask, load or link change, a copy won't run the owner's on-foot
+// tree. Retain a current destination without replaying that old path on return.
+void KeepLatestPending(int player, uint8_t body) {
+  std::lock_guard lock(g_mutex);
+  auto& pending = g_player_states[player][body].pending;
+  if (pending.size() > 1) pending.erase(pending.begin(), pending.end() - 1);
+}
+
+Wanted TakeMaskLeave(int player, std::chrono::steady_clock::time_point now) {
+  std::lock_guard lock(g_mutex);
+  auto& pending = g_player_states[player][0].pending;
+  // A backflip can be followed by an on-foot state in the same poll. Consume
+  // through the backflip, keeping any later state for the on-foot tree.
+  for (size_t i = pending.size(); i > 0; --i) {
+    const Wanted leave = pending[i - 1];
+    if (leave.node == 1037 && now - leave.received <= kTooOld) {
+      pending.erase(pending.begin(), pending.begin() + i);
+      return leave;
+    }
+  }
+  return {};
+}
+
+std::vector<Wanted> TakePlayerStates(int player, uint8_t body) {
+  std::vector<Wanted> batch;
+  std::lock_guard lock(g_mutex);
+  batch.swap(g_player_states[player][body].pending);
+  return batch;
+}
 
 // Something players TALK TO or USE (a villager like Coco: it owns a
 // CInteractableBehaviour, vtable 0x8202EA6C) is not an enemy, even though it
@@ -209,7 +260,24 @@ bool EnemyDriving(uint32_t tree, uint32_t& net_id) {
   net_id = net::world_sync::NetIdOfActor(actor);
   if (!net_id) return false;
   std::lock_guard lock(g_mutex);
-  return g_enemy_wanted.count(net_id) != 0;
+  return g_enemy_states.count(net_id) != 0;
+}
+
+std::vector<Wanted> TakeEnemyStates(uint32_t id, uint32_t actor, std::chrono::steady_clock::time_point now) {
+  std::vector<Wanted> batch;
+  std::lock_guard lock(g_mutex);
+  const auto it = g_enemy_states.find(id);
+  if (it == g_enemy_states.end()) return batch;
+  auto& states = it->second;
+  batch.swap(states.pending);
+  std::erase_if(batch, [now](const Wanted& w) { return now - w.received > kStateBurstWindow; });
+  const auto applied = g_enemy_applied.find(actor);
+  // A reloaded copy still needs the last known state even after its burst
+  // expired, or when a former copy already consumed the queue.
+  if (batch.empty() && (applied == g_enemy_applied.end() || applied->second != states.newest.seq)) {
+    batch.push_back(states.newest);
+  }
+  return batch;
 }
 
 // The state, variant, exit and second variant of `tree` into msg[at..at+7].
@@ -293,6 +361,7 @@ void OnStateEntered(uint32_t tree, uint32_t exit, bool with_slave) {
     std::lock_guard lock(g_mutex);
     const uint32_t seq = ++g_enemy_seq;
     for (int i = 0; i < 4; ++i) msg[5 + i] = uint8_t(seq >> (8 * i));
+    for (int i = 0; i < 4; ++i) msg[18 + i] = uint8_t(g_enemy_epoch >> (8 * i));
     g_outgoing.push_back(std::move(msg));
     if (Trace()) REXLOG_INFO("OnlineTrace: enemy {} state {} sent (#{})", net_id, enode, seq);
     return;
@@ -378,7 +447,7 @@ std::vector<std::vector<uint8_t>> TakeOutgoing() {
 void OnReceive(const uint8_t* data, size_t size) {
   if (size < kTreeStateSize) return;
   const int p = data[1];
-  if (p >= kPlayers) return;
+  if (p >= kPlayers || data[2] >= 2) return;
   uint32_t seq = 0;
   for (int i = 0; i < 4; ++i) seq |= uint32_t(data[4 + i]) << (8 * i);
   Wanted in;
@@ -392,18 +461,18 @@ void OnReceive(const uint8_t* data, size_t size) {
   in.variant2 = data[14] | data[15] << 8;
   in.received = std::chrono::steady_clock::now();
   std::lock_guard lock(g_mutex);
-  Wanted& w = g_wanted[p][in.body & 1];
-  if (w.valid && !SeqNewer(seq, w.seq)) return;  // resent / out of order
-  w = in;
+  QueueState(g_player_states[p][in.body], in);
 }
 
 void OnReceiveEnemy(const uint8_t* data, size_t size) {
   if (size < kEnemyStateSize) return;
-  uint32_t net_id = 0, seq = 0;
+  uint32_t net_id = 0, seq = 0, epoch = 0;
   for (int i = 0; i < 4; ++i) {
     net_id |= uint32_t(data[1 + i]) << (8 * i);
     seq |= uint32_t(data[5 + i]) << (8 * i);
+    epoch |= uint32_t(data[18 + i]) << (8 * i);
   }
+  if (!net_id) return;
   Wanted in;
   in.valid = true;
   in.seq = seq;
@@ -414,16 +483,32 @@ void OnReceiveEnemy(const uint8_t* data, size_t size) {
   in.with_slave = data[17] == 1;
   in.received = std::chrono::steady_clock::now();
   std::lock_guard lock(g_mutex);
-  Wanted& w = g_enemy_wanted[net_id];
-  if (w.valid && !SeqNewer(seq, w.seq)) return;
-  w = in;
+  if (epoch != g_enemy_epoch) return;
+  QueueState(g_enemy_states[net_id], in);
+}
+
+void Forget(int slot) {
+  if (slot < 0 || slot >= kPlayers) return;
+  std::lock_guard lock(g_mutex);
+  // Retire the old guest's sequence and any queued transitions together.
+  g_player_states[slot] = {};
+  g_free_until[slot] = {};
+  g_was_driven_trace[slot] = false;
+}
+
+void ForgetEnemies(uint32_t epoch) {
+  std::lock_guard lock(g_mutex);
+  g_enemy_epoch = epoch;
+  g_enemy_states.clear();
+  g_enemy_applied.clear();
+  g_enemy_free_until.clear();
+  std::erase_if(g_outgoing, [](const auto& msg) { return !msg.empty() && msg[0] == kMsgEnemyState; });
 }
 
 void Reset() {
   std::lock_guard lock(g_mutex);
-  g_wanted = {};
-  g_applied = {};
-  g_enemy_wanted.clear();
+  g_player_states = {};
+  g_enemy_states.clear();
   g_enemy_applied.clear();
   g_master_of.clear();
   g_enemy_free_until.clear();
@@ -434,10 +519,9 @@ void Reset() {
 
 }  // namespace net::action_sync
 
-// Every fight tree's per-frame update. For a copy we drive: put it into the
-// owner's newest state first (a re-entry too: newer sequence), then run the
-// update with its decision switched off, so it never leaves that state by
-// itself. Everything else runs as before.
+// For a driven copy, apply the owner's queued transitions before running the
+// regular tree update once, with its own decisions off. Each transition gets
+// its native enter/exit actions even if the renderer only sees the final state.
 extern "C" REX_FUNC(sub_820C1170) {
   using namespace net::action_sync;
   const uint32_t tree = ctx.r3.u32;
@@ -458,7 +542,7 @@ extern "C" REX_FUNC(sub_820C1170) {
     // Own decisions for a moment (an accepted pocket press): what the owner
     // did meanwhile is not replayed afterwards (the copy did it itself).
     std::lock_guard lock(g_mutex);
-    g_applied[p][body & 1] = g_wanted[p][body & 1].seq;
+    g_player_states[p][body].pending.clear();
   }
   // A copy's rider still linked to its titan here, while its OWNER has sent a
   // state for the rider since (the owner sends a rider's states only when it
@@ -472,10 +556,17 @@ extern "C" REX_FUNC(sub_820C1170) {
     Wanted w;
     {
       std::lock_guard lock(g_mutex);
-      w = g_wanted[p][0];
+      const auto& pending = g_player_states[p][0].pending;
+      if (!pending.empty()) w = pending.back();
     }
     const auto since = g_slave_since.find(tree);
-    if (w.valid && w.seq != g_applied[p][0] && since != g_slave_since.end() && w.received > since->second) {
+    if (w.valid && since != g_slave_since.end() && w.received > since->second) {
+      {
+        std::lock_guard lock(g_mutex);
+        auto& pending = g_player_states[p][0].pending;
+        // Only the owner's free-rider states belong after this unlink.
+        std::erase_if(pending, [&](const Wanted& entry) { return entry.received <= since->second; });
+      }
       const auto m = g_master_of.find(tree);
       const PPCContext saved = ctx;
       if (m != g_master_of.end() && guest_memory::Readable(m->second, 0xA0) &&
@@ -497,7 +588,7 @@ extern "C" REX_FUNC(sub_820C1170) {
     bool wanted = false;
     {
       std::lock_guard lock(g_mutex);
-      wanted = g_wanted[p][0].valid;
+      wanted = g_player_states[p][0].newest.valid;
     }
     const int reason = Free(p) ? 1 : IsSlave(tree) ? 2 : !wanted ? 3 : !net::PuppetOnFoot(p) ? 4 : 5;
     if (reason != last_reason[p] || g_was_driven_trace[p]) {
@@ -519,20 +610,20 @@ extern "C" REX_FUNC(sub_820C1170) {
   }
   uint32_t enemy_id = 0;
   if (p < 0 && !IsSlave(tree) && EnemyDriving(tree, enemy_id)) {
-    // An enemy copy: the host's newest state (any age: the copy always
-    // follows), then the same no-decision update as a player's copy.
+    // Play each recent enter/exit while the tree still represents this
+    // enemy, then run its normal update with local decisions disabled.
     drive = true;
-    Wanted ew;
-    uint32_t applied = 0;
-    {
-      std::lock_guard lock(g_mutex);
-      ew = g_enemy_wanted[enemy_id];
-      applied = g_enemy_applied[Read32(tree + kTreeActor)];
-    }
-    if (ew.valid && ew.seq != applied) {
+    const uint32_t actor = Read32(tree + kTreeActor);
+    const auto batch = TakeEnemyStates(enemy_id, actor, now);
+    for (const Wanted& ew : batch) {
+      if (&ew != &batch.front()) {
+        uint32_t current_id = 0;
+        if (!EnemyDriving(tree, current_id) || current_id != enemy_id || IsSlave(tree) ||
+            Read32(tree + kTreeActor) != actor) break;
+      }
       {
         std::lock_guard lock(g_mutex);
-        g_enemy_applied[Read32(tree + kTreeActor)] = ew.seq;
+        g_enemy_applied[actor] = ew.seq;
       }
       ForceState(ctx, base, tree, ew, "enemy " + std::to_string(enemy_id));
     }
@@ -544,30 +635,29 @@ extern "C" REX_FUNC(sub_820C1170) {
   // mask_sync waits 0.6 s for it and stays the fallback.
   if (!drive && p >= 0 && body == 0 && p != net::LocalSlot() && net::Active() &&
       net::mask_sync::On() && net::mask_sync::CopyIsMask(p) && !IsSlave(tree)) {
-    Wanted w;
-    {
-      std::lock_guard lock(g_mutex);
-      w = g_wanted[p][0];
-    }
-    if (w.valid && w.node == 1037 && w.seq != g_applied[p][0] &&
-        std::chrono::steady_clock::now() - w.received <= kTooOld) {
-      g_applied[p][0] = w.seq;
+    const Wanted w = TakeMaskLeave(p, now);
+    if (w.valid) {
       ForceState(ctx, base, tree, w, "P" + std::to_string(p + 1) + " (leaving the mask)");
     }
   }
+  if (!drive && p >= 0 && p != net::LocalSlot()) KeepLatestPending(p, body);
   if (drive && p >= 0) {
-    Wanted w;
-    {
-      std::lock_guard lock(g_mutex);
-      w = g_wanted[p][body & 1];
+    const auto batch = TakePlayerStates(p, body);
+    if (batch.size() > 1 && Trace()) {
+      REXLOG_INFO("OnlineTrace: P{} body {} replaying {} queued states (#{} through #{})",
+                  p + 1, body, batch.size(), batch.front().seq, batch.back().seq);
     }
-    if (w.valid && w.seq != g_applied[p][body & 1] &&
-        std::chrono::steady_clock::now() - w.received > kTooOld) {
-      g_applied[p][body & 1] = w.seq;  // meant for another moment: skipped
-      if (Trace()) REXLOG_INFO("OnlineTrace: P{} old state {} (#{}) skipped", p + 1, w.node, w.seq);
-    }
-    if (w.valid && w.seq != g_applied[p][body & 1]) {
-      g_applied[p][body & 1] = w.seq;
+    for (const Wanted& w : batch) {
+      if (now - w.received > kTooOld) {
+        if (Trace()) REXLOG_INFO("OnlineTrace: P{} old state {} (#{}) skipped", p + 1, w.node, w.seq);
+        continue;
+      }
+      // An enter action can change the body or its rider link. The remaining
+      // entries belonged to the original tree and must not drive a new one.
+      if (&w != &batch.front()) {
+        uint8_t current_body = 0;
+        if (PlayerOfTree(tree, current_body) != p || current_body != body || IsSlave(tree) || Free(p)) break;
+      }
       // A player's mask round trip (enter 995 / mask 999 / leave 1037) is played
       // on the copy by the game's forced switch (net/mask_sync.h), not forced
       // here: the owner sends 995 while still on foot, so a copy got it before
