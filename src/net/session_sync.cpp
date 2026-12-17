@@ -55,6 +55,7 @@
 #include "../guest_memory.h"
 #include "../input/keyboard_mouse.h"
 #include "../input/movie_skip.h"
+#include "../world/trigger_volume_hooks.h"
 #include "../language/texts.h"
 #include "../input/prompt_icons.h"
 #include "../players/more_players.h"
@@ -2404,14 +2405,17 @@ extern "C" REX_FUNC(sub_8214A060) {
 //     logged with this PC's player's position at that moment, so a test can find
 //     a level exit (or any story trigger) without walking around blind. Answer
 //     untouched. (The volume's own place isn't at its +44 matrix: read as 0.)
-extern "C" REX_FUNC(__imp__sub_822A6188);
-extern "C" REX_FUNC(sub_822A6188) {
-  const uint32_t req = ctx.r3.u32;
-  __imp__sub_822A6188(ctx, base);
+//     The override lives in world/trigger_volume_hooks.cpp (one owner for every
+//     feature); here an ANSWER listener (may say "nobody inside") and a WATCH
+//     listener (the trace, on the final answer).
+namespace {
+void AnswerTriggerVolume(PPCContext& ctx, uint8_t* base, uint32_t req) {
   if (req && (ctx.r3.u32 & 0xFF) == 0) net::session_sync::NoteTriggerEmpty(req);
   if (req && (ctx.r3.u32 & 0xFF) != 0 && net::session_sync::RefuseExitTrigger(ctx, base, req)) {
     ctx.r3.u64 = 0;  // an exit while someone is in a menu: "nobody inside"
   }
+}
+void TraceTriggerVolume(PPCContext& ctx, uint8_t* base, uint32_t req) {
   if (!net::DebugTraceOn() || !req) return;
   static std::unordered_map<uint32_t, bool> inside;  // requirement -> last answer
   const bool now_in = (ctx.r3.u32 & 0xFF) != 0;
@@ -2431,6 +2435,11 @@ extern "C" REX_FUNC(sub_822A6188) {
   }
   was = now_in;
 }
+const trigger_volume_hooks::Register kAnswerTriggerVolume(&trigger_volume_hooks::AfterCheckAnswer,
+                                                          &AnswerTriggerVolume);
+const trigger_volume_hooks::Register kTraceTriggerVolume(&trigger_volume_hooks::AfterCheckWatch,
+                                                         &TraceTriggerVolume);
+}  // namespace
 
 // 4. StorePlayersBeforeLevelChange (sub_8229CB78):
 //    Write every connected player's authoritative ridden titan template into

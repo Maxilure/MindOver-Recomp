@@ -42,6 +42,7 @@
 #include "../cheats/spawn.h"
 #include "../guest_memory.h"
 #include "../players/more_players.h"
+#include "../world/breakable_hooks.h"
 #include "action_sync.h"
 #include "enemy_input.h"
 #include "state_sync.h"
@@ -67,8 +68,6 @@ REXCVAR_DEFINE_BOOL(online_enemy_puppets, true, "CrashMoM",
 
 
 extern "C" REX_FUNC(__imp__sub_821349E0);  // CDamageableBehaviour: change hitpoints by f1
-extern "C" REX_FUNC(__imp__sub_821959F0);  // Breakable slot 21: apply a changed stage
-extern "C" REX_FUNC(__imp__sub_82195AE0);  // Breakable: refresh protection for its current stage
 extern "C" REX_FUNC(__imp__sub_823807B8);  // StateProp: enter a state (r3 prop, r4 state)
 
 namespace net {
@@ -1305,14 +1304,20 @@ std::string DebugStatus() {
 }  // namespace world_sync
 }  // namespace net
 
-extern "C" REX_FUNC(sub_82195AE0) {
-  net::world_sync::RegisterBreakable(base, ctx.r3.u32);
-  __imp__sub_82195AE0(ctx, base);
+// The Breakable class's two game functions (world/breakable_hooks.h: one owner
+// for every feature): note each breakable when its protection is applied; a
+// guest applies the host's stage BEFORE the prop's own update, the host reads
+// the stage its update produced AFTER it.
+namespace {
+using namespace net::world_sync;
+void NoteBreakable(PPCContext&, uint8_t* base, uint32_t prop) { RegisterBreakable(base, prop); }
+void GuestStageFirst(PPCContext& ctx, uint8_t* base, uint32_t prop) {
+  if (net::Active() && !net::IsHost()) SyncBreakable(ctx, base, prop);
 }
-
-extern "C" REX_FUNC(sub_821959F0) {
-  const uint32_t prop = ctx.r3.u32;
-  if (net::Active() && !net::IsHost()) net::world_sync::SyncBreakable(ctx, base, prop);
-  __imp__sub_821959F0(ctx, base);
-  if (net::IsHost()) net::world_sync::SyncBreakable(ctx, base, prop);
+void HostStageAfter(PPCContext& ctx, uint8_t* base, uint32_t prop) {
+  if (net::IsHost()) SyncBreakable(ctx, base, prop);
 }
+const breakable_hooks::Register kNoteBreakable(&breakable_hooks::AfterApply, &NoteBreakable);
+const breakable_hooks::Register kGuestStage(&breakable_hooks::BeforeUpdate, &GuestStageFirst);
+const breakable_hooks::Register kHostStage(&breakable_hooks::AfterUpdate, &HostStageAfter);
+}  // namespace
