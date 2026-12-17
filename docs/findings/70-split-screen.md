@@ -1014,6 +1014,19 @@ the flight with its glow in player 1's view only, nothing in player 2's,
 0 errors. Not tested: player 2 on foot with a camera of their own, 3-4
 players.
 
+**The multiplier's "2x" label (2026-12-18).** A playtest: player 1 picks up a
+mojo multiplier (`c_mojoMultiplier`, flight kind 5); in player 2's view the
+gem was gone but its "2x" label flew about the screen. The label is a quad
+of its own: simple material, 6 vertices, alpha-tested (0.4), textured, in
+camera space like the glow, 0.2-1.5 units from the gem (a 16-photo series
+at 0.25x speed; the recorder's centre of each such quad against the hidden
+gem: the flying label within 1.5, the level's other multiplier labels 20+
+away). The recorder now zeroes its colour too (alpha 0 = dropped by the
+alpha test) in views where the gem is hidden. Checked: in player 2's view
+nothing flies; the "2x" that then shows by player 2's portrait is the HUD's
+own (the multiplier is shared, like the mojo count: without split screen
+both portraits show it after one pickup).
+
 ## 21. The freeze at a level change: the permanent heap was full (2026-12-15)
 
 A playtest: split screen, player 2 far from player 1, a level exit taken;

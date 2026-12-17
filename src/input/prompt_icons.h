@@ -196,6 +196,9 @@ char16_t ButtonGlyphInStyle(char16_t face, int style, SlotSize size = SlotSize::
 // or --button_prompts says so)? For screens that pick their own prompts
 // (input/name_typing.h). Any thread.
 bool KeysShown();
+// The xnTexture is one of the font pages holding button pictures (the
+// game's own prompt pages and ours: slots, player slots, the world's B).
+bool IsPicturePage(uint32_t xn_texture);
 
 // When a controller was last used on socket `p` (0-3), as steady_clock ticks
 // (time_since_epoch().count()); 0 = never. Socket 0 = player 1, and outside

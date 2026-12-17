@@ -60,6 +60,9 @@ extern "C" REX_FUNC(__imp__sub_82370888);  // element: alpha = f1 (0..1)
 extern "C" REX_FUNC(__imp__sub_8225B928);  // announcement display: clear (r4 = 0: whoever shows it)
 #include "../language/texts.h"
 
+REXCVAR_DEFINE_BOOL(coop_spots_for_players_3_4, true, "CrashMoM",
+                    "Players 3-4 count in player 1's / player 2's spot checks (the side prompts: a dig spot's "
+                    "\"spin here\"...); the levels only made them for players 1-2");
 REXCVAR_DEFINE_INT32(button_prompts, 0, "CrashMoM",
                      "Button prompts: 0 = the device used last, 1 = keyboard and mouse keys, "
                      "2 = controller buttons");
@@ -2136,6 +2139,14 @@ std::string FontNameAt(uint32_t font) {
 }
 
 bool KeysShown() { return g_keys_shown.load(); }
+bool IsPicturePage(uint32_t xn_texture) {
+  if (!xn_texture) return false;
+  std::lock_guard<std::mutex> lock(g.mutex);
+  for (const GuestPage& gp : g.pages) {
+    if (gp.xn == xn_texture) return true;
+  }
+  return false;
+}
 int64_t PadActivity(int p) { return p >= 0 && p < int(g_pad_activity.size()) ? g_pad_activity[size_t(p)].load() : 0; }
 
 namespace {
@@ -2411,8 +2422,10 @@ std::u16string ReadText(uint8_t* base, uint32_t text) {
   return value;
 }
 
-// The second line for a text with "¹¼" in it, or "" for none.
-std::u16string SpinLine(const std::u16string& text) {
+// The second line for a text with "¹¼" in it, or "" for none; in player
+// `p`'s keys / button (the side prompt's per-player lines; 0 = the prompts'
+// own look, player 1's).
+std::u16string SpinLine(const std::u16string& text, int p = 0) {
   if (!REXCVAR_GET(simple_spinning)) return {};
   // The button as big as the stick picture it stands for (a big slot) for
   // the picture rows; text-sized in a sentence.
@@ -2420,13 +2433,15 @@ std::u16string SpinLine(const std::u16string& text) {
     return (c >= u'a' && c <= u'z') || (c >= u'A' && c <= u'Z');
   });
   char16_t button = 0;
-  if (KeysShown()) {
+  if (p <= 0 ? KeysShown() : LookOf(uint32_t(p)).keys) {
     if (const kbm::KeyboardMouseDriver* driver = kbm::KeyboardMouseDriver::Get()) {
       const Input key = FirstKey(driver->bindings(), kbm::kSpin);
       if (key != kbm::kNoInput) button = KeyGlyph(key, words ? SlotSize::kText : SlotSize::kBig);
     }
-  } else {
+  } else if (p <= 0) {
     button = ButtonGlyph("LB", words ? SlotSize::kText : SlotSize::kBig);
+  } else {
+    button = u'\u00BE';  // the game's own LB: ForPlayer turns it into p's picture
   }
   if (!button) return {};
   // TR: a tutorial's extra line: {0} = the Spin key / LB button's picture.
@@ -2498,6 +2513,14 @@ struct TriggerSeen {
   int64_t ms = 0;
 };
 TriggerSeen g_last_trigger;                       // game main thread
+// THE SPOT OF A SHOWN PROMPT (2026-12-18): the latest volume that turned
+// true when an announcement event SHOWS (sub_82294810), i.e. the one its
+// objective just saw a player in. The latest of the frame isn't it: at the
+// Wumpa dig spot the prompt's own volume (player 1's / player 2's checks)
+// turns true and, later in the same frame, a big "any player" volume around
+// it; taking that one made the prompt look busy / empty at the wrong times.
+TriggerSeen g_shown_trigger;
+TriggerSeen g_last_player_trigger;  // the latest of a player's own check (who +20 = 0..3)
 std::unordered_map<uint32_t, bool> g_requirement_was;  // requirement -> its last answer
 struct SidePrompt {
   uint32_t volume = 0;   // the spot it belongs to (0 = none known)
@@ -2550,12 +2573,16 @@ int64_t SteadyMs() {
 // next kill / end clears it as before; a display we left without an owner is
 // cleared by us when its spot empties (KeepSidePromptTick), in case no kill
 // comes. Only with 2+ players and a known spot.
-// That clear must not let a waiting event show: the last player's own event
-// (refused while the display was kept) asks again the same frame, before its
-// objective has seen its player leave, and showed the prompt for one frame
-// with the enter sound, then killed it (traced: clear, ask -> 1, show, kill).
-// So the events refused while kept are refused on after the clear, until
-// someone stands in the spot again (or 2 s).
+// A waiting event never gives up: its objective sits in the show step until
+// the display is free, and only after showing does it look at the volume
+// again (and kill the prompt at once if its player left). So after the clear
+// the last player's event showed it (with the enter sound) and killed it in
+// the same frame (traced: clear, ask -> 1, show, kill); refusing it longer
+// only moved the sound later. (The original does it too: player 2 in, out
+// first, then player 1 out = the sound once more.) So an event that waited
+// for the display and shows the same text into its EMPTY spot shows quietly
+// (show + kill in one frame: nothing drawn, no sound); someone standing in
+// the spot again = a real show.
 // Game main thread.
 // -----------------------------------------------------------------------------
 constexpr uint32_t kGameGlobal = 0x8259B190;       // *(it) +0x34 = the front end
@@ -2568,13 +2595,13 @@ constexpr uint32_t kFaderProgress = 0x10;          // fader: 0 out .. 1 in (f32)
 constexpr uint32_t kFaderSpeed = 0x14;             // fader: progress per second (f32)
 uint32_t g_side_spot = 0;       // the shown side prompt's spot (trigger volume), 0 = unknown
 bool g_side_orphaned = false;   // we took the display's owner away (KeepSidePrompt)
-// Events refused while we kept the display up (the other players' waiting
-// show events for this spot), and after we cleared it: refused on until
-// kQuietMs or someone is in the spot again (QuietSidePromptEvent).
-std::set<uint32_t> g_side_waiters;
-std::set<uint32_t> g_side_quiet;
-int64_t g_side_quiet_until = 0;
-constexpr int64_t kQuietMs = 2000;
+// Show events the game refused (event -> when last refused) and the text the
+// game last showed: a waiting event of that text that shows into an empty
+// spot runs without its sound (QuietSidePromptShow).
+std::unordered_map<uint32_t, int64_t> g_side_waiters;
+uint32_t g_side_key = 0;
+constexpr uint32_t kDisplayTextKey = 0x14;  // display: the text it shows (bank key)
+constexpr uint32_t kEventTextKey = 0x08;    // CActionDisplayAnnouncement: its text
 
 uint32_t AnnouncementDisplay(uint8_t* base) {
   const uint32_t game = Load32(base, kGameGlobal);
@@ -2620,7 +2647,7 @@ bool KeepSidePrompt(uint8_t* base, uint32_t event, const char* what) {
   if (event && Load32(base, display + kDisplayOwner) != event) return false;   // not the owner: no clear anyway
   const unsigned inside = PlayersInVolume(base, g_side_spot);
   if (!inside) return false;
-  if (event) Store32(base, display + kDisplayOwner, 0);
+  Store32(base, display + kDisplayOwner, 0);  // ours now (a kill too: its event may never end)
   if (!g_side_orphaned || std::strcmp(what, "kill") == 0) {
     REXLOG_INFO("Prompts: side prompt kept up ({} while players {:04b} are still in its spot)", what, inside);
   }
@@ -2634,29 +2661,53 @@ bool KeepSidePrompt(uint8_t* base, uint32_t event, const char* what) {
 void KeepSidePromptTick(PPCContext& ctx, uint8_t* base) {
   if (!g_side_orphaned) return;
   const uint32_t display = AnnouncementDisplay(base);
-  if (!display || !(WordFloat(Load32(base, display + kDisplayTime)) > 0.0f) ||
-      Load32(base, display + kDisplayOwner) != 0) {
-    g_side_orphaned = false;  // gone, or shown again by an event: the game's again
+  if (!display || !(WordFloat(Load32(base, display + kDisplayTime)) > 0.0f)) {
+    g_side_orphaned = false;  // gone: the game's again (a new show resets it too: NoteShownPrompt)
     return;
   }
   if (g_side_spot && PlayersInVolume(base, g_side_spot) && PlayersPlaying() >= 2) return;
   g_side_orphaned = false;
-  g_side_quiet = std::move(g_side_waiters);
-  g_side_waiters.clear();
-  g_side_quiet_until = SteadyMs() + kQuietMs;
-  REXLOG_INFO("Prompts: side prompt's spot is empty: cleared ({} waiting event(s) kept quiet)", g_side_quiet.size());
+  REXLOG_INFO("Prompts: side prompt's spot is empty: cleared");
   scrooby::Call(__imp__sub_8225B928, ctx, base, display, 0);
 }
 
-// "May I show?" for `event`, after the game's answer `yes` (true = refuse it).
-bool QuietSidePromptEvent(uint8_t* base, uint32_t event, bool yes) {
-  if (g_side_orphaned && !yes) g_side_waiters.insert(event);  // waiting while we keep it up
-  if (g_side_quiet.empty()) return false;
-  if (SteadyMs() > g_side_quiet_until || (g_side_spot && PlayersInVolume(base, g_side_spot))) {
-    g_side_quiet.clear();  // over: someone's in the spot again (their show is wanted)
-    return false;
+void NoteShownPrompt() {
+  g_side_orphaned = false;  // shown by an event: the game's again
+  // A player's own check (who 0 / 1) that turned true in the same frame wins
+  // over a bigger "any player" volume (see THE SPOT OF A SHOWN PROMPT).
+  const bool own = g_last_player_trigger.volume && g_last_player_trigger.ms >= g_last_trigger.ms - 50;
+  if (own) {
+    g_shown_trigger = g_last_player_trigger;
+  } else if (g_last_trigger.volume) {
+    g_shown_trigger = g_last_trigger;
   }
-  return yes && g_side_quiet.count(event) != 0;
+  // (Each one slides in with the enter sound: with 2+ players, logged.)
+  int playing = 0;
+  for (int p = 0; p < 4; ++p) playing += menu_input::PlayerPlays(p) ? 1 : 0;
+  if (playing >= 2) REXLOG_INFO("Prompts: the game shows the side prompt (spot {:08X})", g_shown_trigger.volume);
+}
+
+// "May I show?" for `event` (the game's answer `yes`): refusals remembered.
+void NoteSidePromptAsk(uint32_t event, bool yes) {
+  if (!yes) {
+    g_side_waiters[event] = SteadyMs();
+    if (g_side_waiters.size() > 256) g_side_waiters.clear();  // (levels come and go)
+  }
+}
+// Show for `event`: true = without its sound (see above).
+bool QuietSidePromptShow(uint8_t* base, uint32_t event) {
+  const auto it = g_side_waiters.find(event);
+  if (it == g_side_waiters.end()) return false;
+  const bool waited = SteadyMs() - it->second <= 500;  // refused until a moment ago
+  g_side_waiters.erase(it);
+  if (!waited || PlayersPlaying() < 2 || !g_side_spot) return false;
+  if (Load32(base, event + kEventTextKey) != g_side_key) return false;  // another prompt
+  if (PlayersInVolume(base, g_side_spot)) return false;                  // someone's there: a real show
+  REXLOG_INFO("Prompts: a leftover side prompt event shows without its sound (its spot is empty)");
+  return true;
+}
+void NoteShownText(uint8_t* base) {
+  if (const uint32_t display = AnnouncementDisplay(base)) g_side_key = Load32(base, display + kDisplayTextKey);
 }
 
 // The side prompt with a line per player (see above); false = not the time
@@ -2675,8 +2726,10 @@ bool SidePromptPerPlayer(PPCContext& ctx, uint8_t* base, uint32_t text) {
   // prompt: keep its spot, lines and slides.
   const bool same_spot = !ours && side.text == original && side.volume && PlayersInVolume(base, side.volume);
   if ((!ours || side.text != original) && !same_spot) {
-    const int64_t age = SteadyMs() - g_last_trigger.ms;
-    side.volume = g_last_trigger.volume && age >= 0 && age <= kTriggerWindowMs ? g_last_trigger.volume : 0;
+    const int64_t now_ms = SteadyMs();
+    const TriggerSeen& seen = now_ms - g_shown_trigger.ms <= kTriggerWindowMs ? g_shown_trigger : g_last_trigger;
+    const int64_t age = now_ms - seen.ms;
+    side.volume = seen.volume && age >= 0 && age <= kTriggerWindowMs ? seen.volume : 0;
     side.text = original;
     side.last_mask = 0;
     side.told = false;
@@ -2692,6 +2745,7 @@ bool SidePromptPerPlayer(PPCContext& ctx, uint8_t* base, uint32_t text) {
   if (playing < 2 || !g_player_slots.load(std::memory_order_relaxed) || !HasButton(original)) {
     g_side_views = {};
     marquee::TintLabels(text, {});
+    marquee::TintLetters(text, 0);
     if (side.whitened) {  // its own colour back (alpha as it is now)
       side.whitened = false;
       const uint32_t now_colour = Load32(base, text + kTextColour);
@@ -2714,6 +2768,16 @@ bool SidePromptPerPlayer(PPCContext& ctx, uint8_t* base, uint32_t text) {
     for (int p = 0; p < 4; ++p) mask |= menu_input::PlayerPlays(p) ? 1u << p : 0u;
   }
   side.last_mask = mask;
+  // Player p's text: the game's, plus its spin row (SPIN ROWS above) in p's
+  // own key / button: on a second line (a view of its own) or after it
+  // (the joined "P<n>:" lines).
+  const bool spin = original.find(u"\u00B9\u00BC") != std::u16string::npos;
+  auto line_of = [&](int p, bool joined) {
+    std::u16string t = original;
+    const std::u16string extra = spin ? SpinLine(original, p) : std::u16string();
+    if (!extra.empty()) t += (joined ? u"  " : u"\n") + extra;
+    return ForPlayer(t, p);
+  };
   // SPLIT SCREEN: each player in the spot sees it in their own view, in their
   // own pictures, no label (SidePromptViews; drawn per view by hud_hide.cpp).
   // The element holds the first one's line between draws.
@@ -2750,7 +2814,7 @@ bool SidePromptPerPlayer(PPCContext& ctx, uint8_t* base, uint32_t text) {
       }
       side.view_in[p] = in;
       if (in) {
-        side.view_line[p] = ForPlayer(original, p);
+        side.view_line[p] = line_of(p, false);
         side.view_prog[p] = std::min(1.0f, side.view_prog[p] + speed * dt);
       } else {
         side.view_prog[p] = std::max(0.0f, side.view_prog[p] - speed * dt);
@@ -2761,24 +2825,31 @@ bool SidePromptPerPlayer(PPCContext& ctx, uint8_t* base, uint32_t text) {
       g_side_views.progress[p] = side.view_prog[p];
       if (g_side_views.shown.empty()) g_side_views.shown = g_side_views.line[p];
     }
-    if (g_side_views.shown.empty()) g_side_views.shown = ForPlayer(original, 0);
-    marquee::TintLabels(text, {});
-    if (side.whitened) {
-      side.whitened = false;
-      const uint32_t now_colour = Load32(base, text + kTextColour);
-      scrooby::SetColour(ctx, base, text, (now_colour & 0xFF000000u) | (side.colour & 0x00FFFFFFu));
+    if (g_side_views.shown.empty()) g_side_views.shown = line_of(0, false);
+    // Drawn WHITE with its letters tinted the text's own colour (vertex
+    // colours, like the "P<n>:" lines below): drawn once per view, the
+    // game's own colouring (the font page's palette recoloured per text)
+    // came out washed out, its black outline grey / dark blue (2026-12-18).
+    const uint32_t colour = Load32(base, text + kTextColour);
+    if ((colour & 0x00FFFFFF) != 0x00FFFFFF) {
+      side.colour = colour;
+      side.whitened = true;
+      scrooby::SetColour(ctx, base, text, (colour & 0xFF000000u) | 0x00FFFFFFu);
     }
+    marquee::TintLabels(text, {});
+    marquee::TintLetters(text, side.whitened ? (side.colour | 0xFF000000u) : 0u);
     if (g_side_views.shown != now) scrooby::SetText(ctx, base, text, g_side_views.shown);
     g_spun[text] = {original, g_side_views.shown};
     return true;
   }
   g_side_views = {};
+  marquee::TintLetters(text, 0);
   std::u16string wanted;
   for (int p = 0; p < 4; ++p) {
     if (!(mask & (1u << p))) continue;
     if (!wanted.empty()) wanted += u"\n";
     // TR: the side prompt in co-op, one line per player: {0} = the player's number, {1} = the game's prompt in their buttons.
-    wanted += trf(tr(u"P{0}: {1}"), {std::u16string(1, char16_t(u'1' + p)), ForPlayer(original, p)});
+    wanted += trf(tr(u"P{0}: {1}"), {std::u16string(1, char16_t(u'1' + p)), line_of(p, true)});
   }
   if (wanted != now) scrooby::SetText(ctx, base, text, wanted);
   g_spun[text] = {original, wanted};
@@ -3021,7 +3092,16 @@ void SideViewLook(PPCContext& ctx, uint8_t* base, float progress) {
   const uint32_t fader = display + kDisplayFader;
   const uint32_t game_word = Load32(base, fader + kFaderProgress);
   const float game = WordFloat(game_word);
-  const float q = progress < 0.0f || progress >= game ? game : progress;
+  const bool own = progress >= 0.0f && progress < game;  // this view mid-slide
+  // Only while a view slides, and once after it to put the game's look
+  // back: re-applying the look every draw (alpha = progress, its children's
+  // cached colours recomputed) washed the prompt's WORDS out in split
+  // screen (2026-12-18 playtest: "OR" faded, its black outline grey), the
+  // button pictures not.
+  static bool g_changed = false;
+  if (!own && !g_changed) return;
+  g_changed = own;
+  const float q = own ? progress : game;
   PPCFunc* value = rex::runtime::ResolveIndirectFunction(Load32(base, Load32(base, fader)));
   if (!value) return;
   const PPCContext saved = ctx;
@@ -3682,12 +3762,35 @@ void WatchTriggerVolume(PPCContext& ctx, uint8_t* base, uint32_t requirement) {
   if (yes && !was) {
     const uint32_t volume = Load32(base, requirement + kTriggerVolumeOfRequirement);
     if (volume) g_last_trigger = {volume, SteadyMs()};
+    const int32_t who = int32_t(Load32(base, requirement + 20));
+    if (volume && who >= 0 && who <= 3) g_last_player_trigger = g_last_trigger;
   }
   was = yes;
   if (g_requirement_was.size() > 4096) g_requirement_was.clear();  // (levels come and go)
 }
 const trigger_volume_hooks::Register kWatchTriggerVolume(&trigger_volume_hooks::AfterCheckWatch,
                                                          &WatchTriggerVolume);
+
+// PLAYERS 3-4 IN PLAYER 1-2 SPOTS (2026-12-18). The levels' per-player
+// objectives (the side prompts: a dig spot's "spin here", ...) exist for
+// player 1 (the requirement's who +20 = 0) and player 2 (who = 1) only: players
+// 3-4 standing in such a spot got no prompt at all (the original has 2
+// players). A who-0 check now also counts player 3 inside, a who-1 check
+// player 4 (the same pairing as the HUD corners' sides), so their own lines
+// appear (per-player lines above) and the objective's prompt stays up while
+// one of them is still there. The volume's list of actors inside holds every
+// player's Crash / titan. Switch: coop_spots_for_players_3_4.
+void AnswerSpotsForPlayers34(PPCContext& ctx, uint8_t* base, uint32_t requirement) {
+  using namespace prompt_icons;
+  if ((ctx.r3.u32 & 0xFF) != 0 || !REXCVAR_GET(coop_spots_for_players_3_4)) return;
+  const int32_t who = int32_t(Load32(base, requirement + 20));
+  if (who != 0 && who != 1) return;
+  const uint32_t volume = Load32(base, requirement + kTriggerVolumeOfRequirement);
+  if (!volume) return;
+  if (PlayersInVolume(base, volume) & (1u << (who + 2))) ctx.r3.u64 = 1;
+}
+const trigger_volume_hooks::Register kAnswerSpotsForPlayers34(&trigger_volume_hooks::AfterCheckAnswer,
+                                                              &AnswerSpotsForPlayers34);
 }  // namespace
 
 // THE PROMPT HAS ONE OWNER (see the side prompt section above): the events'
@@ -3713,10 +3816,25 @@ extern "C" REX_FUNC(sub_82294930) {
   __imp__sub_82294930(ctx, base);
 }
 
-// "May I show?" (slot 1): see QuietSidePromptEvent.
+// "May I show?" (slot 1): see NoteSidePromptAsk.
 extern "C" REX_FUNC(__imp__sub_822947D0);
 extern "C" REX_FUNC(sub_822947D0) {
   const uint32_t event = ctx.r3.u32;
   __imp__sub_822947D0(ctx, base);
-  if (prompt_icons::QuietSidePromptEvent(base, event, (ctx.r3.u32 & 0xFF) != 0)) ctx.r3.u64 = 0;
+  prompt_icons::NoteSidePromptAsk(event, (ctx.r3.u32 & 0xFF) != 0);
+}
+// Show (slot 2): the spot is the trigger volume that turned true just before
+// (the objective's own "player in the volume" check; see SpotOfShownPrompt).
+extern "C" REX_FUNC(__imp__sub_82294810);
+extern "C" REX_FUNC(sub_82294810) {
+  if (prompt_icons::QuietSidePromptShow(base, ctx.r3.u32)) {
+    const bool muted = scrooby::SoundsMuted();
+    scrooby::SetSoundsMuted(true);
+    __imp__sub_82294810(ctx, base);
+    scrooby::SetSoundsMuted(muted);
+    return;
+  }
+  prompt_icons::NoteShownPrompt();
+  __imp__sub_82294810(ctx, base);
+  prompt_icons::NoteShownText(base);
 }

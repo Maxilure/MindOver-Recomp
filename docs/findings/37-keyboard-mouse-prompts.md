@@ -676,13 +676,57 @@ stay refused (nothing new shows, no sound), the leaver's line goes. When the
 spot is empty, a display left without an owner is cleared
 (`sub_8225B928(display, 0)`, `KeepSidePromptTick`). Found by tracing the
 three calls: at the owner's end the display was already empty (the kill).
-That clear first let the last player's own waiting event (refused while the
-prompt was kept up) show it for one frame with the enter sound before its
-objective saw the player leave (traced: clear, "may I show?" -> yes, show,
-kill). The events refused while it was kept up are now refused on after
-the clear, until someone stands in the spot again or 2 s pass
-(`QuietSidePromptEvent`); checked: the display's owner stays 0 after the
-spot empties, and stepping back in shows it again.
+A waiting event never gives up: its objective sits in the show step until
+the display is free, and only after showing looks at the volume again (and
+kills the prompt at once if its player left). So the last player's leftover
+event showed the prompt and killed it in the same frame: nothing seen, but
+the enter sound played (the original does the same: player 2 in, player 2
+out first, then player 1 out). An event that waited for the display and
+shows the same text into its now EMPTY spot runs without its sound
+(`QuietSidePromptShow`, the front end's sound player muted around it).
+
+**The prompt's spot** is the volume that turned true right before an event
+SHOWS (`sub_82294810`), not the latest of the frame: at the dig spot the
+prompt's own volume (players 1 and 2's checks) turns true and, later in the
+same frame, a big "any player" volume around it; with that one the prompt
+looked busy or empty at the wrong moments without split screen.
+
+**Players 3-4.** The levels' per-player objectives exist for player 1
+(requirement who +20 = 0) and player 2 (who = 1) only, so players 3-4 got no
+prompt. A who-0 check also counts player 3 in its volume, a who-1 check
+player 4 (`AnswerSpotsForPlayers34`, an answer listener on the trigger
+volume check; switch `coop_spots_for_players_3_4`, default on).
+
+Tested with four players (fake controllers in three styles), split on and
+off, eight orders: 1+2 in, 1 out, 2 out; 3 alone; 4 alone; 1+3 in, 1 out,
+3 out; 2+4 in, 4 out, 2 out; 1+2 in, 2 out, 1 out; 3+4 in, 3 out, 4 out; all
+four in and out. Each: the game shows the prompt once (one sound), leftover
+events show quietly, players 3-4 get their own lines.
+
+**Round 3 (2026-12-18).** Three more from a playtest:
+* A STUCK prompt after a cutscene: a skipped kill left the owner in place,
+  so the "clear when the spot empties" watch took the display for the
+  game's again and stopped; nothing ever cleared it. A skipped kill now
+  takes the owner away too, and only a real show (an event's) ends the
+  watch.
+* The spot: a player's own check (who 0-3) that turned true in the same
+  frame wins over an "any player" volume (the kill came while the player
+  was still in the bigger volume).
+* The spin row ("OR <Spin key / LB>", SPIN ROWS above) was missing from the
+  per-player lines: each line now carries it in its player's key or button
+  (a keyboard player's Spin key, a pad's LB in that pad's look; joined
+  lines "P1: <stick + arrow>  OR <key>", a view of its own = two lines).
+* FADED WORDS in split screen ("OR" dim, its black outline grey / dark
+  blue; the button pictures fine). Two causes: the per-view slide re-applied
+  the page's look (transform + alpha, children's cached colours recomputed)
+  around every view's draw, now only while a view is actually sliding; and
+  the game's own colouring (the font page's palette recoloured per text)
+  came out washed out when drawn in a view. The text is now drawn WHITE in
+  split screen too, every letter tinted the text's colour through its vertex
+  colours (`marquee::TintLetters`: batches of button-picture pages, found by
+  their xnTexture = a prompt page, `prompt_icons::IsPicturePage`, keep their
+  colours). Checked: bright green "OR" with a black outline in both views,
+  keys and PlayStation buttons untouched; without split screen unchanged.
 
 **Split screen: each view slides on its own.** A player stepping into a spot
 whose prompt already shows in a partner's view gets the game's slide and the
