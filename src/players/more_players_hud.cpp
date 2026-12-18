@@ -60,6 +60,7 @@
 #include <utility>
 #include <vector>
 
+#include <rex/cvar.h>
 #include <rex/logging.h>
 #include <rex/ppc/context.h>
 #include <rex/ppc/func.h>
@@ -543,6 +544,78 @@ void FollowCanvasWidth(PPCContext& ctx, uint8_t* base, uint32_t controller) {
               it->second, now);
   it->second = now;
 }
+// --- every player's HUD face in their fur colour (2026-12-18) -----------------------
+// The display's face is its +0x7C, a texture its set-up (sub_82267B18) looks
+// up by name key from the player's outfit (Crash, Crash as a mask = Aku Aku,
+// Coco, Coco as a mask) and the draw (sub_8226A160) puts in the portrait ring;
+// a titan's own face replaces it while riding. Every frame, a display showing
+// the game's plain Crash face ("MugshotCrash.tga") or one of ours gets the face
+// of its player's fur colour (outfits::FurColourOf: Carbon, Ruby, Topaz, Jade,
+// Sapphire, Amethyst, Rose Quartz; the plain one for orange Crash), so a
+// chest pick in play shows at once and every other face (titans, Aku Aku,
+// Coco) is left alone. The copies are added to the in-game menus packages by
+// outfits.cpp (PatchPortraits); a level whose package has none: the plain face.
+// Lookups by the game's own name keys (sub_8236ACB8 builds one, sub_820D88D0(4,
+// &key) finds loaded data, sub_820D8860 = the set-up's reference-counted assign).
+REXCVAR_DEFINE_BOOL(hud_portrait_colours, true, "CrashMoM",
+                    "Each player's HUD face (the round Crash portrait) in the fur colour of their outfit "
+                    "(Carbon, Ruby, Topaz...); off = the game's orange face for every Crash");
+extern "C" REX_FUNC(__imp__sub_8236ACB8);  // name key from a string (r3 key, r4 string)
+extern "C" REX_FUNC(__imp__sub_820D88D0);  // find loaded data (r3 section 4, r4 &key)
+extern "C" REX_FUNC(__imp__sub_820D8860);  // assign a referenced object (r3 &field, r4 it)
+namespace more_players_hud {
+namespace {
+constexpr uint32_t kDisplayFace = 0x7C;
+constexpr int kFaces = 8;  // [0] the game's plain face, [1..7] Carbon then the six colours
+uint32_t g_face_keys = 0;  // guest: kFaces x 8-byte keys, then the names (32 bytes each)
+int FaceIndexOfFur(int fur) {
+  if (fur == outfits::kCarbon) return 1;
+  if (fur >= outfits::kFirstColour && fur <= outfits::kLastOutfit) return 2 + (fur - outfits::kFirstColour);
+  return 0;
+}
+int FurOfFaceIndex(int i) { return i == 1 ? outfits::kCarbon : outfits::kFirstColour + (i - 2); }
+}  // namespace
+void PortraitFrame(PPCContext& ctx, uint8_t* base, uint32_t controller) {
+  if (!g_face_keys) {
+    g_face_keys = rex::system::kernel_memory()->SystemHeapAlloc(kFaces * (8 + 32));
+    if (!g_face_keys) return;
+    for (int i = 0; i < kFaces; ++i) {
+      const std::string name = i == 0 ? std::string("MugshotCrash.tga") : outfits::PortraitName(FurOfFaceIndex(i));
+      const uint32_t text = g_face_keys + kFaces * 8 + 32 * uint32_t(i);
+      std::memset(Guest(text), 0, 32);
+      std::memcpy(Guest(text), name.data(), std::min<size_t>(name.size(), 31));
+      CallGame(__imp__sub_8236ACB8, ctx, base, g_face_keys + 8 * uint32_t(i), text);
+    }
+  }
+  // The faces loaded in this level (0 = not there).
+  uint32_t face[kFaces];
+  for (int i = 0; i < kFaces; ++i) face[i] = CallGame(__imp__sub_820D88D0, ctx, base, 4, g_face_keys + 8 * uint32_t(i));
+  if (!face[0]) return;
+  std::vector<uint32_t> displays = {Read32(controller + kControllerDisplays),
+                                    Read32(controller + kControllerDisplays + 4)};
+  if (auto* extra = ExtraOf(controller)) displays.insert(displays.end(), extra->begin(), extra->end());
+  static uint32_t told[4] = {};
+  for (uint32_t d : displays) {
+    if (!d) continue;
+    const uint32_t now = Read32(d + kDisplayFace);
+    bool ours = false;
+    for (int i = 0; i < kFaces; ++i) ours |= now && now == face[i];
+    if (!ours) continue;  // a titan's, Aku Aku's, Coco's: the game's choice
+    const int p = int(Read32(d + kDisplayPlayer));
+    if (p < 0 || p > 3) continue;
+    const int index = REXCVAR_GET(hud_portrait_colours) ? FaceIndexOfFur(outfits::FurColourOf(outfits::OutfitOf(p))) : 0;
+    const uint32_t want = face[index] ? face[index] : face[0];
+    if (want == now) continue;
+    CallGame(__imp__sub_820D8860, ctx, base, d + kDisplayFace, want);
+    if (told[p] != want) {
+      told[p] = want;
+      REXLOG_INFO("HUD: player {}'s face = {}", p + 1,
+                  index && face[index] ? outfits::PortraitName(FurOfFaceIndex(index)) : std::string("the game's"));
+    }
+  }
+}
+}  // namespace more_players_hud
+
 extern "C" REX_FUNC(sub_8226A998) {
   // (every frame in play, HUD hidden or not: not a HUD job, just a per-frame spot)
   more_players::ReparkHiddenCrashes(ctx, base);
@@ -555,6 +628,7 @@ extern "C" REX_FUNC(sub_8226A998) {
   const uint32_t controller = ctx.r3.u32;
   FollowCanvasWidth(ctx, base, controller);
   FollowCounterWidth(ctx, base);
+  PortraitFrame(ctx, base, controller);  // each player's face in their fur colour (above)
   __imp__sub_8226A998(ctx, base);
   if (auto* extra = ExtraOf(controller)) {
     for (uint32_t d : *extra) {

@@ -692,6 +692,70 @@ and for a second after it closes (the press that closed it). Tested with a
 fake second player: Enter = "Ready!", the chest stays up and closes when
 player 2 confirms.
 
+## 3o. The HUD face in each fur colour (2026-12-18)
+
+**Wanted:** each coloured Crash's round HUD portrait in its own colour, so the
+players' corners tell them apart.
+
+**The game's face:** `CHealthDisplay`'s set-up (`sub_82267B18`) reads the
+player's outfit (`sub_8229F8B8`, Coco? `sub_8229F908`) and their state (mask or
+not) and looks a texture up by NAME KEY (`sub_8236ABC0` on one of four keys:
+`MugshotCrash.tga`, `MugshotCrashMask.tga` = Aku Aku, `MugshotCoco.tga`,
+`MugshotCocoMask.tga`; `sub_820D88D0(4, &key)` finds the loaded texture),
+stored with the reference-counted assign `sub_820D8860` at the display's
++0x7C. The draw (`sub_8226A160`) puts +0x7C in the portrait ring; a jacked
+titan's face takes its place while riding. `MugshotCrash.tga` is a 64 x 64
+8-bit TGA with a 256-entry palette (B G R A) in every in-game menus package
+(category 6).
+
+**What the port does:**
+
+* a data patch (`outfits.cpp`, `PatchPortraits`) adds to every package that
+  holds the face one copy per fur colour, `MugshotCrash_<id>.tga` (the white
+  Carbon + Ruby, Topaz, Jade, Sapphire, Amethyst, Rose Quartz), its palette
+  through the coloured Crashes' own recolour (section 3h), so the face
+  matches the body;
+* **the face's own range** (a first version left bits of orange at the
+  edges of the eyes and nose): the body texture's rules didn't fit a face.
+  Its dark yellow-brown eye outlines (h 44, v 0.44-0.57) fell under the PAW
+  PAD exception and its reddish-brown / pale nose edges (h 3-12, s 0.16-0.21)
+  were only partly in the band: `Part::kFace` takes h 3-66 from s 0.08. And
+  the skin's peach-pink shading (h 290-8: the eye and nose rims, under the
+  nose, the muzzle, the chin below the grin; a second look found the chin
+  and under-nose shading still orange-ish) is recoloured as Crash's own
+  cream (hue 30, its saturation and value; pale skin only as much as it was
+  peach), so it takes the colour's cream like the muzzle in the world. Kept:
+  the mouth's red line (s > 0.33, rows 44-63) and the teeth (s < 0.12, rows
+  45-50, h 330-8). The skin and the mouth share two palette entries: those
+  get a copy only the skin's pixels use, in slots freed by merging the
+  closest pairs of other entries (as the coloured looks do). A version that
+  pointed the skin's pixels at the nearest FUR entry left dots (a third
+  look): the nearest was often darker, or far more coloured than a
+  near-white pixel. Measured on the built faces: Jade and Sapphire have no
+  warm pixel left outside the red mouth line;
+* **lone pale dots by the mouth** (a fourth look: dots by the lips, most
+  visible on the Ruby face): six single pale / lilac pixels (the teeth's
+  shading colours) sit alone in the skin above the upper lip, under the
+  lower lip and by the cheek in the original face, hidden by its pale peach.
+  In the coloured copies only, on rows 36-62, a pale pixel with at most one
+  pale or red-line pixel beside it, at least three skin pixels beside it
+  and no see-through pixel around it (the outline) takes the index of most
+  of its skin neighbours. Log "6 lone pale dot(s) by the mouth taken out";
+* every HUD frame (`more_players_hud.cpp`, `PortraitFrame`) a display whose
+  +0x7C holds the plain face or one of ours gets its player's colour
+  (`outfits::FurColourOf(OutfitOf(p))`; orange Crash = the plain face): a
+  chest pick shows at once, titans' / Aku Aku's / Coco's faces are left
+  alone. Setting `hud_portrait_colours` (on); a package without the copies
+  keeps the plain face.
+
+![The HUD face in the game's orange and the seven fur colours](../images/hud-faces-fur-colours.jpg)
+
+**Checked** (save copy with picks Sapphire / Carbon / Ruby / Rose Quartz, four
+players, photos): every corner in its colour, no orange left at the eyes and
+nose; player 2 as a mask shows Aku Aku, player 1 on a Ratcicle the Ratcicle's
+face, pocketing it brings the blue face back. Log "HUD: player N's face =".
+Kit: `notes/scratch-tools/outfit-portraits/`.
+
 ## 4. Not done yet
 
 - HUD portraits: the game has four (Crash, Crash as a mask, Coco, Coco as a
