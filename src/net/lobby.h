@@ -85,9 +85,10 @@ bool AllReady();
 // the HOST decides for everyone. Its values go out in the lobby state; a
 // guest's game uses them for the session (set at run time, never saved) and
 // gets its own back when the session ends.
-//   0 friendly_fire, 1 friendly_hits_break_combo, 2 coop_any_player_triggers,
-//   3 online_allow_cheats
-constexpr int kRuleCount = 4;
+//   0 friendly_fire, 1 friendly_hits_break_combo, 2 online_allow_cheats
+// (any player starting the story is no rule: always on online, 2026-12-18)
+constexpr int kRuleCount = 3;
+constexpr int kRuleCheats = 2;  // the last: the host's own business (session info), never applied to guests
 std::u16string RuleName(int i);
 bool RuleValue(int i);  // host: its setting; guest: the host's
 void ToggleRule(int i); // HOST only (saved to its settings)

@@ -49,11 +49,14 @@ bool g_dirty = true;  // something to send now
 Clock::time_point g_last_sent{};
 
 // THE RULES (lobby.h): the settings behind them.
+// ("Anyone Starts the Story" = coop_any_player_triggers was rule 2 until
+// 2026-12-18; user: "it's online, of course they can": always on online now,
+// more_players.cpp.)
 constexpr const char* kRuleFlags[kRuleCount] = {"friendly_fire", "friendly_hits_break_combo",
-                                                "coop_any_player_triggers", "online_allow_cheats"};
+                                                "online_allow_cheats"};
 uint8_t g_host_rules = 0;          // GUEST: the host's bits
 bool g_rules_known = false;        // GUEST: a lobby state came
-std::array<int, kRuleCount> g_own_rules{-1, -1, -1, -1};  // GUEST: its own values, while the host's apply
+std::array<int, kRuleCount> g_own_rules{-1, -1, -1};  // GUEST: its own values, while the host's apply
 bool Own(int i) { return rex::cvar::Query<bool>(kRuleFlags[i]); }
 uint8_t OwnBits() {
   uint8_t bits = 0;
@@ -420,10 +423,8 @@ std::u16string RuleName(int i) {
     case 0: return tr(u"Friendly Fire");
     // TR: Online lobby, a session rule: a partner's hit ends your combo.
     case 1: return tr(u"Partner Hits Break Combos");
-    // TR: Online lobby, a session rule: any player (not only player 1) can start the story's scenes.
-    case 2: return tr(u"Anyone Starts the Story");
     // TR: Online lobby, a session rule: the cheat menu works (no achievements then).
-    case 3: return tr(u"Allow Cheats");
+    case kRuleCheats: return tr(u"Allow Cheats");
     default: return u"";
   }
 }
@@ -431,7 +432,7 @@ std::u16string RuleName(int i) {
 bool RuleValue(int i) {
   if (i < 0 || i >= kRuleCount) return false;
   std::lock_guard lock(g_mutex);
-  if (IsHost() || !g_rules_known) return IsHost() ? Own(i) : (i == 3 ? CheatsAllowed() : Own(i));
+  if (IsHost() || !g_rules_known) return IsHost() ? Own(i) : (i == kRuleCheats ? CheatsAllowed() : Own(i));
   return (g_host_rules >> i) & 1;
 }
 
@@ -440,7 +441,7 @@ void ToggleRule(int i) {
   const bool now = !Own(i);
   options_settings::SetFlagToSave(kRuleFlags[i], now ? "true" : "false");
   options_settings::SaveChanged();
-  if (i == 3) HostRulesChanged();  // the cheat rule rides on the session info too
+  if (i == kRuleCheats) HostRulesChanged();  // the cheat rule rides on the session info too
   std::lock_guard lock(g_mutex);
   g_dirty = true;
   REXLOG_INFO("Online lobby: rule {} = {}", kRuleFlags[i], now);

@@ -18,14 +18,14 @@
 #include <rex/system/kernel_state.h>
 #include <rex/system/xmemory.h>
 
+#include "../players/lost_controller.h"
 #include "../players/more_players.h"
 #include "action_sync.h"
 #include "session_sync.h"
 #include "state_sync.h"
 
-REXCVAR_DEFINE_BOOL(online_mask_events, true, "CrashMoM",
-                    "Online co-op: other players turn into masks and back when their own PC says so "
-                    "(the game's forced mask switches), not from their replayed B button");
+// (2026-12-18, user: online features are not switches: "it's always on, that's the point
+// of online". The flag online_mask_events was removed; this is always on online.)
 
 namespace net::mask_sync {
 namespace {
@@ -68,6 +68,7 @@ struct Wanted {           // the newest co-op state an owner announced
   // stepping in, lost_controller ONLINE), and the owner's PC, doing the same,
   // announces the result. Enforcing forever fought those.
   bool done = false;
+  bool drop_asked = false;  // state 0: the copy's drop out was asked once (Follow)
 };
 
 std::mutex g_mutex;
@@ -94,7 +95,11 @@ void SendOurChanges(int local) {
   g_sent_at = now;
   g_sent_state = state;
   g_sent_host = host;
-  if (state == 0) return;  // not joined: the join path (state_sync START) handles that
+  // State 0 too (2026-12-18): a player who DIED (the scripts' death rule drops
+  // them out) or dropped out is "not joined" on their own PC at once, but their
+  // copies stayed standing on every other PC until they came back as a mask
+  // ~5 s later (4-PC desert test). Joining again is still the join path's
+  // (state_sync's START pulse).
   std::vector<uint8_t> msg(kMaskSize, 0);
   msg[0] = kMsgMask;
   msg[1] = uint8_t(local);
@@ -117,6 +122,21 @@ void SendOurChanges(int local) {
 void Follow(PPCContext& ctx, uint8_t* base, int p, Wanted& w) {
   if (w.done) return;
   const uint32_t here = CoOp(p), sub = Sub(p);
+  // OUT ON THEIR PC (died or dropped out): the copy drops out the game's own
+  // way (lost_controller::DropOut = the pause menu's Drop Out, what the death
+  // rule does too), once. Refused (the last Crash on foot can't leave) = the
+  // copy stays; the owner's next state (a mask again) is followed as usual.
+  if (w.state == 0) {
+    if (here == 0) {
+      w.done = true;
+    } else if (!w.drop_asked && sub != kSubDroppedOut && sub != kSubDying) {
+      w.drop_asked = true;
+      const bool ok = lost_controller::DropOut(ctx, base, p, "their PC says they are out (death / drop out)");
+      if (Trace()) REXLOG_INFO("OnlineTrace: P{} copy drops out like its owner (#{}): {}", p + 1, w.seq,
+                                ok ? "asked" : "refused");
+    }
+    return;
+  }
   if (here == 0) {  // not joined here yet: the join comes first (state_sync)
     w.since = Clock::now();  // (the "slow" clock starts once the copy can follow)
     return;
@@ -171,7 +191,7 @@ void Follow(PPCContext& ctx, uint8_t* base, int p, Wanted& w) {
 
 }  // namespace
 
-bool On() { return REXCVAR_GET(online_mask_events) && net::Active(); }
+bool On() { return net::Active(); }
 
 // While copies can't follow (loading, cutscene), the "slow" clocks wait too:
 // an announcement that arrived under a loading screen isn't late.
@@ -230,6 +250,7 @@ void OnReceive(const uint8_t* data, size_t size) {
   w.since = Clock::now();
   w.slow_noted = false;
   w.done = false;
+  w.drop_asked = false;
   if (Trace()) {
     REXLOG_INFO("OnlineTrace: P{} says co-op state {} (host {}) (#{})", p + 1, w.state,
                 w.host != kNoHost ? int(w.host) + 1 : 0, seq);

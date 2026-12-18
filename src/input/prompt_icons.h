@@ -306,6 +306,11 @@ struct SideViews {
   float progress[4] = {-1.0f, -1.0f, -1.0f, -1.0f};  // each view's slide (0..1; < 0 = the game's)
 };
 bool SidePromptViews(SideViews& out);
+// Online: the side prompt belongs to another PC's player (this PC's player
+// isn't in its spot): not drawn on this screen (ui/hud_hide.cpp).
+bool SidePromptHiddenHere(uint8_t* base);
+// Online: an announcement about to show for another PC's player (muted).
+bool OnlineMuteSideShow(uint8_t* base);
 // One view's slide of the side prompt's page (its progress; -1 = the game's
 // own look, put back after the last view). Game main thread.
 void SideViewLook(PPCContext& ctx, uint8_t* base, float progress);

@@ -61,6 +61,15 @@ bool IsHost();
 // Which player slot (0..3) this PC controls locally. 0 on host, 1..3 on client
 // once welcomed by the host (-1 while still waiting for Welcome).
 int LocalSlot();
+// Did state_sync press START for player p's automatic join in the last 0.3 s?
+// (Such a START must never open the pause screen: background_input.cpp.)
+bool JoinPulsing(int p);
+
+// Where a REMOTE player's own PC last said their body is (x, y, z); false for
+// this PC's player, a slot not connected, or no snapshot yet. Used by the zone
+// streaming (players/split_screen.cpp: their copy can't walk into ground this
+// PC hasn't loaded, so the owner's spot decides what to load).
+bool GetRemoteOwnerPosition(int player, float out[3]);
 
 // Bitmask of currently connected player slots (bit p = slot p connected).
 uint32_t ConnectedMask();

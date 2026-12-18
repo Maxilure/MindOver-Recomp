@@ -2271,18 +2271,23 @@ void MorePlayersTriggerFocus(PPCRegister& r31, PPCRegister& r26) {
   if (focus >= 2 && focus < LocalPlayers()) r31.u64 = uint32_t(focus);
 }
 
+// ONLINE: ALWAYS (2026-12-18, user: "it's online, of course they can"; it was
+// a lobby rule). Every PC's player plays their own part of the level: one
+// who can't start a story scene near them is stuck there.
+static bool AnyPlayerTriggers() { return REXCVAR_GET(coop_any_player_triggers) || net::Active(); }
+
 // ANY PLAYER COUNTS (coop_any_player_triggers, see the flag): sub_822A6188 at
 // 0x822A61C8 (cmpwi r25,-4; r25 = the trigger's "who") turns -4 ("the camera's
 // player") into -2, the original's own "any player in game" loop.
 void MorePlayersTriggerAnyone(PPCRegister& r25) {
-  if (REXCVAR_GET(coop_any_player_triggers) && int32_t(r25.u32) == -4) r25.u64 = uint32_t(-2);
+  if (AnyPlayerTriggers() && int32_t(r25.u32) == -4) r25.u64 = uint32_t(-2);
 }
 
 // Same for CRequirementInteraction sub_822A2460 at 0x822A24D0 (cmpwi r11,-4;
 // r11 = "who"): any other value falls to the default range, players 0..last
 // (r10 = 0 and r29 = last are already set).
 void MorePlayersInteractionAnyone(PPCRegister& r11) {
-  if (REXCVAR_GET(coop_any_player_triggers) && int32_t(r11.u32) == -4) r11.u64 = 0x7FFFFFFF;
+  if (AnyPlayerTriggers() && int32_t(r11.u32) == -4) r11.u64 = 0x7FFFFFFF;
 }
 
 // sub_822A2460 at 0x822A24C0: the default loop's last player (r29 = 1, set
@@ -2712,6 +2717,7 @@ extern "C" REX_FUNC(sub_820C1578) {
   // our player's new state goes out (net/action_sync.h).
   const uint32_t tree = ctx.r3.u32, exit = ctx.r5.u32;
   if (net::action_sync::BlockStateChange(tree)) return;
+  if (net::action_sync::MissingRiderLink(tree, ctx.r4.u32, /*master_change=*/false)) return;
   __imp__sub_820C1578(ctx, base);
   net::action_sync::OnStateEntered(tree, exit);
 }
@@ -2932,7 +2938,7 @@ void more_players::DigWhenSplitEnds(PPCContext& ctx, uint8_t* base) {
   g_split_was_on = on;
   // Only the SETTING being switched off: On() is also false for a moment in
   // cutscenes and loading screens, which must not force anyone.
-  if (!was || on || REXCVAR_GET(split_screen) || !InPlay() || Loading()) return;
+  if (!was || on || split_screen::Wanted() || !InPlay() || Loading()) return;
   int digger = -1;
   for (int p = 0; p < LocalPlayers(); ++p) {
     if (Underground(p)) {

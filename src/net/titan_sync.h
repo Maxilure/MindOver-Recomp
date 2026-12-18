@@ -39,7 +39,7 @@
 // LATE CHECK compares riding / not riding and pocket full / empty (never ids)
 // after 4 s quiet and makes one step to fix it. session_sync's old titan
 // repair (spawning copies, forced unlinks) stays off while this is on.
-// Switch: online_titan_events (default on; off = the old press replay).
+// Always on online (switch online_titan_events removed 2026-12-18).
 // =============================================================================
 #pragma once
 
@@ -48,7 +48,6 @@
 
 #include <rex/cvar.h>
 
-REXCVAR_DECLARE(bool, online_titan_events);
 
 struct PPCContext;
 

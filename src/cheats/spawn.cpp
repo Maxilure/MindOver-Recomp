@@ -142,6 +142,13 @@ struct Pending {
   // "ahead of the player", no lift), the others in a row beside it.
   bool at_spot = false;
   float at[3] = {};
+  // ONLINE (2026-12-18): a cheat spawn made here goes to the other PCs WITH
+  // the spot it got (sent from Spawn, once the section is in). Was: sent at
+  // the request without a spot, and every PC put its own copy ahead of ITS
+  // view of the player: 5 units apart, and a knocked-out titan's copy is never
+  // pulled to the host's spot (it runs no physics update while down), so a
+  // guest jacked a Spike standing in the floor and fell through the level.
+  bool broadcast = false;
   // A PATH for the new actor (MakePath), attached as soon as it exists.
   std::vector<std::array<float, 3>> path;
   int path_type = 1, path_wait = 0;
@@ -362,6 +369,15 @@ void Spawn(PPCContext& ctx, uint8_t* base, const Pending& request) {
       break;
     }
     const float side = (float(i) - float(request.count - 1) * 0.5f) * spacing;
+    if (i == 0 && request.broadcast) {
+      // The row's middle (side 0): the other PCs put theirs in a row there.
+      float spot[3];
+      for (int k = 0; k < 3; ++k) {
+        spot[k] = request.at_spot ? request.at[k] : position[k] + forward[k] * ahead + (k == 1 ? 0.5f : 0.0f);
+      }
+      net::world_sync::BroadcastCheatSpawn(request.template_name, request.player, request.count,
+                                           request.knocked_out, spot);
+    }
     for (int k = 0; k < 3; ++k) {
       WriteFloat(g_scratch + kScratchPosition + 4 * k,
                  request.at_spot ? request.at[k] + right[k] * side
@@ -573,12 +589,10 @@ void Request(const std::string& template_name, int player, int count, bool knock
   // test course's own objects).
   if (as_cheat) {
     cheats::NoteProgressCheat();
-    if (net::Active()) {
-      net::world_sync::BroadcastCheatSpawn(template_name, player, count, knocked_out);
-    }
   }
   std::lock_guard<std::mutex> lock(g_mutex);
   Pending request{template_name, player, std::clamp(count, 1, kMaxCount), knocked_out};
+  request.broadcast = as_cheat && net::Active();
   if (at) {
     request.at_spot = true;
     std::copy(at, at + 3, request.at);

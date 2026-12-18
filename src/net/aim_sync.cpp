@@ -15,7 +15,7 @@
 #include <rex/system/xmemory.h>
 
 #include "../players/reticle_idle.h"
-#include "action_sync.h"  // online_action_sync: the same switch
+#include "action_sync.h"
 #include "state_sync.h"
 
 extern "C" REX_FUNC(__imp__sub_8224C6C0);  // screen-spot ray (original)
@@ -68,7 +68,7 @@ bool Finite6(const float* v) {
 }  // namespace
 
 bool HandleAimRay(PPCContext& ctx, uint8_t* base) {
-  if (uint32_t(ctx.lr) != kAimCallReturn || !net::Active() || !REXCVAR_GET(online_action_sync)) return false;
+  if (uint32_t(ctx.lr) != kAimCallReturn || !net::Active()) return false;
   const int p = reticle_idle::AimingPlayer();
   const int local = net::LocalSlot();
   if (p < 0 || p >= kPlayers || local < 0) return false;

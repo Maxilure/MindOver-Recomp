@@ -25,7 +25,7 @@
 // are not forced on copies any more (action_sync skips them): the forced
 // switch plays them itself. Found by tracing a mask round trip on two PCs:
 // notes (private) online-coop.md "MASKS BY ANNOUNCEMENT".
-// Switch: online_mask_events (default on; off = the old B replay).
+// Always on online (switch online_mask_events removed 2026-12-18).
 // =============================================================================
 #pragma once
 
@@ -35,7 +35,6 @@
 
 #include <rex/cvar.h>
 
-REXCVAR_DECLARE(bool, online_mask_events);
 
 struct PPCContext;
 

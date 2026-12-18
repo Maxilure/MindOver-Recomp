@@ -55,7 +55,9 @@ void SendChangedProps(uint32_t peer);
 
 // Called from cheats/spawn.cpp when a player spawns an enemy/titan/pickup via
 // F5 Cheats so every connected PC spawns the same actor(s) too.
-void BroadcastCheatSpawn(const std::string& template_name, int player, int count, bool knocked_out);
+// `spot` = where the row's middle went on this PC (the others spawn there).
+void BroadcastCheatSpawn(const std::string& template_name, int player, int count, bool knocked_out,
+                         const float spot[3]);
 
 // Called from CDamageableBehaviour::Update (sub_82132F88 in cheats.cpp) for
 // every active damageable actor each frame (players, enemies, titans).

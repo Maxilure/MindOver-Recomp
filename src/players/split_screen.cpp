@@ -49,6 +49,8 @@
 #include "more_players.h"
 #include "../system/game_memory.h"
 #include "../system/guest_pool.h"
+#include "../net/state_sync.h"
+#include "../debug/memory_survey.h"
 
 REXCVAR_DECLARE(bool, coop_camera);  // players/coop_camera.cpp
 
@@ -291,12 +293,19 @@ int DrawingPlayer() { return g_drawing_player; }
 int g_camera_player = -1;  // whose camera the volume camera is running for (-1 = nobody's)
 int CameraPlayer() { return g_camera_player; }
 
+// The setting, and not online (2026-12-18 test: with split_screen on, an
+// online host's screen split into its own player and a view for the player
+// at the other PC). Online each PC has one player of its own and its own
+// camera, so there's nothing to split; the far players' zones split screen
+// keeps loaded are kept online too, always (KeepsEveryPlayersZone).
+bool Wanted() { return REXCVAR_GET(split_screen) && !net::Active(); }
+
 // Who gets a view now: players in the game with a body, in player order.
 int ViewPlayers(int players[4], Vec at[4]) {
   // Off: in cutscenes and camera shots (one full-screen view, the game's
   // camera), and whenever the port's renderer isn't recording (the views are
   // put together by it: the emulated picture alone would show the last one).
-  if (!REXCVAR_GET(split_screen) || !more_players::InPlay() || more_players::Loading() || InCinematic() ||
+  if (!Wanted() || !more_players::InPlay() || more_players::Loading() || InCinematic() ||
       !native::recorder::Recording()) {
     return 0;
   }
@@ -312,7 +321,7 @@ int ViewPlayers(int players[4], Vec at[4]) {
 // right now. For the "off screen" answers: a player who just died has no view
 // any more, but their death must still count as on screen (more_players.cpp).
 bool On() {
-  return REXCVAR_GET(split_screen) && more_players::InPlay() && !more_players::Loading() && !InCinematic() &&
+  return Wanted() && more_players::InPlay() && !more_players::Loading() && !InCinematic() &&
          native::recorder::Recording();
 }
 
@@ -884,7 +893,7 @@ extern "C" REX_FUNC(sub_822B37D0) {
     // screen on, a cutscene is drawn from the zone its CAMERA is in (the
     // game's own "which zone holds this point", sub_822E6AA0; loaded zones
     // only). Every player's area is kept loaded, so the cutscene's is too.
-    if (REXCVAR_GET(split_screen) && camera && Read32(camera) == kVectorCameraVtable && more_players::InPlay() &&
+    if (split_screen::Wanted() && camera && Read32(camera) == kVectorCameraVtable && more_players::InPlay() &&
         InCinematic()) {
       g_view_zone = ZoneAtPoint(ctx, base, camera + kPosition);
       SwitchRenderZone(ctx, base, manager, g_view_zone);
@@ -1784,6 +1793,12 @@ extern "C" REX_FUNC(sub_82106C38) {
 //     zone at all still kills (that path skips the comparison): the
 //     original's way out of the level's bounds.
 // =============================================================================
+REXCVAR_DEFINE_INT32(debug_zone_guard_pretend_free_mb, -1, "CrashMoM",
+                     "Debug: the far players' zone guard believes this many MB of graphics memory are free "
+                     "(-1 = the real number); tests the guard without running out");
+// (2026-12-18, user: online features are not switches: "it's always on, that's the point
+// of online". The flag online_far_players was removed; this is always on online.)
+
 namespace split_screen {
 namespace {
 
@@ -1805,8 +1820,17 @@ bool InGame(int p) {
 // loading.
 // Cutscenes INCLUDED (the views are full screen there, but the far players
 // are still far: unloading their ground would kill them afterwards).
+// ONLINE TOO (2026-12-18, always on online): each PC's camera follows only
+// ITS player, so the original streamed zones around that player alone. A
+// partner on another PC who walked off stood in ground this PC never loaded:
+// their copy was killed by the physics' "unloaded zone" rule, and the host
+// (which runs the enemies for everyone) had no enemies or props around them.
+// The split-screen answer is the same here: every player's zone + its
+// neighbours stay loaded on every PC, and a copy stepping into a zone still
+// on its way in is held back, not killed.
 bool KeepsEveryPlayersZone() {
-  return REXCVAR_GET(split_screen) && more_players::InPlay() && !more_players::Loading();
+  const bool wanted = Wanted() || net::Active();
+  return wanted && more_players::InPlay() && !more_players::Loading();
 }
 
 bool IsPlayerBody(uint32_t actor) {
@@ -1960,6 +1984,27 @@ extern "C" REX_FUNC(sub_822E7298) {
 
 namespace split_screen {
 namespace {
+// The zone of this level holding a point, LOADED OR NOT (the game's own
+// lookup sub_822E6AA0: r3 the manager, r4 the point, r5 a hint = 0), 0 if none.
+uint32_t ZoneHoldingPoint(PPCContext& ctx, uint8_t* base, uint32_t manager, const float at[3], uint32_t z0,
+                          uint32_t z1) {
+  static uint32_t point = 0;
+  if (!point) point = rex::system::kernel_memory()->SystemHeapAlloc(16);  // ours, never the game's
+  if (!point) return 0;
+  for (int i = 0; i < 3; ++i) WriteFloat(point + 4 * uint32_t(i), at[i]);
+  const PPCContext saved = ctx;
+  ctx.r3.u64 = manager;
+  ctx.r4.u64 = point;
+  ctx.r5.u64 = 0;
+  sub_822E6AA0(ctx, base);
+  const uint32_t zone = ctx.r3.u32;
+  ctx = saved;
+  for (uint32_t a = z0; a < z1; a += 4) {
+    if (Read32(a) == zone) return zone;  // only zones of this level
+  }
+  return 0;
+}
+
 void MergeEveryPlayersZones(PPCContext& ctx, uint8_t* base, const PPCContext& saved, uint32_t manager) {
   const uint32_t z0 = Read32(manager + kZonesBegin), z1 = Read32(manager + kZonesEnd);
   if (z0 < 0x40000000 || z1 <= z0 || (z1 - z0) / 4 > 256) return;
@@ -1971,8 +2016,54 @@ void MergeEveryPlayersZones(PPCContext& ctx, uint8_t* base, const PPCContext& sa
   // failed allocation, sub_82305140 reading 0x20, while the last 8 loaded.)
   // Sorted by address (the lists are kept sorted that way).
   std::vector<uint32_t> zones;
-  auto add = [&](uint32_t z) {
-    if (z >= 0x40000000 && std::find(zones.begin(), zones.end(), z) == zones.end()) zones.push_back(z);
+  // MEMORY GUARD (2026-12-18, the user: "we need a definitive solution" for
+  // memory with players far apart). Every zone is graphics in the console's
+  // 512 MB of physical memory; the game streams around ONE player because the
+  // whole level was never meant to be in at once. Measured with every zone of
+  // a level loaded (memory neighbours-all, main heap already out of physical
+  // memory, findings/71 s.4): see findings/71 s.4b for the table; all fit, the
+  // tightest left ~120 MB. Players far apart can never want MORE than the
+  // whole level, so this is a safety net, not the normal case: a zone not in
+  // memory yet is only ADDED while there is room for it:
+  //   * below kRoomForNeighbours free: neighbours of players' zones stay out
+  //     (each player's own zone still comes in);
+  //   * below kRoomForOwnZone free: no new zone at all; a far player then
+  //     waits at the border (held back, CrashMomSplitFarStep) instead of the
+  //     texture loader crashing on a refused allocation (the Wumpa Island
+  //     whole-level crash before the main heap moved, findings/71 s.3).
+  // Zones already in memory (state != 0) are always kept; the game's own set
+  // around the focus player is the original's and is never touched.
+  constexpr uint64_t kRoomForNeighbours = 96ull << 20, kRoomForOwnZone = 40ull << 20;
+  static std::chrono::steady_clock::time_point checked{};
+  static uint64_t free_bytes = ~0ull;
+  int refused = 0;
+  auto room_for = [&](bool own) {
+    const auto now = std::chrono::steady_clock::now();
+    if (now - checked > std::chrono::milliseconds(500)) {  // (a region walk: not every frame)
+      uint64_t largest = 0;
+      memory_survey::PhysicalFree(free_bytes, largest);
+      const int32_t pretend = REXCVAR_GET(debug_zone_guard_pretend_free_mb);
+      if (pretend >= 0) free_bytes = uint64_t(pretend) << 20;
+      checked = now;
+    }
+    return free_bytes >= (own ? kRoomForOwnZone : kRoomForNeighbours);
+  };
+  auto add = [&](uint32_t z, bool own) {
+    if (z < 0x40000000 || std::find(zones.begin(), zones.end(), z) != zones.end()) return;
+    if (Read32(z + 0x254) == 0 && !room_for(own)) {  // not in memory yet + no room
+      ++refused;
+      return;
+    }
+    zones.push_back(z);
+  };
+  // A zone of this level (+ its neighbours: zone +0x198, {begin, end}).
+  auto add_around = [&](uint32_t zone) {
+    if (zone < 0x40000000) return;
+    add(zone, true);
+    const uint32_t n0 = Read32(zone + kZoneNeighbours), n1 = Read32(zone + kZoneNeighbours + 4);
+    if (n0 >= 0x40000000 && n1 >= n0 && (n1 - n0) / 4 <= 64) {
+      for (uint32_t a = n0; a < n1; a += 4) add(Read32(a), false);
+    }
   };
   for (int p = 0; p < 4; ++p) {
     if (!InGame(p)) continue;
@@ -1984,10 +2075,24 @@ void MergeEveryPlayersZones(PPCContext& ctx, uint8_t* base, const PPCContext& sa
     bool current = false;
     for (uint32_t a = z0; a < z1 && !current; a += 4) current = Read32(a) == zone;
     if (!current) continue;
-    add(zone);
-    const uint32_t n0 = Read32(zone + kZoneNeighbours), n1 = Read32(zone + kZoneNeighbours + 4);
-    if (n0 >= 0x40000000 && n1 >= n0 && (n1 - n0) / 4 <= 64) {
-      for (uint32_t a = n0; a < n1; a += 4) add(Read32(a));
+    add_around(zone);
+    // ONLINE: a REMOTE player's copy can't walk into ground this PC hasn't
+    // loaded (the physics puts it back), so its own zone never moves on and
+    // nothing new loads around it (2026-12-18 test: the host's P1 went three
+    // zones away, the guest's copy of P1 stayed 89 units behind at the old
+    // border). The owner's last reported spot decides too.
+    float owner[3];
+    if (net::Active() && p != net::LocalSlot() && net::GetRemoteOwnerPosition(p, owner)) {
+      add_around(ZoneHoldingPoint(ctx, base, manager, owner, z0, z1));
+    }
+  }
+  if (refused) {
+    static auto told = std::chrono::steady_clock::time_point{};
+    const auto now = std::chrono::steady_clock::now();
+    if (now - told > std::chrono::seconds(10)) {
+      told = now;
+      REXLOG_WARN("Zones: {} zone(s) near far players NOT loaded: graphics memory low ({} MB free); "
+                  "players wait at the border until there is room", refused, free_bytes >> 20);
     }
   }
   if (zones.empty()) return;

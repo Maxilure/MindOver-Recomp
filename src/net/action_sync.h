@@ -24,7 +24,7 @@
 // Only while the player is on foot / riding on BOTH PCs, in the same area,
 // outside cutscenes (masks, drop-outs and cutscenes keep the old way).
 // Found + tested: notes (private) online-coop.md s.11; probe debug/tree_probe.cpp.
-// Switch: online_action_sync (default on).
+// Always on online (the switch online_action_sync was removed 2026-12-18).
 // =============================================================================
 #pragma once
 
@@ -34,7 +34,6 @@
 
 #include <rex/cvar.h>
 
-REXCVAR_DECLARE(bool, online_action_sync);
 
 namespace net::action_sync {
 
@@ -66,6 +65,9 @@ void OnReceiveEnemy(const uint8_t* data, size_t size);
 void OnStateEntered(uint32_t tree, uint32_t exit, bool with_slave = false);
 // Before a state change: true = a copy we drive refuses it (we didn't ask).
 bool BlockStateChange(uint32_t tree);
+// Online: a change that needs the rider's tree (+0x98) while none is linked on
+// this PC (node type 6, or `master_change` = sub_820C1BB8): true = skip it.
+bool MissingRiderLink(uint32_t tree, uint32_t node, bool master_change);
 
 // --- network side (state_sync, under its lock) --------------------------------
 // Queue another reliable message in OUR order (mask_sync: a co-op state

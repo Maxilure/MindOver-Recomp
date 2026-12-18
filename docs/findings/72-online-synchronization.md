@@ -565,3 +565,159 @@ then stage 3 for the slab (hash `60AB9A4B`). The guest's reads of the
 native stage confirmed both, 22 ms and 26 ms after the corresponding
 host results. These Linux loopback tests used workspace 1, disposable
 saves and FPS caps of 60 on the host and 45 on the guest.
+
+## 17. Far players, rider links, copy jumps and the side prompt
+
+### Far players: the zone streaming
+
+The game streams a level's zones around one zone, the camera focus
+player's (findings/70 s.9). Online both PCs keep player 1 as that
+focus. Without a fix:
+
+* the guest's own player died on the guest's own PC as soon as it left
+  player 1's neighbourhood (Ratcicle Kingdom, save from the start of the
+  area: two zones away from player 1 = a step into an unloaded zone, the
+  physics' death message);
+* the host's copy of a far guest stood frozen with 0 health while the
+  guest played on (copies can't walk into ground the PC hasn't loaded),
+  and the host, which runs the enemies for everyone, had none of them
+  around the guest.
+
+Split screen's answer applies: setting `online_far_players` (default on)
+keeps every player's zone and its neighbours loaded on every PC, and a
+player's body stepping into a zone still on its way in is held back, not
+killed (`split_screen::KeepsEveryPlayersZone`). One online addition: a
+remote player's copy is stuck at the edge of what this PC loaded, so its
+own zone never moves on. The owner's last reported position
+(`net::GetRemoteOwnerPosition`) picks a zone too: the game's own lookup
+`sub_822E6AA0` finds the zone holding that point, loaded or not.
+
+Checked with two copies on Linux loopback: player 1 four jumps away
+(94 to 140 units each, 9 of 16 zones), then player 2 the same way. Both
+PCs loaded the same zones, both copies stayed within 0.01 units of their
+owners, a guest alone far from the host got the area's enemies spawned by
+the host (with `coop_any_player_triggers`) and fought them: hits counted
+both ways, every health value equal on both PCs.
+
+Split screen itself stays off online (`split_screen::Wanted`): each PC has
+one player of its own and its own camera. With the setting on, an online
+host's screen used to split into its own player and a view for the other
+PC's player.
+
+### A copy's big jump
+
+A copy more than 28 units from its owner is snapped to the owner's spot.
+Only the physics position moved. The collision sweep runs from the body's
+matrix position, so after a jump across a ridge the copy stopped at the
+first wall every frame and stayed 55 units behind for good. The snap now
+also moves the matrix and re-zones the body (the console goto's way).
+
+### Rider links on a titan's copy
+
+A fight-tree change with a type-6 node, or a master change
+(`sub_820C1BB8`), uses the slave tree at +0x98 without a check. A guest
+crashed every time when the host's rider died while still riding (the
+titan moved without its physics by a console goto, then fell into the ice
+pit): the titan's copy was still in its ridden state, the rider's copy
+had already turned into a mask, and a message to the titan took a type-6
+exit with no slave (read of 0x48). Online only, such a change is skipped
+and logged; the owner's next state follows. The titan left behind on the
+guest then stays as a frozen leftover (world_sync reports it as existing
+only on that PC); a normal titan death syncs.
+
+### The side prompt per screen
+
+The announcement beside the HUD (dig spots) is started by trigger volumes
+that count the camera's focus player, player 1, on both PCs. Online each
+screen now shows it only while its own player stands in the spot, as the
+one-player text in that player's button pictures: "players in the spot"
+is this PC's player only, the per-player lines are off, the page isn't
+drawn (`prompt_icons::SidePromptHiddenHere`) and its slide-in sound is
+muted (`OnlineMuteSideShow`) while this PC's player isn't in the spot.
+Checked at the Wumpa dig spot: player 1 alone, both, player 2 alone after
+player 1 left, with `coop_any_player_triggers` on and off.
+
+## 18. Four PCs in the desert: switches removed, a frozen pause, deaths (2026-12-18)
+
+**No more switches for online features.** Online play keeps every player's
+ground loaded on every PC (section 17), copies obey their owner's actions,
+masks and titans follow announcements, enemies copy the host's states: these
+are what online IS, so their launch flags are gone (`online_far_players`,
+`online_action_sync`, `online_mask_events`, `online_titan_events`,
+`online_enemy_states` / `_puppets` / `_guest_enemy_ai`; the last two older
+enemy designs are unreachable code now). Split screen is off while online
+(every PC shows its own player), and its Options rows grey out there with
+"Not Available in Online Mode". The lobby's "Anyone Starts the Story" rule
+is gone too: online, any player starts the story's scenes and uses things
+near them, always (`coop_any_player_triggers` counts as on while a session is
+open; a far player who couldn't would be stuck). Lobby rules left: Friendly
+Fire, Partner Hits Break Combos, Allow Cheats.
+
+**The test.** Four copies on one PC (host + 3 guests, ~1.1 GB of RAM each),
+save in the desert, god mode on every PC, players teleported ~400 units
+apart into zones no PC had loaded, run around, back again. Every PC loaded
+the zones around every player, all four PCs agreed on every player's spot
+to within 0.05 units and on every enemy (7 of them, same health and spot),
+and the zones nobody stood near any more were let go (physical free back up).
+Kit: `notes/scratch-tools/online-far/` `up4.sh`, `p`, `snap.sh` (private).
+
+**A pause nobody could close (fixed).** A guest's player died; on the other
+three PCs the game opened the PAUSE SCREEN, owned by that player, and stayed
+paused for good. The automatic re-join (state_sync's START pulse for a "not
+joined" player, local or remote) pressed START in the very frame of the
+death, when the in-play decision (GameRunning 489) still counted the player
+as in game: START = exit 516, the pause, "who pressed START" = that player.
+On their own PC it closed again; elsewhere it belonged to a remote player
+whose START / B never arrive. Also during the game's "Please Wait"
+countdown the pulses opened and closed the pause on the dying player's own
+PC. Now: the pulses start 1 s after a player is out (the countdown refuses
+START for longer anyway), the in-play decision refuses a pause whose START
+was such a pulse (`net::JoinPulsing`), and online a pause opens only for
+this PC's own player (`background_input.cpp`).
+
+**Deaths reach the copies at once.** An owner who died (or dropped out) is
+"not joined" on their own PC at once, but that state was never announced
+(the join path handled 0 -> in game only): the copies stood where the player
+died until they came back as a mask ~5 s later. `mask_sync` announces state
+0 now, and a copy still in game drops out the game's own way
+(`lost_controller::DropOut`); joining back is the join path's as before.
+Tested: the copies were out within ~1 s and back as masks ~1 s after their
+owner.
+
+**Not online's.** Three deaths in this run were the level's own: two pits
+near (0, -5, -378) and (-75, -4, -378), and a spot at (8.2, -10.3, -288.7)
+where standing still kills after ~5 s; offline with one player all three
+do the same (fall, respawn at the checkpoint). Teleports onto objects'
+spots (zone object lists) mostly landed over drops: test spots must come
+from places a player actually stood.
+
+**Titans far apart (same day).** P3 on a Roller ~450 units from the host's P1
+on a Spike: riding, the ONE shared pocket swapped from both ends (Roller in,
+TK out; then P1's Spike in, the Roller out under P1), both getting off at
+once, the left titans becoming the host's enemies: every PC agreed
+(positions within ~1.8 units while moving, exact once still).
+
+* **A cheat-spawned titan in the floor (fixed).** The F5/console spawn went
+  to the other PCs WITHOUT its spot: each PC put its own copy ahead of ITS
+  view of the player, 5 units apart, and a knocked-out titan's copy is never
+  pulled to the host's spot (no physics update while down). A guest jacked
+  its Spike standing in the floor and fell through the level. The message
+  now carries the spot the sender used (sent at the actual spawn, after the
+  section loaded); the copies matched exactly.
+* **The host crashed in an AI's "walk to a target" (guarded).** A rider died
+  next to the start's Roller; ~4 s later the Roller's CApproachBehaviour
+  (vtable 0x82032624, Update sub_82179848, mode +56 == 1) read its target
+  from a list (+40) whose entry was null (read of 0x60). Now an empty
+  target = its own "no target" mode for that frame (titan_sync.cpp,
+  always on). Not reproduced a second time (the Roller didn't go for the
+  dead rider), so the guard is untested in the act.
+* **Console `goto` of a rider** moved only the titan's picture: a titan's
+  physics part is not at actor +308. `PhysicsOf` (debug_console.cpp) now
+  also looks through the actor's words for a CPhysicsBehaviour pointing
+  back at it: a Spike teleported 450 units arrived exactly, on every PC.
+
+**A level change with players far apart.** Ratcicle Kingdom (save 39), P2
+and P3 teleported 550-660 units away, P1 walked into the exit by the start:
+all four PCs went to Wumpa Island together and every player arrived at the
+entrance; no errors, no deaths, no drift.
+

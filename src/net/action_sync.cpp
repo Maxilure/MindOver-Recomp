@@ -42,9 +42,8 @@
 #include "session_sync.h"
 #include "world_sync.h"
 
-REXCVAR_DEFINE_BOOL(online_action_sync, true, "CrashMoM",
-                    "Online co-op: other players' copies obey their owner's fight-tree states (actions) "
-                    "instead of deciding from replayed buttons");
+// (2026-12-18, user: online features are not switches: "it's always on, that's the point
+// of online". The flag online_action_sync was removed; this is always on online.)
 
 extern "C" REX_FUNC(__imp__sub_820C1170);  // tree per-frame update (original)
 extern "C" REX_FUNC(__imp__sub_820C1578);  // change state (original; our wrapper is in more_players.cpp)
@@ -179,7 +178,7 @@ std::array<bool, kPlayers> g_was_driven_trace{};  // trace: driven since the las
 bool Free(int p) { return std::chrono::steady_clock::now() < g_free_until[p]; }
 
 bool Driving(int p, uint8_t body) {
-  if (!REXCVAR_GET(online_action_sync) || !net::Active() || p == net::LocalSlot()) return false;
+  if (!net::Active() || p == net::LocalSlot()) return false;
   if (Free(p)) return false;
   {
     std::lock_guard lock(g_mutex);
@@ -339,7 +338,7 @@ void ForceState(PPCContext& ctx, uint8_t* base, uint32_t tree, const Wanted& w, 
 }  // namespace
 
 void OnStateEntered(uint32_t tree, uint32_t exit, bool with_slave) {
-  if (!REXCVAR_GET(online_action_sync) || !net::Active() || g_forcing) return;
+  if (!net::Active() || g_forcing) return;
   if (g_inside_slave_change && !with_slave) return;  // the master change sends once, after
   if (IsSlave(tree)) return;  // follows its master: the master's state is sent
   const int local = net::LocalSlot();
@@ -393,6 +392,35 @@ void OnStateEntered(uint32_t tree, uint32_t exit, bool with_slave) {
     REXLOG_INFO("OnlineTrace: P{} {} state {} variant {} exit {} sent (#{})", local + 1,
                 body ? "titan" : "body", node, variant, exit_number, seq);
   }
+}
+
+// A RIDER LINK THAT ISN'T THERE (2026-12-18, guest crash, reproduced every
+// time: save 10, the host's player 1 on a Ratcicle moved far by a console goto,
+// fell into the ice pit and died while riding). A master change (sub_820C1BB8,
+// or sub_820C1578 with a node of type 6 = "with the rider's tree") uses the
+// slave tree at +0x98 without a check. On the host the titan's eject went the
+// original way. On the guest the titan's copy was still in the ridden state it
+// was last given (139), its rider's copy had already turned into a mask, the
+// link was empty, and a message to the titan took a type-6 exit: read of 0x48
+// in sub_820C1BB8 = the game ended. The original never reaches such a change
+// with no rider. Online only: such a change is skipped (the owner's next state
+// follows); offline untouched.
+bool MissingRiderLink(uint32_t tree, uint32_t node, bool master_change) {
+  if (!net::Active() || !tree || !guest_memory::Readable(tree, 0xA0)) return false;
+  if (!master_change) {
+    if (!node || !guest_memory::Readable(node, 0x20)) return false;
+    const uint16_t type = uint16_t(Guest(node + 0x1C)[0] << 8 | Guest(node + 0x1C)[1]);
+    if (type != 6) return false;
+  }
+  const uint32_t slave = Read32(tree + 0x98);
+  if (slave && guest_memory::Readable(slave, 0xA0)) return false;
+  static int told = 0;
+  if (told < 20) {
+    ++told;
+    REXLOG_WARN("Online: tree {:08X} (actor {:08X}) asked for a change with its rider's tree, but no rider is "
+                "linked here: skipped (the owner's next state follows)", tree, Read32(tree + kTreeActor));
+  }
+  return true;
 }
 
 bool BlockStateChange(uint32_t tree) {
@@ -728,6 +756,7 @@ extern "C" REX_FUNC(sub_820C1BB8) {
   using namespace net::action_sync;
   const uint32_t tree = ctx.r3.u32, exit = ctx.r5.u32;
   if (BlockStateChange(tree)) return;
+  if (MissingRiderLink(tree, ctx.r4.u32, /*master_change=*/true)) return;
   ++g_inside_slave_change;
   __imp__sub_820C1BB8(ctx, base);
   --g_inside_slave_change;

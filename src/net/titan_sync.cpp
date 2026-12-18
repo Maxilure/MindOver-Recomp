@@ -23,9 +23,8 @@
 #include "state_sync.h"
 #include "world_sync.h"
 
-REXCVAR_DEFINE_BOOL(online_titan_events, true, "CrashMoM",
-                    "Online co-op: other players' titans (ridden, pocketed) follow the steps their own PC "
-                    "reports (pocket, take out, swap, get off, mount), each made with the game's own code");
+// (2026-12-18, user: online features are not switches: "it's always on, that's the point
+// of online". The flag online_titan_events was removed; this is always on online.)
 
 namespace net::titan_sync {
 namespace {
@@ -316,7 +315,7 @@ void Follow(PPCContext& ctx, uint8_t* base, int p, Remote& r) {
 
 }  // namespace
 
-bool On() { return REXCVAR_GET(online_titan_events) && net::Active(); }
+bool On() { return net::Active(); }
 
 void Tick(PPCContext& ctx, uint8_t* base) {
   if (!On() || !more_players::InPlay() || more_players::Loading()) return;
@@ -441,4 +440,41 @@ extern "C" REX_FUNC(sub_82157058) {
   HideAnyoneOffers(Read32(kOpportunityTable), 0, hidden);
   __imp__sub_82157058(ctx, base);
   for (const uint32_t opp : hidden) Write32(opp + 0x10, 0);
+}
+
+// =============================================================================
+// AN AI WALKING TO A TARGET THAT IS GONE (2026-12-18, 4-PC desert test: the
+// HOST crashed). CApproachBehaviour (vtable 0x82032624) slot 4 Update
+// sub_82179848: mode +56 == 1 = "walk to an actor": the target object is the
+// first entry of the list at +40 (lwz r11,40(r31); lwz r29,0(r11)) and goes
+// to sub_8216E7C8 -> sub_8216E828, which reads +96 of it. A guest's player 4
+// riding a jacked Spike next to the start's Roller died (fell after a debug
+// teleport while riding); ~4 s later the Roller's approach behaviour still
+// had mode 1 with that list entry NULL: read of 0x60 = the host died, and
+// with it the whole session. Not proven to be online-only (a remote rider's
+// death takes other routes than a local one: lost_controller / action_sync),
+// so the guard is always on: an empty target = the behaviour's own mode 0
+// ("no target": the function returns at once), until the AI picks another.
+// =============================================================================
+extern "C" REX_FUNC(__imp__sub_82179848);
+extern "C" REX_FUNC(sub_82179848) {
+  auto Read32 = [base](uint32_t a) {
+    const uint8_t* p = GuestPtr(base, a);
+    return uint32_t(p[0]) << 24 | uint32_t(p[1]) << 16 | uint32_t(p[2]) << 8 | p[3];
+  };
+  const uint32_t self = ctx.r3.u32;
+  if (self && guest_memory::Readable(self + 40, 20) && Read32(self + 56) == 1) {
+    const uint32_t list = Read32(self + 40);
+    const uint32_t target = list && guest_memory::Readable(list, 4) ? Read32(list) : 0;
+    if (!target) {
+      static int told = 0;
+      if (told < 10) {
+        ++told;
+        REXLOG_WARN("Approach: behaviour {:08X} walks to a target that is gone (list {:08X}): skipped, as "
+                    "with no target", self, list);
+      }
+      return;
+    }
+  }
+  __imp__sub_82179848(ctx, base);
 }

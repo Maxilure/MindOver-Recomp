@@ -255,6 +255,7 @@ struct RemoteSlot {
   std::deque<PlayerSnapshot> history;  // newest at back, up to 8 entries
   MotionClock motion_clock;
   uint32_t join_pulse_frames = 0;
+  std::chrono::steady_clock::time_point out_since{};  // copy not joined here since (see JoinPulseDue)
   uint32_t mask_pulse_frames = 0;
   bool pending_spin = false;
   // Titan pocket/swap presses the owner's game accepted, not yet used by the
@@ -291,6 +292,7 @@ struct SessionState {
   float local_reticle_y = 240.0f;
   uint32_t local_seq = 0;
   uint32_t local_join_pulse_frames = 0;
+  std::chrono::steady_clock::time_point local_out_since{};
 
   // HOST LINK (guest only): when the host was last heard, and how it ended.
   Clock::time_point last_host_heard{};
@@ -757,9 +759,7 @@ void HandlePacketLocked(const PeerEvent& ev, Clock::time_point now) {
       // (action_sync.h): its pulse waited unasked (the driven copy makes no
       // decisions) and fired a SECOND spin once the copy decided again (2026-11-27
       // playtest: simple spinning while walking).
-      const bool old_spin = !REXCVAR_GET(online_action_sync);
-      if (old_spin && (snap.flags & kFlagSpinPulse)) rs.pending_spin = true;
-      rs.spin_holding = old_spin && (snap.flags & kFlagSpinHold) != 0;
+      rs.spin_holding = false;
       if (!rs.history.empty()) {
         const auto& prev = rs.history.back();
         const float dx = snap.pos[0] - prev.pos[0], dy = snap.pos[1] - prev.pos[1],
@@ -807,7 +807,6 @@ void HandlePacketLocked(const PeerEvent& ev, Clock::time_point now) {
         if (slot == 0 || !g_net.slots[slot].connected || g_net.slots[slot].peer != ev.peer) break;
         g_net.transport->Broadcast(ev.data, ev.size, /*reliable=*/false, /*exclude=*/ev.peer);
       }
-      if (!REXCVAR_GET(online_action_sync)) g_net.slots[slot].pending_spin = true;  // see the snapshot
       if (REXCVAR_GET(debug_online_trace)) {
         REXLOG_INFO("OnlineTrace: RX kMsgSpin for P{}", slot + 1);
       }
@@ -1593,6 +1592,37 @@ bool HasVirtualController(uint32_t user) {
   return (g_net.connected_mask & (1u << user)) != 0 || int(user) == g_net.local_slot;
 }
 
+// JOIN PULSES WAIT 1 S (2026-12-18, 4-PC desert test). A player who just died
+// is "not joined" (co-op state 0) at once, and the pulses below pressed START
+// in that very frame; but the in-play decision (GameRunning 489) still counted
+// the dying player as in game that frame, so START = THE PAUSE MENU, owned by
+// that player. On the dying player's own PC it closed again; on every other PC
+// it belonged to a REMOTE player whose START / B never arrive there: the game
+// stayed paused for good on 3 of 4 PCs. The game's own countdown ("Please
+// Wait 5..1") refuses START for longer than this after a death anyway, so the
+// join is not delayed in practice; at a level start it costs 1 s.
+static bool JoinPulseDue(std::chrono::steady_clock::time_point out_since) {
+  return std::chrono::steady_clock::now() - out_since >= std::chrono::seconds(1);
+}
+
+// ...AND A JOIN PULSE NEVER PAUSES (same test, the dying player's own PC):
+// during the game's "Please Wait" countdown the join is refused, but the same
+// START reached the in-play decision as "a player pressed START" and the pause
+// screen opened and closed with every pulse. background_input.cpp refuses a
+// pause whose START was one of these pulses (JoinPulsing).
+static std::array<std::atomic<int64_t>, kMaxPlayers> g_join_pulse_at{};  // steady_clock ticks of the last pulse
+static void NoteJoinPulse(uint32_t user) {
+  if (user < kMaxPlayers) g_join_pulse_at[user] = std::chrono::steady_clock::now().time_since_epoch().count();
+}
+
+bool JoinPulsing(int p) {
+  if (p < 0 || p >= int(kMaxPlayers)) return false;
+  const int64_t at = g_join_pulse_at[size_t(p)];
+  if (!at) return false;
+  const auto then = std::chrono::steady_clock::time_point(std::chrono::steady_clock::duration(at));
+  return std::chrono::steady_clock::now() - then < std::chrono::milliseconds(300);
+}
+
 void FilterControllerState(uint32_t user, uint8_t* gamepad_be12, uint32_t& xinput_result,
                            uint8_t* base) {
   if (user >= kMaxPlayers || !gamepad_be12) return;
@@ -1630,9 +1660,10 @@ void FilterControllerState(uint32_t user, uint8_t* gamepad_be12, uint32_t& xinpu
     // pulse START automatically so our player spawns into the world.
     if (g_net.local_slot > 0 && ReadCoOpState(base, g_net.local_slot) == 0 &&
         !more_players::Loading()) {
-      ++g_net.local_join_pulse_frames;
-      if ((g_net.local_join_pulse_frames % 16) < 4) {
+      if (g_net.local_join_pulse_frames++ == 0) g_net.local_out_since = std::chrono::steady_clock::now();
+      if (JoinPulseDue(g_net.local_out_since) && (g_net.local_join_pulse_frames % 16) < 4) {
         SetBeButtons(gamepad_be12, GetBeButtons(gamepad_be12) | kBtnStart);
+        NoteJoinPulse(user);
       }
     } else {
       g_net.local_join_pulse_frames = 0;
@@ -1661,9 +1692,10 @@ void FilterControllerState(uint32_t user, uint8_t* gamepad_be12, uint32_t& xinpu
     // (2026-11-27 test: "P1 says co-op state 1" heard, copy stayed not joined).
     // START from a not-joined socket 0 is the game's own rejoin (findings/26 s.31).
     if (local_state == 0 && latest.coop_state >= 1 && !more_players::Loading()) {
-      ++rs.join_pulse_frames;
-      if ((rs.join_pulse_frames % 16) < 4) {
+      if (rs.join_pulse_frames++ == 0) rs.out_since = std::chrono::steady_clock::now();
+      if (JoinPulseDue(rs.out_since) && (rs.join_pulse_frames % 16) < 4) {
         SetBeButtons(gamepad_be12, kBtnStart);
+        NoteJoinPulse(user);
       }
       return;
     }
@@ -1923,6 +1955,25 @@ void PrepareRemotePhysics(uint8_t* base, uint32_t physics_behaviour, float dt) {
         new_pos[1] = cur_pos[1] + dy * alpha;
       }
       new_pos[2] = cur_pos[2] + dz * alpha;
+    } else {
+      // A REAL JUMP (> 28 units: a respawn, a checkpoint, a teleport): the
+      // console's goto way. The physics position alone isn't enough: the
+      // collision sweep runs from where the body's MATRIX still is, through
+      // the scenery, and stops at the first wall, every frame (2026-12-18
+      // test: the guest's copy of P1 stayed 55 units behind for good after a
+      // jump across a ridge). So the matrix moves too, and the body joins the
+      // new spot's zone (cheats::RequestRezone, as goto does).
+      uint32_t mat = 0;
+      if (ReadGuestU32(base, actor + kActorMatrix, mat) && mat) {
+        for (int i = 0; i < 3; ++i) WriteGuestF32(base, mat + 48 + 4 * i, new_pos[i]);
+      }
+      cheats::RequestRezone(actor);
+      static int told = 0;
+      if (told < 20) {
+        ++told;
+        REXLOG_INFO("Online: P{}'s copy jumped {:.1f} units to its owner's spot ({:.1f}, {:.1f}, {:.1f})",
+                    remote_slot + 1, std::sqrt(dist_sq), new_pos[0], new_pos[1], new_pos[2]);
+      }
     }
   }
 
@@ -2254,6 +2305,17 @@ void SetLocalReticle(int player, float x, float y) {
   g_net.has_local_reticle = true;
   g_net.local_reticle_x = x;
   g_net.local_reticle_y = y;
+}
+
+bool GetRemoteOwnerPosition(int player, float out[3]) {
+  if (player < 0 || player >= kMaxPlayers) return false;
+  std::lock_guard lock(g_net.mutex);
+  if (!g_net.active || player == g_net.local_slot) return false;
+  const RemoteSlot& rs = g_net.slots[player];
+  if (!rs.connected || !rs.has_snapshot || rs.history.empty()) return false;
+  const PlayerSnapshot& latest = rs.history.back();
+  for (int i = 0; i < 3; ++i) out[i] = latest.pos[i];
+  return std::isfinite(out[0]) && std::isfinite(out[1]) && std::isfinite(out[2]);
 }
 
 bool GetRemoteReticle(int player, float& out_x, float& out_y) {

@@ -646,10 +646,24 @@ uint32_t BodyMatrix(std::string_view player_word) { return ReadBE(Body(player_wo
 constexpr uint32_t kActorPhysics = 308, kPhysicsVtable = 0x82032FC4;
 constexpr uint32_t kPhysicsActor = 88, kPhysicsVelocity = 104, kPhysicsPosition = 140;
 uint32_t PhysicsOf(uint32_t body) {
+  auto is_physics = [body](uint32_t physics) {
+    try {
+      return physics && ReadBE(physics, 4) == kPhysicsVtable && ReadBE(physics + kPhysicsActor, 4) == body;
+    } catch (const Error&) {
+      return false;
+    }
+  };
   try {
     const uint32_t physics = ReadBE(body + kActorPhysics, 4);
-    if (ReadBE(physics, 4) == kPhysicsVtable && ReadBE(physics + kPhysicsActor, 4) == body) {
-      return physics;
+    if (is_physics(physics)) return physics;
+    // A TITAN keeps its physics elsewhere in the actor (2026-12-18: a goto of
+    // a player riding a Spike moved only the matrix, the physics carried the
+    // titan off a ledge and the rider died; notes' physics/beh.py finds the
+    // behaviours this way): the first pointer among the actor's words
+    // +108..+400 that is a CPhysicsBehaviour pointing back at it.
+    for (uint32_t off = 108; off < 400; off += 4) {
+      const uint32_t candidate = ReadBE(body + off, 4);
+      if (candidate >= 0x40000000 && is_physics(candidate)) return candidate;
     }
   } catch (const Error&) {
   }

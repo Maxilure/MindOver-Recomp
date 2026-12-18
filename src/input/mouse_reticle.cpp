@@ -125,7 +125,7 @@ void FollowPointer(PPCContext& ctx, uint8_t* base, uint32_t reticle) {
         if (net_pair) {
           WriteFloat(base, net_pair, rx);
           WriteFloat(base, net_pair + 4, ry);
-          CallGame(__imp__sub_82255360, ctx, base, reticle, net_pair);
+          CallGame(sub_82255360, ctx, base, reticle, net_pair);  // ours: the whole picture, like the local aim
           CallGame(__imp__sub_822EAA18, ctx, base, reticle + kSmoother, net_pair);
         }
       }
@@ -283,6 +283,6 @@ extern "C" REX_FUNC(sub_82255360) {
   const uint32_t pair = ctx.r4.u32;
   const float x_min = widescreen::PictureCanvasX(0.0f), x_max = widescreen::PictureCanvasX(1.0f);
   const float x = mouse_reticle::ReadFloat(base, pair), y = mouse_reticle::ReadFloat(base, pair + 4);
-    mouse_reticle::WriteFloat(base, pair, std::clamp(x, x_min, x_max));
+  mouse_reticle::WriteFloat(base, pair, std::clamp(x, x_min, x_max));
   mouse_reticle::WriteFloat(base, pair + 4, std::clamp(y, 0.0f, 480.0f));
 }

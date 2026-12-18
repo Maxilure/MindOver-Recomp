@@ -184,6 +184,12 @@ int NoteRefused(bool physical) { return (physical ? g.refused_physical : g.refus
 
 std::string CallerName(uint32_t lr) { return Caller(lr); }
 
+void PhysicalFree(uint64_t& free, uint64_t& largest) {
+  const Span s = Walk(Mem()->GetPhysicalHeap());
+  free = s.free;
+  largest = s.largest;
+}
+
 std::string PhysicalFreeText() {
   const Span s = Walk(Mem()->GetPhysicalHeap());
   return fmt::format("physical free {} MB, largest {} MB", MB(s.free), MB(s.largest));

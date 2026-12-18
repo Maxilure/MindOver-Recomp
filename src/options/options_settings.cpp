@@ -43,6 +43,7 @@
 #include "global_options.h"
 #include "options_menu.h"
 #include "../system/command_ring.h"
+#include "../net/state_sync.h"
 
 REXCVAR_DECLARE(int32_t, fps_cap);
 REXCVAR_DECLARE(bool, native_only);
@@ -1253,6 +1254,16 @@ std::vector<Row> GameplayRows() {
                               tr(u"Every player gets their own view and camera."),
                               std::u16string(), true);
   NeedsNative(split_screen);
+  // NOT ONLINE (2026-12-18, user: "useless" there): every PC shows its own
+  // player full screen; split_screen::Wanted() is false while a session is
+  // open whatever the flag says. The row and the ones below grey out then.
+  {
+    auto native_reason = split_screen.unavailable;
+    split_screen.unavailable = [native_reason](Env& env) -> std::u16string {
+      if (net::Active()) return tr(u"Not Available in Online Mode");
+      return native_reason ? native_reason(env) : std::u16string();
+    };
+  }
   // TWO PLAYERS' VIEW (2026-12-03, players/split_screen.cpp split_screen_layout):
   // side by side (the first layout) or top and bottom. Only matters with split
   // screen on (greyed otherwise); 3 players: the rows below, 4: quarters.
@@ -1272,6 +1283,7 @@ std::vector<Row> GameplayRows() {
     // (NeedsNative's reason first, then "needs split screen")
     auto native_reason = split_layout.unavailable;
     split_layout.unavailable = [native_reason](Env& env) -> std::u16string {
+      if (net::Active()) return tr(u"Not Available in Online Mode");
       if (native_reason) {
         std::u16string why = native_reason(env);
         if (!why.empty()) return why;

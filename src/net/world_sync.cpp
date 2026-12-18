@@ -48,23 +48,16 @@
 #include "state_sync.h"
 #include "wave_sync.h"
 
-REXCVAR_DEFINE_BOOL(online_enemy_states, true, "CrashMoM",
-                    "Online: ONE AI for every screen: only the host runs the enemies' AI; guests' enemies copy the "
-                    "host's fight-tree STATES (net/action_sync.h) plus its positions, and make no decisions. Wins over "
-                    "online_enemy_puppets / online_guest_enemy_ai");
 // ENEMY STATES (2026-11-27 playtest, 5 Znus + titans): with every PC running
 // its own enemy AI (puppets or guest AI), enemies chased different players,
 // swung at nothing, died on one screen only, titans wandered apart. Now the
 // guests' AI update is skipped (cheats.cpp sub_820B8688) and each enemy copy
 // is put into the host's states the way players' copies are.
-REXCVAR_DEFINE_BOOL(online_guest_enemy_ai, true, "CrashMoM",
-                    "Online: enemies run their own AI on every PC (they walk, aim and attack on every screen; each "
-                    "PC's enemies hurt that PC's own player); the host keeps their health and pulls them back when "
-                    "they drift. false = guests copy the host's enemies only (no attacks seen there)");
-REXCVAR_DEFINE_BOOL(online_enemy_puppets, true, "CrashMoM",
-                    "Online: guests' enemies are PUPPETS of the host's: the host's AI drives them, its virtual "
-                    "gamepad values (input channels) are sent, so they attack at the same moment and at the same "
-                    "player on every screen (net/enemy_input.h). Off = online_guest_enemy_ai decides");
+// (2026-12-18) The three switches (online_enemy_states / _puppets / _guest_enemy_ai)
+// were removed: enemy STATES are the one design (user: online features are not
+// switches). The puppet and guest-AI paths below are the older designs, kept
+// unreachable for reference (EnemyPuppets / GuestEnemyAi answer false).
+
 
 
 extern "C" REX_FUNC(__imp__sub_821349E0);  // CDamageableBehaviour: change hitpoints by f1
@@ -805,14 +798,14 @@ bool IsSyncedEnemy(uint32_t actor) {
   return g_ws.local_by_actor.count(actor) != 0;
 }
 
-bool EnemyStates() { return REXCVAR_GET(online_enemy_states); }
-bool EnemyPuppets() { return !EnemyStates() && REXCVAR_GET(online_enemy_puppets); }
-bool GuestEnemyAi() { return !EnemyStates() && !EnemyPuppets() && REXCVAR_GET(online_guest_enemy_ai); }
+bool EnemyStates() { return true; }
+bool EnemyPuppets() { return false; }
+bool GuestEnemyAi() { return false; }
 // With enemy states, the copies attack the host's way at the host's spot: each
 // PC's copies hit that PC's own player (owner decides its health), the host
 // forwards nothing (it would be a second hit).
 bool GuestEnemiesAttack() {
-  return EnemyStates() || EnemyPuppets() || REXCVAR_GET(online_guest_enemy_ai);
+  return true;  // enemy states: every PC's copies attack (see above)
 }
 
 uint32_t LastNetIdOf(uint32_t actor) {
@@ -1242,21 +1235,28 @@ void HandlePacket(const uint8_t* data, size_t size, bool is_host) {
     if (is_host) {
       BroadcastFromHost(data, size, /*reliable=*/true);
     }
-    REXLOG_INFO("Online: RX cheat spawn '{}' x{} (ko={}) at P{}", tmpl, count, knocked_out,
-                player + 1);
+    // The sender's spot (12 bytes after the name; older senders had none).
+    float spot[3] = {};
+    bool have_spot = 6 + len + 12 <= size;
+    for (int k = 0; have_spot && k < 3; ++k) {
+      spot[k] = GetF32(data + 6 + len + 4 * k);
+      have_spot = std::isfinite(spot[k]);
+    }
+    REXLOG_INFO("Online: RX cheat spawn '{}' x{} (ko={}) at P{}{}", tmpl, count, knocked_out, player + 1,
+                have_spot ? fmt::format(" ({:.1f}, {:.1f}, {:.1f})", spot[0], spot[1], spot[2]) : "");
     g_applying_net_spawn = true;
-    spawn::Request(tmpl, player, count, knocked_out, nullptr, /*as_cheat=*/false);
+    spawn::Request(tmpl, player, count, knocked_out, have_spot ? spot : nullptr, /*as_cheat=*/false);
     g_applying_net_spawn = false;
   }
 }
 
 void BroadcastCheatSpawn(const std::string& template_name, int player, int count,
-                         bool knocked_out) {
+                         bool knocked_out, const float spot[3]) {
   if (g_applying_net_spawn || !net::Active() || template_name.empty() ||
       template_name.size() > 200) {
     return;
   }
-  std::vector<uint8_t> msg(6 + template_name.size());
+  std::vector<uint8_t> msg(6 + template_name.size() + 12);  // + the spot (x y z)
   msg[0] = kMsgCheatSpawn;
   msg[1] = uint8_t(std::clamp(net::LocalSlot(), 0, kMaxPlayers - 1));
   msg[2] = uint8_t(std::clamp(player, 0, kMaxPlayers - 1));
@@ -1264,6 +1264,7 @@ void BroadcastCheatSpawn(const std::string& template_name, int player, int count
   msg[4] = knocked_out ? 1 : 0;
   msg[5] = uint8_t(template_name.size());
   std::memcpy(msg.data() + 6, template_name.data(), template_name.size());
+  for (int k = 0; k < 3; ++k) PutF32(msg.data() + 6 + template_name.size() + 4 * k, spot[k]);
   if (net::IsHost()) {
     BroadcastFromHost(msg.data(), msg.size(), /*reliable=*/true);
   } else {
