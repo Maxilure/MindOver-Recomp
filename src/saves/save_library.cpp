@@ -1899,6 +1899,18 @@ extern "C" REX_FUNC(sub_824742F0) {
   }
   if (state && net::Active() && int(user) == net::LocalSlot()) {
     lost_controller::FilterPad(int(user), GuestPtr(base, state + 4), ctx.r3.u32 == 0);
+    // ONLINE GUESTS (2026-12-18, 4-PC menu test: LB / RB did nothing in a
+    // guest's Options): the readers above saw this socket BEFORE the network
+    // put this PC's controller on it (a guest's player is socket 1-3, its
+    // pad arrives on socket 0): Options' tabs, the chest picker's "quiet until
+    // let go", the button pictures and the key-capture mute all read an empty
+    // pad for the guest's own player. Again here, with what it really holds.
+    if (int(user) != 0) {
+      outfit_picker::FilterPad(user, GuestPtr(base, state + 4));
+      if (ctx.r3.u32 == 0) options_menu::SeePad(user, GuestPtr(base, state + 4));
+      if (ctx.r3.u32 == 0) prompt_icons::SeePad(user, GuestPtr(base, state + 4), 0);
+      options_menu::FilterPad(user, GuestPtr(base, state + 4));
+    }
   }
   // LAST: simple spinning takes LB, keep spinning adds Light attack presses
   // (gameplay/game_mods.h). After the prompts' SeePad (LB still counts as

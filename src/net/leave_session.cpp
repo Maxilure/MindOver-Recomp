@@ -14,6 +14,7 @@
 #include "../guest_memory.h"
 
 #include "../players/more_players.h"
+#include "../saves/quick_load.h"
 #include "state_sync.h"
 
 namespace net {
@@ -55,6 +56,11 @@ void SetOwnerToUs() {
 std::atomic<bool> g_wanted{false};
 std::atomic<bool> g_keep_session{false};
 std::atomic<bool> g_saw_level_go{false};
+// QUIT = LEAVE (2026-12-18): a player who quits leaves the game AND the
+// session (lobby included), sent back the way the game's own local quit
+// does. This PC's player chose Quit Game: once the level is gone the
+// session closes, and the game goes on to its title as a local quit does.
+std::atomic<bool> g_close_after_level{false};
 
 bool HostLinkBad() {
   const HostLink link = GetHostLink();
@@ -97,6 +103,14 @@ int32_t PauseExit(int32_t game_exit, bool no_save) {
 }
 
 void FrontEndFrame() {
+  if (g_close_after_level.load() && !more_players::InPlay()) {
+    g_close_after_level = false;
+    g_wanted = false;
+    REXLOG_INFO("Online: this player quit: the level is gone, the session closes (out of the lobby too)");
+    quick_load::ForgetMainMenuLoad("the online session closed");
+    net::Leave();
+    return;
+  }
   if (!g_wanted.load()) return;
   if (more_players::InPlay()) return;  // still in the level (or its pause / quit fade)
   g_wanted = false;
@@ -113,17 +127,23 @@ void Install() {
   // Yes): every guest's game quits its level too.
   fight_tree::AddFrontEndExitListener([](PPCContext&, uint8_t*, int32_t from, int32_t exit) {
     (void)from;
-    if ((exit != kExitQuit && exit != kExitQuitNoSave) || !Active() || !IsHost() || g_wanted.load()) return;
+    if ((exit != kExitQuit && exit != kExitQuitNoSave) || !Active()) return;
+    // Any quit (our player's own, or the automatic one below): this PC leaves
+    // the session once the level is gone.
+    g_close_after_level = true;
+    if (!IsHost() || g_wanted.load()) return;
+    // The HOST quit: the game was its; every guest's game quits too and
+    // leaves the session (was: back to the lobby, 2026-12-05).
     const uint8_t msg[1] = {kMsgBackToLobby};
     BroadcastFromHost(msg, sizeof(msg), /*reliable=*/true);
-    REXLOG_INFO("Online: the host quit its level: everyone back to the lobby");
+    REXLOG_INFO("Online: the host quit its level: the game ends for everyone");
   });
 }
 
 void OnReceive(const uint8_t* data, size_t size) {
   (void)data;
   if (size < 1 || IsHost() || !more_players::InPlay()) return;
-  Request("the host quit its level", /*keep_session=*/true);
+  Request("the host ended the game");
 }
 
 }  // namespace net::leave_session

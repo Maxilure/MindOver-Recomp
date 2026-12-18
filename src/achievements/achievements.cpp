@@ -41,6 +41,7 @@
 #include "../ui/font_letters.h"
 #include "../language/game_text_banks.h"
 #include "../language/texts.h"
+#include "../net/achievement_sync.h"
 
 
 extern "C" REX_FUNC(__imp__sub_8226C5E8);  // the game's message bar: add a message (the game's)
@@ -1191,6 +1192,14 @@ bool DebugCommand(std::string_view command) {
     return true;
   }
   if (command.substr(0, 7) == "unlock ") return Unlock(number(command.substr(7)), "console");
+  // "earn <id>": as if the GAME earned it (the writer's path: record +
+  // online announcement, net/achievement_sync.h). Tests the shared moment.
+  if (command.substr(0, 5) == "earn ") {
+    const uint32_t id = number(command.substr(5));
+    const bool known = Unlock(id, "console, as the game");
+    if (known) net::achievement_sync::Announce(id);
+    return known;
+  }
   // "test card|long|message": the Tools menu's test buttons.
   if (command == "test card") return ShowTestCard(false), true;
   if (command == "test long") return ShowTestCard(true), true;
@@ -1310,6 +1319,9 @@ extern "C" REX_FUNC(sub_82292938) {
     return;
   }
   achievements::Unlock(id, "the game");
+  // Online (net/achievement_sync.h): the moment is shared, even when this
+  // player had it already: whoever hasn't earns it on their own PC.
+  net::achievement_sync::Announce(id);
 }
 
 // The bar's by-key text setter (sub_82371C58: a text's string from the

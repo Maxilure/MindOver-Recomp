@@ -4,6 +4,7 @@
 #include "movie_skip.h"
 
 #include <atomic>
+#include <cstring>
 #include <chrono>
 #include <string>
 
@@ -14,6 +15,7 @@
 #include <rex/ppc/func.h>
 
 #include "../guest_memory.h"
+#include "../net/cutscene_sync.h"
 #include "../net/session_sync.h"
 #include "../net/state_sync.h"
 
@@ -173,4 +175,31 @@ extern "C" REX_FUNC(sub_82187EF0) {
   }
   g_hidden_seen.store(shown ? 0 : Clock::now().time_since_epoch().count(), std::memory_order_relaxed);
   if (shown) g_shown_seen.store(Now(), std::memory_order_relaxed);
+  // Online skip vote open: the prompt's time left (+52, seconds; the game
+  // hides it at 0) stays up (net/cutscene_sync.h VoteOpen).
+  if (shown && net::cutscene_sync::VoteOpen(false) && guest_memory::Readable(behaviour + 52, 4)) {
+    uint8_t* t = GuestPtr(base, behaviour + 52);
+    uint32_t bits = uint32_t(t[0]) << 24 | uint32_t(t[1]) << 16 | uint32_t(t[2]) << 8 | t[3];
+    float left;
+    std::memcpy(&left, &bits, 4);
+    if (!(left >= 1.0f)) {
+      const float keep = 1.0f;
+      std::memcpy(&bits, &keep, 4);
+      for (int i = 0; i < 4; ++i) t[i] = uint8_t(bits >> (24 - 8 * i));
+    }
+  }
+}
+
+// The movie's two input questions (sub_82274BE8: r3 the input list, r4 the
+// map (2 = MOVIE), r5 the event): online they are the skip VOTE
+// (net/cutscene_sync.h), the game's own answer being this player's press.
+extern "C" REX_FUNC(__imp__sub_82274BE8);
+extern "C" REX_FUNC(sub_82274BE8) {
+  const uint32_t lr = uint32_t(ctx.lr), event = ctx.r5.u32;
+  if (!net::cutscene_sync::Asks(lr, event)) {
+    __imp__sub_82274BE8(ctx, base);
+    return;
+  }
+  __imp__sub_82274BE8(ctx, base);
+  ctx.r3.u64 = net::cutscene_sync::Answer(ctx, base, lr, event, (ctx.r3.u32 & 0xFF) != 0) ? 1 : 0;
 }

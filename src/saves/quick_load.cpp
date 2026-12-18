@@ -200,6 +200,11 @@ void LoadFromMainMenu(int number) {
 
 bool Pending() { return g_from_menu.load() != 0; }
 
+void ForgetMainMenuLoad(const char* why) {
+  const int number = g_from_menu.exchange(0);
+  if (number) REXLOG_INFO("Quick load: save {}'s main-menu request dropped ({})", number, why);
+}
+
 int LoadingNumber() { return g_step == Step::kToList ? g_number : 0; }
 
 int32_t MainMenuExit() {
@@ -317,6 +322,8 @@ extern "C" REX_FUNC(sub_8211B5A8) {
 extern "C" REX_FUNC(sub_8211CE30) {
   using namespace quick_load;
   __imp__sub_8211CE30(ctx, base);
+  // A save just loaded: a main-menu request still waiting is stale.
+  ForgetMainMenuLoad("a save finished loading");
   if (g_step == Step::kLoading) {
     g_step = Step::kOff;
     REXLOG_INFO("Quick load: {:.1f} s: save loaded, starting the level", Seconds());

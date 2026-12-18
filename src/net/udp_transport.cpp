@@ -49,7 +49,34 @@ using SocketHandle = int;
 constexpr SocketHandle kInvalidSocket = -1;
 #endif
 
+#include <random>
+
+#include <rex/cvar.h>
 #include <rex/logging.h>
+
+// =============================================================================
+// A BAD NETWORK, ON PURPOSE (2026-12-18: lag, loss and jitter tested on one
+// PC, without a second machine). Every
+// datagram this PC sends (snapshots, reliable messages, their resends, ACKs:
+// RawSend below is the only way out) can be dropped, held back, shaken in
+// order and doubled, and the line can freeze for a moment. The rest of the
+// code never knows: the reliable layer resends, the snapshots interpolate.
+// Each PC shapes only what IT sends, so the same numbers on every copy = the
+// same bad line both ways (a round trip = 2 x lag). Changeable while playing
+// (console `flag debug_net_lag_ms 150`). All 0 = off, nothing queued.
+// =============================================================================
+REXCVAR_DEFINE_INT32(debug_net_lag_ms, 0, "CrashMoM",
+                     "Network test: hold back every packet this PC sends by this many ms (one way)");
+REXCVAR_DEFINE_INT32(debug_net_jitter_ms, 0, "CrashMoM",
+                     "Network test: add 0..N ms more to each packet at random (packets then arrive out of order)");
+REXCVAR_DEFINE_INT32(debug_net_loss_pct, 0, "CrashMoM",
+                     "Network test: drop this many packets in 100 that this PC sends");
+REXCVAR_DEFINE_INT32(debug_net_dup_pct, 0, "CrashMoM",
+                     "Network test: send this many packets in 100 twice");
+REXCVAR_DEFINE_INT32(debug_net_spike_every_s, 0, "CrashMoM",
+                     "Network test: about every N s the line freezes (everything sent meanwhile waits), 0 = never");
+REXCVAR_DEFINE_INT32(debug_net_spike_ms, 600, "CrashMoM",
+                     "Network test: how long each freeze of debug_net_spike_every_s lasts");
 
 namespace net {
 namespace {
@@ -254,6 +281,7 @@ class UdpTransport final : public ITransport {
 
   void Poll(const EventCallback& cb) override {
     if (sock_ == kInvalidSocket) return;
+    FlushShaped();
     const auto now = Clock::now();
 
     std::array<uint8_t, kMaxDatagram> buf{};
@@ -401,10 +429,73 @@ class UdpTransport final : public ITransport {
   }
 
   bool RawSend(const sockaddr_in& to, const uint8_t* data, size_t size) {
+    const int lag = std::max(0, int(REXCVAR_GET(debug_net_lag_ms)));
+    const int jitter = std::max(0, int(REXCVAR_GET(debug_net_jitter_ms)));
+    const int loss = std::clamp(int(REXCVAR_GET(debug_net_loss_pct)), 0, 100);
+    const int dup = std::clamp(int(REXCVAR_GET(debug_net_dup_pct)), 0, 100);
+    const int spike_every = std::max(0, int(REXCVAR_GET(debug_net_spike_every_s)));
+    if (!lag && !jitter && !loss && !dup && !spike_every && shaped_.empty()) return WireSend(to, data, size);
+    const auto now = Clock::now();
+    std::uniform_int_distribution<int> pct(0, 99);
+    if (loss && pct(rng_) < loss) {
+      ++shaped_dropped_;
+      return true;  // "sent": the line lost it
+    }
+    // A freeze: from its start, everything waits until it ends.
+    if (spike_every && next_spike_ == Clock::time_point{}) {
+      next_spike_ = now + std::chrono::seconds(spike_every);  // the first one not at once
+    }
+    if (spike_every && now >= next_spike_) {
+      spike_until_ = now + std::chrono::milliseconds(std::max(0, int(REXCVAR_GET(debug_net_spike_ms))));
+      std::uniform_int_distribution<int> gap(spike_every * 500, spike_every * 1500);
+      next_spike_ = now + std::chrono::milliseconds(gap(rng_));
+    }
+    for (int copy = 0; copy < ((dup && pct(rng_) < dup) ? 2 : 1); ++copy) {
+      Shaped out;
+      out.to = to;
+      out.bytes.assign(data, data + size);
+      int ms = lag;
+      if (jitter) ms += std::uniform_int_distribution<int>(0, jitter)(rng_);
+      out.due = std::max(now + std::chrono::milliseconds(ms), spike_until_);
+      shaped_.push_back(std::move(out));
+    }
+    FlushShaped();
+    return true;
+  }
+
+  // Shaped packets whose time has come go out (called on every send and Poll).
+  void FlushShaped() {
+    if (shaped_.empty()) return;
+    const auto now = Clock::now();
+    for (auto it = shaped_.begin(); it != shaped_.end();) {
+      if (it->due <= now) {
+        WireSend(it->to, it->bytes.data(), it->bytes.size());
+        it = shaped_.erase(it);
+      } else {
+        ++it;
+      }
+    }
+    if (now - shaped_told_ > std::chrono::seconds(30) && shaped_dropped_) {
+      shaped_told_ = now;
+      REXLOG_INFO("Network test: {} packets dropped on purpose so far, {} waiting", shaped_dropped_, shaped_.size());
+    }
+  }
+
+  bool WireSend(const sockaddr_in& to, const uint8_t* data, size_t size) {
     const auto sent = sendto(sock_, reinterpret_cast<const char*>(data), int(size), 0,
                              reinterpret_cast<const sockaddr*>(&to), sizeof(to));
     return sent == static_cast<decltype(sent)>(size);
   }
+
+  struct Shaped {
+    sockaddr_in to{};
+    std::vector<uint8_t> bytes;
+    Clock::time_point due;
+  };
+  std::deque<Shaped> shaped_;
+  std::mt19937 rng_{12345};
+  Clock::time_point next_spike_{}, spike_until_{}, shaped_told_{};
+  uint64_t shaped_dropped_ = 0;
 
   void SendControl(const Peer& peer, uint8_t flags) {
     std::array<uint8_t, kHeaderSize> hdr{};

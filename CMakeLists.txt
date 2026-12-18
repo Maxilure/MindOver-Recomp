@@ -138,6 +138,8 @@ set(CRASHMOM_SOURCES
     src/net/action_sync.cpp   # online players by actions (fight-tree states), not buttons
     src/net/aim_sync.cpp      # online mask aiming: the owner's world aim segment
     src/net/mask_sync.cpp     # online masks: the owner announces mask / on foot, copies follow
+    src/net/cutscene_sync.cpp # online: a cutscene / movie skips once every player voted (cutscene_sync.h)
+    src/net/achievement_sync.cpp # online: an earned achievement is shared, each record stays local (achievement_sync.h)
     src/net/titan_sync.cpp    # online titans: the owner announces ridden + pocketed, copies follow
     src/net/world_sync.cpp      # online co-op: host-authoritative enemies, titans & combat (Phase 2)
     src/net/wave_sync.cpp        # native objective enemy spawn outcomes

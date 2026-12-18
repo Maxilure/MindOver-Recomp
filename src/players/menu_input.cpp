@@ -60,6 +60,7 @@
 // =============================================================================
 #include "../gameplay/reduce_motion.h"  // Reduce Motion: the level-up screen's character
 #include "more_players.h"
+#include "../net/cutscene_sync.h"
 #include "../net/session_sync.h"
 #include "../net/state_sync.h"
 #include "outfit_picker.h"
@@ -294,6 +295,16 @@ bool MenuOnScreen() {
   // a Crash <-> Coco pick respawns the players with the picker still open,
   // and the respawn clears +8594 0x80 (players/outfit_picker.h IsOpen).
   if (outfit_picker::IsOpen()) return true;
+  // ONLINE (2026-12-18, keyboard guest test): the online pause doesn't stop the
+  // world, so the game never sets +8594 0x80 for it. The keyboard then kept
+  // its PLAY jobs in a guest's pause: Down moved (arrows are both) but Enter /
+  // a mouse click (menu-only A) did nothing. Same rule as the session's own
+  // "my menu is open" (net/session_sync.cpp IsLocalMenuOpen): any front-end
+  // state but play 489 / 486, a level movie 492 or a 3D cutscene 517-729.
+  if (net::Active()) {
+    const int32_t s = fight_tree::CurrentFrontEnd().state;
+    if (s > 0 && s != 489 && s != 486 && s != 492 && !(s >= 517 && s <= 729)) return true;
+  }
   return (*Guest(fe + kFrontEndFlags2) & (kMenuOnScreen | kInMainMenus)) != 0 ||
          (*Guest(fe + kConfirmBox) & kConfirmShowing) != 0 || g_upgrade_screen.load();
 }
@@ -349,8 +360,12 @@ extern "C" REX_FUNC(sub_822652B0) {
   const uint32_t fe = ctx.r3.u32, button = ctx.r4.u32, lr = uint32_t(ctx.lr);
   // Online: another PC skipped (or finished) the cutscene we're in; ours skips
   // through its own prompt (net/session_sync.h AnswerRemoteSceneSkip).
-  if (net::session_sync::AnswerRemoteSceneSkip(lr, button)) {
-    ctx.r3.u64 = 1;
+  // The cutscene's two questions online = the skip VOTE (net/cutscene_sync.h):
+  // the game's own answer (this PC's buttons: other PCs' are muted in
+  // cutscenes) is this player's vote; the skip waits for everyone.
+  if (net::cutscene_sync::Asks(lr, button)) {
+    __imp__sub_822652B0(ctx, base);
+    ctx.r3.u64 = net::cutscene_sync::Answer(ctx, base, lr, button, (ctx.r3.u32 & 0xFF) != 0) ? 1 : 0;
     return;
   }
   if (more_players::InPlay()) KeepOwnerInGame(ctx, base, fe);

@@ -24,6 +24,7 @@
 //   0x8259B11C     u32[4] ECoOpPlayerState (0=out, 1=mask, 2=on foot/titan, 3=entering)
 // =============================================================================
 #include <map>
+#include "cutscene_sync.h"
 #include "session_sync.h"
 #include "enemy_input.h"
 
@@ -1330,6 +1331,7 @@ void TickFrame(PPCContext& ctx, uint8_t* base) {
   net::ApplyRemoteCombos(ctx, base);  // ... and their combo meters
   net::mask_sync::Tick(ctx, base);    // masks: announce ours, copies follow theirs
   net::titan_sync::Tick(ctx, base);   // titans: announce ours, copies follow theirs
+  net::cutscene_sync::Tick(ctx, base);  // skip votes: a scene that ended clears them
   const auto now = Clock::now();
   const uint32_t uber = ReadU32(base, kUberGlobal);
   if (!uber) return;

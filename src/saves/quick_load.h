@@ -63,6 +63,12 @@ int32_t OnReadingCard(int32_t exit);
 // waits for the main menu. Pending() = asked and not yet at ReadingCard.
 void LoadFromMainMenu(int number);
 bool Pending();
+// Drops a request still waiting for the main menu (2026-12-18). A level that
+// finished loading any other way makes it stale, and so does an online session
+// that closes: a guest started with --load_save got the host's save while
+// already on its way in, and the leftover request loaded that copy ALONE the
+// next time its main menu came up (after being kicked).
+void ForgetMainMenuLoad(const char* why);
 // The save a quick load is on its way to (between "Load Game" and the pick at
 // ReadingCard), 0 = none: the save list lets a hidden save be scanned for it.
 int LoadingNumber();

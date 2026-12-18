@@ -282,6 +282,12 @@ struct Screen {
   // mode (main menu, in a session). lobby_asking = the guest slot whose
   // "Kick <name>?" is in the game's Yes / No box (-1 = none).
   bool lobby = false;
+  // THE PLAYERS SCREEN IN AN ONLINE GAME (2026-12-18, 4-PC menu test: it
+  // showed this PC's controller manager, "Press any button to join" on every
+  // card; a press there could move this PC's pads between players in the
+  // middle of a session). Now the lobby's session view, as an in-game list:
+  // who plays, their state and ping; the host's Kick; rules to read, B = back.
+  bool lobby_in_game = false;
   int lobby_asking = -1;
   std::vector<uint32_t> ply_hidden;  // the game's prompts / title hidden while the screen is up
   std::string ply_drawn;
@@ -1991,7 +1997,7 @@ void UpdatePlayers(PPCContext& ctx, uint8_t* base, uint32_t fe, int owner) {
 // chosen before hosting / joining: online_menu.h). The Options panel, the
 // Players cards and their hinge stay hidden meanwhile.
 // =============================================================================
-enum { kLobbyStart = 100, kLobbyReady, kLobbyKick, kLobbyLeave, kLobbyRule };
+enum { kLobbyStart = 100, kLobbyReady, kLobbyKick, kLobbyLeave, kLobbyRule, kLobbyBack };
 // The game's Yes / No box (defined below with the rows' questions).
 void Ask(Env& env, int row_index, const std::u16string& question);
 int Answer(uint8_t* base);
@@ -2054,6 +2060,17 @@ void HideOptionsPanel(PPCContext& ctx, uint8_t* base) {
 
 std::vector<PlyPrompt> LobbyPrompts(const std::array<net::lobby::Player, 4>& players) {
   std::vector<PlyPrompt> out;
+  if (g.lobby_in_game) {
+    // In a game: the host may remove a player; the rules are only shown.
+    if (net::IsHost() && g.lob_sel > 0 && g.lob_sel < 4 && players[size_t(g.lob_sel)].here) {
+      out.push_back({kGlyphY, tr(u"Kick"), kLobbyKick});
+    }
+    // TR: The in-game Players screen online: B goes back to the pause menu.
+    // (Its own action, 2026-12-18: -1 drew it dimmed like a prompt that can't
+    // be used, and a click on it did nothing. B itself stays the game's back.)
+    out.push_back({kGlyphB, tr(u"Back"), kLobbyBack});
+    return out;
+  }
   if (net::IsHost()) {
     if (LobbyOnRule(g.lob_sel)) {
       // TR: The online lobby's prompt: the host switches the selected rule on / off.
@@ -2166,6 +2183,11 @@ void RefreshLobby(Env& env) {
   for (const net::lobby::Player& p : players) {
     drawn += fmt::format("{}:{}:{}:{}:{};", p.here, p.ready, p.ping_ms, p.name, p.in_game);
   }
+  if (g.lobby_in_game) {
+    for (int k = 0; k < 4; ++k) {
+      drawn += fmt::format("s{}{}", Read32(base, 0x8259B11Cu + 4u * uint32_t(k)), net::IsPlayerInMenu(k, base) ? 'm' : '-');
+    }
+  }
   for (int i = 0; i < net::lobby::kRuleCount; ++i) drawn += net::lobby::RuleValue(i) ? '1' : '0';
   if (drawn == g.ply_drawn) return;
   g.ply_drawn = drawn;
@@ -2174,10 +2196,15 @@ void RefreshLobby(Env& env) {
   ShowLobbyElements(base, true);
   g_wheel_list = true;
   // The top lines: the game, and the port (host) / whose game (guest).
-  scrooby::SetText(ctx, base, g.lob_game, game);
+  scrooby::SetText(ctx, base, g.lob_game, g.lobby_in_game ? std::u16string() : game);
   scrooby::SetScale(ctx, base, g.lob_game, kLobGameScale);
   std::u16string line;
-  if (net::IsHost()) {
+  if (g.lobby_in_game) {
+    // TR: The in-game Players screen online, under the game's name, on the host's screen.
+    line = net::IsHost() ? tr(u"You are hosting this game")
+                         // (the host's name: "{0}'s game", the lobby's own line)
+                         : trf(tr(u"{0}'s game"), {net::online_menu::NameForCard(players[0].name)});
+  } else if (net::IsHost()) {
     // TR: The online lobby, under the game's name: the port others join on. {0} = port number.
     line = trf(tr(u"Hosting on port {0}"), {Utf16(std::to_string(REXCVAR_GET(online_port)))});
   } else if (net::LocalSlot() < 0) {
@@ -2235,7 +2262,9 @@ void RefreshLobby(Env& env) {
     scrooby::SetScale(ctx, base, row.num, kLobNumScale);
     scrooby::SetAlpha(ctx, base, row.num, p.here ? 0xFF : 0x99);
     // TR: The online lobby: an empty player row.
-    const std::u16string name = p.here ? net::online_menu::NameForCard(p.name) : tr(u"Waiting for a player...");
+    // TR: The in-game Players screen online: a player row nobody uses.
+    const std::u16string name = p.here ? net::online_menu::NameForCard(p.name)
+                                : g.lobby_in_game ? tr(u"Empty") : tr(u"Waiting for a player...");
     scrooby::SetText(ctx, base, row.name, name);
     scrooby::SetColour(ctx, base, row.name, p.here ? kPlyYellow : kPlyCyan);
     {
@@ -2251,6 +2280,11 @@ void RefreshLobby(Env& env) {
     if (p.here) {
       // TR: The online lobby: this PC's own row.
       if (k == me) sub = tr(u"You");
+      if (g.lobby_in_game && k == 0) {
+        if (!sub.empty()) sub += u" - ";
+        // TR: The in-game Players screen online: the host's row, under the name.
+        sub += tr(u"Host");
+      }
       if (k != 0 && p.ping_ms > 0) {
         if (!sub.empty()) sub += u" - ";
         sub += trf(tr(u"{0} ms"), {Utf16(std::to_string(p.ping_ms))});
@@ -2261,7 +2295,19 @@ void RefreshLobby(Env& env) {
     scrooby::SetVisible(base, row.sub, !sub.empty());
     std::u16string tag;
     uint32_t colour = kPlyGreen;
-    if (p.here) {
+    if (p.here && g.lobby_in_game) {
+      // What the player is doing in the game right now (co-op state table
+      // 0x8259B11C: 2 playing, 1 / 3 a mask, 0 out; a menu on their PC).
+      const uint32_t state = Read32(base, 0x8259B11Cu + 4u * uint32_t(k));
+      // TR: The in-game Players screen online: a player row's tag (capitals).
+      if (state == 0) tag = tr(u"OUT"), colour = kLobGrey;
+      // TR: The in-game Players screen online: the player has a menu open (capitals).
+      else if (net::IsPlayerInMenu(k, base)) tag = tr(u"IN A MENU"), colour = kLobGrey;
+      // TR: The in-game Players screen online: the player rides a partner as a mask (capitals).
+      else if (state == 1 || state == 3) tag = tr(u"MASK"), colour = 0xFF3BA7FF;
+      // TR: The in-game Players screen online: the player is playing (capitals).
+      else tag = tr(u"PLAYING"), colour = kPlyGreen;
+    } else if (p.here) {
       // TR: The online lobby: the host's row tag (capitals).
       // TR: The online lobby: a player who is playing a level right now (capitals).
       if (p.in_game) tag = tr(u"IN GAME"), colour = 0xFF3BA7FF;
@@ -2360,6 +2406,9 @@ void LobbyAct(Env& env, int action) {
     case kLobbyLeave:
       net::online_menu::LobbyLeave();
       break;
+    case kLobbyBack:  // a click on the in-game "Back": the game's own back (to the pause menu)
+      if (auto* driver = kbm::KeyboardMouseDriver::Get()) driver->Pulse(kPadB);
+      break;
     default:
       break;
   }
@@ -2387,14 +2436,14 @@ void UpdateLobby(PPCContext& ctx, uint8_t* base, uint32_t fe, int owner) {
   }
   // The game starting, the session gone: the lobby slides out (back to the
   // main menu, which goes on: online_menu.h).
-  if (net::online_menu::LobbyClosing()) {
+  if (!g.lobby_in_game && net::online_menu::LobbyClosing()) {
     // Preserve the outgoing page during the slide. Refreshing after Leave
     // would draw four empty rows and the guest controls over the old lobby.
     HideOnlinePrompts(base);
     if (g_players_take_input) CloseMainMenuOptions(ctx, base);
     return;
   }
-  if (net::online_menu::Connecting() || !net::online_menu::JoinError().empty()) {
+  if (!g.lobby_in_game && (net::online_menu::Connecting() || !net::online_menu::JoinError().empty())) {
     UpdateConnectionCard(env, owner);
     return;
   }
@@ -2478,7 +2527,10 @@ void UpdateLobby(PPCContext& ctx, uint8_t* base, uint32_t fe, int owner) {
     return false;
   };
   int action = clicked;
-  if (pressed & kPadA) action = !net::IsHost() ? kLobbyReady : LobbyOnRule(g.lob_sel) ? kLobbyRule : kLobbyStart;
+  if (g.lobby_in_game) {
+    if (action == kLobbyRule) action = -1;  // read-only in a game
+    if (pressed & kPadY) action = kLobbyKick;
+  } else if (pressed & kPadA) action = !net::IsHost() ? kLobbyReady : LobbyOnRule(g.lob_sel) ? kLobbyRule : kLobbyStart;
   else if (pressed & kPadY) action = kLobbyKick;
   else if (pressed & kPadB) action = kLobbyLeave;
   if (action >= 0 && offered(action)) {
@@ -2488,7 +2540,9 @@ void UpdateLobby(PPCContext& ctx, uint8_t* base, uint32_t fe, int owner) {
       return;
     }
   }
-  g_players_take_b = true;  // B is the lobby's (Leave), not the screen's own back
+  // B is the lobby's (Leave), not the screen's own back; in a game it IS
+  // the screen's own back (to the pause menu).
+  g_players_take_b = !g.lobby_in_game;
   RefreshLobby(env);
 }
 
@@ -2966,7 +3020,8 @@ extern "C" REX_FUNC(sub_820D2828) {
   // THE PLAYERS SCREEN (players/players_setup.h): the third mode, when the
   // main / pause menu's "Players" asked (and the page has its cards).
   g.players = players_setup::TakeOpenNext() && !g.achievements;
-  g.lobby = g.players && main_menu && net::online_menu::LobbyOpen();
+  g.lobby_in_game = g.players && !main_menu && net::Active();
+  g.lobby = (g.players && main_menu && net::online_menu::LobbyOpen()) || g.lobby_in_game;
   g.lobby_asking = -1;
   g.lob_sel = 0;
   g.ply_drawn.clear();
@@ -3031,6 +3086,17 @@ extern "C" REX_FUNC(sub_820D2828) {
     scrooby::Call(__imp__sub_82371CE0, ctx, base, g.title, scrooby::GuestAscii("GameStart_MainMenu_Options"));
   }
   if (OtherMode()) CentreForList(ctx, base);
+  // IN A GAME (2026-12-18): the pause page is drawn at full size, so the top
+  // line ("You are hosting this game" / "<host>'s game") sat at the screen's
+  // top edge under the cogs. It takes the game name's slot instead (the save's
+  // name stays the lobby's; RefreshLobby leaves it empty in a game). Put back
+  // at Exit with the list's moves (PutBackAfterList).
+  if (g.lobby_in_game && g.lob_line) {
+    Remember(base, g.lob_line);
+    WriteF(base, g.lob_line + kElementY,
+           ReadF(base, g.lob_line + kElementY) +
+               float(options_page::kLobGameY - options_page::kLobLineY) * ReadF(base, kUnitToPosition));
+  }
   // The list hides the Options screen's own furniture: back for Options.
   if (!OtherMode()) ShowOptionsFurniture(ctx, base, true);
   if (g.players) {

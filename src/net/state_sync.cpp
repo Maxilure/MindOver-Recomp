@@ -36,6 +36,8 @@
 #include <rex/system/xmemory.h>
 
 #include "../cheats/cheats.h"     // PlayerHealth / SetPlayerHealthFromNetwork
+#include "cutscene_sync.h"
+#include "achievement_sync.h"
 #include "../data/fight_tree.h"  // CurrentFrontEnd: GameRunning vs a real level load
 #include "../guest_memory.h"
 #include "../input/players.h"
@@ -894,6 +896,30 @@ void HandlePacketLocked(const PeerEvent& ev, Clock::time_point now) {
       break;
     }
 
+    case cutscene_sync::kMsgSkipVote: {  // a player's skip vote (cutscene_sync.h)
+      if (ev.size < cutscene_sync::kVoteSize) break;
+      const uint8_t slot = ev.data[1];
+      if (slot >= kMaxPlayers || int(slot) == g_net.local_slot) break;
+      if (g_net.is_host) {
+        if (slot == 0 || !g_net.slots[slot].connected || g_net.slots[slot].peer != ev.peer) break;
+        g_net.transport->Broadcast(ev.data, ev.size, /*reliable=*/true, /*exclude=*/ev.peer);
+      }
+      cutscene_sync::OnReceive(ev.data, ev.size);
+      break;
+    }
+
+    case achievement_sync::kMsgAchievement: {  // a player's PC earned one (achievement_sync.h)
+      if (ev.size < achievement_sync::kSize) break;
+      const uint8_t slot = ev.data[1];
+      if (slot >= kMaxPlayers || int(slot) == g_net.local_slot) break;
+      if (g_net.is_host) {
+        if (slot == 0 || !g_net.slots[slot].connected || g_net.slots[slot].peer != ev.peer) break;
+        g_net.transport->Broadcast(ev.data, ev.size, /*reliable=*/true, /*exclude=*/ev.peer);
+      }
+      achievement_sync::OnReceive(ev.data, ev.size);
+      break;
+    }
+
     case titan_sync::kMsgTitan: {  // an owner's titans: ridden + pocketed (titan_sync.h)
       if (ev.size < titan_sync::kTitanSize) break;
       const uint8_t slot = ev.data[1];
@@ -1299,7 +1325,12 @@ void TickNetworkLocked(uint8_t* base) {
   // (Kicked while in = refused too, any time.) The main menu says it
   // (online_menu.h: TakeLastRefusal).
   if (!g_net.is_host && g_net.host_end.load() == int(HostLink::kRefused) &&
-      (g_net.local_slot < 0 || g_net.refused_reason == RefuseText(kRefuseKicked, ""))) {
+      (g_net.local_slot < 0 ||
+       // KICKED IN A LEVEL (2026-12-18): not here; the level quits the game's
+       // own way first (lost_controller TickNetworkBox -> leave_session), the
+       // session closes once it is gone. Closing now left a solo level with a
+       // "Player 2's controller disconnected" box (4-PC test).
+       (g_net.refused_reason == RefuseText(kRefuseKicked, "") && !more_players::InPlay()))) {
     g_net.last_refusal = g_net.refused_reason;
     REXLOG_INFO("Online: refused ({}): leaving", ToUtf8(g_net.refused_reason));
     Leave();
@@ -1583,6 +1614,15 @@ uint32_t ConnectedMask() {
              : 0;
 }
 
+bool SilentFor(int p, int ms) {
+  if (p < 0 || p >= kMaxPlayers) return true;
+  std::lock_guard lock(g_net.mutex);
+  if (!g_net.active || p == g_net.local_slot) return false;
+  const RemoteSlot& rs = g_net.slots[size_t(p)];
+  if (!rs.connected || rs.history.empty()) return true;
+  return Clock::now() - rs.history.back().recv_time > std::chrono::milliseconds(ms);
+}
+
 bool HasVirtualController(uint32_t user) {
   if (user >= kMaxPlayers) return false;
   std::lock_guard lock(g_net.mutex);
@@ -1714,6 +1754,13 @@ void FilterControllerState(uint32_t user, uint8_t* gamepad_be12, uint32_t& xinpu
       *GuestPtr(base, 0x825B0008u + 36u + user) = 1;
     }
     std::memcpy(gamepad_be12, latest.gamepad, 12);
+    // In a cutscene or a level's movie their buttons stay theirs: their skip
+    // is a VOTE from their own PC (cutscene_sync.h), and their copy isn't
+    // driven there. Else their A was this PC's "A pressed" on the prompt.
+    if (cutscene_sync::InCutsceneOrMovie()) {
+      std::memset(gamepad_be12, 0, 12);
+      return;
+    }
     // Align remote left-stick direction to THIS PC's independent camera so
     // Crash and ridden titans accelerate straight along their real world
     // velocity at full stick magnitude (full run animation instead of fighting

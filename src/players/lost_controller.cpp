@@ -837,6 +837,19 @@ bool TickNetworkBox(PPCContext& ctx, uint8_t* base, uint32_t fe) {
   const net::HostLink link = net::GetHostLink(&seconds);
   const bool bad = link == net::HostLink::kSilent || link == net::HostLink::kGone ||
                    link == net::HostLink::kEnded || link == net::HostLink::kRefused;
+  // GONE FOR GOOD (2026-12-18: out automatically, as a
+  // quit): the host quit, removed us, or stayed silent past 15 s -> back the
+  // game's own way, no box to press through. Only a short silence (kSilent)
+  // keeps the "Waiting for the host... 12" box: the host may come back.
+  if (link == net::HostLink::kEnded || link == net::HostLink::kRefused || link == net::HostLink::kGone) {
+    if (g_phase.load() == kNetwork) CloseNetworkBox(ctx, base, fe, "the host is gone for good");
+    if (!net::leave_session::Wanted()) {
+      net::leave_session::Request(link == net::HostLink::kRefused ? "removed from the session"
+                                  : link == net::HostLink::kEnded ? "the host ended the session"
+                                                                  : "the host stopped answering");
+    }
+    return false;
+  }
   if (g_phase.load() == kNetwork) {
     if (!bad) {
       CloseNetworkBox(ctx, base, fe, "the host answers again");

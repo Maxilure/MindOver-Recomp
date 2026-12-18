@@ -64,6 +64,9 @@ int LocalSlot();
 // Did state_sync press START for player p's automatic join in the last 0.3 s?
 // (Such a START must never open the pause screen: background_input.cpp.)
 bool JoinPulsing(int p);
+// Player p's PC (another one) has sent nothing for `ms` (gone, frozen or
+// crashed: the transport itself drops a peer only after 16 s).
+bool SilentFor(int p, int ms);
 
 // Where a REMOTE player's own PC last said their body is (x, y, z); false for
 // this PC's player, a slot not connected, or no snapshot yet. Used by the zone
