@@ -157,6 +157,10 @@ bool ReticleRange(int player, float& x_min, float& x_max, float& y_min, float& y
 // picture (0..1, what the game's canvas and rays use: a side-by-side half
 // shows the middle half of its picture's width, a band the middle half of
 // its height, a quarter all of it). False = the player has no view. Game thread.
+// Player p's view in the MOUSE's units: 0..1 across the game's screen (the
+// picture's middle 16:9 / 4:3 part; below 0 / above 1 at a wide picture's
+// sides), y down. False = no view. Game thread.
+bool ViewOnGameScreen(int player, float& x0, float& y0, float& x1, float& y1);
 bool PointerInView(int player, float px, float py, float& pic_x, float& pic_y, float& screen_x,
                    float& screen_y);
 // THE MOUSE HELD IN A VIEW BY ITS MOVEMENT (2026-12-15, playtest: "at the

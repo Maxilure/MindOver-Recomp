@@ -33,7 +33,7 @@ REXCVAR_DEFINE_INT32(mouse_reticle, 2, "CrashMoM",
     .range(0, 2);
 
 extern "C" REX_FUNC(__imp__sub_82255160);  // CReticleController: Update (r3 it, f1 dt)
-extern "C" REX_FUNC(__imp__sub_82255360);  // CReticleController: clamp a target (r3 it, r4 &x,y)
+extern "C" REX_FUNC(sub_82255360);  // CReticleController: clamp a target (r3 it, r4 &x,y): OURS, below
 extern "C" REX_FUNC(__imp__sub_822EAA18);  // 2-axis smoother: set (r3 it, r4 &x,y), no easing
 
 namespace mouse_reticle {
@@ -123,8 +123,11 @@ void FollowPointer(PPCContext& ctx, uint8_t* base, uint32_t reticle) {
   // the picture's quarter, so the reticle sat a quarter-screen off and
   // stopped at the clamp). Elsewhere the spot is on the whole screen.
   float pic_x = px, pic_y = py, screen_x = 0, screen_y = 0;
-  split_screen::PointerInView(int(player), px, py, pic_x, pic_y, screen_x, screen_y);
-  const float cx = widescreen::CanvasX(pic_x);
+  // In a view, pic_x is a share of that view's WHOLE picture (wider than the
+  // canvas' 16:9 on a wide window: PictureCanvasX); else px is on the game's
+  // screen (CanvasX; beyond 0..1 at a wide picture's sides).
+  const bool in_view = split_screen::PointerInView(int(player), px, py, pic_x, pic_y, screen_x, screen_y);
+  const float cx = in_view ? widescreen::PictureCanvasX(pic_x) : widescreen::CanvasX(pic_x);
   const float cy = widescreen::CanvasY(pic_y);
   // Guest room for the x, y pair (8 bytes, made once).
   static uint32_t pair = 0;
@@ -132,7 +135,7 @@ void FollowPointer(PPCContext& ctx, uint8_t* base, uint32_t reticle) {
   if (!pair) return;
   WriteFloat(base, pair, cx);
   WriteFloat(base, pair + 4, cy);
-  CallGame(__imp__sub_82255360, ctx, base, reticle, pair);              // the game's clamp
+  CallGame(sub_82255360, ctx, base, reticle, pair);                     // the clamp (ours, the whole picture)
   CallGame(__imp__sub_822EAA18, ctx, base, reticle + kSmoother, pair);  // target = shown = there
   // The reticle IS the pointer now: the system one hides (back ~0.2 s after
   // aiming ends, so menus have it).
@@ -191,4 +194,26 @@ extern "C" REX_FUNC(sub_82255160) {
   const bool on = (*GuestPtr(base, reticle + 48) & 0x80) != 0;
   reticle_idle::NoteReticleUpdate(ctx, base, int32_t(mouse_reticle::Read32(base, reticle + 44)), on,
                                   dx * dx + dy * dy > 0.25f * 0.25f);
+}
+
+// THE GAME'S CLAMP OF A RETICLE SPOT (sub_82255360: r3 the reticle, r4 &x,y;
+// called by its Update and by sub_82255318), REPLACED (2026-12-18, playtest:
+// "the reticle doesn't reach the edges ... make sure nothing is weird with
+// custom resolutions and aspect ratios"). The original keeps x within the
+// canvas' own width (sub_820C4D60: 853 = the 16:9 screen, 640 in the 4:3
+// mode) centred on 320, and y within 0..480. On a picture WIDER than 16:9
+// (Hor+, native/widescreen.h) the world reaches past that at both sides, but
+// the reticle stopped at the old 16:9 edge. Now x may go over the whole
+// picture (widescreen::PictureCanvasX(0..1): the same numbers as the original
+// on a 16:9 or 4:3 picture; taller windows are letterboxed to 16:9, so
+// nothing changes there). The aim ray unprojects the spot through the camera
+// (16:9 lens, Hor+ keeps the middle the same), so past the old edge it still
+// points where the reticle shows. Split screen narrows this further after the
+// Update (split_screen::ReticleRange).
+extern "C" REX_FUNC(sub_82255360) {
+  const uint32_t pair = ctx.r4.u32;
+  const float x_min = widescreen::PictureCanvasX(0.0f), x_max = widescreen::PictureCanvasX(1.0f);
+  const float x = mouse_reticle::ReadFloat(base, pair), y = mouse_reticle::ReadFloat(base, pair + 4);
+    mouse_reticle::WriteFloat(base, pair, std::clamp(x, x_min, x_max));
+  mouse_reticle::WriteFloat(base, pair + 4, std::clamp(y, 0.0f, 480.0f));
 }

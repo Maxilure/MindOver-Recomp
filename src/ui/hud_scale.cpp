@@ -179,6 +179,22 @@ bool CornerMove(int where, float* s_out, float* sx_out, float* dx_out, float* dy
   // 650..680; photo 2026-12-14), a little more than the bars' height.
   if (where == kMessageBarLift) {
     constexpr float kMessageBarLiftPx = 64.0f;
+    // SPLIT SCREEN WITH HALF-HEIGHT VIEWS (2026-12-18, playtest: "cards
+    // should be slightly sized down in split screen wide mode, since it
+    // covers the screen under by a lot"): Top and Bottom, three players,
+    // four players. The bottom view is only half the picture's height, and
+    // the card (584..688 of a 720-high picture) took a third of it. Shrunk
+    // to kSplitCardSize around its own bottom edge's middle (688 / 720 down,
+    // x = 0), so the gap under it stays and it grows no closer to the view's
+    // middle. Side by side (full-height halves): untouched.
+    constexpr float kSplitCardSize = 0.75f, kCardBottomPx = 688.0f;
+    if (split_screen::ViewCount() >= 2 && !(split_screen::ViewCount() == 2 && !split_screen::CurrentLayout().stacked)) {
+      const float hh = ViewHalfHeight();
+      const float anchor_y = hh - kCardBottomPx / 720.0f * 2.0f * hh;  // output space, y up
+      *s_out = kSplitCardSize, *sx_out = kSplitCardSize, *dx_out = 0.0f;
+      *dy_out = anchor_y * (1.0f - kSplitCardSize);
+      return true;
+    }
     if (!widescreen::Original43() || !more_players::FourPlayerLayout() || split_screen::Active()) {
       return false;
     }
