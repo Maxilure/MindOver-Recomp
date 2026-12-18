@@ -274,7 +274,7 @@ void OnFrameEnd(void*) {
   g_keyboard_socket.store(socket);
   {
     float x0 = 0, y0 = 0, x1 = 1, y1 = 1;
-    const bool held = !g_in_menu.load() && split_screen::On() && split_screen::ViewOfPlayer(socket, x0, y0, x1, y1);
+    const bool held = !g_in_menu.load() && split_screen::On() && split_screen::ViewOnGameScreen(socket, x0, y0, x1, y1);
     g_view_x0.store(x0), g_view_y0.store(y0), g_view_x1.store(x1), g_view_y1.store(y1);
     g_view_held.store(held);
   }

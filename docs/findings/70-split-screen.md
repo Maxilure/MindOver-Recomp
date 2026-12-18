@@ -1014,6 +1014,19 @@ the flight with its glow in player 1's view only, nothing in player 2's,
 0 errors. Not tested: player 2 on foot with a camera of their own, 3-4
 players.
 
+**The multiplier's "2x" label (2026-12-18).** A playtest: player 1 picks up a
+mojo multiplier (`c_mojoMultiplier`, flight kind 5); in player 2's view the
+gem was gone but its "2x" label flew about the screen. The label is a quad
+of its own: simple material, 6 vertices, alpha-tested (0.4), textured, in
+camera space like the glow, 0.2-1.5 units from the gem (a 16-photo series
+at 0.25x speed; the recorder's centre of each such quad against the hidden
+gem: the flying label within 1.5, the level's other multiplier labels 20+
+away). The recorder now zeroes its colour too (alpha 0 = dropped by the
+alpha test) in views where the gem is hidden. Checked: in player 2's view
+nothing flies; the "2x" that then shows by player 2's portrait is the HUD's
+own (the multiplier is shared, like the mojo count: without split screen
+both portraits show it after one pickup).
+
 ## 21. The freeze at a level change: the permanent heap was full (2026-12-15)
 
 A playtest: split screen, player 2 far from player 1, a level exit taken;
@@ -1380,6 +1393,113 @@ Checked: split screen, player 2 jacking a knocked-out TK and getting off
 three times: the list stays at 2 records (player 1's titan, player 2), player
 2's camera follows player 2.
 
+## 28. Sounds when the players are far apart (2026-12-18)
+
+**Seen:** with the players far apart in split screen, very little could be
+heard, and what could be heard sat on one side of the headphones.
+
+**Measured.** The game's sound output was recorded (`--debug_audio_dump`) in
+three runs: one player alone at spot A (the start of Wumpa Island), one
+player alone at spot B (about 1,100 units away, reached with the level's
+teleporters in play), and split screen with player 1 at A and player 2 at B.
+A new trace, `debug_split_sound_trace`, logs every placed sound's mix per view
+(distance, volume, left / right, front / back) and every view's listener
+once a second.
+
+* Only a few sounds go through the placed-sound mix of section 11
+  (`sub_8232CFC0`): the level's ambience emitters (a river, a waterfall).
+  Characters, props and enemies play unplaced, faded by distance through the
+  gates of sections 11-12.
+* The listener the game places every frame (`sub_822D6798`) sits on the line
+  from the camera to the FOCUS player: camera + t x (player - camera),
+  t = the float at `*(0x825A74F4) + 0x28` (0.8), facing the camera's way.
+* The per-view listeners were the live listener's OFFSET from the first
+  view's camera, copied onto each view's camera. With player 1 riding as a
+  mask on a far player 2 and player 3 on foot, the game's listener (and the
+  mask's own camera record, which never moves while it rides) stayed where
+  player 1 turned into a mask: the copies put player 2's ears 28 units from
+  player 2 and player 3's 26 units from player 3 (`Split ears` trace). A
+  sound's full volume reaches 20 units by default (+0x3C), so the players'
+  own sounds came out quiet, and from the side where the copied ears hung.
+* Smaller cases: a camera farther from its player than player 1's (a titan,
+  a large area) put the copies 1-2 units off.
+
+**Fix** (`split_screen.cpp`):
+
+* `ViewCameras` reads the camera each view SHOWS (`CameraSourceOf`: a mask's
+  view is its host's), like the world draw.
+* `ViewEars` places every view's listener the game's way, on its own
+  camera-to-player line with the game's t, facing that camera. The mixing
+  (`sub_8232CFC0`) and every distance gate (`ViewListeners`) use it; the
+  first view no longer borrows the live listener either.
+* A placed sound's left / right (+0x5C) is blended over the views by volume
+  squared (no jumps when two views hear it about equally), narrowed to half
+  of the game's width, and in side-by-side views leaned 0.35 toward its view's
+  side. Front / back (+0x60) is blended only: the game's mixer plays a sound
+  with front / back 0 at full on the front AND back speakers, so narrowing it
+  made every placed sound louder (measured, +3 dB).
+
+**Checked** (recorded output, stereo fold):
+
+| | idle | punches |
+|---|---|---|
+| alone at B | 763 / 774 | 970 / 991 |
+| split, player 2 at B, before | 690 / 728 | 851 / 898 |
+| split, player 2 at B, after | 777 / 794 | 972 / 990 |
+
+Player 1 as a mask on a far player 2, player 3 at the start: every view's
+listener 2.4-2.7 units from its player; player 2's punches far away and player
+3's at the start both clearly heard, left and right within 0.1 dB. Split
+screen turned off and on again while far apart, and a level change in split
+screen: sound goes on, nothing logged as an error. With split screen OFF the
+original's rule is back: a player far from the focus player is not heard.
+
+**Titans** (same day, `titan.sh` / `titan2.sh`): a player jacking a knocked-out
+Ratcicle, punching with it next to the other player and 1,100 units away,
+pocketing it, punching on foot, taking it out, jumping and pocketing in the
+air, taking it out, walking, getting off, turning into a mask and back; and
+player 1 on a titan (save 10) pocketing, taking out, jump-pocketing. Every
+view's listener stayed 2.2-3.0 units from its player (the titan's body while
+riding, the Crash's on foot, the host's as a mask), left and right within
+0.5 dB in every step, no error. One thing found: right after a jump far away
+the player's camera was still 135 units behind (flying over) and their ears
+27 units off for that moment; the level's teleporters and respawns do the
+same. The ears are now held within 4 units of their player along the same
+line (`kMaxEarsFromPlayer`; checked: 107 and 20.6-unit camera gaps -> 4).
+
+## 29. The reticle over the whole view (2026-12-18)
+
+**Seen:** the reticle stopped short of some edges, in split screen too.
+
+**Why:** two limits from the 16:9 screen's middle 4:3. `ReticleRange` also
+held the reticle within the canvas' own 0..640, so a view showing the full
+width (Top and Bottom, the three-player wide view, the quarters) lost 107
+canvas units on each side. And the game's own clamp (`sub_82255360`, findings
+47) keeps x within the 16:9 screen, so on a wider picture (Hor+) the reticle
+never reached the sides. The views' areas are shares of the WHOLE picture
+while the mouse is read on the 16:9 screen, so on a wide picture the mouse
+area of a view was off too.
+
+**Fix:** `widescreen::PictureCanvasX` / `GameXOfPictureX`; `ReticleRange` over
+the view's whole crop of the picture; `PointerInView` and the Wii cursor in the
+mouse's units (`split_screen::ViewOnGameScreen`); `sub_82255360` replaced
+(`mouse_reticle.cpp`): x over the whole picture (the original's numbers on a
+16:9 or 4:3 picture).
+
+**Checked** (console: mouse to each edge, reticle spot read, photos; player 1
+a mask): Top and Bottom 16:9, quarter view x -94..734 (was 12..628); 21:9
+picture split x -237..877, alone -249..889; the game's 4:3 mode 12..628. The
+photos show the reticle in the view's corner. Taller windows are letterboxed
+to 16:9 (nothing changes there).
+
+## 30. The message bar's cards smaller in half-height views (2026-12-18)
+
+With Top and Bottom, three or four players, the bottom views are half the
+picture's height and the card (584..688 of a 720-high picture) covered a third
+of one. `hud_scale` `kMessageBarLift` now shrinks the bar's page to 75 % around
+the middle of its bottom edge in those layouts (side by side: unchanged). The
+voodoo doll and the scrolling texts follow the page's matrices (photos).
+
 ## 27. Test kit (private)
 
 `notes/scratch-tools/split-screen/parity/`: `course.py` / `climb.py` /
@@ -1389,3 +1509,9 @@ three times: the list stays at 2 records (player 1's titan, player 2), player
 `cuttest.sh` (the cutscene), `statue.sh` (player 2's travel, player 1's half
 captured every frame; `KEEP=1` keeps the frames), `flicker.py` (a region's
 brightness per frame).
+`notes/scratch-tools/split-screen/sound/` (2026-12-18): `amb.sh <name> soloA|soloB|split`
+(idle, punches, walk at two spots), `mask.sh` (player 1 a mask on a far player 2),
+`trans.sh` (split off / on far apart, a level change; `SAVE=2 NOLEVEL=1 FAR=...`),
+`phase.py <name>` (loudness per phase of the recorded output), `ret.sh` (mouse to
+the edges, reticle spot), `card.sh` (test cards + photos), `rep.sh` + `ana.py`
+(replay a session recording with the output recorded).

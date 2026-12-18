@@ -118,6 +118,10 @@ void Register();
 // how many there are, and one's fur hue (degrees).
 int ColourIndex(int outfit);
 int ColourCount();
+// The HUD portrait texture of a fur colour (kCarbon or 12-17):
+// "MugshotCrash_<colour id>.tga", added to the in-game menus packages by the
+// data patch in outfits.cpp; any other number = the game's "MugshotCrash.tga".
+std::string PortraitName(int fur);
 float ColourHue(int index);
 
 // Player p's outfit as the port sees it (0-10 the game's skins, 11 Carbon, 12-17 colours).

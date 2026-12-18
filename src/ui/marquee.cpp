@@ -2,6 +2,7 @@
 // ui/marquee.cpp -- see marquee.h
 // =============================================================================
 #include "marquee.h"
+#include "../input/prompt_icons.h"
 #include "hud_scale.h"
 
 #include <algorithm>
@@ -73,6 +74,7 @@ struct Text {
   uint32_t label_rest = 0;  // the other letters' colour (0 = leave them)
   std::vector<std::pair<int, float>> label_lines;  // last draw: (line key, label's right edge), top first
   std::map<int, std::vector<std::pair<float, float>>> cur_glyphs;
+  uint32_t letters = 0;  // TintLetters: the letters' colour (0 = not that mode)
 };
 
 std::mutex g_mutex;
@@ -89,6 +91,7 @@ struct Batch {
   uint32_t vertices = 0, stride = 0, count = 0, prim_type = 0;
   int uv = -1, colour = -1;
   float line_y = 0, scale_y = 0;  // UP AND DOWN: the transform's y translation and y scale (VS c7.y, c5.y)
+  bool picture = false;  // TintLetters: a page of button pictures (left alone)
 } g_batch;
 
 float LoadF(const uint8_t* base, uint32_t a) {
@@ -178,6 +181,19 @@ void TintLabels(uint32_t text, const std::vector<uint32_t>& colours, uint32_t re
   t.label_rest = rest;
 }
 
+void TintLetters(uint32_t text, uint32_t colour) {
+  if (!text) return;
+  std::lock_guard lock(g_mutex);
+  if (!colour) {
+    const auto it = g_texts.find(text);
+    if (it != g_texts.end() && it->second.letters) g_texts.erase(it);
+    return;
+  }
+  Text& t = g_texts[text];
+  t.letters = colour;
+  t.last_fit = Clock::now();
+}
+
 double OnePassSeconds(float width, float room) {
   if (!(width > room * kSlack) || room <= 0) return 0;
   return kHoldStart + (width - room) / kSpeed + kHoldEnd;
@@ -188,9 +204,14 @@ void Stop(uint32_t text) {
   g_texts.erase(text);
 }
 
-void OnBeginPrims(uint8_t* base, uint32_t xn_context, uint32_t prim_type) {
+void OnBeginPrims(uint8_t* base, uint32_t xn_context, uint32_t prim_type, uint32_t material) {
   if (!g_active.load(std::memory_order_relaxed)) return;
   g_batch = {};
+  // TintLetters: which page this batch draws (the simple material's
+  // xnTexture, guest.h kSimpleTexture): a page of button pictures stays.
+  if (g_active.load(std::memory_order_relaxed)->letters && material) {
+    g_batch.picture = prompt_icons::IsPicturePage(native::guest::Load32(base, material + native::guest::shader::kSimpleTexture));
+  }
   const uint32_t stream = native::guest::Load32(base, xn_context + native::guest::context::kPrimStream);
   if (!stream) return;
   const uint32_t vertices = native::guest::Load32(base, stream + native::guest::stream::kPosition);
@@ -346,6 +367,15 @@ void OnEndPrims(uint8_t* base) {
   g_batch.open = false;
   const Batch& b = g_batch;
   auto x_at = [&](uint32_t v) { return b.vertices + v * b.stride; };  // x = first float
+  if (t->letters) {
+    if (b.picture || b.colour < 0) return;
+    const uint32_t c = t->letters;
+    for (uint32_t v = 0; v < b.count; ++v) {
+      uint8_t* p = GuestPtr(base, b.vertices + v * b.stride + uint32_t(b.colour));  // ARGB, big-endian: A first
+      p[1] = uint8_t(c >> 16), p[2] = uint8_t(c >> 8), p[3] = uint8_t(c);
+    }
+    return;
+  }
   if (t->labels) {
     OnEndPrimsLabels(base, t, b);
     return;

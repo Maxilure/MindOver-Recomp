@@ -656,6 +656,93 @@ PlayStation style, player 1 on keys): both lines with their own pictures; the
 spot found from its volume; player 2 walking out = their line gone; player 2
 dying and rejoining = the spot still known.
 
+**One owner, kept while the spot is busy (2026-12-17).** With two players in
+a spot, the prompt showed again (its slide and its sound) when the FIRST
+player walked away, though the second one had been in all along. The game
+has ONE announcement display (`CAnnouncementDisplay`, front end +0x48: time
++0x10, text key +0x14, owner +0x18, slide fader +0x1C) and every player in a
+spot gets an objective of their own with a `CActionDisplayAnnouncement`
+(vtable 0x8203F614): its "may I show?" (slot 1, `sub_822947D0`) says no while
+the display shows anything, its show (slot 2, `sub_82294810`) sets time /
+text / owner and plays FE_SFX "back". A player walking out ends their
+objective with a `CActionDisplayAnnouncementKill` (`sub_82294930`), which
+clears the display whoever shows it, and their show event is destroyed
+(`sub_82294728`; its body clears the display if it owns it). The second
+player's event, refused all along, then shows: slide + sound again.
+Fix (`input/prompt_icons.cpp` `KeepSidePrompt`): with 2+ players and the
+prompt's spot known, while anyone is still in it the kill is skipped and an
+owner that stops / is destroyed lets go first (owner 0); the waiting events
+stay refused (nothing new shows, no sound), the leaver's line goes. When the
+spot is empty, a display left without an owner is cleared
+(`sub_8225B928(display, 0)`, `KeepSidePromptTick`). Found by tracing the
+three calls: at the owner's end the display was already empty (the kill).
+A waiting event never gives up: its objective sits in the show step until
+the display is free, and only after showing looks at the volume again (and
+kills the prompt at once if its player left). So the last player's leftover
+event showed the prompt and killed it in the same frame: nothing seen, but
+the enter sound played (the original does the same: player 2 in, player 2
+out first, then player 1 out). An event that waited for the display and
+shows the same text into its now EMPTY spot runs without its sound
+(`QuietSidePromptShow`, the front end's sound player muted around it).
+
+**The prompt's spot** is the volume that turned true right before an event
+SHOWS (`sub_82294810`), not the latest of the frame: at the dig spot the
+prompt's own volume (players 1 and 2's checks) turns true and, later in the
+same frame, a big "any player" volume around it; with that one the prompt
+looked busy or empty at the wrong moments without split screen.
+
+**Players 3-4.** The levels' per-player objectives exist for player 1
+(requirement who +20 = 0) and player 2 (who = 1) only, so players 3-4 got no
+prompt. A who-0 check also counts player 3 in its volume, a who-1 check
+player 4 (`AnswerSpotsForPlayers34`, an answer listener on the trigger
+volume check; switch `coop_spots_for_players_3_4`, default on).
+
+Tested with four players (fake controllers in three styles), split on and
+off, eight orders: 1+2 in, 1 out, 2 out; 3 alone; 4 alone; 1+3 in, 1 out,
+3 out; 2+4 in, 4 out, 2 out; 1+2 in, 2 out, 1 out; 3+4 in, 3 out, 4 out; all
+four in and out. Each: the game shows the prompt once (one sound), leftover
+events show quietly, players 3-4 get their own lines.
+
+**Round 3 (2026-12-18).** Three more from a playtest:
+* A STUCK prompt after a cutscene: a skipped kill left the owner in place,
+  so the "clear when the spot empties" watch took the display for the
+  game's again and stopped; nothing ever cleared it. A skipped kill now
+  takes the owner away too, and only a real show (an event's) ends the
+  watch.
+* The spot: a player's own check (who 0-3) that turned true in the same
+  frame wins over an "any player" volume (the kill came while the player
+  was still in the bigger volume).
+* The spin row ("OR <Spin key / LB>", SPIN ROWS above) was missing from the
+  per-player lines: each line now carries it in its player's key or button
+  (a keyboard player's Spin key, a pad's LB in that pad's look; joined
+  lines "P1: <stick + arrow>  OR <key>", a view of its own = two lines).
+* FADED WORDS in split screen ("OR" dim, its black outline grey / dark
+  blue; the button pictures fine). Two causes: the per-view slide re-applied
+  the page's look (transform + alpha, children's cached colours recomputed)
+  around every view's draw, now only while a view is actually sliding; and
+  the game's own colouring (the font page's palette recoloured per text)
+  came out washed out when drawn in a view. The text is now drawn WHITE in
+  split screen too, every letter tinted the text's colour through its vertex
+  colours (`marquee::TintLetters`: batches of button-picture pages, found by
+  their xnTexture = a prompt page, `prompt_icons::IsPicturePage`, keep their
+  colours). Checked: bright green "OR" with a black outline in both views,
+  keys and PlayStation buttons untouched; without split screen unchanged.
+
+**Split screen: each view slides on its own.** A player stepping into a spot
+whose prompt already shows in a partner's view gets the game's slide and the
+"back" sound in THEIR view; a player stepping out slides out of theirs. The
+slide is the display's own fader run at that view's progress (its speed
++0x14, its x offset curve = fader vtable slot 0, alpha = progress), set on
+the page around each view's draw the way the display's update
+`sub_8225B750` sets it (`sub_82370A58` reset, `sub_82370E98` move,
+`sub_82370888` alpha), the game's look put back after the last view
+(`SideViewLook`). A player there when the prompt itself appears follows the
+game's slide. Tested at the dig spot with a fake second controller, both
+split and not: player 2 in = slides into their view (split) / their line
+appears (not split); player 1 out = slides out of player 1's view, player 2's
+stays, no second sound; player 1 back in = slides into their view; player 2
+out, then player 1 out = gone.
+
 ## 8. Tests
 
 On a copy of the saves, with the debug console: both fonts found and checked

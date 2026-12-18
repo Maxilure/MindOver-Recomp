@@ -132,10 +132,14 @@ extern "C" REX_FUNC(sub_82371270) {
         if (!(views.mask & (1u << p))) continue;
         scrooby::SetText(ctx, base, views.text, views.line[p]);
         ctx = saved;
+        prompt_icons::SideViewLook(ctx, base, views.progress[p]);  // their own slide
+        ctx = saved;
         hud_scale::Scope scale(ctx, base, hud_scale::kAnnouncementView + p);
         __imp__sub_82371270(ctx, base);
         ctx = saved;
       }
+      prompt_icons::SideViewLook(ctx, base, -1.0f);  // the game's look back
+      ctx = saved;
       scrooby::SetText(ctx, base, views.text, views.shown);
       ctx = saved;
       return;

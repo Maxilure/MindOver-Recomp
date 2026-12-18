@@ -69,6 +69,8 @@ constexpr int kStretchWide = 12;
 // on it) LIFTED above players 3-4's bottom corners while they're shown:
 // a 4:3 screen is too narrow for the card between their health bars.
 // Elsewhere: untouched (at 16:9 the corners are farther apart).
+// SPLIT SCREEN with half-height views (Top and Bottom, 3-4 players): the bar
+// shrunk to 75 % around its bottom edge (2026-12-18).
 constexpr int kMessageBarLift = 13;
 constexpr int kNone = -1;
 // SPLIT SCREEN: a whole-screen 2D drawing (a mask's aiming reticle) placed

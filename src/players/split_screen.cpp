@@ -65,6 +65,8 @@ REXCVAR_DEFINE_BOOL(debug_split_zone_trace, false, "CrashMoM", "Split screen res
 REXCVAR_DEFINE_BOOL(split_screen_actor_cameras, false, "CrashMoM",
                     "Split screen: enemies and props update with the camera of the view nearest to them (off = player 1's; "
                     "off by default: measured, it changed player 1's own climb slightly, findings/70 s.24.3)");
+REXCVAR_DEFINE_BOOL(debug_split_sound_trace, false, "CrashMoM",
+                    "Split screen research: log each sound's mix per view (volume, pan) and every view's ears once a second");
 REXCVAR_DEFINE_BOOL(debug_split_buried_trace, false, "CrashMoM",
                     "Debug: log the buried objects' fades (split screen, list +0x7C of every zone) whenever one "
                     "jumps, per view: the hunt for orbs fading out and in at a pickup (2026-12-04)");
@@ -2585,8 +2587,8 @@ extern "C" REX_FUNC(sub_822B4B08) {
 // silent, whoever stood next to it.
 //
 // IN SPLIT SCREEN that function runs once per view: the listener moved to
-// where it would be for that view's camera (the real listener's offset and
-// facing relative to the game camera, carried over to the view's camera), the
+// where it would be for that view (ViewEars below: on that view's camera-to-
+// player line like the game's own, facing that camera's way), the
 // sound's four results reset to their starting values before each run, and
 // the LOUDEST run kept (its pan included: the sound comes from where it is
 // for the player who hears it best). The listener is put back afterwards.
@@ -2599,15 +2601,27 @@ constexpr uint32_t kSoundResults = 0x58, kSoundResultsSize = 16;  // +0x58 volum
 
 // Every view's camera this frame: position, forward, up (9 floats). The
 // first is the first view's = the game camera.
-int ViewCameras(float out[4][9]) {
+int ViewCameras(float out[4][9], int* who = nullptr) {
   int players[4];
   Vec at[4];
   const int count = ViewPlayers(players, at);
   int n = 0;
   for (int v = 0; v < count; ++v) {
-    const CameraOf& c = g_cameras[players[v]];
-    if (!c.valid || c.view_frame + 2 < g_camera_frame) return 0;  // all or nothing: views stay in order
+    // The camera the view SHOWS: a mask's view is its host's (CameraSourceOf,
+    // like the world draw). Until 2026-12-18 the mask's own camera record was
+    // used: never moved while they ride, it stayed where they turned into a
+    // mask, so with the host far away every sound was judged from there.
+    const CameraOf& c = g_cameras[CameraSourceOf(players[v])];
+    if (!c.valid || c.view_frame + 2 < g_camera_frame) {  // all or nothing: views stay in order
+      static uint64_t missed = 0;
+      if (++missed == 1 || missed % 20000 == 0) {
+        REXLOG_INFO("Split screen: sounds heard from player 1's spot only ({} times so far): player {}'s view camera "
+                    "is {} frames old (valid {})", missed, players[v] + 1, g_camera_frame - c.view_frame, c.valid);
+      }
+      return 0;
+    }
     for (int i = 0; i < 9; ++i) out[n][i] = c.view[i];
+    if (who) who[n] = players[v];
     ++n;
   }
   return n >= 2 ? n : 0;
@@ -2630,20 +2644,96 @@ void Basis(const float* cam, V3 b[3]) {
   u = Norm({u.x - d * f.x, u.y - d * f.y, u.z - d * f.z});
   b[0] = f, b[1] = u, b[2] = Cross(u, f);
 }
-// `v` given relative to camera `from` -> the same relative to camera `to`
-// (a direction; positions also move by the cameras' positions).
-V3 Carry(V3 v, const V3 from[3], const V3 to[3]) {
-  const float a = Dot(v, from[0]), b = Dot(v, from[1]), c = Dot(v, from[2]);
-  return {a * to[0].x + b * to[1].x + c * to[2].x, a * to[0].y + b * to[1].y + c * to[2].y,
-          a * to[0].z + b * to[1].z + c * to[2].z};
-}
 V3 ReadV3(uint32_t a) { return {ReadFloat(a), ReadFloat(a + 4), ReadFloat(a + 8)}; }
 void WriteV3(uint32_t a, V3 v) {
   WriteFloat(a, v.x);
   WriteFloat(a + 4, v.y);
   WriteFloat(a + 8, v.z);
 }
+// EVERY VIEW'S EARS (2026-12-18, playtest: "far apart I can barely hear
+// anything, and what I hear is on one side"). The game puts its listener
+// (sub_822D6798, every frame in play) on the line from the camera to the
+// focus player: camera + t x (player - camera), t = the float at
+// *(0x825A74F4) + 0x28 (0.8 measured: 80 % of the way to the player; 0 =
+// the camera itself when that object is missing), facing the camera's way
+// (its forward and up). Every view's listener is now placed the same way, on
+// ITS camera-to-player line: the camera the view shows and the player whose
+// camera it is (a mask's host). Until 2026-12-18 the live listener's OFFSET
+// from the first view's camera was copied onto the other cameras instead,
+// which broke whenever the live listener wasn't where the first view's
+// player is: measured with player 1 riding as a mask on a far player 2 and
+// a third player on foot, the game's listener (and player 1's view record)
+// stayed where player 1 became a mask, and the copies put player 2's ears 28
+// units from them and player 3's 26: sounds next to them came out quiet and
+// to one side. Cameras farther from their player than player 1's (titans,
+// big areas) moved the copies off too, by less.
+// `out` = position, forward, up per view; returns the views placed (0 = none:
+// fewer than 2 views, no live listener, or a view without a body to aim at;
+// the callers then leave the game's one listener alone).
+int ViewEars(const float cams[4][9], const int* who, int n, uint32_t listener, V3 out[4][3]) {
+  if (n < 2 || listener < 0x40000000 || !who) return 0;
+  constexpr uint32_t kListenerBlendGlobal = 0x825A74F4, kListenerBlend = 0x28;
+  const uint32_t blend = Read32(kListenerBlendGlobal);
+  float t = blend >= 0x40000000 ? ReadFloat(blend + kListenerBlend) : 0.0f;
+  if (!std::isfinite(t)) t = 0.0f;
+  t = std::clamp(t, 0.0f, 1.0f);
+  Vec body[4];
+  for (int v = 0; v < n; ++v) {
+    if (who[v] < 0 || !BodyOf(CameraSourceOf(who[v]), body[v])) return 0;
+  }
+  // NEVER FAR FROM THEIR PLAYER (same day, titan test: right after player 2
+  // jumped 300 units away their camera was still 135 units behind, flying
+  // over, and the line put their ears 27 units off; the level's teleporters
+  // and respawns do the same). The game's own placement leaves the ears 2-3
+  // units from the player (the camera 10-14 units away); held within
+  // kMaxEarsFromPlayer of the player along the same line.
+  constexpr float kMaxEarsFromPlayer = 4.0f;
+  for (int v = 0; v < n; ++v) {
+    const float* c = cams[v];
+    out[v][0] = {c[0] + t * (body[v].x - c[0]), c[1] + t * (body[v].y - c[1]), c[2] + t * (body[v].z - c[2])};
+    const V3 away = {out[v][0].x - body[v].x, out[v][0].y - body[v].y, out[v][0].z - body[v].z};
+    const float d = std::sqrt(Dot(away, away));
+    if (d > kMaxEarsFromPlayer) {
+      const float k = kMaxEarsFromPlayer / d;
+      out[v][0] = {body[v].x + away.x * k, body[v].y + away.y * k, body[v].z + away.z * k};
+    }
+    V3 b[3];
+    Basis(c, b);
+    out[v][1] = b[0], out[v][2] = b[1];  // the camera's forward and (squared-up) up, like the game's
+  }
+  if (REXCVAR_GET(debug_split_sound_trace)) {
+    static std::chrono::steady_clock::time_point last{};
+    const auto now = std::chrono::steady_clock::now();
+    if (now - last > std::chrono::seconds(1)) {
+      last = now;
+      auto dist = [](V3 a, Vec b) {
+        return std::sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z));
+      };
+      std::string line;
+      for (int v = 0; v < n; ++v) {
+        line += fmt::format(" | v{} p{} (camera of p{}{}) at ({:.0f} {:.0f} {:.0f}) camera {:.1f} ears {:.1f} from the player",
+                            v, who[v] + 1, CameraSourceOf(who[v]) + 1,
+                            more_players::TitanOfPlayer(CameraSourceOf(who[v])) ? ", titan" : "", body[v].x, body[v].y,
+                            body[v].z, dist({cams[v][0], cams[v][1], cams[v][2]}, body[v]), dist(out[v][0], body[v]));
+      }
+      REXLOG_INFO("Split ears: t {:.2f}, the game's own listener {:.1f} from view 1's ears{}", t,
+                  std::sqrt(Dot({ReadFloat(listener) - out[0][0].x, ReadFloat(listener + 4) - out[0][0].y,
+                                 ReadFloat(listener + 8) - out[0][0].z},
+                                {ReadFloat(listener) - out[0][0].x, ReadFloat(listener + 4) - out[0][0].y,
+                                 ReadFloat(listener + 8) - out[0][0].z})),
+                  line);
+    }
+  }
+  return n;
+}
 uint64_t g_sound_runs = 0, g_sound_louder = 0;  // (the trace line)
+// debug_split_sound_trace: every sound's mix per view, a line per sound
+// per second (research for the 2026-12-18 playtest: "far apart I can barely
+// hear anything, and what I hear is on one side").
+struct SoundSeen {
+  std::chrono::steady_clock::time_point logged{};
+};
+std::unordered_map<uint32_t, SoundSeen> g_sound_seen;
 }  // namespace
 }  // namespace split_screen
 
@@ -2651,8 +2741,9 @@ extern "C" REX_FUNC(__imp__sub_8232CFC0);
 extern "C" REX_FUNC(sub_8232CFC0) {
   using namespace split_screen;
   float cams[4][9];
+  int who[4] = {-1, -1, -1, -1};
   const uint32_t listener = ctx.r3.u32, sound = ctx.r4.u32;
-  const int n = On() ? ViewCameras(cams) : 0;
+  const int n = On() ? ViewCameras(cams, who) : 0;
   if (n < 2 || listener < 0x40000000 || sound < 0x40000000 || Read32(kListenerGlobal) != listener) {
     __imp__sub_8232CFC0(ctx, base);
     return;
@@ -2660,28 +2751,24 @@ extern "C" REX_FUNC(sub_8232CFC0) {
   uint8_t saved_listener[48], start[kSoundResultsSize], best[kSoundResultsSize];
   std::memcpy(saved_listener, Guest(listener), sizeof(saved_listener));
   std::memcpy(start, Guest(sound + kSoundResults), sizeof(start));
-  const V3 live_pos = ReadV3(listener + kListenerPos);
-  const V3 live_f = ReadV3(listener + kListenerForward), live_u = ReadV3(listener + kListenerUp);
-  V3 b0[3];
-  Basis(cams[0], b0);
-  const V3 cam0 = {cams[0][0], cams[0][1], cams[0][2]};
-  const V3 off = {live_pos.x - cam0.x, live_pos.y - cam0.y, live_pos.z - cam0.z};
+  V3 ears[4][3];
+  if (ViewEars(cams, who, n, listener, ears) < 2) {
+    __imp__sub_8232CFC0(ctx, base);
+    return;
+  }
   const PPCContext entry = ctx;
   float best_volume = -1.0f;
   int best_view = 0;
+  float vol_of[4] = {}, pan_of[4] = {}, fb_of[4] = {};
   for (int v = 0; v < n; ++v) {
-    if (v > 0) {
-      V3 bv[3];
-      Basis(cams[v], bv);
-      const V3 o = Carry(off, b0, bv);
-      WriteV3(listener + kListenerPos, {cams[v][0] + o.x, cams[v][1] + o.y, cams[v][2] + o.z});
-      WriteV3(listener + kListenerForward, Carry(live_f, b0, bv));
-      WriteV3(listener + kListenerUp, Carry(live_u, b0, bv));
-    }
+    WriteV3(listener + kListenerPos, ears[v][0]);
+    WriteV3(listener + kListenerForward, ears[v][1]);
+    WriteV3(listener + kListenerUp, ears[v][2]);
     std::memcpy(Guest(sound + kSoundResults), start, sizeof(start));
     ctx = entry;
     __imp__sub_8232CFC0(ctx, base);
     const float volume = ReadFloat(sound + kSoundResults);
+    vol_of[v] = volume, pan_of[v] = ReadFloat(sound + kSoundResults + 4), fb_of[v] = ReadFloat(sound + kSoundResults + 8);
     if (volume > best_volume) {
       best_volume = volume, best_view = v;
       std::memcpy(best, Guest(sound + kSoundResults), sizeof(best));
@@ -2689,6 +2776,63 @@ extern "C" REX_FUNC(sub_8232CFC0) {
     std::memcpy(Guest(listener), saved_listener, sizeof(saved_listener));
   }
   std::memcpy(Guest(sound + kSoundResults), best, sizeof(best));
+  // WHERE IT COMES FROM (2026-12-18, playtest: "far apart ... when I do hear
+  // it, it sounds like it's on one side, left or right of the headphones").
+  // The loudest view's own left / right (+0x5C, -1 left .. +1 right) and
+  // front / back (+0x60, -1 back .. +1 front) were kept as they were: worked
+  // out from ONE player's camera, they are heard by everyone on one pair of
+  // speakers (a river behind player 2's camera on the right played from the
+  // back right for both, all the time), and a sound heard about as well in
+  // two views jumped between two cameras' sides. Now:
+  //   * every view's answer counts by its volume squared (the loudest view
+  //     still decides, a close second shares: no jumps);
+  //   * its side is NARROWED to kSplitPanWidth of the game's and leaned
+  //     toward its view's side of the screen (kSplitViewLean: side by side,
+  //     the right half's sounds a little to the right; top / bottom and the
+  //     middle quarters: no lean);
+  //   * front / back is NOT narrowed, only blended: the game's mixer plays a
+  //     sound with front / back 0 at full strength on the front AND the back
+  //     speakers (+3 dB on headphones, measured: narrowing it made every
+  //     placed sound louder). Left / right works the same way (0 = full on
+  //     both), so a narrowed side is up to 3 dB louder: a side sound moved
+  //     toward the middle, like the game's own sounds straight ahead.
+  // The volume stays the loudest view's (+0x58). The game eases these values
+  // by at most 0.1 per update from the last ones (the per-view runs all start
+  // from those), so the blend can't jump either.
+  {
+    constexpr float kSplitPanWidth = 0.5f, kSplitViewLean = 0.35f;
+    float sum_w = 0.0f, pan = 0.0f, fb = 0.0f;
+    for (int v = 0; v < n; ++v) {
+      const float w = vol_of[v] * vol_of[v];
+      float lean = 0.0f, vx0, vy0, vx1, vy1;
+      if (who[v] >= 0 && ViewOfPlayer(who[v], vx0, vy0, vx1, vy1)) lean = ((vx0 + vx1) - 1.0f) * kSplitViewLean;
+      pan += w * std::clamp(lean + pan_of[v] * kSplitPanWidth, -1.0f, 1.0f);
+      fb += w * fb_of[v];
+      sum_w += w;
+    }
+    if (sum_w > 1e-6f) {
+      WriteFloat(sound + kSoundResults + 4, pan / sum_w);
+      WriteFloat(sound + kSoundResults + 8, fb / sum_w);
+    }
+  }
+  if (REXCVAR_GET(debug_split_sound_trace)) {
+    SoundSeen& seen = g_sound_seen[sound];
+    const auto now = std::chrono::steady_clock::now();
+    if (now - seen.logged > std::chrono::seconds(1)) {
+      seen.logged = now;
+      const V3 at = ReadV3(sound);
+      std::string views;
+      for (int v = 0; v < n; ++v) {
+        const float dx = at.x - ears[v][0].x, dy = at.y - ears[v][0].y, dz = at.z - ears[v][0].z;
+        views += fmt::format(" | v{} d {:.0f} vol {:.2f} pan {:+.2f} fb {:+.2f}", v, std::sqrt(dx * dx + dy * dy + dz * dz),
+                             vol_of[v], pan_of[v], fb_of[v]);
+      }
+      REXLOG_INFO("Split sound {:08X} at ({:.0f} {:.0f} {:.0f}) range {:.0f}..{:.0f} ease {} -> v{} vol {:.2f} pan {:+.2f} "
+                  "fb {:+.2f}{}", sound, at.x, at.y, at.z, ReadFloat(sound + 0x3C), ReadFloat(sound + 0x40),
+                  entry.r5.u32 & 0xFF, best_view, ReadFloat(sound + kSoundResults),
+                  ReadFloat(sound + kSoundResults + 4), ReadFloat(sound + kSoundResults + 8), views);
+    }
+  }
   ++g_sound_runs;
   if (best_view > 0) ++g_sound_louder;
   if (g_sound_runs == 1 || g_sound_runs % 5000 == 0) {
@@ -2716,8 +2860,7 @@ extern "C" REX_FUNC(sub_8232CFC0) {
 //     its speaker (*(*(+0x3C)+8)) to the listener.
 // (Read with Ghidra: every function that reads the listener global.) A far
 // player's sounds were "120 units away" and lost every one of those. In split
-// screen each distance is to the NEAREST view's listener (the real listener's
-// place relative to the game camera, carried to each view's camera, like the
+// screen each distance is to the NEAREST view's listener (ViewEars, like the
 // mixing above): a sound next to any player counts as near.
 // =============================================================================
 namespace split_screen {
@@ -2725,23 +2868,11 @@ namespace {
 // Every view's listener position this frame; 0 = no split screen now.
 int ViewListeners(float out[4][3]) {
   float cams[4][9];
-  const int n = On() ? ViewCameras(cams) : 0;
-  const uint32_t listener = Read32(kListenerGlobal);
-  if (n < 2 || listener < 0x40000000) return 0;
-  const V3 live = ReadV3(listener + kListenerPos);
-  V3 b0[3];
-  Basis(cams[0], b0);
-  const V3 off = {live.x - cams[0][0], live.y - cams[0][1], live.z - cams[0][2]};
-  for (int v = 0; v < n; ++v) {
-    if (v == 0) {
-      out[0][0] = live.x, out[0][1] = live.y, out[0][2] = live.z;
-      continue;
-    }
-    V3 bv[3];
-    Basis(cams[v], bv);
-    const V3 o = Carry(off, b0, bv);
-    out[v][0] = cams[v][0] + o.x, out[v][1] = cams[v][1] + o.y, out[v][2] = cams[v][2] + o.z;
-  }
+  int who[4] = {-1, -1, -1, -1};
+  const int n = On() ? ViewCameras(cams, who) : 0;
+  V3 ears[4][3];
+  if (ViewEars(cams, who, n, Read32(kListenerGlobal), ears) < 2) return 0;
+  for (int v = 0; v < n; ++v) out[v][0] = ears[v][0].x, out[v][1] = ears[v][0].y, out[v][2] = ears[v][0].z;
   return n;
 }
 float NearestSq(const float ls[4][3], int n, V3 p) {
@@ -2982,9 +3113,17 @@ bool ReticleRange(int player, float& x_min, float& x_max, float& y_min, float& y
   // KEPT A LITTLE INSIDE (same playtest: other players' reticles reached
   // slightly into a neighbour's view): the spot is the reticle's CENTRE,
   // its picture is ~24 canvas units across, so half of it stays in.
+  // THE WHOLE CROP (2026-12-18, playtest: "the reticle stops at some edges,
+  // even in split screen"): the range was also cut to the canvas' own 0..640,
+  // the middle 4:3 of a 16:9 picture, so in a full-width view (Top and
+  // Bottom, three players' wide view) the reticle stopped 107 canvas units
+  // short of both screen edges. And the crop is a share of the WHOLE
+  // picture, which can be wider than the canvas' 16:9 (Hor+ widescreen):
+  // widescreen::PictureCanvasX. The game's own clamp (mouse_reticle.cpp's
+  // sub_82255360) allows the whole picture too.
   constexpr float kInset = 12.0f;
-  x_min = std::max(0.0f, widescreen::CanvasX(cx0)) + kInset;
-  x_max = std::min(640.0f, widescreen::CanvasX(cx1)) - kInset;
+  x_min = widescreen::PictureCanvasX(cx0) + kInset;
+  x_max = widescreen::PictureCanvasX(cx1) - kInset;
   y_min = widescreen::CanvasY(cy1) + kInset;
   y_max = widescreen::CanvasY(cy0) - kInset;
   return true;
@@ -3024,11 +3163,23 @@ void HoldInView(int player, float x0, float y0, float x1, float y1, float px, fl
   hx = h.hx, hy = h.hy;
 }
 
+bool ViewOnGameScreen(int player, float& x0, float& y0, float& x1, float& y1) {
+  if (!ViewOfPlayer(player, x0, y0, x1, y1)) return false;
+  // Views are shares of the WHOLE picture; the mouse's 0..1 is the game's
+  // screen, its middle part when the picture is wider (widescreen.h).
+  x0 = widescreen::GameXOfPictureX(x0);
+  x1 = widescreen::GameXOfPictureX(x1);
+  return true;
+}
+
 bool PointerInView(int player, float px, float py, float& pic_x, float& pic_y, float& screen_x,
                    float& screen_y) {
   float vx0, vy0, vx1, vy1;
   Shape shape = Shape::kQuarter;
-  if (!On() || !ViewOfPlayer(player, vx0, vy0, vx1, vy1) || !ShapeOfPlayer(player, shape)) return false;
+  // In the mouse's units (ViewOnGameScreen; until 2026-12-18 the picture's
+  // shares were used as they are: on a picture wider than 16:9 the left
+  // view's mouse area was off by the wide side's width).
+  if (!On() || !ViewOnGameScreen(player, vx0, vy0, vx1, vy1) || !ShapeOfPlayer(player, shape)) return false;
   if (vx1 <= vx0 || vy1 <= vy0) return false;
   // Held by the pointer's movement (HoldInView: no sticky edges).
   float hx = px, hy = py;

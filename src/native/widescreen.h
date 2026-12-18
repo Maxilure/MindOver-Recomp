@@ -90,6 +90,17 @@ float GameCanvasWidth();
 // y: 0 at the bottom, 480 at the top, in both. Game thread (reads xnDisplay).
 inline float CanvasX(float px) { return 320.0f + (px - 0.5f) * GameCanvasWidth(); }
 inline float CanvasY(float py) { return (1.0f - py) * 480.0f; }
+// THE WHOLE PICTURE ON THE CANVAS (2026-12-18, playtest: the reticle "stops
+// at some edges"): the game's 2D canvas sits in the picture's middle 16:9
+// (or 4:3) part, so a picture WIDER than that (Hor+) reaches past the
+// canvas' own width at both sides. f = 0..1 across the WHOLE picture ->
+// canvas x (Wide() x GameCanvasWidth() across it). With a 16:9 picture
+// this is CanvasX.
+inline float PictureCanvasX(float f) { return 320.0f + (f - 0.5f) * Wide() * GameCanvasWidth(); }
+// A spot 0..1 across the WHOLE picture -> 0..1 across the game's screen
+// (its middle part; the mouse is read in those units, keyboard_mouse.cpp
+// OnMouseMove). Beyond 0..1 at the picture's wide sides.
+inline float GameXOfPictureX(float f) { return 0.5f + (f - 0.5f) * Wide(); }
 
 // WHERE THE PICTURE IS in a window of `window_w` x `window_h` pixels: the
 // presenter fits it whole and centred (bars at the sides or top / bottom).

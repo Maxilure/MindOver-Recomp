@@ -95,6 +95,7 @@
 #include <string_view>
 
 #include <rex/cvar.h>
+#include <rex/ppc/context.h>
 
 struct PPCContext;
 
@@ -195,6 +196,9 @@ char16_t ButtonGlyphInStyle(char16_t face, int style, SlotSize size = SlotSize::
 // or --button_prompts says so)? For screens that pick their own prompts
 // (input/name_typing.h). Any thread.
 bool KeysShown();
+// The xnTexture is one of the font pages holding button pictures (the
+// game's own prompt pages and ours: slots, player slots, the world's B).
+bool IsPicturePage(uint32_t xn_texture);
 
 // When a controller was last used on socket `p` (0-3), as steady_clock ticks
 // (time_since_epoch().count()); 0 = never. Socket 0 = player 1, and outside
@@ -299,7 +303,11 @@ struct SideViews {
   unsigned mask = 0;  // players (bit p) who get it in their view
   std::u16string line[4];
   std::u16string shown;  // what the element holds between draws
+  float progress[4] = {-1.0f, -1.0f, -1.0f, -1.0f};  // each view's slide (0..1; < 0 = the game's)
 };
 bool SidePromptViews(SideViews& out);
+// One view's slide of the side prompt's page (its progress; -1 = the game's
+// own look, put back after the last view). Game main thread.
+void SideViewLook(PPCContext& ctx, uint8_t* base, float progress);
 
 }  // namespace prompt_icons

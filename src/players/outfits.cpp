@@ -447,7 +447,9 @@ void HsvToRgb(const Hsv& c, float out[3]) {
   const int i = int(h) % 6;
   for (int k = 0; k < 3; ++k) out[k] = table[i][k];
 }
-enum class Part { kBody, kTattoo, kHair };  // which dark shade: eyebrows / tattoos / hair spikes
+// which dark shade: eyebrows / tattoos / hair spikes; kFace = the HUD portrait
+// (brow shade, and its own colour range: see RecolourPortraitTga)
+enum class Part { kBody, kTattoo, kHair, kFace };
 void Recolour(float rgb[3], const CrashColour& c, Part part) {
   const float r = rgb[0], g = rgb[1], b = rgb[2];
   const float mx = std::max({r, g, b}), mn = std::min({r, g, b});
@@ -458,8 +460,10 @@ void Recolour(float rgb[3], const CrashColour& c, Part part) {
     else if (mx == g) h = 60.0f * ((b - r) / (mx - mn) + 2.0f);
     else h = 60.0f * ((r - g) / (mx - mn) + 4.0f);
   }
-  const float band = Ramp(h, 6, 12) * (1 - Ramp(h, 56, 62)) *
-                     (1 - Ramp(h, 40, 44) * (1 - Ramp(v, .62f, .72f))) * Ramp(s, .12f, .22f);
+  const float band = part == Part::kFace
+                         ? Ramp(h, 3, 6) * (1 - Ramp(h, 60, 66)) * Ramp(s, .08f, .14f)
+                         : Ramp(h, 6, 12) * (1 - Ramp(h, 56, 62)) *
+                               (1 - Ramp(h, 40, 44) * (1 - Ramp(v, .62f, .72f))) * Ramp(s, .12f, .22f);
   if (band <= 0.0f) return;
   const float dark = std::clamp((0.62f - v) / 0.22f, 0.0f, 1.0f);
   const float cream = part == Part::kHair ? 0.0f : std::clamp((0.80f - s) / 0.22f, 0.0f, 1.0f) * (1 - dark);
@@ -829,7 +833,237 @@ bool PatchLookPackage(const LookTextures& look, const data_patcher::Bytes& d, da
 void RegisterHair();
 void HairUpdate(uint32_t render, uint32_t actor);
 
+// --- THE HUD PORTRAIT IN EACH FUR COLOUR (2026-12-18, playtest: "each
+// coloured Crash can have their own portrait colour to differentiate them") ---
+// The round face in a player's HUD corner is the texture "MugshotCrash.tga"
+// (64 x 64, 8-bit with a 256-entry 32-bit palette, B G R A) in every in-game
+// menus package (the path builder's category 6, beside the players' marker
+// banners). Each package that holds it gets one copy per fur colour (the
+// white Carbon + the six), "MugshotCrash_<colour id>.tga", its PALETTE put
+// through the same Recolour as the coloured Crashes' bodies (Part::kBody:
+// fur -> the colour's body, the muzzle's cream -> its chest, the dark brows
+// and hair spikes -> its brow shade; the green eyes, the teeth, the nose, the
+// mouth stay), so the face matches the Crash in the world. Which one a
+// player's HUD shows: more_players_hud.cpp (PortraitFrame).
+constexpr const char* kPortraitTexture = "MugshotCrash.tga";
+// THE FACE'S OWN RANGE (same day, playtests of the first versions), measured
+// on the face's palette:
+//   * the fur's dark yellow-brown outlines around the eyes (h 44, v 0.44-0.57)
+//     fell under the body texture's PAW PAD rule (no paws in a face), and the
+//     reddish-brown and pale edges by the nose (h 3-12, s 0.16-0.21) were only
+//     partly taken: the face's range is h 3-66, s from 0.08 (Part::kFace);
+//   * the SKIN'S peach-pink shading (h 290-8, s above 0.05: the eyes' and
+//     nose's rims, under the nose, the muzzle, the CHIN below the grin; "under
+//     their chin and nose the shading looks almost orange") becomes the
+//     colour's cream like the muzzle of the Crash in the world: its entries
+//     are recoloured as if they were Crash's own cream (hue 30, their own
+//     saturation and value), pale ones (s < 0.15) only that much. Kept as
+//     they are: the mouth's red line (s above 0.33 on rows 44-63 of the 64-row
+//     face) and the teeth (s below 0.12 on rows 45-50).
+//   * the skin and the mouth share TWO palette entries, so those get a copy
+//     that only the skin's pixels use, in slots freed by merging the closest
+//     pairs of other entries (same alpha; RecolourLookTga's way). A version
+//     that pointed the skin's pixels at the nearest FUR entry instead left
+//     dots (third playtest: "there are dots on their faces"): the nearest
+//     was often darker, or much more coloured than a near-white pixel.
+bool RecolourPortraitTga(std::vector<uint8_t>& tga, const CrashColour& colour) {
+  if (tga.size() < 18 || tga[1] != 1 || tga[2] != 1 || tga[7] != 32 || tga[16] != 8) return false;
+  const size_t palette = 18 + tga[0];
+  const size_t entries = size_t(tga[5]) | size_t(tga[6]) << 8;
+  const int width = tga[12] | tga[13] << 8, height = tga[14] | tga[15] << 8;
+  const bool top_down = (tga[17] & 0x20) != 0;
+  const size_t pixels = palette + 4 * entries;
+  if (entries == 0 || entries > 256 || pixels + size_t(width) * height > tga.size()) return false;
+  uint8_t* pal = &tga[palette];
+  uint8_t* px = &tga[pixels];
+  const int count = width * height;
+  struct Hsv3 {
+    float h, s, v;
+  };
+  auto hsv_of = [&](int k) {
+    const uint8_t* e = pal + 4 * k;
+    const float r = e[2] / 255.0f, g = e[1] / 255.0f, b = e[0] / 255.0f;
+    const float mx = std::max({r, g, b}), mn = std::min({r, g, b});
+    Hsv3 o{0.0f, mx > 0 ? (mx - mn) / mx : 0.0f, mx};
+    if (mx > mn) {
+      if (mx == r) o.h = 60.0f * std::fmod((g - b) / (mx - mn) + 6.0f, 6.0f);
+      else if (mx == g) o.h = 60.0f * ((b - r) / (mx - mn) + 2.0f);
+      else o.h = 60.0f * ((r - g) / (mx - mn) + 4.0f);
+    }
+    return o;
+  };
+  auto skin_hue = [&](int k) {
+    const Hsv3 c = hsv_of(k);
+    return (c.h >= 290.0f || c.h < 8.0f) && c.s > 0.05f;
+  };
+  auto row_of = [&](int i) { return (top_down ? i / width : height - 1 - i / width) * 64 / height; };
+  // LONE PALE DOTS AROUND THE MOUTH (fourth playtest: "there are dots near
+  // the lips, most noticeable with red Crash ... probably a painting mistake
+  // in the original"): single pale or lilac pixels (s < 0.12, or h 200-290:
+  // the teeth's shading colours) alone in the skin, above the upper lip,
+  // under the lower lip, by the cheek (6 of them, rows 42-50). On the
+  // original's pale peach they barely show; on a coloured skin they stand
+  // out. On rows 36-62 (not the eyes' highlights) a pale pixel with at most
+  // one pale / red-line pixel beside it (4 sides), at least three skin pixels
+  // beside it and nothing see-through around it (the outline) takes the
+  // index most of its skin neighbours have. Only the coloured copies: the
+  // game's own face isn't touched.
+  {
+    enum Kind { kSeeThrough, kRedLine, kPale, kSkinOrFur };
+    auto kind_at = [&](int x, int y) {
+      if (x < 0 || y < 0 || x >= width || y >= height) return kSeeThrough;
+      const int k = px[y * width + x];
+      if (k >= int(entries) || pal[4 * k + 3] < 20) return kSeeThrough;
+      const Hsv3 c = hsv_of(k);
+      if (c.s > 0.33f && c.v < 0.75f && (c.h >= 330.0f || c.h < 15.0f)) return kRedLine;
+      if (c.s < 0.12f || (c.h >= 200.0f && c.h < 290.0f)) return kPale;
+      return kSkinOrFur;
+    };
+    int cleaned = 0;
+    for (int y = 0; y < height; ++y) {
+      const int row = (top_down ? y : height - 1 - y) * 64 / height;
+      if (row < 36 || row > 62) continue;
+      for (int x = 0; x < width; ++x) {
+        if (kind_at(x, y) != kPale) continue;
+        bool edge = false;
+        for (int dy = -1; dy <= 1; ++dy) {
+          for (int dx = -1; dx <= 1; ++dx) edge |= kind_at(x + dx, y + dy) == kSeeThrough;
+        }
+        if (edge) continue;
+        const int side[4][2] = {{x + 1, y}, {x - 1, y}, {x, y + 1}, {x, y - 1}};
+        int pale = 0, skin = 0;
+        int skin_index[4];
+        for (const auto& n : side) {
+          const Kind k = kind_at(n[0], n[1]);
+          if (k == kPale || k == kRedLine) ++pale;
+          if (k == kSkinOrFur) skin_index[skin++] = px[n[1] * width + n[0]];
+        }
+        if (pale > 1 || skin < 3) continue;
+        int best = skin_index[0], best_count = 0;
+        for (int a = 0; a < skin; ++a) {
+          int c = 0;
+          for (int b = 0; b < skin; ++b) c += skin_index[b] == skin_index[a];
+          if (c > best_count) best_count = c, best = skin_index[a];
+        }
+        px[y * width + x] = uint8_t(best);
+        ++cleaned;
+      }
+    }
+    static bool told = false;
+    if (!told) {
+      told = true;
+      REXLOG_INFO("Outfits: HUD portrait: {} lone pale dot(s) by the mouth taken out of the coloured copies", cleaned);
+    }
+  }
+  // A pixel of the skin (recoloured) or of the mouth / teeth (kept)?
+  auto is_skin = [&](int i) {
+    const int k = px[i];
+    if (k >= int(entries) || !skin_hue(k)) return false;
+    const Hsv3 c = hsv_of(k);
+    const int row = row_of(i);
+    if (c.s > 0.33f && row >= 44) return false;  // the mouth's red line
+    // the teeth (their faint pink is red's: h 330-8; a lilac h 297 pixel at
+    // the mouth's corner is skin)
+    if (c.s < 0.12f && row >= 45 && row <= 50 && (c.h >= 330.0f || c.h < 8.0f)) return false;
+    return true;
+  };
+  std::array<bool, 256> used{}, skin_used{}, kept_used{};
+  for (int i = 0; i < count; ++i) {
+    const int k = px[i];
+    if (k >= int(entries)) continue;
+    used[k] = true;
+    if (is_skin(i)) skin_used[k] = true;
+    else if (skin_hue(k)) kept_used[k] = true;
+  }
+  std::vector<int> shared, free_slots;
+  for (int k = 0; k < int(entries); ++k) {
+    if (skin_used[k] && kept_used[k]) shared.push_back(k);
+    if (!used[k]) free_slots.push_back(k);
+  }
+  // Room for the shared entries' copies: merge the closest pairs of entries
+  // neither the skin nor the mouth uses.
+  while (free_slots.size() < shared.size()) {
+    int best = 1 << 30, a = -1, b = -1;
+    for (int i = 0; i < int(entries); ++i) {
+      if (!used[i] || skin_used[i] || kept_used[i]) continue;
+      for (int j = i + 1; j < int(entries); ++j) {
+        if (!used[j] || skin_used[j] || kept_used[j] || pal[4 * i + 3] != pal[4 * j + 3]) continue;
+        int d = 0;
+        for (int c = 0; c < 3; ++c) d += (pal[4 * i + c] - pal[4 * j + c]) * (pal[4 * i + c] - pal[4 * j + c]);
+        if (d < best) best = d, a = i, b = j;
+      }
+    }
+    if (a < 0) break;
+    for (int i = 0; i < count; ++i) {
+      if (px[i] == b) px[i] = uint8_t(a);
+    }
+    used[b] = false;
+    free_slots.push_back(b);
+  }
+  std::array<bool, 256> skin_entry{};
+  for (int k = 0; k < int(entries); ++k) skin_entry[k] = skin_used[k] && !kept_used[k];
+  for (size_t n = 0; n < shared.size() && n < free_slots.size(); ++n) {
+    const int k = shared[n], copy = free_slots[n];
+    std::memcpy(pal + 4 * copy, pal + 4 * k, 4);
+    skin_entry[copy] = true;
+    for (int i = 0; i < count; ++i) {
+      if (px[i] == k && is_skin(i)) px[i] = uint8_t(copy);
+    }
+  }
+  for (size_t i = 0; i < entries; ++i) {
+    uint8_t* e = &tga[palette + 4 * i];
+    float rgb[3] = {e[2] / 255.0f, e[1] / 255.0f, e[0] / 255.0f};
+    if (skin_entry[i]) {
+      // As Crash's own cream: hue 30, its saturation and value; pale skin
+      // takes the colour only as much as it had of the peach.
+      const Hsv3 c = hsv_of(int(i));
+      float as_cream[3];
+      HsvToRgb({30.0f, std::max(c.s, 0.14f), c.v}, as_cream);
+      Recolour(as_cream, colour, Part::kFace);
+      const float a = std::min(c.s / 0.15f, 1.0f);
+      for (int k = 0; k < 3; ++k) rgb[k] = a * as_cream[k] + (1 - a) * c.v;
+    } else {
+      Recolour(rgb, colour, Part::kFace);
+    }
+    for (int k = 0; k < 3; ++k) e[2 - k] = uint8_t(std::lround(std::clamp(rgb[k], 0.0f, 1.0f) * 255.0f));
+  }
+  return true;
+}
+bool PatchPortraits(const data_patcher::Bytes& d, data_patcher::Bytes* out) {
+  pure3d::Chunk root;
+  std::vector<pure3d::Chunk> top;
+  if (!pure3d::Parse(d, &root, &top)) return false;
+  pure3d::Node tree = pure3d::ToNode(d, root);
+  size_t at = 0;
+  pure3d::Node* list = ListWith(tree, kPortraitTexture, &at);
+  if (!list) return false;  // (a package without the HUD)
+  const pure3d::Node face = list->children[at];
+  std::vector<pure3d::Node> copies;
+  auto add = [&](const CrashColour& c) {
+    pure3d::Node copy;
+    if (!TextureCopy(face, PortraitName(c.outfit), [&](std::vector<uint8_t>& f) { return RecolourPortraitTga(f, c); },
+                     &copy)) {
+      return false;
+    }
+    copies.push_back(std::move(copy));
+    return true;
+  };
+  if (!add(kCarbonHair)) return false;
+  for (const CrashColour& c : kColours) {
+    if (!add(c)) return false;
+  }
+  list->children.insert(list->children.begin() + at + 1, copies.begin(), copies.end());
+  *out = pure3d::ToBytes(tree);
+  static bool told = false;
+  if (!told) {
+    told = true;
+    REXLOG_INFO("Outfits: {} coloured HUD portraits added beside {}", copies.size(), kPortraitTexture);
+  }
+  return true;
+}
+
 void Register() {
+  data_patcher::Register("the HUD portrait in every fur colour", data_patcher::kCategoryFrontend, "", PatchPortraits);
   data_patcher::Register("Crash in colours + every outfit's hair", 10, kCrashPackage, PatchCrashPackage);
   for (const LookTextures& look : kLookTextures) {
     data_patcher::Register("Crash's look " + std::to_string(look.look) + " in colours", 10, look.package,
@@ -859,6 +1093,10 @@ std::u16string OutfitName(int outfit, const char16_t* look_name) {
   return trf(trc("outfit name", u"{0} {1}"), {FurWord(fur), LookOfOutfit(outfit) == 0 ? tr(u"Crash").c_str() : look_name});
 }
 int ColourCount() { return kColourCount; }
+std::string PortraitName(int fur) {
+  const CrashColour* c = ColourOf(fur);
+  return c ? std::string("MugshotCrash_") + c->id + ".tga" : std::string(kPortraitTexture);
+}
 float ColourHue(int index) { return index >= 0 && index < kColourCount ? kColours[index].body.h : 0.0f; }
 
 int ListIndexOf(int outfit) {

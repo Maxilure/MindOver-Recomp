@@ -81,6 +81,13 @@ void FitLines(uint32_t text, int max_lines, uint64_t content);
 // from the font page's palette, which the vertex colour multiplies).
 void TintLabels(uint32_t text, const std::vector<uint32_t>& colours, uint32_t rest = 0);
 
+// LETTERS IN ONE COLOUR (2026-12-18, the side prompt in split screen): every
+// letter of the text drawn `colour` (0xAARRGGBB; alpha kept as the game draws
+// it) through its vertex colours, the button pictures (prompt pages, input/
+// prompt_icons.h IsPicturePage) left alone; for a caller that made the text
+// WHITE. Call it every frame while it applies; 0 = draws as the game draws it.
+void TintLetters(uint32_t text, uint32_t colour);
+
 // The text draws normally again (its screen is leaving / it's reused).
 void Stop(uint32_t text);
 
@@ -92,7 +99,7 @@ double OnePassSeconds(float width, float room);
 // From the renderer hooks (native/recorder.cpp), every immediate batch:
 // right after BeginPrims set its stream up, and right before EndPrims
 // closes it. Cost when none of our texts is drawing: one relaxed load.
-void OnBeginPrims(uint8_t* base, uint32_t xn_context, uint32_t prim_type);
+void OnBeginPrims(uint8_t* base, uint32_t xn_context, uint32_t prim_type, uint32_t material);
 void OnEndPrims(uint8_t* base);
 
 }  // namespace marquee

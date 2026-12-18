@@ -374,3 +374,12 @@ reticle (`PointerInView`) and the Wii cursor's overlay share it. Checked by
 console (top and bottom, player 1 a mask): the mouse pushed deep into player
 2's view held the reticle at the view's edge (canvas y 132); moving it back
 up by a tenth of the screen moved the reticle at once (168, then 216).
+
+## 12. The reticle over the whole picture (2026-12-18)
+
+The game's clamp of the reticle spot (`sub_82255360`: x within the 16:9
+screen's width of the canvas, y 0..480) is replaced by the port's: x over the
+WHOLE picture (`widescreen::PictureCanvasX(0..1)`), so on a picture wider than
+16:9 the reticle reaches the sides (the aim ray extends past the old edge the
+same way the picture does). Same numbers as the original on 16:9 and 4:3.
+Split screen: findings/70 section 29.

@@ -19,7 +19,8 @@
 // sub_82255160) moves a target by the stick while the reticle is on
 // (+48 bit 0x80) and the game isn't paused (game object +168 bit 0x20), clamps
 // it to the picture (sub_82255360: x within the 16:9 width of the 640 x 480
-// canvas, y 0-480, y up) and eases the shown position (+4: two axes of 0x14
+// canvas, y 0-480, y up; REPLACED 2026-12-18 by the port's: x over the WHOLE
+// picture, wider than 16:9 on a wide window) and eases the shown position (+4: two axes of 0x14
 // bytes, value at +0x10 each) toward it. After that Update, the port sets
 // both target and shown position to the pointer's spot (clamped by the
 // game's own sub_82255360, set by sub_822EAA18), for the player the keyboard

@@ -1279,7 +1279,7 @@ void BeginImmediate(PPCContext& ctx, uint8_t* base, PPCFunc* original, bool inde
   original(ctx, base);
   --g.inside_recorded_call;
   // Scrolling menu texts (ui/marquee.h): whatever renderer shows the picture.
-  if (!indexed) marquee::OnBeginPrims(base, xn_context, prim_type);
+  if (!indexed) marquee::OnBeginPrims(base, xn_context, prim_type, material);
   // The main menu frame's bars on a wide picture (ui/menu_frame_wide.h).
   if (!indexed) menu_frame_wide::OnBeginPrims(base, xn_context);
   if (!g.recording) {
@@ -1386,6 +1386,25 @@ void OnEndPrims(PPCContext& ctx, uint8_t* base, PPCFunc* original) {
     // game's data (this view's draw only: the stream is written again for
     // every view). Particles near it the same way.
     const bool additive_simple = d.material == Material::kSimple && d.blend.enable && d.blend.dst == 1;
+    // ...and the mojo multiplier's "2x" LABEL (2026-12-18, playtest: in the
+    // other player's view the label went on flying about after the gem was
+    // hidden): one alpha-tested textured quad of its own (simple material,
+    // 6 vertices, camera space like the glow), drawn 0.2-1.5 units from the
+    // gem. Zero colour = alpha 0 = the alpha test drops it. Other
+    // multipliers' labels around the level are far from any flying gem.
+    const bool label_quad = d.material == Material::kSimple && d.vertex_count == 6 && d.alpha_test && d.textured;
+    if (label_quad && split_screen::HidingFlights() && d.layout.colour != VertexLayout::kAbsent) {
+      constexpr float kFlightLabelReach = 1.5f;
+      float c[3] = {};
+      for (uint32_t v = 0; v < 6; ++v) {
+        for (int i = 0; i < 3; ++i) c[i] += LoadFloat(base, g.pending_vertices + v * d.layout.stride + 4 * i) / 6.0f;
+      }
+      if (split_screen::NearHiddenFlightInView(c[0], c[1], c[2], kFlightLabelReach)) {
+        for (uint32_t v = 0; v < 6; ++v) {
+          std::memset(GuestPtr(base, g.pending_vertices + v * d.layout.stride + d.layout.colour), 0, 4);
+        }
+      }
+    }
     if ((d.material == Material::kParticle || additive_simple) && d.layout.colour != VertexLayout::kAbsent &&
         split_screen::HidingFlights() && d.vertex_count % 6 == 0) {
       constexpr float kFlightGlowReach = 1.5f;  // (its nearest quad 0.15-0.2 from the mojo, the trailing ones farther: 0.75 left a faint streak)
