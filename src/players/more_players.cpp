@@ -15,6 +15,7 @@
 #include <cstring>
 
 #include <map>
+#include <unordered_map>
 #include <vector>
 #include <set>
 #include <string>
@@ -2163,6 +2164,77 @@ extern "C" REX_FUNC(sub_82297928) {
   Write32(action + 8, uint32_t(dead));
   __imp__sub_82297928(ctx, base);
   Write32(action + 8, 1);
+}
+
+// "ANY PLAYER" OBJECTIVE CHECKS FOR PLAYERS 3-4 (findings/26 s.74).
+// Three objective requirements ask about one player (their +0x10, PowerUpState +8; the
+// per-player helper takes r3 = the requirement, r4 = the player) or, with
+// -2, about ANY player:
+//   CRequirementJackingEnemyType  slot 1 sub_822A2AD0, helper sub_822A2B48:
+//     "is that player riding a titan of this kind?" (the titan's type name
+//     at the requirement +8);
+//   CRequirementPowerUpState      slot 1 sub_822A3910, helper sub_822A3988;
+//   CRequirementStoredActorType   slot 1 sub_822A4D30, helper sub_822A4DA8:
+//     "has that player pocketed one?".
+// The "any" loop is written `p = 0; ... addi p,p,1; cmpwi p,1; ble` = players
+// 1-2 only (a compare with 1, so the 2026-10-04 audit of "compare with 2"
+// loops missed it; a scan of the whole code for that shape finds exactly these
+// three). The helpers themselves already answer for players 3-4 (their
+// character lookups are hooked: MorePlayersActorGuard / Read at 0x822A2B74,
+// 0x822A39B4, 0x822A4DCC; a player 3-4 who hasn't joined = no character = no).
+// FOUND (2026-12-19): the level's "forgiving" titan spawns (an area that
+// needs a Ratcicle spawns a fresh enemy one when nobody rides one) asked this
+// with -2: player 3 riding the Ratcicle didn't count, so the game sent ANOTHER
+// one while they rode theirs. Now the loop asks every local player.
+REXCVAR_DEFINE_BOOL(coop_any_player_checks, true, "CrashMoM",
+                    "Objective checks about 'any player' (riding or pocketing a titan) count players 3-4 "
+                    "too (false = the original: players 1-2 only, e.g. a backup titan arrives while player 3 "
+                    "rides one)");
+namespace more_players {
+namespace {
+void AnyPlayerCheck(void (*original)(PPCContext&, uint8_t*),
+                    void (*helper)(PPCContext&, uint8_t*), uint32_t who_offset, PPCContext& ctx,
+                    uint8_t* base) {
+  const uint32_t requirement = ctx.r3.u32;
+  if (int32_t(Read32(requirement + who_offset)) != -2 || LocalPlayers() <= 2 ||
+      !REXCVAR_GET(coop_any_player_checks)) {
+    original(ctx, base);
+    return;
+  }
+  int who = -1;  // the first player the check says yes for
+  for (int p = 0; p < LocalPlayers() && who < 0; ++p) {
+    if (CallGame(helper, ctx, base, requirement, uint32_t(p)) & 0xFF) who = p;
+  }
+  // Logged when the answer changes because of players 3-4 (the original
+  // would have said no), once per requirement and answer.
+  static std::unordered_map<uint32_t, int> told;  // game thread only
+  const int answer = who >= 2 ? who : -1;
+  if (const auto it = told.find(requirement); it == told.end() || it->second != answer) {
+    told[requirement] = answer;
+    if (answer >= 0) {
+      REXLOG_INFO("Co-op: objective check {:08X} (vtable {:08X}) asks about any player: yes, player {}",
+                  requirement, Read32(requirement), answer + 1);
+    }
+  }
+  ctx.r3.u64 = who >= 0 ? 1 : 0;
+}
+}  // namespace
+}  // namespace more_players
+
+extern "C" REX_FUNC(__imp__sub_822A2AD0);
+extern "C" REX_FUNC(sub_822A2B48);
+extern "C" REX_FUNC(sub_822A2AD0) {
+  more_players::AnyPlayerCheck(__imp__sub_822A2AD0, sub_822A2B48, 0x10, ctx, base);
+}
+extern "C" REX_FUNC(__imp__sub_822A3910);
+extern "C" REX_FUNC(sub_822A3988);
+extern "C" REX_FUNC(sub_822A3910) {
+  more_players::AnyPlayerCheck(__imp__sub_822A3910, sub_822A3988, 0x08, ctx, base);
+}
+extern "C" REX_FUNC(__imp__sub_822A4D30);
+extern "C" REX_FUNC(sub_822A4DA8);
+extern "C" REX_FUNC(sub_822A4D30) {
+  more_players::AnyPlayerCheck(__imp__sub_822A4D30, sub_822A4DA8, 0x10, ctx, base);
 }
 
 // SAFETY NET: a character's "set position" (physics behaviour, sub_8217F528:
