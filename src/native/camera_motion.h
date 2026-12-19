@@ -71,6 +71,12 @@ struct Motion {
 // then only the bookkeeping runs).
 Motion AtPostPass(const uint8_t* base, int strength);
 
+// THIS frame's camera so far (view-projection, world -> D3D clip,
+// column-major): the vote's winner, decided at the post pass or, before it,
+// from the draws seen until now (at least 3 of them). False = no camera this
+// frame (a menu, a loading screen). Used by the in-game Wii cursor (ui/wii_cursor.cpp),
+// placed in the frame just before the finished picture is copied out.
+bool CurrentCamera(float vp[16]);
 // The frame is over (recorder::TakeFrame): this frame's camera becomes
 // "last frame's". `recorded` = false when the next frame isn't recorded (the
 // emulated picture is shown): then nothing carries over.

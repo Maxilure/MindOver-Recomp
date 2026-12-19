@@ -3,29 +3,35 @@
 // =============================================================================
 //
 // WHAT THE PLAYER GETS: while a keyboard plays, the pointer IS the Wii
-// version's cursor: a hollow, glowing cyan "guitar pick" (a rounded
-// triangle, point down) in every MENU, whatever the Mouse Aiming setting,
-// and in PLAY too with mouse_reticle = 2 ("crosshair"). In play its SIZE
-// follows how far away the pointed spot is (small on a far wall, big on the
-// ground in front of the camera), as on the Wii, where it was an object in
-// the world; in menus it has one size. Moving fast it leaves a trail of
-// smaller, fading copies. It steps aside while the keyboard's player aims as
-// a mask (the aiming reticle follows the mouse then, input/mouse_reticle.h)
-// and over the port's own ImGui windows (F6, F5), where the system pointer
-// comes back. (Until 2026-12-09: a round bubble that stretched with motion
-// and grew over targets; players asked for the Wii cursor itself.)
+// version's cursor: a hollow "guitar pick" (a rounded triangle, point down)
+// drawn as a white line with a cyan glow, in every MENU, whatever the Mouse
+// Aiming setting, and in PLAY too with mouse_reticle = 2 ("crosshair"). In
+// play it is an OBJECT IN THE WORLD standing where the pointer's ray lands,
+// drawn in perspective (small on far terrain, big on the ground in front of
+// the camera), as on the Wii; in menus it has one size. Every game frame it
+// leaves a copy of itself that shrinks and fades (a trail when it moves, a
+// cyan fill when it holds still). It steps aside while the keyboard's
+// player aims as a mask (the aiming reticle follows the mouse then,
+// input/mouse_reticle.h) and over the port's own ImGui windows (F6, F5),
+// where the system pointer comes back.
 //
 // THE PICTURE: the Wii version's cursor code is still in the 360 build
 // (CGameplayCursorBehaviour, findings/47 s.3), but not its look. The pick is
-// the PORT'S OWN DRAWING, computed at start-up (no file): its shape and
-// sizes were measured frame by frame in Wii gameplay footage (findings/47
-// s.10).
+// the PORT'S OWN DRAWING, computed at start-up (no file): its shape, sizes,
+// glow and trail were measured frame by frame in Wii gameplay footage
+// (findings/47 s.10 and s.13).
 //
-// HOW: drawn by us over the finished picture (an ImGui dialog's foreground
-// draw list, like the frame-rate counter, fps_overlay.h): it follows the
-// pointer with no frame of delay and doesn't depend on the game's pages. When
-// to show it is decided once per game frame (a frame-end listener, game
-// thread).
+// HOW (round 4, 2026-12-19): IN THE GAME'S PICTURE while the native
+// renderer's picture is in the main window (not split screen): a few quads
+// with the game's simple material added to the frame right before it is
+// copied out (native/recorder.h SetBeforeFrontbuffer), its picture an
+// ordinary texture in guest memory, placed with the frame's own camera
+// (native/camera_motion.h CurrentCamera); it is in F10 photos. Otherwise
+// (the emulated picture, split screen, dual mode) drawn by us over the
+// finished picture (an ImGui dialog's foreground draw list), sized from the
+// ray's distance. When to show it is decided once per game frame (a
+// frame-end listener, game thread); waking, fading and sleeping by the
+// overlay (UI thread), which hands the in-game cursor its strength.
 //
 // THE GAME'S OWN CURSOR TOO: every Crash on the 360 still carries the Wii
 // version's CGameplayCursorBehaviour, never switched on. In crosshair mode the

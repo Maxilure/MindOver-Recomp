@@ -1710,6 +1710,13 @@ void NativeRenderer::SetWindowPresenter(rex::ui::Presenter* presenter) {
   AnnouncePicture();
 }
 
+namespace native {
+namespace {
+std::atomic<bool> g_main_window_native{false};
+}  // namespace
+bool MainWindowShowsNative() { return g_main_window_native.load(std::memory_order_relaxed); }
+}  // namespace native
+
 void NativeRenderer::OnFrameEnd() {
   // RECORD THREAD (native_renderer.h): the previous frame's second half must
   // be done before anything it reads changes (sizes, scale, framebuffers,
@@ -1726,6 +1733,7 @@ void NativeRenderer::OnFrameEnd() {
   // Take what the game just drew; record the next frame only while our
   // picture is on screen somewhere.
   native::recorder::TakeFrame(frame_, target != nullptr);
+  native::g_main_window_native.store(target != nullptr && target == presenter_, std::memory_order_relaxed);
   if (!target) {
     widescreen::Update(false);  // the emulated picture: the game's 16:9
     // F10 photos of the emulated picture (ab_capture.h).

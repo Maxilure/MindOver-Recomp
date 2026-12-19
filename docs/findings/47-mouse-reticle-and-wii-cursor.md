@@ -319,6 +319,19 @@ pointer at the middle, bottom, top and left of the picture gave distances
 ImGui over the picture), so its look was checked by rendering the same
 picture offline against footage crops.
 
+**Round 3 (the look, re-measured).** The same footage measured again,
+brightness across the ring at 25 pixels: the background two pixels off the
+line is untouched, so there is NO halo. What looked like glow is the soft
+cyan edge of one thick neon line (a 480p picture scaled up). Round 2's wide
+Gaussian glow and thin white line read as a bloom effect and are gone: the
+line is now white across 0.12 of the shape, its edges fading through cyan
+over 0.20 on both sides; the shape as tall as wide (corner 0.29, rounding
+0.25, 1.0 tall: round 2 was 0.31 / 0.22 / 1.06; a rounder 0.25 / 0.32 lost
+the point at the bottom). Its size on screen is unchanged (the drawn square
+scaled by the ratio of the two versions' outer edges, 50 / 60). Brightness across the
+ring, footage vs the new picture on the same background: within about 10 %
+at every pixel.
+
 **No pickups while hidden.** Whenever the cursor isn't drawn (asleep until
 the mouse moves, faded out, put away by a controller press, the player dead,
 a cutscene), the spot the game cursor's Update puts its `MOJO_VAC` collector
@@ -383,3 +396,105 @@ WHOLE picture (`widescreen::PictureCanvasX(0..1)`), so on a picture wider than
 16:9 the reticle reaches the sides (the aim ray extends past the old edge the
 same way the picture does). Same numbers as the original on 16:9 and 4:3.
 Split screen: findings/70 section 29.
+
+## 13. The Wii cursor measured again, in 1080p footage (2026-12-19)
+
+Sections 10's numbers came from a 480p recording scaled up. A 13-minute
+recording of the Wii version rendered at 1080p (an emulator, 30 frames a
+second) was measured again: the cursor tracked in every frame by template
+matching (normalised cross-correlation of `min(G, B) - R` against a clean
+cursor crop, nine sizes), then its size fitted finely at full resolution
+(0.05 steps). Sizes below are the ring's WIDEST width, centre of the line to
+centre of the line, in 720p pixels (the footage's 1080p x 2/3).
+
+**Size in play: perspective, about 1.5 x the port's.**
+
+| Pointed at | Wii | port (section 10 values) |
+|---|---|---|
+| far terrain (smallest seen) | 7 | 5.8 (floor, size 10) |
+| the ground next to Crash | 16 to 18 | 11.6 (22 units) |
+| near walls (largest in play) | about 22 | 18.6 (ceiling, size 32) |
+
+The size jumps in ONE frame when the pointer crosses from a near wall to far
+ground (24 -> 8 between two frames): no easing. Checked independently of the
+camera's distance with Crash as the ruler: on the bridge planks next to him
+the ring is 0.12 x his height (ear tips to soles); the port, with the
+pointer on Crash at 22 units, gives 0.08 x (Crash 145 px tall at 720p, ring
+11.6). The port's near / far range (3.2 x) already matches the Wii's (3.1 x);
+only the scale is off. The cause: the port's "size" counts the picture's
+square with the old glow's margin, so when round 3 removed the glow the ring
+shrank with it (ring = 0.58 x size).
+
+**Size in menus: fixed, about 25.** In-game menus (save list, the overwrite
+question) 25 wherever it points (constant over 150 frames); the main menu
+about 26 (measured by hand on a light background). The port draws 12.8.
+
+**The look.** A white line about 5 px wide (1080p), a cyan glow on BOTH sides
+(outside about 7 px, fading fast), the inside empty while it moves; the
+shape as tall as wide (30 x 30 at 1080p for a 30-wide ring). Section 10
+round 3's "no halo" holds only for the blurred 480p recording.
+
+**Still = filled.** Held still, the inside fills with cyan, strongest near
+the line, weakest in a small middle spot (the "dark dot"). Median cyan
+excess over the background: still, inner band +132 / middle +83; moving
+slowly, +81 / +28; a fast swipe shows the background inside. This matches
+the TRAIL being emitted every frame even when still: shrinking copies stacked
+on one spot fill the ring, and the middle is the part the smallest copies
+barely reach.
+
+**The trail** (a fast swipe over a plain wall, each copy followed by its
+known spot):
+
+- a copy every game frame, also for small moves (copies 10 px apart bunch up
+  behind a 36 px cursor);
+- each copy is the ring alone in cyan (no white core), starting at about
+  0.9 x the cursor's size and shrinking steadily to about 0.35 x;
+- its brightness holds for about 8 frames, then fades over 2 to 3 more:
+  gone after 10 to 11 frames (0.35 s);
+- drawn under the cursor; menus have it too.
+
+The port: 0.8 -> 0.3 x, half alpha fading linearly, 0.27 s, no copy under
+0.35 x its size of movement (so no fill when still).
+
+**Menus draw it under some text**: a highlighted menu letter covers the
+ring where they overlap (Wii front end). Not reproduced (the port draws it
+over everything).
+
+### 13.1 Built: the cursor in the game's picture (round 4)
+
+![The in-game Wii cursor: next to Crash, a swipe's trail, the pause menu](../images/wii-cursor-in-game.jpg)
+
+While the native renderer's picture is in the main window (not split
+screen), the cursor is now drawn INTO the game's frame instead of over the
+window:
+
+- `native::recorder::SetBeforeFrontbuffer` calls back once per recorded
+  frame, inside `xnContext::EndFrame` right before the finished picture is
+  resolved into the frontbuffer (the HUD and menus already drawn), and
+  `AddOwnDraw` appends draws to the frame like the game's own. The cursor is
+  a quad per copy with the simple material (texture x vertex colour, alpha
+  blended), so it shows in F10 photos.
+- Its picture is an ordinary texture in guest memory (system heap, 4 KB
+  aligned, `k_8_8_8_8` linear, no byte swap, rows padded to 256 bytes), at
+  32 / 64 / 128 texels, each drawn analytically: the smallest one at least
+  1.5 x the drawn size is used.
+- In play it stands at the game cursor's ray spot (result `+0x10`),
+  projected with the frame's camera (`camera_motion::CurrentCamera`, the
+  view-projection most 3D draws shared), `kWorldAcross` = 0.20 world units
+  across. Checked: the ground next to Crash is 11.7 units from the camera,
+  87 px per unit at 720p there (Crash 145 px = 1.66 units tall), so the
+  cursor is 17.4 px across = 0.12 x Crash, the Wii's ratio. The camera's
+  focal length is about 1024 px at 720p (a vertical field of view of about
+  39 degrees).
+- The overlay (emulated picture, split screen, dual mode) uses the same
+  picture, trail and menu size, its play size 205 / distance (that focal
+  length x 0.20), within 6 to 30 px.
+- The trail: a copy every 1/30 s by the clock, also when still; 0.9 -> 0.35
+  x, strength 0.45 held for 70 % of 0.367 s, then fading; in play its copies
+  stay at their spots in the world.
+
+Checked by console (Wumpa Island, crosshair mode): the cursor lands on the
+pointer (0.5 / 0.3 -> 640 / 216 px), a still cursor fills with cyan around a
+darker middle, a swipe leaves shrinking copies, the pause menu and the main menu show it at
+the menu size (hover follows it). Not yet checked: a moving camera, high
+frame rates, render scales above 1.

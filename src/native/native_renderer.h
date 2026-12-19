@@ -138,6 +138,10 @@ namespace native {
 // wide picture shown as the part between the game's bars, scaled up (the
 // Skip prompt then lands below the subtitles). Any thread.
 bool CinemaFrameShown();
+// The MAIN window shows our picture and it is being recorded (F9 on native,
+// no dual window): the port's own draws in the frame (recorder.h
+// SetBeforeFrontbuffer) are what the player sees there. Any thread.
+bool MainWindowShowsNative();
 }  // namespace native
 
 class NativeRenderer {

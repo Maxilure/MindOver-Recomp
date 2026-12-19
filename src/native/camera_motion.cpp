@@ -206,6 +206,21 @@ Motion AtPostPass(const uint8_t* base, int strength) {
   return out;
 }
 
+bool CurrentCamera(float vp[16]) {
+  if (g.decided) {
+    if (!g.have_current) return false;
+    std::memcpy(vp, g.current.data(), sizeof(float) * 16);
+    return true;
+  }
+  const Candidate* best = nullptr;
+  for (size_t i = 0; i < g.count; ++i) {
+    if (!best || g.candidates[i].draws > best->draws) best = &g.candidates[i];
+  }
+  if (!best || best->draws < 3) return false;
+  std::memcpy(vp, best->vp.data(), sizeof(float) * 16);
+  return true;
+}
+
 void EndFrame(bool recorded) {
   // A frame without a post pass (loading screens draw no depth of field)
   // decides here, so its camera still counts as "last frame's".
