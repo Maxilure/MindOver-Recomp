@@ -571,3 +571,61 @@ keeps a few dozen alive and their uploads reuse images. After: the same
 close "12.00 uploaded (3600 into recycled images, 0 new)", and the frame rate
 stays at ~1,850 fps through the slide. In game the Options and pause slides
 now go smoothly between the menu's rate and play's.
+
+## 19. The frustum test and the zone fade without FMA (2026-12-20)
+
+**What was seen.** A new log from issue #42's reporter (i5-2400, no FMA,
+GTX 750; a build of 2026-12-07 with sections 12 and 13): 60 fps on average
+over 17 minutes, the game's frame 9-15 ms (40+ ms before). The same log
+still says:
+
+```
+Frustum test: native C++ (no FMA instruction: std::fma)
+Zone fade:    native C++ (no FMA instruction: std::fma)
+```
+
+These two rewrites (findings/60) kept `std::fma` in their copy for CPUs
+without FMA: a call into the maths library, which computes it in software
+there. The frustum test does 2 per plane tested, thousands of planes a
+frame.
+
+**The change.** Every input of the frustum test's two fmadds holds a float
+(lfs loads, an fmuls / fmadds result rounded to float), so they use
+`decomp::FmaOfFloats` (section 12's exact float multiply-add). In the zone
+fade, the distance's two fmadds are all floats too; the fade step's
+(speed x dt + fade) takes `dt` from the caller in f1, so it is checked once
+per call (`double(float(dt)) == dt`): a float -> `FmaOfFloats`, otherwise
+`std::fma` as before. New switches `debug_native_frustum_no_fma` and
+`debug_native_zone_no_fma` take the plain copy on any CPU, to compare it
+with `debug_native_frustum_check` / `debug_native_zone_check` on a PC that
+has FMA. The log lines now say `no FMA instruction: exact float multiply-add`.
+
+**Checked**, a test program outside the repository (clang 18, `-O2
+-msse4.1 -ffp-contract=off`): the plane test's and the fade's arithmetic,
+old against new, 20 million cases each (random bits, game-like values,
+zeros, infinities, NaNs, denormals, the largest floats; `dt` a float or a
+real double one time in four), normal and FTZ+DAZ:
+
+| compared | differences |
+|---|---|
+| plain copy, new vs `std::fma` | 0 of 40,000,000 |
+| FMA copy, new vs old | 0 outside NaN results |
+
+In the FMA copy both versions are the instruction (`vfmadd`), but the
+compiler may order its operands differently: with two NaN inputs, which
+NaN's payload comes out can differ (the "inside" answer can't: a NaN
+answers inside either way). Speed of the plain copy, 4,000 plane tests:
+1.37 ms with glibc forced onto its software `fma`, 0.02 ms new.
+
+**Checked in the game** (Windows 11, Ryzen 7 5700X: a CPU with FMA made to
+take the plain copies with `debug_native_frustum_no_fma` and
+`debug_native_zone_no_fma`, both `*_check` switches on, a save loaded on
+Wumpa Island, uncapped, ~100 s): frustum test 16,484,564 calls, zone fade
+575,840 calls, 0 differed.
+
+How much it saves: in that run the frustum test was called ~470 times a
+frame (box tests; each walks planes until one rejects the box, 2 fmadds per
+plane) and the zone fade ~17 times (3 fmadds per object of its zone). At a
+few planes per box that is a few thousand library `fma` calls a frame: at
+glibc's ~150 ns, about 0.5 ms a frame on a CPU without FMA. Not measured on
+such a CPU; the Windows runtime's software `fma` speed is unknown here.
