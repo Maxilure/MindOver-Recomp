@@ -1904,6 +1904,11 @@ msgstr "Os controles continuam jogando com outra janela na frente. O teclado e o
 msgid "The game pauses when its window loses focus."
 msgstr ""
 
+#: src/options/options_settings.cpp:1146
+#, fuzzy
+msgid "Online, the game doesn't pause: the pause menu opens and play goes on."
+msgstr "Online, o jogo não pausa: o menu de pausa abre e a partida continua."
+
 #: src/options/options_settings.cpp:1154
 msgid "Mouse"
 msgstr ""
@@ -1973,6 +1978,11 @@ msgstr ""
 #, fuzzy
 msgid "Friendly Fire is off: partners can't hit you."
 msgstr "O fogo amigo está desligado: os parceiros não podem acertar você."
+
+#: src/options/options_settings.cpp:1231 src/options/options_settings.cpp:1235
+#, fuzzy
+msgid "Set by the host in the lobby."
+msgstr "Definido pelo host no lobby."
 
 #: src/options/options_settings.cpp:1224
 #, fuzzy
@@ -2146,6 +2156,11 @@ msgstr ""
 #: src/options/options_settings.cpp:1389
 msgid "Takes effect after a restart."
 msgstr ""
+
+#: src/options/options_settings.cpp:1414
+#, fuzzy
+msgid "Takes effect after a restart. Can't restart during an online session."
+msgstr "Vale depois de reiniciar. Não dá para reiniciar durante uma sessão online."
 
 #: src/options/options_settings.cpp:1392
 #, fuzzy

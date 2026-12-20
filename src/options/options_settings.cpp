@@ -1140,6 +1140,12 @@ Row BackgroundInputRow() {
                    tr(u"Controllers keep playing while another window is in front. The keyboard and mouse "
                       u"stop until you click back into the game."),
                    tr(u"The game pauses when its window loses focus."));
+  // ONLINE: menus never pause a session (net/session_sync.h NON-PAUSING
+  // MENUS): Pause opens the pause menu, the game goes on. Said under Pause.
+  r.warn = [](Env&, int i) {
+    return i == 1 ? std::u16string(tr(u"Online, the game doesn't pause: the pause menu opens and play goes on."))
+                  : std::u16string();
+  };
   const auto set = r.set;
   // SDL is told at once (its background-events hint), not at the next frame.
   r.set = [set](Env& e, int i) {
@@ -1216,8 +1222,17 @@ std::vector<Row> GameplayRows() {
   Row partner_hits = OnOffRow(tr(u"Partner Hits"), "friendly_hits_break_combo", tr(u"End Combos"), tr(u"Keep Combos"),
                               tr(u"A partner's hit ends your combo."),
                               std::u16string());
+  // ONLINE (2026-12-19): both are rules of the session (net/lobby.h THE
+  // SESSION'S RULES): the host picks them in the lobby, a guest plays with the
+  // host's. Changed in a session, PCs would play by different rules (a
+  // guest's choice is undone when it leaves; the host's isn't sent after the
+  // lobby), so both rows grey out while a session is open.
+  friendly_fire.unavailable = [](Env&) {
+    return net::Active() ? std::u16string(tr(u"Set by the host in the lobby.")) : std::u16string();
+  };
   // Nothing to keep when partners can't hit each other at all.
   partner_hits.unavailable = [](Env&) {
+    if (net::Active()) return std::u16string(tr(u"Set by the host in the lobby."));
     return rex::cvar::Query<bool>("friendly_fire") ? std::u16string()
                                                    : std::u16string(tr(u"Friendly Fire is off: partners can't hit you."));
   };
@@ -1347,15 +1362,22 @@ std::vector<Row> GameplayRows() {
                   : std::u16string(tr(u"Player 3 at the top."));
   };
   split_three_row.unavailable = split_layout.unavailable;
+  // CO-OP CAMERA: not online (2026-12-19): every PC's camera follows its own
+  // player only (players/coop_camera.cpp skips the zoom-out while net::Active),
+  // so the row greys out there like Split Screen.
+  Row coop_camera = OnOffRow(tr(u"Co-op Camera"), "coop_camera", tr(u"Frame Everyone"), tr(u"Original"),
+                             tr(u"The camera pulls back to keep everyone on screen."),
+                             std::u16string());
+  coop_camera.unavailable = [](Env&) {
+    return net::Active() ? std::u16string(tr(u"Not Available in Online Mode")) : std::u16string();
+  };
   // Co-op first (the camera rows were a tab of their own until 2026-10-24:
   // both only matter with partners), then spinning.
   // (2026-12-15) Spinning first: it matters to every player, alone too.
   return {simple_spinning,
           keep_spinning,
           Heading(tr(u"Co-op")),
-          OnOffRow(tr(u"Co-op Camera"), "coop_camera", tr(u"Frame Everyone"), tr(u"Original"),
-                   tr(u"The camera pulls back to keep everyone on screen."),
-                   std::u16string()),
+          coop_camera,
           friendly_fire,
           partner_hits,
           Heading(tr(u"Split Screen")),
@@ -1383,14 +1405,17 @@ std::vector<int> VoicesOnDisc() {
   return out;
 }
 
+// ONLINE (2026-12-19): no Restart Now while a session is open: restarting
+// would drop this PC from the session (a host's: close it for everyone). The
+// choice itself is still saved and taken at the next start.
 void AddRestart(Row& r) {
   r.warn = [](Env&, int) {
-    return language::RestartNeeded()
-               ? std::u16string(tr(u"Takes effect after a restart."))
-               : std::u16string();
+    if (!language::RestartNeeded()) return std::u16string();
+    return net::Active() ? std::u16string(tr(u"Takes effect after a restart. Can't restart during an online session."))
+                         : std::u16string(tr(u"Takes effect after a restart."));
   };
   r.x_label = tr(u"Restart Now");
-  r.x_shown = [](Env&, int) { return language::RestartNeeded(); };
+  r.x_shown = [](Env&, int) { return language::RestartNeeded() && !net::Active(); };
   r.x_confirm = [](Env&) {
     return options_menu::InMainMenu() ? std::u16string()
                                       : std::u16string(tr(u"Restart now? Anything since your last save will be lost."));

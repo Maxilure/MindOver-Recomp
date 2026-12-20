@@ -721,3 +721,29 @@ and P3 teleported 550-660 units away, P1 walked into the exit by the start:
 all four PCs went to Wumpa Island together and every player arrived at the
 entrance; no errors, no deaths, no drift.
 
+
+## 19. Options that grey out in a session (2026-12-19)
+
+Split screen already greyed out online (s.18). Four more rows of the
+Options screen grey out while `net::Active()`, each with its reason in the
+warning line (`options_settings.cpp`):
+
+| Row | Reason shown | Why |
+|---|---|---|
+| Gameplay → Friendly Fire | "Set by the host in the lobby." | A rule of the session (`net/lobby.h` THE SESSION'S RULES): a guest plays with the host's value (`ApplyHostRules`, undone by `RestoreOwnRules` when it leaves), and the host's bits are sent with the lobby state only. Changed mid-session, PCs would play by different rules. |
+| Gameplay → Partner Hits | the same (or, offline, "Friendly Fire is off" as before) | The lobby's second rule. |
+| Gameplay → Co-op Camera | "Not Available in Online Mode" | Online every PC's camera follows its own player: `coop_camera.cpp` skips the zoom-out while `net::Active()`, so the row did nothing. |
+| Language → Restart Now (X) | the row's warning gains "Can't restart during an online session." | A restart drops this PC from the session (a host's closes it for everyone). The language choice itself is still saved and taken at the next start; only the X is hidden. |
+
+Kept usable on purpose: Reduce Motion (an accessibility setting: each PC
+removes its own scripted slow motion; a guest and its host may then run a
+slow-motion moment at different speeds until the host's state catches up,
+not measured), Simple / Keep Spinning (decided by the owner PC, s.17),
+and every picture / sound / control row (this PC only).
+
+Controls → Window Not Focused gains a warning under "Pause": online the
+game doesn't pause (`net/session_sync.h` NON-PAUSING MENUS: the pause
+menu opens, play goes on).
+
+Not tested in a session yet: the rows' greying and texts were only
+compiled (`-fsyntax-only` on Linux).
