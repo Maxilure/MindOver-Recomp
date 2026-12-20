@@ -34,7 +34,12 @@
 //
 // ROUNDING: lfs widens a float to double; fmuls = float(a*b); fmadds =
 //   float(fma(a, b, c)) in double, exactly as the recompiled code does it (the
-//   game's own FMA is fused). Doubles and std::fma here give the same bits.
+//   game's own FMA is fused). Doubles and a fused multiply-add here give the
+//   same bits. Every input of the two fmadds holds a FLOAT (lfs loads, or an
+//   fmuls / fmadds result rounded to float), so decomp::FmaOfFloats is exact
+//   (cpu_features.h): the FMA instruction in the FMA build, a multiply and an
+//   add in the plain one, which before 2026-12-20 called the maths library's
+//   std::fma, computed in software on CPUs without FMA (findings/57 s.19).
 //
 // REGISTERS: 13 callers, so (like vertex_streams.cpp) EVERY register is left
 //   as the original leaves it instead of proving no caller reads one:
@@ -76,6 +81,9 @@ REXCVAR_DEFINE_BOOL(native_frustum_test, true, "CrashMoM",
 REXCVAR_DEFINE_BOOL(debug_native_frustum_check, false, "CrashMoM",
                     "Debug: run the original box-against-planes test AND ours on every call and compare memory and "
                     "every register (slow; log lines \"Native check:\")");
+REXCVAR_DEFINE_BOOL(debug_native_frustum_no_fma, false, "CrashMoM",
+                    "Debug: the box-against-planes test's build for CPUs without the FMA instruction, on any CPU "
+                    "(read once, at the first call; with debug_native_frustum_check to compare it)");
 
 namespace decomp_frustum_test {
 namespace {
@@ -135,8 +143,8 @@ inline PlaneTest TestPlane(const uint8_t* plane, const uint8_t* box, double zero
   t.f11 = F(plane + 12);
   const uint64_t neg = Bits(t.f11) ^ 0x8000000000000000ull;  // fneg: the sign bit only
   std::memcpy(&t.f8, &neg, 8);
-  t.f7 = double(float(std::fma(t.f13, t.f0, t.f12)));
-  t.f6 = double(float(std::fma(t.f9, t.f10, t.f7)));
+  t.f7 = double(float(decomp::FmaOfFloats(t.f13, t.f0, t.f12)));  // floats: see ROUNDING
+  t.f6 = double(float(decomp::FmaOfFloats(t.f9, t.f10, t.f7)));
   t.inside = !(t.f6 > t.f8);  // ble: "not greater" (unordered = inside)
   return t;
 }
@@ -208,9 +216,10 @@ inline bool Test(PPCContext& ctx, uint8_t* base) {
   return true;
 }
 
-// Two builds: with the CPU's FMA instruction (std::fma inlined) and without
-// (std::fma = a maths-library call); same bits (fma rounds once by
-// definition). Picked once (decomp/cpu_features.h), like matrices.cpp.
+// Two builds: with the CPU's FMA instruction and without (an exact float
+// multiply-add, FmaOfFloats); same bits. Picked once (decomp/cpu_features.h),
+// like matrices.cpp; debug_native_frustum_no_fma takes the plain one on any
+// CPU (with debug_native_frustum_check: compare it on a PC that has FMA).
 #if defined(__clang__) || defined(__GNUC__)
 __attribute__((target("fma"), flatten)) bool TestFma(PPCContext& c, uint8_t* b) { return Test(c, b); }
 __attribute__((flatten)) bool TestPlain(PPCContext& c, uint8_t* b) { return Test(c, b); }
@@ -220,8 +229,9 @@ bool TestPlain(PPCContext& c, uint8_t* b) { return Test(c, b); }
 #endif
 bool (*Pick())(PPCContext&, uint8_t*) {
   static bool (*const fn)(PPCContext&, uint8_t*) = [] {
-    const bool fma = decomp::CpuHasFma();
-    REXLOG_INFO("Frustum test: native C++ ({})", fma ? "the CPU's FMA instruction" : "no FMA instruction: std::fma");
+    const bool fma = decomp::CpuHasFma() && !REXCVAR_GET(debug_native_frustum_no_fma);
+    REXLOG_INFO("Frustum test: native C++ ({})",
+                fma ? "the CPU's FMA instruction" : "no FMA instruction: exact float multiply-add");
     return fma ? &TestFma : &TestPlain;
   }();
   return fn;
