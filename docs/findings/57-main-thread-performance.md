@@ -617,6 +617,15 @@ NaN's payload comes out can differ (the "inside" answer can't: a NaN
 answers inside either way). Speed of the plain copy, 4,000 plane tests:
 1.37 ms with glibc forced onto its software `fma`, 0.02 ms new.
 
-Not measured: the frame on a CPU without FMA (how many plane tests a frame
-the game really makes, and the Windows runtime's software `fma`, are both
-unknown here). Tested in the game: not yet (only compiled, `-fsyntax-only`).
+**Checked in the game** (Windows 11, Ryzen 7 5700X: a CPU with FMA made to
+take the plain copies with `debug_native_frustum_no_fma` and
+`debug_native_zone_no_fma`, both `*_check` switches on, a save loaded on
+Wumpa Island, uncapped, ~100 s): frustum test 16,484,564 calls, zone fade
+575,840 calls, 0 differed.
+
+How much it saves: in that run the frustum test was called ~470 times a
+frame (box tests; each walks planes until one rejects the box, 2 fmadds per
+plane) and the zone fade ~17 times (3 fmadds per object of its zone). At a
+few planes per box that is a few thousand library `fma` calls a frame: at
+glibc's ~150 ns, about 0.5 ms a frame on a CPU without FMA. Not measured on
+such a CPU; the Windows runtime's software `fma` speed is unknown here.
