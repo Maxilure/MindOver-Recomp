@@ -423,6 +423,10 @@ target_include_directories(crash_mom PRIVATE ${CRASHMOM_SDK_HEADERS}/stb)
 # librexruntime is not exported), headers from the SDK's FFmpeg source tree.
 target_include_directories(crash_mom PRIVATE ${CRASHMOM_SDK_HEADERS}/FFmpeg)
 target_link_libraries(crash_mom PRIVATE rex::libavcodec rex::libavutil)
+if(WIN32)
+  # Online co-op's UDP transport (src/net/udp_transport.cpp): Winsock.
+  target_link_libraries(crash_mom PRIVATE ws2_32)
+endif()
 
 # Copy ReXGlue's shared libraries next to the executable (Linux and Windows).
 # The SDK already sets the executable's library search path to its own
