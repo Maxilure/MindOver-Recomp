@@ -201,6 +201,9 @@ struct Screen {
   int asking_row = -1, asking_selection = 0;
   // The question is a row's X action's (Row::x_confirm), not its A action's.
   bool asking_x = false;
+  // ...and it is that X action's SECOND question (Row::x_confirm2: online,
+  // before a restart), asked after Yes to the first.
+  bool asking_x2 = false;
   // A row's name colour as the data has it (unselected green), found at
   // Enter: a slot that showed a heading gets it back (below).
   uint32_t row_colour = 0;
@@ -3295,7 +3298,24 @@ extern "C" REX_FUNC(sub_820D2A00) {
       g.asking_row = -1;
       const auto& rows = Rows();
       const bool x = g.asking_x;
+      const bool x2 = g.asking_x2;
       g.asking_x = false;
+      g.asking_x2 = false;
+      // Yes to an X action's first question, and it has a second one (online:
+      // "everyone is disconnected"): the box again with that one, the action
+      // only after Yes there too.
+      const std::u16string second =
+          (answer == 1 && x && !x2 && row_index < int(rows.size()) && rows[size_t(row_index)].x_confirm2)
+              ? rows[size_t(row_index)].x_confirm2(env)
+              : std::u16string();
+      if (!second.empty()) {
+        REXLOG_INFO("Options: the question was answered Yes; asking the second one");
+        Ask(env, row_index, second);
+        g.asking_x = true;
+        g.asking_x2 = true;
+        ctx = saved;
+        return;
+      }
       if (answer == 1 && x && row_index < int(rows.size()) && rows[size_t(row_index)].x_action) {
         rows[size_t(row_index)].x_action(env);
       } else if (answer == 1 && !x && row_index < int(rows.size()) && rows[size_t(row_index)].activate) {
@@ -3356,11 +3376,18 @@ extern "C" REX_FUNC(sub_820D2A00) {
   if (pressed & kPadX) {
     const Row* row = RowOnScreen(scrooby::Selection(base, g.menu));
     if (row && row->x_action && row->x_shown && row->x_shown(env, row->get ? row->get(env) : 0)) {
-      const std::u16string question = row->x_confirm ? row->x_confirm(env) : std::u16string();
+      std::u16string question = row->x_confirm ? row->x_confirm(env) : std::u16string();
+      // No first question (main menu) = the second one, if any, straight away.
+      bool second = false;
+      if (question.empty() && row->x_confirm2) {
+        question = row->x_confirm2(env);
+        second = true;
+      }
       scrooby::PlayMenuSound(ctx, base, scrooby::Sound::kChange);
       if (!question.empty()) {
         Ask(env, First() + scrooby::Selection(base, g.menu), question);
         g.asking_x = true;
+        g.asking_x2 = second;
         ctx = saved;
         return;
       }

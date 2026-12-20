@@ -249,9 +249,13 @@ class UdpTransport final : public ITransport {
 
   void Close() override {
     if (sock_ != kInvalidSocket) {
-      // Best-effort disconnect notice to connected peers.
-      for (const Peer& peer : peers_) {
-        SendControl(peer, kFlagDisconnect);
+      // Best-effort disconnect notice to connected peers: sent three times
+      // (2026-12-20), since a lost single datagram left the others waiting
+      // for the 15 s silence instead (a restart or quit goes away at once).
+      for (int copy = 0; copy < 3; ++copy) {
+        for (const Peer& peer : peers_) {
+          SendControl(peer, kFlagDisconnect);
+        }
       }
       CloseSocket(sock_);
       sock_ = kInvalidSocket;

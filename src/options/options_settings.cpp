@@ -1140,6 +1140,13 @@ Row BackgroundInputRow() {
                    tr(u"Controllers keep playing while another window is in front. The keyboard and mouse "
                       u"stop until you click back into the game."),
                    tr(u"The game pauses when its window loses focus."));
+  // ONLINE: menus never pause a session (net/session_sync.h NON-PAUSING
+  // MENUS): Pause opens the pause menu, the game goes on. Said under Pause.
+  // TR: Options, "Window Not Focused" set to Pause: online play doesn't stop.
+  r.warn = [](Env&, int i) {
+    return i == 1 ? std::u16string(tr(u"The game keeps going online."))
+                  : std::u16string();
+  };
   const auto set = r.set;
   // SDL is told at once (its background-events hint), not at the next frame.
   r.set = [set](Env& e, int i) {
@@ -1209,6 +1216,18 @@ std::vector<Row> ControlsRows() {
 // the original game's rules; every row's first value is the original.
 // ---------------------------------------------------------------------------
 
+// A rule of the online session (net/lobby.h THE SESSION'S RULES) greys its
+// row out while a session is open: the host learns where to change it, a
+// guest that only the host can (empty text = not online, row usable).
+std::u16string SessionRuleReason() {
+  if (!net::Active()) return std::u16string();
+  // TR: Options, a greyed row during an online session, seen by the HOST:
+  // TR: "Rules" = the online lobby's Rules panel (same word as there).
+  if (net::IsHost()) return std::u16string(tr(u"Changeable in the lobby's Rules."));
+  // TR: Options, a greyed row during an online session, seen by a GUEST.
+  return std::u16string(tr(u"Only the host can change this setting."));
+}
+
 std::vector<Row> GameplayRows() {
   Row friendly_fire = OnOffRow(tr(u"Friendly Fire"), "friendly_fire", tr(u"On"), tr(u"Off"),
                                tr(u"Players' attacks hurt each other."),
@@ -1216,8 +1235,17 @@ std::vector<Row> GameplayRows() {
   Row partner_hits = OnOffRow(tr(u"Partner Hits"), "friendly_hits_break_combo", tr(u"End Combos"), tr(u"Keep Combos"),
                               tr(u"A partner's hit ends your combo."),
                               std::u16string());
+  // ONLINE (2026-12-19): both are rules of the session (net/lobby.h THE
+  // SESSION'S RULES): the host picks them in the lobby, a guest plays with the
+  // host's. Changed in a session, PCs would play by different rules (a
+  // guest's choice is undone when it leaves; the host's isn't sent after the
+  // lobby), so both rows grey out while a session is open, and say who can
+  // change them where. The host's text names the lobby's Rules panel; if a
+  // host-only menu in play gets these rules one day, name that menu instead.
+  friendly_fire.unavailable = [](Env&) { return SessionRuleReason(); };
   // Nothing to keep when partners can't hit each other at all.
   partner_hits.unavailable = [](Env&) {
+    if (net::Active()) return SessionRuleReason();
     return rex::cvar::Query<bool>("friendly_fire") ? std::u16string()
                                                    : std::u16string(tr(u"Friendly Fire is off: partners can't hit you."));
   };
@@ -1347,15 +1375,22 @@ std::vector<Row> GameplayRows() {
                   : std::u16string(tr(u"Player 3 at the top."));
   };
   split_three_row.unavailable = split_layout.unavailable;
+  // CO-OP CAMERA: not online (2026-12-19): every PC's camera follows its own
+  // player only (players/coop_camera.cpp skips the zoom-out while net::Active),
+  // so the row greys out there like Split Screen.
+  Row coop_camera = OnOffRow(tr(u"Co-op Camera"), "coop_camera", tr(u"Frame Everyone"), tr(u"Original"),
+                             tr(u"The camera pulls back to keep everyone on screen."),
+                             std::u16string());
+  coop_camera.unavailable = [](Env&) {
+    return net::Active() ? std::u16string(tr(u"Not Available in Online Mode")) : std::u16string();
+  };
   // Co-op first (the camera rows were a tab of their own until 2026-10-24:
   // both only matter with partners), then spinning.
   // (2026-12-15) Spinning first: it matters to every player, alone too.
   return {simple_spinning,
           keep_spinning,
           Heading(tr(u"Co-op")),
-          OnOffRow(tr(u"Co-op Camera"), "coop_camera", tr(u"Frame Everyone"), tr(u"Original"),
-                   tr(u"The camera pulls back to keep everyone on screen."),
-                   std::u16string()),
+          coop_camera,
           friendly_fire,
           partner_hits,
           Heading(tr(u"Split Screen")),
@@ -1383,17 +1418,26 @@ std::vector<int> VoicesOnDisc() {
   return out;
 }
 
+// ONLINE (2026-12-19): Restart Now stays, with a SECOND question while a
+// session is open (Row::x_confirm2): restarting drops this PC from the
+// session, and a host's restart closes it for everyone. The first question
+// is the usual one (in game: unsaved progress); Yes there asks the second.
 void AddRestart(Row& r) {
   r.warn = [](Env&, int) {
-    return language::RestartNeeded()
-               ? std::u16string(tr(u"Takes effect after a restart."))
-               : std::u16string();
+    return language::RestartNeeded() ? std::u16string(tr(u"Takes effect after a restart.")) : std::u16string();
   };
   r.x_label = tr(u"Restart Now");
   r.x_shown = [](Env&, int) { return language::RestartNeeded(); };
   r.x_confirm = [](Env&) {
     return options_menu::InMainMenu() ? std::u16string()
                                       : std::u16string(tr(u"Restart now? Anything since your last save will be lost."));
+  };
+  r.x_confirm2 = [](Env&) {
+    if (!net::Active()) return std::u16string();
+    // TR: Question box before a restart during an online session, seen by the HOST.
+    if (net::IsHost()) return std::u16string(tr(u"This will close the online session and disconnect everyone. Restart?"));
+    // TR: Question box before a restart during an online session, seen by a GUEST.
+    return std::u16string(tr(u"You will leave the online session. Restart?"));
   };
   r.x_action = [](Env&) {
     SaveChanged();  // the new choice must be in settings.toml for the next start

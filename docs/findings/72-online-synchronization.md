@@ -721,3 +721,47 @@ and P3 teleported 550-660 units away, P1 walked into the exit by the start:
 all four PCs went to Wumpa Island together and every player arrived at the
 entrance; no errors, no deaths, no drift.
 
+
+## 19. Options that grey out in a session (2026-12-19)
+
+Split screen already greyed out online (s.18). Three more rows of the
+Options screen grey out while `net::Active()`, each with its reason in the
+warning line (`options_settings.cpp`), and Restart Now asks once more:
+
+| Row | Reason shown | Why |
+|---|---|---|
+| Gameplay → Friendly Fire | host: "Changeable in the lobby's Rules."; guest: "Only the host can change this setting." (`SessionRuleReason`) | A rule of the session (`net/lobby.h` THE SESSION'S RULES): a guest plays with the host's value (`ApplyHostRules`, undone by `RestoreOwnRules` when it leaves), and the host's bits are sent with the lobby state only. Changed mid-session, PCs would play by different rules. If a host-only menu in play gets these rules later, the host's text names that menu instead. |
+| Gameplay → Partner Hits | the same (or, offline, "Friendly Fire is off" as before) | The lobby's second rule. |
+| Gameplay → Co-op Camera | "Not Available in Online Mode" | Online every PC's camera follows its own player: `coop_camera.cpp` skips the zoom-out while `net::Active()`, so the row did nothing. |
+| Language → Restart Now (X) | stays usable; a SECOND question after Yes to the first (`Row::x_confirm2`): host "This will close the online session and disconnect everyone. Restart?", guest "You will leave the online session. Restart?" | A restart drops this PC from the session; a host's closes it for everyone. In the main menu (no first question) the second one is asked alone. |
+
+Kept usable on purpose: Reduce Motion (an accessibility setting: each PC
+removes its own scripted slow motion; a guest and its host may then run a
+slow-motion moment at different speeds until the host's state catches up,
+not measured), Simple / Keep Spinning (decided by the owner PC, s.17),
+and every picture / sound / control row (this PC only).
+
+Controls → Window Not Focused gains a warning under "Pause": "The game keeps going online." (the
+game doesn't pause: `net/session_sync.h` NON-PAUSING MENUS, the pause
+menu opens, play goes on). Not greyed: "Pause" still opens the pause
+menu when the window loses the focus (`input/background_input.cpp`), and
+only this PC's play is involved.
+
+Tested with two copies on one PC (host + guest, save 2, Wumpa Island): the
+three rows greyed on both, the host's and the guest's second restart
+questions shown in the game's box, No keeps the session, the guest's Yes
+restarts its copy and the host drops that player out (the restarted copy
+then joins again by itself, its command line still holds the join). The
+greyed rows' texts are drawn by the overlay, which photos don't hold:
+those were checked in the code only. A host's Yes was not run.
+
+RESTART LEAVES THE SESSION (2026-12-20, `app_restart.cpp`): the Linux
+restart (execv) only closed the socket, so nobody heard it go; a test copy
+started with `--online_host` then hosted again on the same port and the
+guests' links simply carried on, and the new run opened the lobby. Now
+every restart says goodbye first (`net::Shutdown`, as the Windows path and
+closing the window already did; the transport sends its disconnect notice
+three times) and drops `--online_host` / `--online_join` from the new
+command line with `--load_save`. Tested: host Yes, Yes -> the guest logs
+"the host ended the session" in the same millisecond and goes back to the
+title, the host restarts into an ordinary boot and its main menu.
