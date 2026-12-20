@@ -49,18 +49,18 @@ msgctxt "fps counter"
 msgid "SWAP {0}"
 msgstr "WISSEL {0}"
 
-#: src/achievements/achievements.cpp:952
+#: src/achievements/achievements.cpp:953
 #, fuzzy
 msgid "Achievement Unlocked"
 msgstr "Prestatie ontgrendeld"
 
-#: src/achievements/achievements_screen.cpp:34 src/options/options_menu.cpp:1149 src/options/options_menu.cpp:3029 src/options/options_settings.cpp:1769
+#: src/achievements/achievements_screen.cpp:34 src/options/options_menu.cpp:1158 src/options/options_menu.cpp:3087 src/options/options_settings.cpp:1813
 #, fuzzy
 msgid "Achievements"
 msgstr "Prestaties"
 
 #. The online lobby's left panel heading.
-#: src/achievements/achievements_screen.cpp:45 src/options/options_menu.cpp:2199 launcher/settings_page.cpp:496
+#: src/achievements/achievements_screen.cpp:45 src/options/options_menu.cpp:2229 launcher/settings_page.cpp:496
 #, fuzzy
 msgid "Players"
 msgstr "Spelers"
@@ -158,7 +158,7 @@ msgstr "Hernoemen"
 msgid "Are you sure you wish to delete this save file? It will be moved to the Deleted saves folder."
 msgstr "Weet je zeker dat je dit opgeslagen spel wilt verwijderen? Het wordt verplaatst naar de map Deleted saves."
 
-#: src/saves/save_library.cpp:1971
+#: src/saves/save_library.cpp:1983
 #, fuzzy
 msgid "Backspace"
 msgstr "Wissen"
@@ -182,7 +182,7 @@ msgid "Saving..."
 msgstr "Opslaan..."
 
 #. Online lobby, a session rule: players' attacks hurt each other.
-#: src/net/lobby.cpp:423 src/options/options_settings.cpp:1213
+#: src/net/lobby.cpp:423 src/options/options_settings.cpp:1232
 #, fuzzy
 msgid "Friendly Fire"
 msgstr "Eigen vuur"
@@ -270,7 +270,7 @@ msgid "New Game: {0}, {1}"
 msgstr ""
 
 #. The online lobby, under the game's name, before the host has answered.
-#: src/net/online_menu.cpp:506 src/options/options_menu.cpp:2185
+#: src/net/online_menu.cpp:506 src/options/options_menu.cpp:2215
 msgid "Connecting..."
 msgstr ""
 
@@ -295,45 +295,45 @@ msgstr ""
 msgid "Couldn't reach the host. Check the address."
 msgstr ""
 
-#: src/net/session_sync.cpp:1114
+#: src/net/session_sync.cpp:1115
 msgid "Exit on Hold"
 msgstr ""
 
-#: src/net/state_sync.cpp:479
+#: src/net/state_sync.cpp:481
 msgid "Player {0}"
 msgstr ""
 
-#: src/net/state_sync.cpp:486 src/cheats/cheats.cpp:261
+#: src/net/state_sync.cpp:488 src/cheats/cheats.cpp:261
 #, fuzzy
 msgid "Cheats Enabled"
 msgstr "Cheats aan"
 
-#: src/net/state_sync.cpp:486
+#: src/net/state_sync.cpp:488
 msgid "A player used a cheat: no achievements this session"
 msgstr ""
 
-#: src/net/state_sync.cpp:538
+#: src/net/state_sync.cpp:540
 msgid "The session is full."
 msgstr ""
 
-#: src/net/state_sync.cpp:540
+#: src/net/state_sync.cpp:542
 msgid "The host plays version {0}, you have {1}. Both need the same version."
 msgstr ""
 
-#: src/net/state_sync.cpp:541
+#: src/net/state_sync.cpp:543
 msgid "The host's build talks differently. Update both games to the same build."
 msgstr ""
 
-#: src/net/state_sync.cpp:542
+#: src/net/state_sync.cpp:544
 msgid "The host's game disc is different from yours (another region or revision)."
 msgstr ""
 
 #. Online: the host removed this player from the session (lobby or game).
-#: src/net/state_sync.cpp:544
+#: src/net/state_sync.cpp:546
 msgid "The host removed you from the session."
 msgstr ""
 
-#: src/net/state_sync.cpp:546
+#: src/net/state_sync.cpp:548
 msgid "The host turned the connection down."
 msgstr ""
 
@@ -544,7 +544,7 @@ msgstr "Oranje"
 msgid "Crash"
 msgstr "Crash"
 
-#: src/players/outfit_picker.cpp:1106 src/options/options_menu.cpp:1448 src/options/options_menu.cpp:1462 src/options/options_menu.cpp:2131 src/options/options_menu.cpp:3382 launcher/installer.cpp:806 launcher/installer.cpp:913 launcher/installer.cpp:977
+#: src/players/outfit_picker.cpp:1106 src/options/options_menu.cpp:1457 src/options/options_menu.cpp:1471 src/options/options_menu.cpp:2074 src/options/options_menu.cpp:2151 src/options/options_menu.cpp:3475 launcher/installer.cpp:806 launcher/installer.cpp:913 launcher/installer.cpp:977
 #, fuzzy
 msgid "Back"
 msgstr "Terug"
@@ -654,246 +654,280 @@ msgstr "{0}-{1}"
 msgid "Drop Out"
 msgstr "Spel verlaten"
 
-#: src/options/options_menu.cpp:923 src/options/options_menu.cpp:974
+#: src/options/options_menu.cpp:932 src/options/options_menu.cpp:983
 #, fuzzy
 msgid "Press a Key"
 msgstr "Druk op een toets"
 
 #. {0} = the move's name ("Jump"), {1} = the Esc key's picture, {2} = the B button's picture.
-#: src/options/options_menu.cpp:984
+#: src/options/options_menu.cpp:993
 #, fuzzy
 msgid "Press the new second key or mouse button for {0}. {1} or {2}: cancel."
 msgstr "Druk op de nieuwe tweede toets of muisknop voor {0}. {1} of {2}: annuleren."
 
-#: src/options/options_menu.cpp:985
+#: src/options/options_menu.cpp:994
 #, fuzzy
 msgid "Press the new key or mouse button for {0}. {1} or {2}: cancel."
 msgstr "Druk op de nieuwe toets of muisknop voor {0}. {1} of {2}: annuleren."
 
-#: src/options/options_menu.cpp:1002
+#: src/options/options_menu.cpp:1011
 #, fuzzy
 msgid "Second Key"
 msgstr "Tweede toets"
 
-#: src/options/options_menu.cpp:1008
+#: src/options/options_menu.cpp:1017
 #, fuzzy
 msgid "Remove Key"
 msgstr "Toets wissen"
 
-#: src/options/options_menu.cpp:1182
+#: src/options/options_menu.cpp:1191
 #, fuzzy
 msgid "Locked"
 msgstr "Niet beschikbaar"
 
-#: src/options/options_menu.cpp:1447
+#: src/options/options_menu.cpp:1456
 #, fuzzy
 msgid "Confirm"
 msgstr "Bevestigen"
 
-#: src/options/options_menu.cpp:1451
+#: src/options/options_menu.cpp:1460
 #, fuzzy
 msgid "Swap"
 msgstr "Wisselen"
 
-#: src/options/options_menu.cpp:1451
+#: src/options/options_menu.cpp:1460
 #, fuzzy
 msgid "Move Here"
 msgstr "Hierheen"
 
-#: src/options/options_menu.cpp:1453 src/options/options_menu.cpp:2131 launcher/installer.cpp:1681 launcher/setup.cpp:2145
+#: src/options/options_menu.cpp:1462 src/options/options_menu.cpp:2151 launcher/installer.cpp:1681 launcher/setup.cpp:2145
 #, fuzzy
 msgid "Cancel"
 msgstr "Annuleren"
 
-#: src/options/options_menu.cpp:1456
+#: src/options/options_menu.cpp:1465
 #, fuzzy
 msgid "Buttons"
 msgstr "Knoppen"
 
-#: src/options/options_menu.cpp:1459
+#: src/options/options_menu.cpp:1468
 #, fuzzy
 msgid "Move"
 msgstr "Verplaatsen"
 
-#: src/options/options_menu.cpp:1460
+#: src/options/options_menu.cpp:1469
 #, fuzzy
 msgid "Remove"
 msgstr "Verwijderen"
 
-#: src/options/options_menu.cpp:1588
+#: src/options/options_menu.cpp:1597
 #, fuzzy
 msgid "No room for this player"
 msgstr "Geen plek voor deze speler"
 
-#: src/options/options_menu.cpp:1592 src/options/options_menu.cpp:1600
+#: src/options/options_menu.cpp:1601 src/options/options_menu.cpp:1609
 #, fuzzy
 msgid "Keyboard and Mouse"
 msgstr "Toetsenbord en muis"
 
 #. {0} = a player's number (1-4).
-#: src/options/options_menu.cpp:1597
+#: src/options/options_menu.cpp:1606
 #, fuzzy
 msgid "Moving to Player {0}"
 msgstr "Naar speler {0}"
 
 #. {0} = a player's number (1-4).
-#: src/options/options_menu.cpp:1597
+#: src/options/options_menu.cpp:1606
 #, fuzzy
 msgid "Pick a player"
 msgstr "Kies een speler"
 
-#: src/options/options_menu.cpp:1602
+#: src/options/options_menu.cpp:1611
 #, fuzzy
 msgid "Press any button to join"
 msgstr "Druk op een knop om mee te doen"
 
+#. The online lobby's prompt: the host removes the selected player.
+#: src/options/options_menu.cpp:2069 src/options/options_menu.cpp:2090
+msgid "Kick"
+msgstr ""
+
 #. The online lobby's prompt: the host switches the selected rule on / off.
-#: src/options/options_menu.cpp:2060
+#: src/options/options_menu.cpp:2080
 msgid "Change"
 msgstr ""
 
 #. The online lobby's prompt: the host starts the game for everyone.
-#: src/options/options_menu.cpp:2065
+#: src/options/options_menu.cpp:2085
 msgid "Start"
 msgstr ""
 
 #. The online lobby: Start can't be used yet. {0} = how many players aren't Ready.
-#: src/options/options_menu.cpp:2067
+#: src/options/options_menu.cpp:2087
 msgid "({0} not ready)"
 msgstr ""
 
-#. The online lobby's prompt: the host removes the selected player.
-#: src/options/options_menu.cpp:2070
-msgid "Kick"
-msgstr ""
-
 #. The online lobby's prompts: a guest says it's ready to play / takes it back.
-#: src/options/options_menu.cpp:2074
+#: src/options/options_menu.cpp:2094
 msgid "Not Ready"
 msgstr ""
 
 #. The online lobby's prompts: a guest says it's ready to play / takes it back.
-#: src/options/options_menu.cpp:2074
+#: src/options/options_menu.cpp:2094
 msgid "Ready"
 msgstr ""
 
 #. The online lobby's prompt: leave (a host: closes the session).
-#: src/options/options_menu.cpp:2077
+#: src/options/options_menu.cpp:2097
 msgid "Leave"
 msgstr ""
 
-#: src/options/options_menu.cpp:2126
+#: src/options/options_menu.cpp:2146
 msgid "Waiting for the host..."
 msgstr ""
 
+#. The in-game Players screen online, under the game's name, on the host's screen.
+#: src/options/options_menu.cpp:2207
+msgid "You are hosting this game"
+msgstr ""
+
+#. The online lobby, under the game's name, on a guest's screen. {0} = the host's name.
+#: src/options/options_menu.cpp:2209 src/options/options_menu.cpp:2221
+msgid "{0}'s game"
+msgstr ""
+
 #. The online lobby, under the game's name: the port others join on. {0} = port number.
-#: src/options/options_menu.cpp:2182
+#: src/options/options_menu.cpp:2212
 msgid "Hosting on port {0}"
 msgstr ""
 
 #. The online lobby, on a guest's screen while the host plays: joining a running game isn't possible yet.
-#: src/options/options_menu.cpp:2188
+#: src/options/options_menu.cpp:2218
 msgid "The host is playing: you join when they come back to the lobby."
 msgstr ""
 
-#. The online lobby, under the game's name, on a guest's screen. {0} = the host's name.
-#: src/options/options_menu.cpp:2191
-msgid "{0}'s game"
-msgstr ""
-
 #. The online lobby: how many players are in. {0} = 1-4.
-#: src/options/options_menu.cpp:2207
+#: src/options/options_menu.cpp:2237
 msgid "{0} of 4"
 msgstr ""
 
 #. The online lobby's right panel heading: the session's rules.
-#: src/options/options_menu.cpp:2210
+#: src/options/options_menu.cpp:2240
+#, fuzzy
 msgid "Rules"
-msgstr ""
+msgstr "Regels"
 
 #. The online lobby, beside "Rules": only the host changes them.
-#: src/options/options_menu.cpp:2213
+#: src/options/options_menu.cpp:2243
 msgid "host's choice"
 msgstr ""
 
 #. The online lobby, beside "Rules": only the host changes them.
-#: src/options/options_menu.cpp:2213
+#: src/options/options_menu.cpp:2243
 msgid "set by the host"
 msgstr ""
 
-#. The online lobby: an empty player row.
-#: src/options/options_menu.cpp:2238
+#: src/options/options_menu.cpp:2270
+msgid "Empty"
+msgstr ""
+
+#: src/options/options_menu.cpp:2270
 msgid "Waiting for a player..."
 msgstr ""
 
 #. The online lobby: this PC's own row.
-#: src/options/options_menu.cpp:2253
+#: src/options/options_menu.cpp:2285
 msgid "You"
 msgstr ""
 
-#: src/options/options_menu.cpp:2256
+#. The in-game Players screen online: the host's row, under the name.
+#: src/options/options_menu.cpp:2289
+msgid "Host"
+msgstr ""
+
+#: src/options/options_menu.cpp:2293
 msgid "{0} ms"
+msgstr ""
+
+#. The in-game Players screen online: a player row's tag (capitals).
+#: src/options/options_menu.cpp:2306
+msgid "OUT"
+msgstr ""
+
+#. The in-game Players screen online: the player has a menu open (capitals).
+#: src/options/options_menu.cpp:2308
+msgid "IN A MENU"
+msgstr ""
+
+#. The in-game Players screen online: the player rides a partner as a mask (capitals).
+#: src/options/options_menu.cpp:2310
+msgid "MASK"
+msgstr ""
+
+#. The in-game Players screen online: the player is playing (capitals).
+#: src/options/options_menu.cpp:2312
+msgid "PLAYING"
 msgstr ""
 
 #. The online lobby: the host's row tag (capitals).
 #. The online lobby: a player who is playing a level right now (capitals).
-#: src/options/options_menu.cpp:2267
+#: src/options/options_menu.cpp:2316
 msgid "IN GAME"
 msgstr ""
 
-#: src/options/options_menu.cpp:2268
+#: src/options/options_menu.cpp:2317
 msgid "HOST"
 msgstr ""
 
 #. The online lobby: a guest's state, seen by everyone (capitals).
-#: src/options/options_menu.cpp:2270
+#: src/options/options_menu.cpp:2319
 msgid "READY"
 msgstr ""
 
-#: src/options/options_menu.cpp:2271
+#: src/options/options_menu.cpp:2320
 msgid "NOT READY"
 msgstr ""
 
 #. The online lobby: a rule's value.
-#: src/options/options_menu.cpp:2293 src/options/options_settings.cpp:348 src/options/options_settings.cpp:433 src/options/options_settings.cpp:686 src/options/options_settings.cpp:915 src/options/options_settings.cpp:1213 src/options/options_settings.cpp:1224 src/options/options_settings.cpp:1253 src/options/options_settings.cpp:1479 src/options/options_settings.cpp:1484 src/options/options_settings.cpp:1578 src/options/options_settings.cpp:1610 src/options/options_settings.cpp:1636 src/options/options_settings.cpp:1695 src/options/options_settings.cpp:1705
+#: src/options/options_menu.cpp:2342 src/options/options_settings.cpp:348 src/options/options_settings.cpp:433 src/options/options_settings.cpp:686 src/options/options_settings.cpp:915 src/options/options_settings.cpp:1232 src/options/options_settings.cpp:1252 src/options/options_settings.cpp:1281 src/options/options_settings.cpp:1523 src/options/options_settings.cpp:1528 src/options/options_settings.cpp:1622 src/options/options_settings.cpp:1654 src/options/options_settings.cpp:1680 src/options/options_settings.cpp:1739 src/options/options_settings.cpp:1749
 #, fuzzy
 msgid "On"
 msgstr "Aan"
 
 #. The online lobby: a rule's value.
-#: src/options/options_menu.cpp:2293 src/options/options_settings.cpp:348 src/options/options_settings.cpp:368 src/options/options_settings.cpp:433 src/options/options_settings.cpp:665 src/options/options_settings.cpp:733 src/options/options_settings.cpp:915 src/options/options_settings.cpp:1095 src/options/options_settings.cpp:1122 src/options/options_settings.cpp:1213 src/options/options_settings.cpp:1224 src/options/options_settings.cpp:1253 src/options/options_settings.cpp:1479 src/options/options_settings.cpp:1484 src/options/options_settings.cpp:1530 src/options/options_settings.cpp:1578 src/options/options_settings.cpp:1595 src/options/options_settings.cpp:1610 src/options/options_settings.cpp:1636 src/options/options_settings.cpp:1695 src/options/options_settings.cpp:1705
+#: src/options/options_menu.cpp:2342 src/options/options_settings.cpp:348 src/options/options_settings.cpp:368 src/options/options_settings.cpp:433 src/options/options_settings.cpp:665 src/options/options_settings.cpp:733 src/options/options_settings.cpp:915 src/options/options_settings.cpp:1095 src/options/options_settings.cpp:1122 src/options/options_settings.cpp:1232 src/options/options_settings.cpp:1252 src/options/options_settings.cpp:1281 src/options/options_settings.cpp:1523 src/options/options_settings.cpp:1528 src/options/options_settings.cpp:1574 src/options/options_settings.cpp:1622 src/options/options_settings.cpp:1639 src/options/options_settings.cpp:1654 src/options/options_settings.cpp:1680 src/options/options_settings.cpp:1739 src/options/options_settings.cpp:1749
 #, fuzzy
 msgid "Off"
 msgstr "Uit"
 
 #. The online lobby: the host's question before removing a player. {0} = the player's name.
-#: src/options/options_menu.cpp:2353
+#: src/options/options_menu.cpp:2402
 msgid "Kick {0}? They can't come back to this session."
 msgstr ""
 
-#: src/options/options_menu.cpp:2602
+#: src/options/options_menu.cpp:2659
 #, fuzzy
 msgid "Not changed."
 msgstr "Niet veranderd."
 
 #. {0} = a key's name ("Enter"), {1} = a menu move's name ("Menu: Confirm").
-#: src/options/options_menu.cpp:2609
+#: src/options/options_menu.cpp:2666
 #, fuzzy
 msgid "{0} is the menus' {1}: pick another key."
 msgstr "{0} is voor de menu's ({1}): kies een andere toets."
 
-#: src/options/options_menu.cpp:2621
+#: src/options/options_menu.cpp:2678
 #, fuzzy
 msgid "{0} was {1}'s key: it's {2}'s now."
 msgstr "{0} was de toets van {1}: nu is hij van {2}."
 
-#: src/options/options_menu.cpp:2642
+#: src/options/options_menu.cpp:2699
 #, fuzzy
 msgid "No key to remove."
 msgstr "Geen toets om te wissen."
 
 #. {0} = a key's name.
-#: src/options/options_menu.cpp:2650
+#: src/options/options_menu.cpp:2707
 #, fuzzy
 msgid "{0} removed."
 msgstr "{0} gewist."
@@ -1251,12 +1285,12 @@ msgstr "Bewegingsonscherpte"
 msgid "Off (original)"
 msgstr "Uit (origineel)"
 
-#: src/options/options_settings.cpp:601 src/options/options_settings.cpp:721 src/options/options_settings.cpp:1122 src/options/options_settings.cpp:1595
+#: src/options/options_settings.cpp:601 src/options/options_settings.cpp:721 src/options/options_settings.cpp:1122 src/options/options_settings.cpp:1639
 #, fuzzy
 msgid "Low"
 msgstr "Laag"
 
-#: src/options/options_settings.cpp:601 src/options/options_settings.cpp:721 src/options/options_settings.cpp:1595 src/options/options_settings.cpp:1651
+#: src/options/options_settings.cpp:601 src/options/options_settings.cpp:721 src/options/options_settings.cpp:1639 src/options/options_settings.cpp:1695
 #, fuzzy
 msgid "Medium"
 msgstr "Middel"
@@ -1351,7 +1385,7 @@ msgstr "Vlakt de randen van bladeren, hekken en andere uitgesneden vormen af. Ve
 msgid "Texture Sharpness"
 msgstr "Textuurscherpte"
 
-#: src/options/options_settings.cpp:698 src/options/options_settings.cpp:709 src/options/options_settings.cpp:733 src/options/options_settings.cpp:1238 src/options/options_settings.cpp:1305 src/options/options_settings.cpp:1356 src/options/options_settings.cpp:1497 src/options/options_settings.cpp:1595
+#: src/options/options_settings.cpp:698 src/options/options_settings.cpp:709 src/options/options_settings.cpp:733 src/options/options_settings.cpp:1266 src/options/options_settings.cpp:1333 src/options/options_settings.cpp:1381 src/options/options_settings.cpp:1541 src/options/options_settings.cpp:1639
 #, fuzzy
 msgid "Original"
 msgstr "Origineel"
@@ -1884,7 +1918,7 @@ msgstr "Venster op de achtergrond"
 msgid "Keep Playing"
 msgstr "Doorspelen"
 
-#: src/options/options_settings.cpp:1139 src/options/options_settings.cpp:1862
+#: src/options/options_settings.cpp:1139 src/options/options_settings.cpp:1906
 #, fuzzy
 msgid "Pause"
 msgstr "Pauze"
@@ -1898,807 +1932,826 @@ msgstr "Controllers blijven spelen als er een ander venster voor staat. Het toet
 msgid "The game pauses when its window loses focus."
 msgstr ""
 
-#: src/options/options_settings.cpp:1146
-msgid "Online, the game doesn't pause: the pause menu opens and play goes on."
-msgstr ""
+#: src/options/options_settings.cpp:1147
+#, fuzzy
+msgid "The game keeps going online."
+msgstr "Online gaat het spel door."
 
-#: src/options/options_settings.cpp:1154
+#: src/options/options_settings.cpp:1161
 msgid "Mouse"
 msgstr ""
 
-#: src/options/options_settings.cpp:1155
+#: src/options/options_settings.cpp:1162
 #, fuzzy
 msgid "Button Pictures"
 msgstr "Knopafbeeldingen"
 
-#: src/options/options_settings.cpp:1157
+#: src/options/options_settings.cpp:1164
 #, fuzzy
 msgid "Keyboard and Mouse Keys"
 msgstr "Toetsenbord- en muistoetsen"
 
 #. {0} = the LB button's picture, {1} = the left stick's picture.
-#: src/options/options_settings.cpp:1172
+#: src/options/options_settings.cpp:1179
 #, fuzzy
 msgid "{0}, or circle {1}"
 msgstr "{0}, of draai {1}"
 
 #. {0} = the left stick's picture.
-#: src/options/options_settings.cpp:1174
+#: src/options/options_settings.cpp:1181
 #, fuzzy
 msgid "circle {0}"
 msgstr "draai {0}"
 
 #. {0} = what the move does (a sentence above), {1} = how a controller does it, with its picture.
-#: src/options/options_settings.cpp:1180
+#: src/options/options_settings.cpp:1187
 #, fuzzy
 msgid "{0} Controller: {1}"
 msgstr "{0} Controller: {1}"
 
 #. {0} = the left stick's picture.
-#: src/options/options_settings.cpp:1193
+#: src/options/options_settings.cpp:1200
 #, fuzzy
 msgid "To spin, circle a controller's {0}, or turn on Simple Spinning (Gameplay tab) to spin with this key."
 msgstr "Om te draaien draai je de {0} van een controller rond, of zet Eenvoudig draaien aan (tabblad Gameplay) om met deze toets te draaien."
 
-#: src/options/options_settings.cpp:1214
+#. Options, a greyed row during an online session, seen by the HOST:
+#. "Rules" = the online lobby's Rules panel (same word as there).
+#: src/options/options_settings.cpp:1226
+#, fuzzy
+msgid "Changeable in the lobby's Rules."
+msgstr "Te wijzigen bij de Regels van de lobby."
+
+#. Options, a greyed row during an online session, seen by a GUEST.
+#: src/options/options_settings.cpp:1228
+#, fuzzy
+msgid "Only the host can change this setting."
+msgstr "Alleen de host kan deze instelling wijzigen."
+
+#: src/options/options_settings.cpp:1233
 msgid "Players' attacks hurt each other."
 msgstr ""
 
-#: src/options/options_settings.cpp:1215
+#: src/options/options_settings.cpp:1234
 msgid "A partner's hits do nothing."
 msgstr ""
 
-#: src/options/options_settings.cpp:1216
+#: src/options/options_settings.cpp:1235
 #, fuzzy
 msgid "Partner Hits"
 msgstr "Treffers van partner"
 
-#: src/options/options_settings.cpp:1216
+#: src/options/options_settings.cpp:1235
 #, fuzzy
 msgid "End Combos"
 msgstr "Stoppen combo's"
 
-#: src/options/options_settings.cpp:1216
+#: src/options/options_settings.cpp:1235
 #, fuzzy
 msgid "Keep Combos"
 msgstr "Combo's blijven"
 
-#: src/options/options_settings.cpp:1217
+#: src/options/options_settings.cpp:1236
 msgid "A partner's hit ends your combo."
 msgstr ""
 
-#: src/options/options_settings.cpp:1222
+#: src/options/options_settings.cpp:1250
 #, fuzzy
 msgid "Friendly Fire is off: partners can't hit you."
 msgstr "Eigen vuur staat uit: partners kunnen je niet raken."
 
-#: src/options/options_settings.cpp:1231 src/options/options_settings.cpp:1235
-msgid "Set by the host in the lobby."
-msgstr ""
-
-#: src/options/options_settings.cpp:1224
+#: src/options/options_settings.cpp:1252
 #, fuzzy
 msgid "Simple Spinning"
 msgstr "Eenvoudig draaien"
 
 #. {0} = the spin button's or key's picture.
-#: src/options/options_settings.cpp:1232
+#: src/options/options_settings.cpp:1260
 msgid "{0} spins."
 msgstr ""
 
 #. {0} = the left stick's picture.
-#: src/options/options_settings.cpp:1235
+#: src/options/options_settings.cpp:1263
 msgid "Circle {0} to spin."
 msgstr ""
 
-#: src/options/options_settings.cpp:1236
+#: src/options/options_settings.cpp:1264
 msgid "Circle the movement keys to spin."
 msgstr ""
 
-#: src/options/options_settings.cpp:1238
+#: src/options/options_settings.cpp:1266
 #, fuzzy
 msgid "Keep Spinning"
 msgstr "Blijven draaien"
 
-#: src/options/options_settings.cpp:1238
+#: src/options/options_settings.cpp:1266
 #, fuzzy
 msgid "Hold to Spin"
 msgstr "Ingedrukt houden"
 
 #. {0} = the spin button's or key's picture.
-#: src/options/options_settings.cpp:1242
+#: src/options/options_settings.cpp:1270
 #, fuzzy
 msgid "Hold {0} to keep spinning."
 msgstr "Houd {0} ingedrukt om te blijven draaien."
 
 #. {0} = the light attack's button or key picture.
-#: src/options/options_settings.cpp:1244
+#: src/options/options_settings.cpp:1272
 msgid "Spin, then tap {0} to keep spinning."
 msgstr ""
 
-#: src/options/options_settings.cpp:1249
+#: src/options/options_settings.cpp:1277
 #, fuzzy
 msgid "Turn on Simple Spinning first."
 msgstr "Zet eerst Eenvoudig draaien aan."
 
-#: src/options/options_settings.cpp:1253 src/options/options_settings.cpp:1361
+#: src/options/options_settings.cpp:1281 src/options/options_settings.cpp:1396
 msgid "Split Screen"
 msgstr ""
 
-#: src/options/options_settings.cpp:1254
+#: src/options/options_settings.cpp:1282
 msgid "Every player gets their own view and camera."
 msgstr ""
 
-#: src/options/options_settings.cpp:1263 src/options/options_settings.cpp:1286
+#: src/options/options_settings.cpp:1291 src/options/options_settings.cpp:1314 src/options/options_settings.cpp:1385
 msgid "Not Available in Online Mode"
 msgstr ""
 
-#: src/options/options_settings.cpp:1271
+#: src/options/options_settings.cpp:1299
 msgid "Two Players View"
 msgstr ""
 
-#: src/options/options_settings.cpp:1273
+#: src/options/options_settings.cpp:1301
 msgid "Side by Side"
 msgstr ""
 
-#: src/options/options_settings.cpp:1273
+#: src/options/options_settings.cpp:1301
 msgid "Top and Bottom"
 msgstr ""
 
-#: src/options/options_settings.cpp:1278
+#: src/options/options_settings.cpp:1306
 msgid "Two players: one tall view each."
 msgstr ""
 
-#: src/options/options_settings.cpp:1279
+#: src/options/options_settings.cpp:1307
 msgid "Two players: one wide view each."
 msgstr ""
 
-#: src/options/options_settings.cpp:1292
+#: src/options/options_settings.cpp:1320
 msgid "Turn on Split Screen first."
 msgstr ""
 
-#: src/options/options_settings.cpp:1302
+#: src/options/options_settings.cpp:1330
 msgid "Two Players Lens"
 msgstr ""
 
-#: src/options/options_settings.cpp:1305 src/options/options_settings.cpp:1328
+#: src/options/options_settings.cpp:1333 src/options/options_settings.cpp:1356
 msgid "Wide"
 msgstr ""
 
-#: src/options/options_settings.cpp:1305
+#: src/options/options_settings.cpp:1333
 msgid "Wider"
 msgstr ""
 
-#: src/options/options_settings.cpp:1305
+#: src/options/options_settings.cpp:1333
 msgid "Widest"
 msgstr ""
 
-#: src/options/options_settings.cpp:1317
+#: src/options/options_settings.cpp:1345
 msgid "The game's own lens: close up."
 msgstr ""
 
-#: src/options/options_settings.cpp:1318
+#: src/options/options_settings.cpp:1346
 msgid "A wider lens: more of the world around each player."
 msgstr ""
 
-#: src/options/options_settings.cpp:1326
+#: src/options/options_settings.cpp:1354
 msgid "Three Players View"
 msgstr ""
 
-#: src/options/options_settings.cpp:1328
+#: src/options/options_settings.cpp:1356
 msgid "Blurred Sides"
 msgstr ""
 
-#: src/options/options_settings.cpp:1328
+#: src/options/options_settings.cpp:1356
 msgid "Black Sides"
 msgstr ""
 
-#: src/options/options_settings.cpp:1333
+#: src/options/options_settings.cpp:1361
 msgid "Player 3's view takes its whole row."
 msgstr ""
 
-#: src/options/options_settings.cpp:1335
+#: src/options/options_settings.cpp:1363
 msgid "Player 3's view is a quarter, its picture blurred beside it."
 msgstr ""
 
-#: src/options/options_settings.cpp:1337
+#: src/options/options_settings.cpp:1365
 msgid "Player 3's view is a quarter, black beside it."
 msgstr ""
 
-#: src/options/options_settings.cpp:1341
+#: src/options/options_settings.cpp:1369
 msgid "Third Player's Row"
 msgstr ""
 
-#: src/options/options_settings.cpp:1342
+#: src/options/options_settings.cpp:1370
 msgid "Bottom"
 msgstr ""
 
-#: src/options/options_settings.cpp:1342
+#: src/options/options_settings.cpp:1370
 msgid "Top"
 msgstr ""
 
-#: src/options/options_settings.cpp:1346
+#: src/options/options_settings.cpp:1374
 msgid "Player 3 at the bottom."
 msgstr ""
 
-#: src/options/options_settings.cpp:1347
+#: src/options/options_settings.cpp:1375
 msgid "Player 3 at the top."
 msgstr ""
 
-#: src/options/options_settings.cpp:1355 launcher/settings_page.cpp:494
-#, fuzzy
-msgid "Co-op"
-msgstr "Coöp"
-
-#: src/options/options_settings.cpp:1356
+#: src/options/options_settings.cpp:1381
 #, fuzzy
 msgid "Co-op Camera"
 msgstr "Coöpcamera"
 
-#: src/options/options_settings.cpp:1356
+#: src/options/options_settings.cpp:1381
 #, fuzzy
 msgid "Frame Everyone"
 msgstr "Iedereen in beeld"
 
-#: src/options/options_settings.cpp:1357
+#: src/options/options_settings.cpp:1382
 msgid "The camera pulls back to keep everyone on screen."
 msgstr ""
 
-#: src/options/options_settings.cpp:1389
+#: src/options/options_settings.cpp:1392 launcher/settings_page.cpp:494
+#, fuzzy
+msgid "Co-op"
+msgstr "Coöp"
+
+#: src/options/options_settings.cpp:1427
+#, fuzzy
 msgid "Takes effect after a restart."
-msgstr ""
+msgstr "Werkt na een herstart."
 
-#: src/options/options_settings.cpp:1414
-msgid "Takes effect after a restart. Can't restart during an online session."
-msgstr ""
-
-#: src/options/options_settings.cpp:1392
+#: src/options/options_settings.cpp:1429
 #, fuzzy
 msgid "Restart Now"
 msgstr "Nu herstarten"
 
-#: src/options/options_settings.cpp:1396
+#: src/options/options_settings.cpp:1433
 #, fuzzy
 msgid "Restart now? Anything since your last save will be lost."
 msgstr "Nu herstarten? Alles sinds je laatste opslag gaat verloren."
 
-#: src/options/options_settings.cpp:1409
+#. Question box before a restart during an online session, seen by the HOST.
+#: src/options/options_settings.cpp:1438
+#, fuzzy
+msgid "This will close the online session and disconnect everyone. Restart?"
+msgstr "De online sessie wordt gesloten en iedereen wordt losgekoppeld. Herstarten?"
+
+#. Question box before a restart during an online session, seen by a GUEST.
+#: src/options/options_settings.cpp:1440
+#, fuzzy
+msgid "You will leave the online session. Restart?"
+msgstr "Je verlaat de online sessie. Herstarten?"
+
+#: src/options/options_settings.cpp:1453
 #, fuzzy
 msgid "Text"
 msgstr "Tekst"
 
-#: src/options/options_settings.cpp:1423
+#: src/options/options_settings.cpp:1467
 #, fuzzy
 msgid "The port's own menus in this language. The game's own texts stay in English: the disc has no Portuguese."
 msgstr "De menu's van de port in deze taal. De teksten van het spel blijven Engels: de disc heeft geen Portugees."
 
-#: src/options/options_settings.cpp:1429
+#: src/options/options_settings.cpp:1473
 #, fuzzy
 msgid "The port's own texts are a machine translation, not yet checked by a native speaker."
 msgstr "De teksten van de port zijn een machinevertaling, nog niet nagekeken door een moedertaalspreker."
 
-#: src/options/options_settings.cpp:1439
+#: src/options/options_settings.cpp:1483
 #, fuzzy
 msgid "Voices"
 msgstr "Stemmen"
 
-#: src/options/options_settings.cpp:1442
+#: src/options/options_settings.cpp:1486
 #, fuzzy
 msgid "Same as Text"
 msgstr "Zoals de tekst"
 
-#: src/options/options_settings.cpp:1464
+#: src/options/options_settings.cpp:1508
 msgid "The disc has no voices in the text's language: English plays."
 msgstr ""
 
 #. {0} = the language's name in its own language ("Deutsch").
-#: src/options/options_settings.cpp:1467
+#: src/options/options_settings.cpp:1511
 msgid "Same as the text: {0}."
 msgstr ""
 
-#: src/options/options_settings.cpp:1479
+#: src/options/options_settings.cpp:1523
 #, fuzzy
 msgid "Notifications"
 msgstr "Meldingen"
 
-#: src/options/options_settings.cpp:1481
+#: src/options/options_settings.cpp:1525
 msgid "Achievements are still earned."
 msgstr ""
 
-#: src/options/options_settings.cpp:1484
+#: src/options/options_settings.cpp:1528
 #, fuzzy
 msgid "Sound"
 msgstr "Geluid"
 
-#: src/options/options_settings.cpp:1485
+#: src/options/options_settings.cpp:1529
 #, fuzzy
 msgid "The sound you hear when you earn an achievement."
 msgstr "Het geluid dat je hoort als je een prestatie behaalt."
 
-#: src/options/options_settings.cpp:1486
+#: src/options/options_settings.cpp:1530
 #, fuzzy
 msgid "No sound when you earn an achievement."
 msgstr "Geen geluid als je een prestatie behaalt."
 
-#: src/options/options_settings.cpp:1489
+#: src/options/options_settings.cpp:1533
 #, fuzzy
 msgid "Notifications are off."
 msgstr "Meldingen staan uit."
 
-#: src/options/options_settings.cpp:1497 src/options/options_settings.cpp:1767
+#: src/options/options_settings.cpp:1541 src/options/options_settings.cpp:1811
 msgid "Messages"
 msgstr ""
 
-#: src/options/options_settings.cpp:1497 src/options/options_settings.cpp:1508
+#: src/options/options_settings.cpp:1541 src/options/options_settings.cpp:1552
 msgid "Card"
 msgstr ""
 
-#: src/options/options_settings.cpp:1498
+#: src/options/options_settings.cpp:1542
 msgid "The game's messages at the bottom (voodoo dolls, missions) use the achievement card, with the voodoo doll turning on it."
 msgstr ""
 
-#: src/options/options_settings.cpp:1500
+#: src/options/options_settings.cpp:1544
 msgid "The game's own message bar."
 msgstr ""
 
-#: src/options/options_settings.cpp:1508
+#: src/options/options_settings.cpp:1552
 msgid "Level Ups"
 msgstr ""
 
-#: src/options/options_settings.cpp:1508
+#: src/options/options_settings.cpp:1552
 msgid "Screen"
 msgstr ""
 
-#: src/options/options_settings.cpp:1509
+#: src/options/options_settings.cpp:1553
 msgid "A card at the bottom: play goes on."
 msgstr ""
 
-#: src/options/options_settings.cpp:1510
+#: src/options/options_settings.cpp:1554
 msgid "The game's own \"Level Up!\" screen, which pauses the game until it is closed."
 msgstr ""
 
-#: src/options/options_settings.cpp:1515
+#: src/options/options_settings.cpp:1559
 #, fuzzy
 msgid "Always a card with two or more players: the screen would pause everyone."
 msgstr "Altijd een kaart met twee of meer spelers: het scherm zou iedereen pauzeren."
 
-#: src/options/options_settings.cpp:1529
+#: src/options/options_settings.cpp:1573
 #, fuzzy
 msgid "Correction"
 msgstr "Correctie"
 
-#: src/options/options_settings.cpp:1530
+#: src/options/options_settings.cpp:1574
 #, fuzzy
 msgid "Protanopia"
 msgstr "Protanopie"
 
-#: src/options/options_settings.cpp:1530
+#: src/options/options_settings.cpp:1574
 #, fuzzy
 msgid "Protanomaly"
 msgstr "Protanomalie"
 
-#: src/options/options_settings.cpp:1530
+#: src/options/options_settings.cpp:1574
 #, fuzzy
 msgid "Deuteranopia"
 msgstr "Deuteranopie"
 
-#: src/options/options_settings.cpp:1531
+#: src/options/options_settings.cpp:1575
 #, fuzzy
 msgid "Deuteranomaly"
 msgstr "Deuteranomalie"
 
-#: src/options/options_settings.cpp:1531
+#: src/options/options_settings.cpp:1575
 #, fuzzy
 msgid "Tritanopia"
 msgstr "Tritanopie"
 
-#: src/options/options_settings.cpp:1531
+#: src/options/options_settings.cpp:1575
 #, fuzzy
 msgid "Tritanomaly"
 msgstr "Tritanomalie"
 
-#: src/options/options_settings.cpp:1531
+#: src/options/options_settings.cpp:1575
 #, fuzzy
 msgid "Achromatopsia"
 msgstr "Achromatopsie"
 
-#: src/options/options_settings.cpp:1532
+#: src/options/options_settings.cpp:1576
 #, fuzzy
 msgid "Achromatomaly"
 msgstr "Achromatomalie"
 
-#: src/options/options_settings.cpp:1534
+#: src/options/options_settings.cpp:1578
 #, fuzzy
 msgid "No red cones: reds and greens that look alike are pushed apart."
 msgstr "Geen rode kegeltjes: rood en groen die op elkaar lijken worden uit elkaar gehaald."
 
-#: src/options/options_settings.cpp:1535
+#: src/options/options_settings.cpp:1579
 #, fuzzy
 msgid "Weak red cones: reds and greens that look alike are pushed apart."
 msgstr "Zwakke rode kegeltjes: rood en groen die op elkaar lijken worden uit elkaar gehaald."
 
-#: src/options/options_settings.cpp:1536
+#: src/options/options_settings.cpp:1580
 #, fuzzy
 msgid "No green cones: greens and reds that look alike are pushed apart."
 msgstr "Geen groene kegeltjes: groen en rood die op elkaar lijken worden uit elkaar gehaald."
 
-#: src/options/options_settings.cpp:1537
+#: src/options/options_settings.cpp:1581
 #, fuzzy
 msgid "Weak green cones: greens and reds that look alike are pushed apart."
 msgstr "Zwakke groene kegeltjes: groen en rood die op elkaar lijken worden uit elkaar gehaald."
 
-#: src/options/options_settings.cpp:1538
+#: src/options/options_settings.cpp:1582
 #, fuzzy
 msgid "No blue cones: blues and yellows that look alike are pushed apart."
 msgstr "Geen blauwe kegeltjes: blauw en geel die op elkaar lijken worden uit elkaar gehaald."
 
-#: src/options/options_settings.cpp:1539
+#: src/options/options_settings.cpp:1583
 #, fuzzy
 msgid "Weak blue cones: blues and yellows that look alike are pushed apart."
 msgstr "Zwakke blauwe kegeltjes: blauw en geel die op elkaar lijken worden uit elkaar gehaald."
 
-#: src/options/options_settings.cpp:1540
+#: src/options/options_settings.cpp:1584
 #, fuzzy
 msgid "No colour vision: colours of the same brightness get a little lighter or darker."
 msgstr "Geen kleurenzicht: kleuren met dezelfde helderheid worden iets lichter of donkerder."
 
-#: src/options/options_settings.cpp:1541
+#: src/options/options_settings.cpp:1585
 #, fuzzy
 msgid "Weak colour vision: colours of the same brightness get a little lighter or darker."
 msgstr "Zwak kleurenzicht: kleuren met dezelfde helderheid worden iets lichter of donkerder."
 
-#: src/options/options_settings.cpp:1550
+#: src/options/options_settings.cpp:1594
 #, fuzzy
 msgid "Correction Strength"
 msgstr "Sterkte van de correctie"
 
-#: src/options/options_settings.cpp:1578
+#: src/options/options_settings.cpp:1622
 #, fuzzy
 msgid "Reduce Screen Flashes"
 msgstr "Schermflitsen verminderen"
 
-#: src/options/options_settings.cpp:1579
+#: src/options/options_settings.cpp:1623
 msgid "Flashes and glows are much weaker."
 msgstr ""
 
-#: src/options/options_settings.cpp:1595
+#: src/options/options_settings.cpp:1639
 #, fuzzy
 msgid "Camera Shake"
 msgstr "Camerabeving"
 
-#: src/options/options_settings.cpp:1596
+#: src/options/options_settings.cpp:1640
 msgid "No shaking in play. Cutscenes are unchanged."
 msgstr ""
 
-#: src/options/options_settings.cpp:1597
+#: src/options/options_settings.cpp:1641
 msgid "A little shaking in play. Cutscenes are unchanged."
 msgstr ""
 
-#: src/options/options_settings.cpp:1598
+#: src/options/options_settings.cpp:1642
 msgid "About half the shaking in play. Cutscenes are unchanged."
 msgstr ""
 
-#: src/options/options_settings.cpp:1610
+#: src/options/options_settings.cpp:1654
 msgid "Reduce Motion"
 msgstr "Beweging verminderen"
 
-#: src/options/options_settings.cpp:1611
+#: src/options/options_settings.cpp:1655
 #, fuzzy
 msgid "Menus appear without sliding or bouncing, nothing pulses, slow-motion moments run at normal speed and motion blur stays off."
 msgstr "Menu's verschijnen zonder te schuiven of te stuiteren, niets pulseert, slow motion loopt op normale snelheid en bewegingsonscherpte blijft uit."
 
-#: src/options/options_settings.cpp:1635
+#: src/options/options_settings.cpp:1679
 #, fuzzy
 msgid "Show Subtitles"
 msgstr "Ondertitels tonen"
 
-#: src/options/options_settings.cpp:1640
+#: src/options/options_settings.cpp:1684
 #, fuzzy
 msgid "The spoken lines as text at the bottom of the screen: the story cartoons, cutscenes, characters and Aku Aku."
 msgstr "Wat er gezegd wordt als tekst onderin het beeld: de tekenfilms van het verhaal, tussenfilmpjes, personages en Aku Aku."
 
-#: src/options/options_settings.cpp:1649
+#: src/options/options_settings.cpp:1693
 #, fuzzy
 msgid "Subtitle Size"
 msgstr "Grootte ondertitels"
 
-#: src/options/options_settings.cpp:1651
+#: src/options/options_settings.cpp:1695
 #, fuzzy
 msgid "Small"
 msgstr "Klein"
 
-#: src/options/options_settings.cpp:1651
+#: src/options/options_settings.cpp:1695
 #, fuzzy
 msgid "Large"
 msgstr "Groot"
 
-#: src/options/options_settings.cpp:1668
+#: src/options/options_settings.cpp:1712
 #, fuzzy
 msgid "Subtitle Background"
 msgstr "Achtergrond ondertitels"
 
-#: src/options/options_settings.cpp:1687
+#: src/options/options_settings.cpp:1731
 msgid "Only the letters and their outline."
 msgstr ""
 
-#: src/options/options_settings.cpp:1695
+#: src/options/options_settings.cpp:1739
 #, fuzzy
 msgid "Speaker Names"
 msgstr "Naam van de spreker"
 
-#: src/options/options_settings.cpp:1705
+#: src/options/options_settings.cpp:1749
 #, fuzzy
 msgid "Character Colours"
 msgstr "Personagekleuren"
 
-#: src/options/options_settings.cpp:1718
+#: src/options/options_settings.cpp:1762
 msgid "Stay on Screen"
 msgstr ""
 
-#: src/options/options_settings.cpp:1756
+#: src/options/options_settings.cpp:1800
 #, fuzzy
 msgid "Display"
 msgstr "Beeld"
 
-#: src/options/options_settings.cpp:1758
+#: src/options/options_settings.cpp:1802
 msgid "Frame Rate"
 msgstr ""
 
-#: src/options/options_settings.cpp:1759
+#: src/options/options_settings.cpp:1803
 msgid "Movies"
 msgstr ""
 
-#: src/options/options_settings.cpp:1761
+#: src/options/options_settings.cpp:1805
 #, fuzzy
 msgid "Graphics"
 msgstr "Graphics"
 
-#: src/options/options_settings.cpp:1763
+#: src/options/options_settings.cpp:1807
 msgid "Detail"
 msgstr ""
 
-#: src/options/options_settings.cpp:1764
+#: src/options/options_settings.cpp:1808
 #, fuzzy
 msgid "Effects"
 msgstr "Effecten"
 
-#: src/options/options_settings.cpp:1765
+#: src/options/options_settings.cpp:1809
 msgid "Interface"
 msgstr ""
 
-#: src/options/options_settings.cpp:1771
+#: src/options/options_settings.cpp:1815
 #, fuzzy
 msgid "Audio"
 msgstr "Geluid"
 
-#: src/options/options_settings.cpp:1775
+#: src/options/options_settings.cpp:1819
 #, fuzzy
 msgid "Music"
 msgstr "Muziek"
 
-#: src/options/options_settings.cpp:1776
+#: src/options/options_settings.cpp:1820
 msgid "Also the music and effects in movies."
 msgstr ""
 
-#: src/options/options_settings.cpp:1777
+#: src/options/options_settings.cpp:1821
 #, fuzzy
 msgid "Dialogue"
 msgstr "Dialoog"
 
-#: src/options/options_settings.cpp:1778
+#: src/options/options_settings.cpp:1822
 msgid "Also the dialogue in movies."
 msgstr ""
 
-#: src/options/options_settings.cpp:1779
+#: src/options/options_settings.cpp:1823
 #, fuzzy
 msgid "SFX"
 msgstr "Geluidseffecten"
 
-#: src/options/options_settings.cpp:1780
+#: src/options/options_settings.cpp:1824
 msgid "Hits, crates, footsteps and the rest."
 msgstr ""
 
-#: src/options/options_settings.cpp:1781
+#: src/options/options_settings.cpp:1825
 #, fuzzy
 msgid "Output"
 msgstr "Uitvoer"
 
-#: src/options/options_settings.cpp:1782 launcher/settings_page.cpp:532
+#: src/options/options_settings.cpp:1826 launcher/settings_page.cpp:532
 #, fuzzy
 msgid "Controls"
 msgstr "Besturing"
 
-#: src/options/options_settings.cpp:1783
+#: src/options/options_settings.cpp:1827
 #, fuzzy
 msgid "Gameplay"
 msgstr "Gameplay"
 
-#: src/options/options_settings.cpp:1784
+#: src/options/options_settings.cpp:1828
 #, fuzzy
 msgid "Language"
 msgstr "Taal"
 
-#: src/options/options_settings.cpp:1787
+#: src/options/options_settings.cpp:1831
 #, fuzzy
 msgid "Accessibility"
 msgstr "Toegankelijkheid"
 
-#: src/options/options_settings.cpp:1788
+#: src/options/options_settings.cpp:1832
 #, fuzzy
 msgid "Colour Blindness"
 msgstr "Kleurenblindheid"
 
-#: src/options/options_settings.cpp:1789
+#: src/options/options_settings.cpp:1833
 #, fuzzy
 msgid "Visual Sensitivity"
 msgstr "Visuele gevoeligheid"
 
-#: src/options/options_settings.cpp:1790
+#: src/options/options_settings.cpp:1834
 #, fuzzy
 msgid "Motion"
 msgstr "Beweging"
 
-#: src/options/options_settings.cpp:1791
+#: src/options/options_settings.cpp:1835
 #, fuzzy
 msgid "Subtitles"
 msgstr "Ondertitels"
 
-#: src/options/options_settings.cpp:1838 launcher/main.cpp:953
+#: src/options/options_settings.cpp:1882 launcher/main.cpp:953
 #, fuzzy
 msgid "None"
 msgstr "Geen"
 
-#: src/options/options_settings.cpp:1860
+#: src/options/options_settings.cpp:1904
 #, fuzzy
 msgid "Move Up"
 msgstr "Omhoog"
 
-#: src/options/options_settings.cpp:1860
+#: src/options/options_settings.cpp:1904
 #, fuzzy
 msgid "Move Down"
 msgstr "Omlaag"
 
-#: src/options/options_settings.cpp:1860
+#: src/options/options_settings.cpp:1904
 #, fuzzy
 msgid "Move Left"
 msgstr "Links"
 
-#: src/options/options_settings.cpp:1860
+#: src/options/options_settings.cpp:1904
 #, fuzzy
 msgid "Move Right"
 msgstr "Rechts"
 
-#: src/options/options_settings.cpp:1860
+#: src/options/options_settings.cpp:1904
 #, fuzzy
 msgid "Walk (Hold)"
 msgstr "Lopen (vasthouden)"
 
-#: src/options/options_settings.cpp:1861
+#: src/options/options_settings.cpp:1905
 #, fuzzy
 msgid "Spin"
 msgstr "Draaien"
 
-#: src/options/options_settings.cpp:1861
+#: src/options/options_settings.cpp:1905
 #, fuzzy
 msgid "Jump"
 msgstr "Springen"
 
-#: src/options/options_settings.cpp:1861
+#: src/options/options_settings.cpp:1905
 #, fuzzy
 msgid "Light Attack"
 msgstr "Lichte aanval"
 
-#: src/options/options_settings.cpp:1861
+#: src/options/options_settings.cpp:1905
 #, fuzzy
 msgid "Heavy Attack"
 msgstr "Zware aanval"
 
-#: src/options/options_settings.cpp:1861
+#: src/options/options_settings.cpp:1905
 #, fuzzy
 msgid "Block (Hold)"
 msgstr "Blokkeren (vasthouden)"
 
-#: src/options/options_settings.cpp:1862
+#: src/options/options_settings.cpp:1906
 #, fuzzy
 msgid "Jack / Use"
 msgstr "Overnemen / Gebruiken"
 
-#: src/options/options_settings.cpp:1862
+#: src/options/options_settings.cpp:1906
 #, fuzzy
 msgid "Titan Special Attack"
 msgstr "Speciale titanaanval"
 
-#: src/options/options_settings.cpp:1862
+#: src/options/options_settings.cpp:1906
 #, fuzzy
 msgid "Pocket / Unpocket"
 msgstr "Opbergen / Tevoorschijn"
 
-#: src/options/options_settings.cpp:1862
+#: src/options/options_settings.cpp:1906
 #, fuzzy
 msgid "Map"
 msgstr "Kaart"
 
-#: src/options/options_settings.cpp:1863
+#: src/options/options_settings.cpp:1907
 #, fuzzy
 msgid "Menu: Confirm"
 msgstr "Menu: bevestigen"
 
-#: src/options/options_settings.cpp:1863
+#: src/options/options_settings.cpp:1907
 #, fuzzy
 msgid "Menu: Back"
 msgstr "Menu: terug"
 
-#: src/options/options_settings.cpp:1863
+#: src/options/options_settings.cpp:1907
 #, fuzzy
 msgid "Menu: Previous Tab"
 msgstr "Menu: vorig tabblad"
 
-#: src/options/options_settings.cpp:1863
+#: src/options/options_settings.cpp:1907
 #, fuzzy
 msgid "Menu: Next Tab"
 msgstr "Menu: volgend tabblad"
 
-#: src/options/options_settings.cpp:1864
+#: src/options/options_settings.cpp:1908
 #, fuzzy
 msgid "Menu: X Action"
 msgstr "Menu: X-actie"
 
-#: src/options/options_settings.cpp:1864
+#: src/options/options_settings.cpp:1908
 #, fuzzy
 msgid "Menu: Y Action"
 msgstr "Menu: Y-actie"
 
-#: src/options/options_settings.cpp:1864
+#: src/options/options_settings.cpp:1908
 #, fuzzy
 msgid "D-pad Up"
 msgstr "D-pad omhoog"
 
-#: src/options/options_settings.cpp:1864
+#: src/options/options_settings.cpp:1908
 #, fuzzy
 msgid "D-pad Down"
 msgstr "D-pad omlaag"
 
-#: src/options/options_settings.cpp:1864
+#: src/options/options_settings.cpp:1908
 #, fuzzy
 msgid "D-pad Left"
 msgstr "D-pad links"
 
-#: src/options/options_settings.cpp:1865
+#: src/options/options_settings.cpp:1909
 #, fuzzy
 msgid "D-pad Right"
 msgstr "D-pad rechts"
 
-#: src/options/options_settings.cpp:1865
+#: src/options/options_settings.cpp:1909
 #, fuzzy
 msgid "Right Stick Up"
 msgstr "Rechterstick omhoog"
 
-#: src/options/options_settings.cpp:1865
+#: src/options/options_settings.cpp:1909
 #, fuzzy
 msgid "Right Stick Down"
 msgstr "Rechterstick omlaag"
 
-#: src/options/options_settings.cpp:1865
+#: src/options/options_settings.cpp:1909
 #, fuzzy
 msgid "Right Stick Left"
 msgstr "Rechterstick links"
 
-#: src/options/options_settings.cpp:1866
+#: src/options/options_settings.cpp:1910
 #, fuzzy
 msgid "Right Stick Right"
 msgstr "Rechterstick rechts"
 
-#: src/options/options_settings.cpp:1866
+#: src/options/options_settings.cpp:1910
 #, fuzzy
 msgid "Left Bumper"
 msgstr "Linkerbumper"
 
-#: src/options/options_settings.cpp:1866
+#: src/options/options_settings.cpp:1910
 #, fuzzy
 msgid "Left Stick Click"
 msgstr "Linkerstick indrukken"
 
-#: src/options/options_settings.cpp:1866
+#: src/options/options_settings.cpp:1910
 #, fuzzy
 msgid "Right Stick Click"
 msgstr "Rechterstick indrukken"
