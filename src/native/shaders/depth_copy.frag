@@ -20,14 +20,16 @@ layout(set = 0, binding = 0) uniform sampler2DMS u_depth;     // the depth aspec
 layout(set = 0, binding = 1) uniform usampler2DMS u_stencil;  // the stencil aspect
 
 layout(push_constant) uniform DepthCopyParams {
-  ivec4 offset_sample;  // xy source minus destination pixel, z the Vulkan sample
+  ivec4 offset_sample;  // xy source minus destination pixel, z the Vulkan sample, w shrink
 } params;
 
 layout(location = 0) out float out_depth;
 layout(location = 1) out float out_stencil;
 
 void main() {
-  ivec2 source = ivec2(gl_FragCoord.xy) + params.offset_sample.xy;
+  // w = a SHRINK (low-res particles' layer depth, render_targets.cpp
+  // LayerDepth): destination pixel n reads source pixel n x w + xy. 0 = 1.
+  ivec2 source = ivec2(gl_FragCoord.xy) * max(params.offset_sample.w, 1) + params.offset_sample.xy;
   int sample_index = params.offset_sample.z;
   out_depth = texelFetch(u_depth, source, sample_index).r;
   out_stencil = float(texelFetch(u_stencil, source, sample_index).r) / 255.0;

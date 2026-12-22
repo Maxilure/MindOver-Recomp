@@ -571,3 +571,98 @@ keeps a few dozen alive and their uploads reuse images. After: the same
 close "12.00 uploaded (3600 into recycled images, 0 new)", and the frame rate
 stays at ~1,850 fps through the slide. In game the Options and pause slides
 now go smoothly between the menu's rate and play's.
+
+## 20. The GPU's own time, and the copies between surfaces (2026-12-22)
+
+Players with small GPUs reported dips (issue #42). A GeForce 920M laptop's
+logs show our frame end waiting 12 to 15 ms per frame for the GPU in its
+slow moments, at 1080p and at 720p. Every measurement until here was CPU
+time, which can show that the GPU is late but not why.
+
+**GPU profile** (`src/native/gpu_profiler.*`, setting `gpu_profile`, on by
+default). A Vulkan timestamp is written whenever the kind of work changes
+in a frame's command buffer (material, the three kinds of resolve, clears,
+the frame copy, the present pass). The results are read when the frame's
+slot comes round again, after its fence. A log line every
+`debug_gpu_profile_log_s` seconds (30) lists the sections by time. Console
+`gpu`, `gpu reset` and `gpu resolves` (one frame's resolve list) ask the
+running game.
+
+**A slow GPU on a fast PC.** `debug_gpu_slowdown=N` sends every draw N
+times, so the GPU work grows N times in the same proportions. Resolves are
+not repeated (some clear their source after copying), so their numbers
+under the switch are their real cost. See-through draws look wrong while
+it is on.
+
+Wumpa Island, 1920x1080, 2x anti-aliasing (the defaults), N = 6, GTX 1660
+SUPER:
+
+| spot | GPU per frame | largest parts |
+|---|---:|---|
+| near Crash's house | 7.9 ms | world 38%, resolves 21%, depth of field 15% |
+| waterfall mist | 14.1 ms | glows 31%, resolves 24%, world 16% |
+
+Killing eight Znus at once changed none of these numbers.
+
+**Resolves.** The game draws for the Xbox's 3-strip tiling. Every copy it
+asks for is three strips 448 pixels wide (x 0, 416 and 832, overlapping by
+32), 28 a frame at the waterfall. The same depth surface is copied into the
+same texture several times a frame. `native_resolve_merge` (on) plans the
+frame's copies before recording:
+
+1. back-to-back strips of the same copy (same source, destination, kind,
+   rows and offset, nothing drawn between them) become one copy;
+2. a copy identical to the last one into that texture, with nothing drawn
+   into the source since, is skipped;
+3. a copy no draw samples before the next copy over the whole texture is
+   skipped. The frame's last copy into a texture stays whenever a draw
+   sampled that texture in the last 300 frames (the next frame may read
+   it).
+
+At the waterfall: 28 copies became 11 (16 strips joined, 1 dead copy, no
+repeats). The GPU frame went from 5.13 to 4.94 ms (about 4%, alternated in
+one session at normal load). The remaining copies are all read. Frozen
+photos with the plan on and off differ no more than two photos with it
+off.
+
+A census (log line "copy census") also counts copies whose texture no draw
+sampled lately: 0 of 7 colour copies; of 4 depth copies, 1 depth part and 3
+stencil parts. The stencil part can't be skipped alone yet (one pass writes
+both).
+
+**Settings on a small GPU.** Same scenes, six times the load:
+
+| spot, settings | GPU per frame |
+|---|---:|
+| house, defaults (1080p, 2x anti-aliasing, depth of field) | 6.56 ms |
+| house, anti-aliasing off | 6.23 ms |
+| house, 720p, anti-aliasing off | 4.98 ms |
+| house, 720p, anti-aliasing off, depth of field off | 4.19 ms |
+| house, 540p, anti-aliasing off, depth of field off | 2.68 ms |
+| house, 480p, anti-aliasing off, depth of field off | 2.17 ms |
+| waterfall, defaults | 11.4 ms |
+| waterfall, 720p, anti-aliasing off, particles half | 5.9 ms |
+
+Depth of field "Off" used to save nothing. The setting sets the game's
+blur radius to 0, so the native pass still read 14 texels per pixel, every
+one the centre. `dof.frag` now returns the centre at once when both radius
+values are 0; the motion blur option still applies. Options -> Graphics ->
+Resolution now also offers 480p and 540p, below the Xbox 360's 720p: the
+HUD stays readable, the picture is softer.
+
+Why these GPUs struggle although their compute is above the 360's (Xenos
+~0.24 TFLOPS; GeForce 920M ~0.44, GTX 750 ~1.1): the 360 blends, resolves
+and anti-aliases inside 10 MB of eDRAM on the GPU, so overdraw and copies
+cost it almost nothing. A PC GPU pays for every blended pixel in memory
+bandwidth, and a GeForce 920M has about 14 GB/s, less than the 360's main
+memory before counting the eDRAM.
+
+**Render Scale** (`render_scale`, 25-100%, Options -> Graphics under
+Resolution): a percentage of the Resolution's rows and columns drawn, then
+scaled up to the window by the present pass (`RenderScaleSetting`; never
+below 200 rows). Waterfall, defaults otherwise, six times the load: 100% =
+11.5 ms, 75% = 6.7 ms, 50% = 5.2 ms per frame on the GPU.
+
+**Next:** a pipeline cache for first-time stutters, a texture resolution
+setting.
+

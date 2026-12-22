@@ -118,6 +118,7 @@
 #include <rex/ui/vulkan/submission_tracker.h>
 #include <rex/ui/vulkan/upload_buffer_pool.h>
 
+#include "gpu_profiler.h"
 #include "buffer_cache.h"
 #include "frame.h"
 #include "render_targets.h"
@@ -276,7 +277,9 @@ class NativeRenderer {
     uint8_t binormal_offset, tangent_offset;
     uint8_t samples;    // the render target's MSAA sample count (VkSampleCountFlagBits)
     uint8_t alpha_to_coverage;  // see MakePipelineKey
-    uint8_t unused[4];  // keeps the size a multiple of 8 for the hash
+    uint8_t soft_glow;  // specialized particle fragment shader (findings/14 s.6)
+    uint8_t layer;      // drawn into the low-res particle layer (particle_resolution)
+    uint8_t unused[2];  // keeps the size a multiple of 8 for the hash
     bool operator==(const PipelineKey& o) const { return std::memcmp(this, &o, sizeof(*this)) == 0; }
   };
   static_assert(sizeof(PipelineKey) == 32);
@@ -291,7 +294,11 @@ class NativeRenderer {
                                      VkSampleCountFlagBits samples);
   // The pipeline for a draw (cached by PipelineKey).
   VkPipeline GetPipeline(const native::DrawCommand& draw, bool has_depth,
-                         VkSampleCountFlagBits samples);
+                         VkSampleCountFlagBits samples, bool soft_glow, bool layer = false);
+  // Low-res particles: the pass that puts the layer on a scene surface of
+  // `samples` (particle_layer.frag), made on first use.
+  VkPipeline GetLayerCompositePipeline(VkSampleCountFlagBits samples);
+  std::array<VkPipeline, 4> layer_composite_pipelines_{};
   // A sampler as the game's fetch constant describes it (cached by all its
   // fields: filters, mips, anisotropy, clamping).
   VkSampler GetSampler(const native::SamplerState& state);
@@ -470,6 +477,18 @@ class NativeRenderer {
     uint64_t submission = 0;  // tracker index of its last submission (0 = never)
   };
   std::array<FrameSlot, kFramesInFlight> slots_;
+  // GPU time per kind of draw, per slot's command buffer (gpu_profiler.h).
+  // Resolve merge counts (native_resolve_merge, RecordPasses), logged with
+  // the cost line: strips joined into one copy, copies skipped, copies made.
+  struct ResolveStats {
+    uint64_t merged = 0, skipped = 0, dead = 0, done = 0;
+  } resolve_stats_;
+  // Low-res particles (particle_resolution): sprite draws sent into the
+  // layer, and layers put on the scene.
+  struct LayerStats {
+    uint64_t draws = 0, composites = 0, small_runs = 0;
+  } layer_stats_;
+  native::GpuProfiler gpu_profiler_;
   size_t slot_index_ = 0;
   // Ends the slot's command buffer, flushes the uploads, submits.
   bool SubmitCommands(FrameSlot& slot, uint64_t submission);

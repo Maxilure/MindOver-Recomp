@@ -36,4 +36,11 @@ const uint kParticleSmallestMip = 16384u;
 // of its light (frame.h kParticleCalm).
 const uint kParticleCalm = 32768u;
 
-bool ParticleFlag(uint flag) { return (particle.flags.x & flag) != 0u; }
+// Only the fragment stage specializes this constant, and only for an exact
+// match with the draw's flags (native_renderer.cpp, findings/14 s.6).
+// Zero keeps the per-draw lookup, including in the vertex shader.
+layout(constant_id = 0) const uint fixed_flags = 0u;
+bool ParticleFlag(uint flag) {
+  uint flags = fixed_flags != 0u ? fixed_flags : particle.flags.x;
+  return (flags & flag) != 0u;
+}

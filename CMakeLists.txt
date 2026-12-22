@@ -166,6 +166,7 @@ set(CRASHMOM_SOURCES
     src/native/d3d_draw_skip.cpp  # Native Only: the game's D3D draws build no GPU commands (findings/59 s.4)
     src/native/camera_motion.cpp    # the camera's movement between frames, for the motion blur option
     src/native/texture_cache.cpp    # the game's textures -> Vulkan images (untile, byte swap)
+    src/native/gpu_profiler.cpp     # GPU time per kind of draw (Vulkan timestamps; log line + console `gpu`)
     src/native/write_watch.cpp      # page write tracking: textures re-hashed only when written
     src/native/buffer_cache.cpp     # the game's vertex/index buffers -> Vulkan buffers (uploaded once)
     src/native/widescreen.cpp       # widescreen: a picture as wide as the window (more to see at the sides)
@@ -343,6 +344,7 @@ set(CRASHMOM_SHADERS
     src/native/shaders/reflect.frag
     src/native/shaders/particle.vert     # sprites that fade out where they meet the scene
     src/native/shaders/particle.frag
+    src/native/shaders/particle_layer.frag  # low-res particles: the layer put on the scene (particle_resolution)
     src/native/shaders/water.vert        # water: see-through, wobbly, reflecting
     src/native/shaders/water.frag
     src/native/shaders/dof.vert          # depth of field: the distance blurred, one full-screen pass

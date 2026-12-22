@@ -197,4 +197,12 @@ void AfterLightWrite();
 // build).
 void NoteMojoCollector(int player);
 
+// THE LEVEL-UP SCREEN CLOSED (its Exit, sub_820E5F20 in menu_input.cpp): the
+// screen, its model's render behaviour and the character it copied are
+// forgotten at once. Before (2026-12-22) they stayed remembered until the
+// next level-up, and the per-draw checks (lights, skin sets) kept reading
+// through them: the screen's memory and a titan's (one that died, was
+// pocketed or replaced) can be freed and used again by then.
+void LevelUpScreenClosed();
+
 }  // namespace outfits

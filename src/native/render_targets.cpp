@@ -22,6 +22,7 @@
 
 REXCVAR_DECLARE(int32_t, anti_aliasing);      // effects/post_effects.cpp
 REXCVAR_DECLARE(int32_t, render_resolution);  // effects/post_effects.cpp
+REXCVAR_DECLARE(int32_t, render_scale);       // effects/post_effects.cpp
 
 namespace native {
 
@@ -37,8 +38,12 @@ int RenderHeightSettingFor(int setting) {
 }
 
 float RenderScaleSetting() {
-  // The game's own picture is 720 rows high; we draw `height` rows.
-  return float(RenderHeightSetting()) / 720.0f;
+  // The game's own picture is 720 rows high; we draw `height` rows, times
+  // the Render Scale percentage (post_effects.cpp render_scale; at least 200
+  // rows: the HUD's smallest text stops being readable below that).
+  const int percent = std::clamp(int(REXCVAR_GET(render_scale)), 25, 100);
+  const int height = std::max(RenderHeightSetting() * percent / 100, std::min(RenderHeightSetting(), 200));
+  return float(height) / 720.0f;
 }
 
 namespace {
@@ -64,7 +69,7 @@ struct SplitSidesParams {  // = SidesPush in split_sides.frag
 // Push constants of the depth copy (shaders/depth_copy.frag): xy = source
 // pixel minus destination pixel, z = the Vulkan sample to read.
 struct DepthCopyParams {
-  int32_t offset_x, offset_y, sample, unused;
+  int32_t offset_x, offset_y, sample, shrink;  // shrink 0 = 1 (LayerDepth: 2 or 4)
 };
 
 // Which Vulkan sample holds the Xbox's sample `xbox` (the emulator's mapping,
@@ -165,6 +170,9 @@ RenderTargets::~RenderTargets() {
   for (Buffer& b : buffer_graveyard_) vmaDestroyBuffer(allocator_, b.buffer, b.allocation);
   for (Image& image : scratch_depth_) DestroyImage(image);
   for (Image& image : views_) DestroyImage(image);
+  DestroyImage(layer_);
+  DestroyImage(layer_depth_);
+  DestroyImage(layer_stencil_);
   for (Image& image : image_graveyard_) DestroyImage(image);
   for (Framebuffer& fb : framebuffers_) dfn.vkDestroyFramebuffer(device, fb.framebuffer, nullptr);
   for (Framebuffer& fb : framebuffer_graveyard_) {
@@ -640,6 +648,12 @@ VkSampleCountFlagBits RenderTargets::SamplesFor(uint8_t msaa) const {
   return wanted;
 }
 
+VkExtent2D RenderTargets::SurfaceExtent(uint32_t guest) const {
+  auto it = surfaces_.find(guest);
+  return it != surfaces_.end() && it->second.image ? VkExtent2D{it->second.width, it->second.height}
+                                                    : VkExtent2D{0, 0};
+}
+
 VkSampleCountFlagBits RenderTargets::SurfaceSamples(uint32_t guest) const {
   auto it = surfaces_.find(guest);
   return it != surfaces_.end() && it->second.image ? it->second.samples : VK_SAMPLE_COUNT_1_BIT;
@@ -756,6 +770,7 @@ void RenderTargets::DestroyImage(Image& image) {
 
 void RenderTargets::BeginFrame(uint64_t completed) {
   completed_ = completed;
+  ++frame_number_;
   const VulkanDevice::Functions& dfn = device_->functions();
   auto images_done = std::remove_if(image_graveyard_.begin(), image_graveyard_.end(),
                                     [&](Image& image) {
@@ -958,6 +973,109 @@ RenderTargets::Image* RenderTargets::ScratchDepth(uint32_t width, uint32_t heigh
   return &scratch;
 }
 
+// LOW-RES PARTICLES (particle_resolution; NativeRenderer::RecordPasses
+// "PARTICLE LAYER"): the layer a run of sprites is drawn into, `width` x
+// `height` (the surface's size / 2 or / 4), 1x, the surfaces' colour format,
+// cleared to (0, 0, 0, 1) = "no light added, all of the scene shows".
+// Drawn with the ordinary 1x render pass and the 1x scratch depth (the layer
+// pipelines don't test depth: a soft sprite's own depth fade hides it behind
+// the scene).
+bool RenderTargets::BeginLayerPass(uint32_t width, uint32_t height, const VkRect2D& part, VkCommandBuffer cmd) {
+  EndPass(cmd);
+  if (layer_.image && (layer_.width != width || layer_.height != height)) {
+    RETIRE(layer_);
+  }
+  if (!layer_.image) {
+    if (!CreateImage(layer_, width, height, false, colour_format_, VK_SAMPLE_COUNT_1_BIT)) {
+      return false;
+    }
+    REXLOG_INFO("NativeRenderer: particle layer {}x{} (particle_resolution)", width, height);
+  }
+  Image* depth = ScratchDepth(width, height, VK_SAMPLE_COUNT_1_BIT, cmd);
+  if (!depth) return false;
+  Transition(layer_, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, cmd);
+  Transition(*depth, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, cmd);
+  const VkRenderPass pass = render_pass(VK_SAMPLE_COUNT_1_BIT);
+  const VkFramebuffer framebuffer = GetFramebuffer(layer_, *depth, pass);
+  if (!framebuffer) return false;
+  VkRenderPassBeginInfo begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
+  begin.renderPass = pass;
+  begin.framebuffer = framebuffer;
+  begin.renderArea = {{0, 0}, {width, height}};
+  const VulkanDevice::Functions& dfn = device_->functions();
+  dfn.vkCmdBeginRenderPass(cmd, &begin, VK_SUBPASS_CONTENTS_INLINE);
+  VkClearAttachment clear{};
+  clear.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+  clear.colorAttachment = 0;
+  clear.clearValue.color = {{0.0f, 0.0f, 0.0f, 1.0f}};
+  // Only the run's part (`part`, with a margin the composite's filtering
+  // never reads past) is cleared and used.
+  const VkClearRect rect{part, 0, 1};
+  dfn.vkCmdClearAttachments(cmd, 1, &clear, 1, &rect);
+  pass_colour_ = &layer_;
+  pass_depth_ = depth;
+  pass_targets_ = Targets{};  // (BeginPass opens a surface's pass again)
+  pass_extent_ = {width, height};
+  return true;
+}
+
+// The depth surface `depth_surface` as it is NOW, shrunk to the layer's
+// size: pixel n = the source's sample 0 at n x div + div / 2 (R32F, the
+// depth copy pass with its shrink). The layer's sprites test against it
+// (particle.frag, layer depth) the way the full-size ones test against the
+// depth surface. Recorded outside any pass; null = can't (no copy pipeline
+// for this surface: the run is then drawn at full size).
+VkImageView RenderTargets::LayerDepth(uint32_t depth_surface, uint32_t width, uint32_t height, int div,
+                                      const VkRect2D& part, VkCommandBuffer cmd) {
+  EndPass(cmd);
+  auto it = surfaces_.find(depth_surface);
+  if (it == surfaces_.end() || !it->second.image || !it->second.depth || !it->second.copy_set) return VK_NULL_HANDLE;
+  Image& src = it->second;
+  const bool single = src.samples == VK_SAMPLE_COUNT_1_BIT;
+  if (single ? !copy_pipeline_single_ : !copy_pipeline_) return VK_NULL_HANDLE;
+  for (Image* image : {&layer_depth_, &layer_stencil_}) {
+    if (image->image && (image->width != width || image->height != height)) {
+      RETIRE(*image);
+    }
+    if (!image->image &&
+        !CreateImage(*image, width, height, false,
+                     image == &layer_depth_ ? VK_FORMAT_R32_SFLOAT : VK_FORMAT_R8_UNORM, VK_SAMPLE_COUNT_1_BIT)) {
+      return VK_NULL_HANDLE;
+    }
+  }
+  const VulkanDevice::Functions& dfn = device_->functions();
+  Transition(src, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, cmd);
+  Transition(layer_depth_, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, cmd);
+  Transition(layer_stencil_, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, cmd);
+  const VkFramebuffer framebuffer = GetFramebuffer(layer_depth_, layer_stencil_, copy_pass_);
+  if (!framebuffer) return VK_NULL_HANDLE;
+  const VkRect2D area = part;  // only the run's part of the layer
+  VkRenderPassBeginInfo begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
+  begin.renderPass = copy_pass_;
+  begin.framebuffer = framebuffer;
+  begin.renderArea = area;
+  dfn.vkCmdBeginRenderPass(cmd, &begin, VK_SUBPASS_CONTENTS_INLINE);
+  dfn.vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, single ? copy_pipeline_single_ : copy_pipeline_);
+  const VkViewport viewport{0.0f, 0.0f, float(width), float(height), 0.0f, 1.0f};
+  dfn.vkCmdSetViewport(cmd, 0, 1, &viewport);
+  dfn.vkCmdSetScissor(cmd, 0, 1, &area);
+  dfn.vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, copy_layout_, 0, 1, &src.copy_set, 0, nullptr);
+  const DepthCopyParams params{div / 2, div / 2, single ? 0 : VulkanSampleOf(0, src.samples), div};
+  dfn.vkCmdPushConstants(cmd, copy_layout_, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(params), &params);
+  dfn.vkCmdDraw(cmd, 3, 1, 0, 0);
+  dfn.vkCmdEndRenderPass(cmd);
+  Transition(layer_depth_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, cmd);
+  Transition(layer_stencil_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, cmd);
+  return layer_depth_.view;
+}
+
+VkImageView RenderTargets::FinishLayer(VkCommandBuffer cmd) {
+  EndPass(cmd);
+  if (!layer_.image) return VK_NULL_HANDLE;
+  Transition(layer_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, cmd);
+  return layer_.view;
+}
+
 #undef RETIRE
 
 void RenderTargets::Prepare(const Frame& frame, VkCommandBuffer cmd, uint64_t submission) {
@@ -982,7 +1100,38 @@ RenderTargets::TextureView RenderTargets::FindTexture(const GuestTexture& textur
   if (it == map.end() || !it->second.image) {
     return {};
   }
+  it->second.read_frame = frame_number_;  // (copy census)
   return {it->second.view, it->second.width, it->second.height};
+}
+
+RenderTargets::ResolveTarget RenderTargets::TargetOf(const ResolveCommand& r) const {
+  ResolveTarget t;
+  const uint32_t key = TextureKey(r.dest);
+  const Image* image = nullptr;
+  const Image* stencil = nullptr;
+  if (r.depth) {
+    auto d = depth_copies_.find(key);
+    auto st = stencil_copies_.find(key);
+    if (d == depth_copies_.end() || st == stencil_copies_.end()) return t;
+    image = &d->second;
+    stencil = &st->second;
+  } else {
+    auto it = textures_.find(key);
+    if (it == textures_.end()) return t;
+    image = &it->second;
+  }
+  if (!image->image) return t;
+  t.view = image->view;
+  if (stencil && stencil->image) t.stencil_view = stencil->view;
+  uint64_t read = image->read_frame;
+  if (stencil) read = std::max(read, stencil->read_frame);
+  t.read_lately = read != 0 && read + kUnreadFrames >= frame_number_;
+  // Whole = the rectangle, scaled like Resolve scales it, starts at the
+  // image's corner and reaches its far edges.
+  t.whole = ScaledX(r.dest_x) <= 0 && ScaledY(r.dest_y) <= 0 &&
+            ScaledX(r.x1) - ScaledX(r.x0) >= int32_t(image->width) &&
+            ScaledY(r.y1) - ScaledY(r.y0) >= int32_t(image->height);
+  return t;
 }
 
 RenderTargets::TextureView RenderTargets::FindStencilCopy(const GuestTexture& texture) const {
@@ -990,6 +1139,7 @@ RenderTargets::TextureView RenderTargets::FindStencilCopy(const GuestTexture& te
   if (it == stencil_copies_.end() || !it->second.image) {
     return {};
   }
+  it->second.read_frame = frame_number_;  // (copy census)
   return {it->second.view, it->second.width, it->second.height};
 }
 
@@ -1088,6 +1238,8 @@ void RenderTargets::Resolve(const ResolveCommand& r, VkCommandBuffer cmd) {
   }
   Image& src = src_it->second;
   Image& dst = dst_it->second;
+  ++census_.colour;
+  if (!r.frontbuffer && dst.read_frame + kUnreadFrames < frame_number_) ++census_.colour_unread;
   // Clamp the rectangle to both images.
   // (The game's rectangle in its pixels, at the render scale: each edge
   // scaled alone so neighbouring strips still meet.)
@@ -1329,6 +1481,9 @@ void RenderTargets::ResolveDepth(const ResolveCommand& r, VkCommandBuffer cmd) {
     return;
   }
   Image& src = src_it->second;
+  ++census_.depth;
+  if (depth_it->second.read_frame + kUnreadFrames < frame_number_) ++census_.depth_unread;
+  if (stencil_it->second.read_frame + kUnreadFrames < frame_number_) ++census_.stencil_unread;
   // Clamp the rectangle to both images (the copies share one size).
   const Image& dst_size = stencil_it->second;
   // (The game's rectangle in its pixels, at the render scale: each edge

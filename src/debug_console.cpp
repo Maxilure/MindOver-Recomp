@@ -62,6 +62,7 @@
 #include "input_record.h"
 #include "input/prompt_icons.h"
 #include "native/ab_capture.h"
+#include "native/gpu_profiler.h"
 #include "players/more_players.h"
 
 REXCVAR_DEFINE_STRING(debug_console, "", "CrashMoM",
@@ -1152,6 +1153,15 @@ std::string Run(std::string_view line) {
     if (w.size() >= 2 && w[1] == "physical") return game_memory::PhysicalReport();  // --debug_physical_callers
     return memory_survey::Report();
   }  // the game's heaps + guest memory (debug/memory_survey.h)
+  if (verb == "gpu") {
+    // `gpu` = GPU time per kind of draw (native/gpu_profiler.h); `gpu reset`
+    // starts the sums again (measure one spot: reset, wait, gpu).
+    native::GpuProfiler* gp = native::ActiveGpuProfiler();
+    if (!gp) return "GPU profile: not running (emulated renderer, gpu_profile = false, or no timestamps)\n";
+    if (w.size() >= 2 && w[1] == "reset") { gp->Reset(); return "GPU profile: sums reset\n"; }
+    if (w.size() >= 2 && w[1] == "resolves") return native::ResolveListForConsole();
+    return gp->Report();
+  }
   if (verb == "xbox") return xbox_calls::Report();  // the Xbox calls meter (debug/xbox_calls.h)
   if (verb == "profile") {
     // `profile <seconds> [file] [thread name...]`: where the main thread's (or

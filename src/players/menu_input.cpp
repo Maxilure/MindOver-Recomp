@@ -59,6 +59,7 @@
 // and answered for, owner, caller), START presses, owner changes, interactions.
 // =============================================================================
 #include "../gameplay/reduce_motion.h"  // Reduce Motion: the level-up screen's character
+#include "outfits.h"  // LevelUpScreenClosed
 #include "more_players.h"
 #include "outfit_picker.h"
 #include "../data/fight_tree.h"
@@ -462,6 +463,7 @@ extern "C" REX_FUNC(sub_820E5350) {
 extern "C" REX_FUNC(sub_820E5F20) {
   reduce_motion::UpgradeScreenClosing(base, ctx.r3.u32);  // Reduce Motion: before it is destroyed
   __imp__sub_820E5F20(ctx, base);
+  outfits::LevelUpScreenClosed();  // forget the screen + the character it copied (outfits.h)
   g_upgrade_screen.store(false);
   if (Tracing()) REXLOG_INFO("Menu input: level-up screen closed");
 }

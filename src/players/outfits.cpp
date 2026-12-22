@@ -1363,6 +1363,14 @@ std::atomic<int64_t> g_mojo_collected_ms{0};
 constexpr int64_t kCollectorFreshMs = 5000;  // the screen opens within ~1 s of the count's change
 }  // namespace
 
+void outfits::LevelUpScreenClosed() {
+  g_levelup_screen = 0;
+  g_levelup_render = 0;
+  g_levelup_source = 0;
+  g_levelup_player = -1;
+  g_levelup_outfit = -1;
+}
+
 void outfits::NoteMojoCollector(int player) {
   if (player < 0 || player >= kMaxPlayers) return;
   g_mojo_collector = player;
