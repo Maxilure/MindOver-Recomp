@@ -17,10 +17,24 @@
 #pragma once
 
 struct ImFontAtlas;
+struct ImFont;
 
 namespace imgui_fonts {
 
 // From CrashMomApp::OnConfigureFonts.
 void AddExtraLetters(ImFontAtlas* atlas);
+
+// THE FRAME-RATE COUNTER'S FONT (fps_overlay.cpp): a plain system sans
+// (mono first, so the digits don't jiggle as they change) loaded as its own
+// font at kCounterFontPixels, then drawn smaller or bigger with
+// ImDrawList::AddText(font, size, ...). A big atlas size keeps it smooth when
+// scaled to a 1440p / 4K window. From CrashMomApp::OnConfigureFonts, after
+// AddExtraLetters (the SDK's pixel font stays the default: it was added first).
+constexpr float kCounterFontPixels = 48.0f;
+void AddCounterFont(ImFontAtlas* atlas);
+
+// The counter's font, or null when no system font was found (the counter
+// then uses ImGui's default font).
+ImFont* CounterFont();
 
 }  // namespace imgui_fonts
