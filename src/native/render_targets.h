@@ -120,6 +120,8 @@ class RenderTargets {
   // (after Prepare; 1 if there's none). A draw's pipeline must match its
   // colour surface's.
   VkSampleCountFlagBits SurfaceSamples(uint32_t guest) const;
+  // A surface's image size in pixels (0 x 0 if it has none).
+  VkExtent2D SurfaceExtent(uint32_t guest) const;
 
   // Start of a frame's recording: frees what the GPU finished with
   // (`completed` = last finished submission).
@@ -186,7 +188,44 @@ class RenderTargets {
   void SaveView(uint32_t surface, int view, VkCommandBuffer cmd);
   void ComposeViews(uint32_t surface, int count, const split_screen::Layout& layout, VkCommandBuffer cmd);
 
+  // COPY CENSUS (findings/57 s.20): per resolve, whether a draw sampled its
+  // destination in the last kUnreadFrames frames (this one included: draws
+  // are looked up before the frame's commands are recorded). Counts since
+  // the last TakeCensus.
+  static constexpr uint64_t kUnreadFrames = 300;
+  // What a resolve writes (the resolve plan in NativeRenderer::RecordPasses):
+  // the image a draw would sample (colour: the texture's image; depth: the
+  // depth copy, plus the stencil copy), whether it covers that image
+  // whole, and whether any draw sampled it in the last kUnreadFrames frames.
+  // Marks nothing as read.
+  struct ResolveTarget {
+    VkImageView view = VK_NULL_HANDLE, stencil_view = VK_NULL_HANDLE;
+    bool whole = false;
+    bool read_lately = false;
+  };
+  ResolveTarget TargetOf(const ResolveCommand& r) const;
+
+  // LOW-RES PARTICLES (particle_resolution): open a pass on the particle
+  // layer (`width` x `height`, cleared to "nothing added, all shows"), and
+  // close it for sampling (its view). See render_targets.cpp.
+  bool BeginLayerPass(uint32_t width, uint32_t height, const VkRect2D& part, VkCommandBuffer cmd);
+  VkImageView FinishLayer(VkCommandBuffer cmd);
+  VkImageView LayerDepth(uint32_t depth_surface, uint32_t width, uint32_t height, int div, const VkRect2D& part,
+                         VkCommandBuffer cmd);
+  struct CopyCensus {
+    uint64_t colour = 0, colour_unread = 0;    // picture resolves
+    uint64_t depth = 0, depth_unread = 0;      // depth part of depth resolves
+    uint64_t stencil_unread = 0;               // stencil part of depth resolves
+  };
+  CopyCensus TakeCensus() {
+    const CopyCensus c = census_;
+    census_ = {};
+    return c;
+  }
+
  private:
+  CopyCensus census_;
+  uint64_t frame_number_ = 0;  // BeginFrame counts
   struct Image {
     VkImage image = VK_NULL_HANDLE;
     VmaAllocation allocation = VK_NULL_HANDLE;
@@ -202,6 +241,9 @@ class RenderTargets {
     // (made once with the image: its views never change).
     VkImageView depth_view = VK_NULL_HANDLE, stencil_view = VK_NULL_HANDLE;
     VkDescriptorSet copy_set = VK_NULL_HANDLE;
+    // The frame number (frame_number_) a draw last sampled this image
+    // (FindTexture / FindStencilCopy): the copy census (CopyCensus).
+    mutable uint64_t read_frame = 0;
   };
   // render_passes_ / scratch_depth_ index of a sample count: 1 -> 0, 2 -> 1,
   // 4 -> 2 (the game's own MSAA numbering, xenos::MsaaSamples), 8 -> 3 (only
@@ -332,6 +374,8 @@ class RenderTargets {
   // Split screen: views 0-2 saved (SaveView); the last view's copy while
   // composing goes in the slot after the saved ones.
   Image views_[4];
+  Image layer_;  // the low-res particle layer (BeginLayerPass)
+  Image layer_depth_, layer_stencil_;  // its depth (LayerDepth; the stencil half is unused)
   // Makes views_[i] match `like` (size, format, samples), new if not.
   Image* EnsureView(int i, const Image& like, VkCommandBuffer cmd);
   std::vector<Framebuffer> framebuffers_;

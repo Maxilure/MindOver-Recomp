@@ -63,4 +63,20 @@ bool Recording();
 // stacked: 2 views top / bottom; three / three_top: 3 views' lone view (split_screen::Layout)
 void MarkView(bool compose, int view, int count, bool stacked = false, uint8_t three = 0, bool three_top = false);
 
+// THE PORT'S OWN DRAWS IN THE GAME'S PICTURE (2026-12-19, first user: the
+// in-game Wii cursor, ui/wii_cursor.cpp). `fn` is called once per recorded
+// frame, inside xnContext::EndFrame right before the finished picture is
+// resolved into the frontbuffer (everything the game drew, HUD and menus
+// included, is in the bound colour surface by then), with that surface's
+// size in the game's pixels (its full picture: wider than 1280 for a wide
+// picture). Inside it, AddOwnDraw appends a draw to the frame like one of the
+// game's: it goes through the same renderer, photos, A/B... (the emulated
+// picture never sees it). Main thread.
+using BeforeFrontbufferFn = void (*)(uint8_t* base, uint32_t surface_width, uint32_t surface_height);
+void SetBeforeFrontbuffer(BeforeFrontbufferFn fn);
+// Appends `d` (immediate geometry: `vertex_count` vertices of `d.layout`,
+// host-order 32-bit words) drawn into the bound colour surface over all of
+// it (viewport, targets filled here). Only inside the callback above.
+void AddOwnDraw(DrawCommand d, const uint32_t* words, uint32_t vertex_count);
+
 }  // namespace native::recorder

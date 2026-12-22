@@ -37,6 +37,12 @@
 layout(set = 0, binding = 0) uniform sampler2D u_texture;  // point sampler if palettized
 layout(set = 0, binding = 1) uniform sampler2D u_depth;    // the scene's depth (R32F copy)
 layout(set = 0, binding = 8) uniform sampler2D u_palette;  // the game's sampler 8 too
+// LOW-RES PARTICLES (particle_resolution): drawn into the small layer, the
+// sprite tests the scene's depth by hand: binding 2 = the depth surface as
+// it is now, shrunk to the layer's size (render_targets.cpp LayerDepth).
+// The game's test is "in front of or at the scene" (reversed depth: >=).
+layout(constant_id = 1) const bool kLayerDepthTest = false;
+layout(set = 0, binding = 2) uniform sampler2D u_layer_depth;
 
 layout(location = 0) in vec4 in_colour;
 layout(location = 1) in vec2 in_uv;
@@ -59,6 +65,9 @@ bool AlphaTestPasses(float alpha) {
 }
 
 void main() {
+  if (kLayerDepthTest && gl_FragCoord.z < texelFetch(u_layer_depth, ivec2(gl_FragCoord.xy), 0).r) {
+    discard;  // behind the scene (the depth test the full-size draw gets)
+  }
   // 1. Soft edge against the scene's depth.
   float soft = 1.0;
   if (ParticleFlag(kParticleSoft) && !ParticleFlag(kParticleNoSoft)) {

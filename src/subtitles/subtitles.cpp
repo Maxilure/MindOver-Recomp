@@ -66,6 +66,7 @@
 #include "subtitles/button_tags.h"
 #include "ui/font_letters.h"
 #include "options/options_menu.h"
+#include "players/more_players.h"
 #include "ui/game_font.h"
 
 REXCVAR_DEFINE_INT32(subtitles, 0, "CrashMoM",
@@ -125,6 +126,17 @@ bool g_on = false;
 // The pause menu's decision runs every frame the menu is up
 // (achievements_screen.cpp calls NoteMenuFrame): the time of the last one.
 std::atomic<int64_t> g_menu_seen_ms{0};
+
+// FROZEN WHILE PAUSED (2026-12-19, playtest: a line that had just appeared
+// when the pause menu opened was gone after resuming: the lines' clocks are
+// the wall clock, so they ran out under the menu). While the pause menu (or
+// the Options screen opened from it) stands over a level the lines STAY on
+// screen exactly as they were, fades included, and their clocks stop:
+// g_paused_at is "now" for them meanwhile, and at the resume every line's
+// start/end moves on by the time paused. Leaving the pause any other way
+// (Quit, a level exit) clears them at once. Under g_mutex.
+bool g_paused = false;
+Clock::time_point g_paused_at;
 int64_t NowMs() {
   return std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count();
 }
@@ -786,8 +798,9 @@ void DebugLine(double seconds, const std::string& text) {
 
 void OnVoiceCut(uint64_t id) {
   if (!g_on) return;
-  const Clock::time_point now = Clock::now();
   std::lock_guard<std::mutex> lock(g_mutex);
+  // Paused: the lines' clock stands at the moment of the pause.
+  const Clock::time_point now = g_paused ? g_paused_at : Clock::now();
   // The line on screen ends now; its later cues never come.
   std::erase_if(g_lines, [&](const Line& l) { return l.id == id && l.start > now; });
   for (Line& l : g_lines) {
@@ -885,6 +898,12 @@ class SubtitleDialog : public rex::ui::ImGuiDialog {
     unit_ = pic_h_ / 720.0f;  // one pixel of the game's 720p picture
     ImDrawList* list = ImGui::GetForegroundDrawList();
 
+    // THE PAUSE (section 1, g_paused): a menu over a level freezes the lines.
+    const bool in_level = more_players::InPlay();
+    const bool menu = in_level && (NowMs() - g_menu_seen_ms.load(std::memory_order_relaxed) < 200 ||
+                                   options_menu::Open());
+    UpdatePause(menu, in_level);
+
     // THE SAMPLE (the Options screen's Accessibility tab): one line in the
     // chosen size, box and speaker setting, in the usual place, shown even
     // with the subtitles off so their look can be judged before turning
@@ -936,8 +955,8 @@ class SubtitleDialog : public rex::ui::ImGuiDialog {
     std::string movie;
     double movie_time = 0;
     {
-      const Clock::time_point now = Clock::now();
       std::lock_guard<std::mutex> lock(g_mutex);
+      const Clock::time_point now = g_paused ? g_paused_at : Clock::now();
       movie = g_movie;
       movie_time = g_movie_time;
       // A movie's lines at its own clock (it stops when the movie pauses).
@@ -977,25 +996,60 @@ class SubtitleDialog : public rex::ui::ImGuiDialog {
       DrawClock(clock, list);
     }
 
-    // Shown: the flag on, and not while a menu stands over the game (the
-    // pause menu: its decision ran in the last 200 ms; the Options screen).
-    // The lines keep their clocks meanwhile and reappear if still running.
-    const bool menu = NowMs() - g_menu_seen_ms.load(std::memory_order_relaxed) < 200 || options_menu::Open();
-    if (!g_on || !REXCVAR_GET(subtitles) || menu) {
-      // Hidden at once (a menu opening is a cut, not a fade); lines still
-      // running when it closes fade in again.
+    // Shown: the flag on. Under the pause menu (UpdatePause) the stack stays
+    // as it was: dt 0 = no fade, slide or dimming moves until the resume.
+    if (!g_on || !REXCVAR_GET(subtitles)) {
       lifted_ = 0;
       stack_.clear();
       return;
     }
     // A frame's time, never more than 0.1 s (a hitch would jump the fades).
-    const float dt = std::clamp(io.DeltaTime, 0.0f, 0.1f);
+    const float dt = menu ? 0.0f : std::clamp(io.DeltaTime, 0.0f, 0.1f);
     StackLines(shown, dt);
     if (stack_.empty()) {
       lifted_ = 0;
       return;
     }
     DrawStack(list, LiftedBottom(dt), dt);
+  }
+
+  // The pause's bookkeeping (g_paused), once per drawn frame. `menu` = the
+  // pause menu or Options over a level now; `in_level` = a level is played.
+  void UpdatePause(bool menu, bool in_level) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    const Clock::time_point now = Clock::now();
+    if (menu && !g_paused) {
+      g_paused = true;
+      g_paused_at = now;
+    } else if (!menu && g_paused) {
+      g_paused = false;
+      // Back to play (the level's GameRunning state 489, or a 3D cutscene
+      // 517-729 that the pause stood over) = the clocks go on from where they
+      // stopped. Anything else (Quit Game, a level exit) = gone at once.
+      const int state = int(fight_tree::CurrentFrontEnd().state);
+      const bool resumed = in_level && (state == 489 || (state >= 517 && state <= 729));
+      if (resumed) {
+        const auto paused_for = now - g_paused_at;
+        for (Line& l : g_lines) {
+          l.start += paused_for;
+          l.end += paused_for;
+        }
+      } else {
+        g_lines.clear();
+        stack_.clear();
+        lifted_ = 0;
+      }
+      REXLOG_INFO("Subtitles: pause over after {} ms (front end state {}): lines {}",
+                  std::chrono::duration_cast<std::chrono::milliseconds>(now - g_paused_at).count(), state,
+                  resumed ? "go on" : "cleared");
+    }
+    // A level left (Quit Game from anywhere, the game over): nothing of it stays.
+    if (was_in_level_ && !in_level) {
+      g_lines.clear();
+      stack_.clear();
+      lifted_ = 0;
+    }
+    was_in_level_ = in_level;
   }
 
   // THE STACK (what the player sees): every subtitle is its own little
@@ -1384,6 +1438,7 @@ class SubtitleDialog : public rex::ui::ImGuiDialog {
   float scale_ = 1.0f;
   // The game's 16:9 picture in the window this frame, and 720p's pixel in it.
   float pic_x_ = 0, pic_y_ = 0, pic_w_ = 0, pic_h_ = 0, unit_ = 1.0f;
+  bool was_in_level_ = false;  // UpdatePause: a level was played at the last frame
   float lifted_ = 0;  // how far up the subtitles stand now (screen pixels), LiftedBottom
   std::vector<Entry> stack_;  // the subtitles on screen, oldest (top) first: StackLines
 };

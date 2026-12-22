@@ -1,7 +1,7 @@
 // =============================================================================
 // decomp/vertex_streams.cpp -- the prim stream's "position + normal +
 // binormal + tangent + uv" writer (sub_82439A48) as C++, bit-identical
-// (docs/findings/60 s.13)
+// (docs/findings/60 s.13), and single vertex advance (findings/14 s.7)
 // =============================================================================
 //
 // WHAT THIS IS
@@ -65,12 +65,13 @@
 #include "check.h"
 
 extern "C" REX_FUNC(__imp__sub_82439A48);
+extern "C" REX_FUNC(__imp__sub_820D77B8);  // advance one vertex, including sprites
 
 REXCVAR_DEFINE_BOOL(native_vertex_streams, true, "CrashMoM",
-                    "The prim stream's position/normal/binormal/tangent/uv writer (sub_82439A48) runs as our C++ "
+                    "The prim stream batch writer and single vertex advance run as our C++ "
                     "(same results); false = the recompiled original");
 REXCVAR_DEFINE_BOOL(debug_native_vertex_check, false, "CrashMoM",
-                    "Debug: run the original vertex stream writer AND ours on every call and compare memory and "
+                    "Debug: run the original vertex stream functions AND ours on every call and compare memory and "
                     "every register (slow; log lines \"Native check:\")");
 
 namespace decomp_vertex_streams {
@@ -246,6 +247,39 @@ bool WriteBody(PPCContext& ctx, uint8_t* base) {
   return true;
 }
 
+// sub_820D77B8 advances the stream in r3 after a single vertex. The sprite
+// renderer calls it six times per quad. Only the last column's comparison
+// survives in cr6. Keep the sums wide in registers even though the stream
+// stores only the low word. No column pointer is dereferenced here.
+inline void Advance(PPCContext& c, uint8_t* base) {
+  const uint32_t stream = c.r3.u32;
+  const uint64_t stride = L(base, stream);
+  c.r9.u64 = L(base, stream + 28);  // count before this vertex
+  c.r7.u64 = c.r9.u64 + 1;
+  c.r8.u64 = L(base, stream + 4) + stride;  // position always advances
+  S(base, stream + 4, c.r8.u32);
+  S(base, stream + 28, c.r7.u32);
+  // Optional normal, binormal, tangent and colour columns stay null if absent.
+  for (uint32_t offset : {8u, 12u, 16u, 20u}) {
+    const uint32_t column = L(base, stream + offset);
+    if (column) S(base, stream + offset, uint32_t(column + stride));
+  }
+  c.r10.u64 = L(base, stream + 24);  // UV, the last optional column
+  c.r11.u64 = c.r10.u64 + stride;  // still the stride when UV is absent
+  c.cr6.compare<uint32_t>(c.r10.u32, 0, c.xer);
+  if (c.r10.u32) S(base, stream + 24, c.r11.u32);
+}
+
+// Keep the register comparison and its allocations out of the per-vertex path.
+[[gnu::noinline]] void CheckAdvance(PPCContext& ctx, uint8_t* base) {
+  static decomp::Stats stats{"vertex advance"};
+  const decomp::Ranges ranges{{{ctx.r3.u32, 32}}, 1, true};  // eight stream words
+  decomp::Checked(stats, ctx, base, &__imp__sub_820D77B8, ranges, [&](PPCContext& c) {
+    Advance(c, base);
+    return true;
+  });
+}
+
 decomp::Stats g_stats{"vertex streams"};
 
 }  // namespace
@@ -283,4 +317,15 @@ extern "C" REX_FUNC(sub_82439A48) {
     REXLOG_INFO("Native check: vertex streams covered {} handled, {} left to the original, {} vertices",
                 g_seen.handled, g_seen.fell_back, g_seen.vertices);
   }
+}
+
+extern "C" REX_FUNC(sub_820D77B8) {
+  using namespace decomp_vertex_streams;
+  if (!REXCVAR_GET(native_vertex_streams)) return __imp__sub_820D77B8(ctx, base);
+  if (REXCVAR_GET(debug_native_vertex_check)) [[unlikely]] {
+    // The checker copies a single host range, including on Windows.
+    if (Contiguous(ctx.r3.u32, 32)) return CheckAdvance(ctx, base);
+    return __imp__sub_820D77B8(ctx, base);
+  }
+  Advance(ctx, base);
 }

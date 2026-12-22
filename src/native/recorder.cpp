@@ -167,6 +167,10 @@ struct State {
   uint32_t mesh_context = 0;
   uint32_t mesh_material = 0;
 
+  // SetBeforeFrontbuffer's callback, and whether it ran in this EndFrame.
+  BeforeFrontbufferFn before_frontbuffer = nullptr;
+  bool own_draws_done = false;
+  bool in_own_draws = false;  // AddOwnDraw allowed (inside the callback)
 } g;
 
 // Every time (scan.h counts it; the first time = banner + photo).
@@ -1141,6 +1145,17 @@ void OnD3DResolve(PPCContext& ctx, uint8_t* base, PPCFunc* original) {
     ReadFetchConstant(base, ctx.r6.u32, frontbuffer);
     ab_capture::BeforeFrontbufferResolve(base, frontbuffer);
   }
+  // The port's own draws (SetBeforeFrontbuffer): once, before the first
+  // frontbuffer resolve of the frame, onto the surface it copies.
+  if (g.recording && g.in_end_frame && ctx.r6.u32 && !g.own_draws_done && g.before_frontbuffer) {
+    g.own_draws_done = true;
+    if (const Surface* surface = g.frame.FindSurface(g.targets.colour)) {
+      FlushResolveClears();
+      g.in_own_draws = true;
+      g.before_frontbuffer(base, surface->width, surface->height);
+      g.in_own_draws = false;
+    }
+  }
   if (g.recording) {
     const uint32_t flags = ctx.r4.u32;
     ResolveCommand r;
@@ -1257,6 +1272,7 @@ void OnStencilTwoSided(PPCContext& ctx, uint8_t* base, PPCFunc* original) {
 void OnEndFrame(PPCContext& ctx, uint8_t* base, PPCFunc* original) {
   g.in_end_frame = true;
   g.frontbuffer_seen = false;
+  g.own_draws_done = false;
   original(ctx, base);
   g.in_end_frame = false;
 }
@@ -1757,6 +1773,25 @@ void TakeFrame(Frame& out, bool record_next) {
 }
 
 uint32_t CurrentMeshContext() { return g.mesh_context; }
+
+void SetBeforeFrontbuffer(BeforeFrontbufferFn fn) { g.before_frontbuffer = fn; }
+
+void AddOwnDraw(DrawCommand d, const uint32_t* words, uint32_t vertex_count) {
+  if (!g.in_own_draws || !vertex_count || !d.layout.stride) return;
+  const Surface* surface = g.frame.FindSurface(g.targets.colour);
+  if (!surface) return;
+  d.targets = g.targets;
+  d.viewport = Viewport{0.0f, 0.0f, float(surface->width), float(surface->height), 0.0f, 1.0f};
+  d.mesh = false;
+  d.vertex_count = vertex_count;
+  d.index_count = 0;
+  d.block = DrawCommand::kNoBlock;
+  const uint32_t count = d.layout.stride / 4 * vertex_count;
+  d.vertex_offset = uint32_t(g.frame.vertex_data.size() * 4);
+  g.frame.vertex_data.insert(g.frame.vertex_data.end(), words, words + count);
+  g.frame.commands.push_back({Command::Type::kDraw, uint32_t(g.frame.draws.size())});
+  g.frame.draws.push_back(d);
+}
 
 bool Recording() { return g.recording; }
 

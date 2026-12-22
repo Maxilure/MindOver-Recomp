@@ -611,7 +611,10 @@ Row MotionBlurRow() {
 // the game with, native only. The flag holds the picture's HEIGHT (-1 = the
 // window's, effects/post_effects.cpp); the width follows the aspect ratio, so
 // each choice shows the real size at the shape in use (2560 x 1080 at 21:9).
-constexpr int kRenderHeights[] = {-1, 720, 900, 1080, 1440, 1800, 2160};
+// 480 and 540 (2026-12-22): below the Xbox 360's own 720 rows, for small
+// GPUs (issue #42: a GeForce 920M is held back by its GPU even at 720p);
+// 480p draws under half of 720p's pixels (findings/57 s.20).
+constexpr int kRenderHeights[] = {-1, 480, 540, 720, 900, 1080, 1440, 1800, 2160};
 
 std::u16string SizeText(int height) {
   const int width = int(std::lround(height * widescreen::CurrentAspect()));
@@ -650,9 +653,47 @@ Row RenderResolutionRow() {
     const int h = kRenderHeights[i];
     if (h < 0) return tr(u"The window's own size. Heavy on big screens.");
     if (h == 720) return tr(u"The Xbox 360's size.");
+    if (h < 720) return tr(u"Below the Xbox 360's size: a softer picture, much lighter for small GPUs.");
     if (h <= 1080) return std::u16string();
     if (h <= 1440) return std::u16string();
     return tr(u"The heaviest.");
+  };
+  NeedsNative(r);
+  return r;
+}
+
+// RENDER SCALE (2026-12-22): a percentage of the Resolution above actually
+// drawn (render_scale), scaled up to the window. For small GPUs: 50% is a
+// quarter of the pixels. The value shows the size it draws.
+constexpr int kRenderScales[] = {50, 60, 67, 75, 80, 90, 100};
+
+Row RenderScaleRow() {
+  Row r;
+  r.label = tr(u"Render Scale");
+  r.values = [](Env&) {
+    std::vector<std::u16string> v;
+    const int base = native::RenderHeightSettingFor(rex::cvar::Query<int32_t>("render_resolution"));
+    for (int p : kRenderScales) {
+      const std::string percent = std::to_string(p) + "%";
+      const std::u16string text(percent.begin(), percent.end());
+      v.push_back(p == 100 ? trf(tr(u"{0} (full)"), {text})
+                           : trf(tr(u"{0} ({1})"), {text, SizeText(std::max(base * p / 100, std::min(base, 200)))}));
+    }
+    return v;
+  };
+  r.get = [](Env&) {
+    const int now = rex::cvar::Query<int32_t>("render_scale");
+    int best = 0;  // the nearest offered percentage (one set by hand in the file)
+    for (int i = 1; i < int(std::size(kRenderScales)); ++i) {
+      if (std::abs(kRenderScales[i] - now) < std::abs(kRenderScales[best] - now)) best = i;
+    }
+    return best;
+  };
+  r.set = [](Env&, int i) { SetFlag("render_scale", std::to_string(kRenderScales[i])); };
+  r.describe = [](Env&, int i) -> std::u16string {
+    if (kRenderScales[i] == 100) return std::u16string();
+    return tr(u"Draws fewer pixels and scales the picture up to the window: much lighter for small GPUs, softer. "
+              "Sharpening helps.");
   };
   NeedsNative(r);
   return r;
@@ -711,6 +752,19 @@ Row ShadowSoftnessRow() {
                     tr(u"Like the Xbox 360."),
                     std::u16string(),
                     std::u16string()});
+  NeedsNative(r);
+  return r;
+}
+
+// PARTICLE RESOLUTION (findings/14 s.8): see-through glows, smoke and mist
+// drawn into a half- or quarter-size layer, then put on the picture
+// (native_renderer.cpp "PARTICLE LAYER"). Where many overlap (waterfalls,
+// explosions, enemies vanishing) that is most of a small GPU's work. Native only.
+Row ParticleResolutionRow() {
+  Row r = LevelRow(tr(u"Particle Resolution"), "particle_resolution", {tr(u"Full (original)"), tr(u"Half"), tr(u"Quarter")},
+                   {std::u16string(),
+                    tr(u"Glows and smoke at half size: much lighter for the GPU, looks the same."),
+                    tr(u"Lightest. Edges of mist and glows look a little blocky.")});
   NeedsNative(r);
   return r;
 }
@@ -1803,9 +1857,10 @@ std::vector<Tab> Build() {
                    Heading(tr(u"Movies")), MovieSidesRow()}});
   // Renderer first: it decides which rows under it are greyed out.
   tabs.push_back({tr(u"Graphics"),
-                  {renderer, RenderResolutionRow(), AntiAliasingRow(),
+                  {renderer, RenderResolutionRow(), RenderScaleRow(), AntiAliasingRow(),
                    Heading(tr(u"Detail")), TextureSharpnessRow(), SharpeningRow(), SmoothCutoutsRow(),
-                   Heading(tr(u"Effects")), MotionBlurRow(), DepthOfFieldRow(), ShadowSoftnessRow()}});
+                   Heading(tr(u"Effects")), MotionBlurRow(), DepthOfFieldRow(), ShadowSoftnessRow(),
+                   ParticleResolutionRow()}});
   tabs.push_back({tr(u"Interface"),
                   {HudSizeRow(), HudFourPlayersRow(), WidescreenHudRow(),
                    Heading(tr(u"Messages")), MessageBarRow(), LevelUpCardRow(),

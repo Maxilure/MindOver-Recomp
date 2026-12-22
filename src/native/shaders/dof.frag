@@ -166,6 +166,17 @@ void main() {
 
   // Step 2: the radius, in pixels (PixelSizeHigh turns it into UV).
   vec2 max_radius = dof.pixel_size_max_radius.zw;
+  // Depth of Field OFF (depth_of_field 0: both MaxRadius values 0): every
+  // tap below would read the centre itself, so the result IS the centre.
+  // Returned at once: the 14 reads per pixel cost a small GPU a whole
+  // full-screen pass for nothing (findings/57 s.20). The same for every
+  // pixel of the draw, so the branch costs nothing.
+  if (max_radius.x == 0.0 && max_radius.y == 0.0) {
+    vec3 colour = sum;
+    if (DofFlag(kDofMotionBlur)) colour = MotionBlur(screen, colour);
+    out_colour = vec4(colour, 1.0);
+    return;
+  }
   float radius = abs((centre * 0.5 + 0.5) * max_radius.y - max_radius.x);
   vec2 step = dof.pixel_size_max_radius.xy * radius;
 

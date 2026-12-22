@@ -2,6 +2,10 @@
 // ui/wii_cursor.cpp -- see wii_cursor.h (findings/47 s.4)
 // =============================================================================
 #include "wii_cursor.h"
+#include "../native/camera_motion.h"
+#include "../native/frame.h"
+#include "../native/native_renderer.h"
+#include "../native/recorder.h"
 #include "../native/widescreen.h"
 #include "../players/split_screen.h"
 
@@ -19,6 +23,7 @@
 #include <imgui.h>
 #include <imgui_internal.h>  // the context's window list (InteractiveWindowOpen)
 #include <rex/cvar.h>
+#include <rex/graphics/xenos.h>
 #include <rex/ppc/context.h>
 #include <rex/ppc/func.h>
 #include <rex/logging.h>
@@ -51,6 +56,9 @@ REXCVAR_DEFINE_INT32(wii_cursor_fade, 2, "CrashMoM",
                      "1 = after 1 s, 2 = after 3 s, 3 = after 5 s. A controller press hides it at once")
     .range(0, 3);
 
+REXCVAR_DEFINE_BOOL(debug_wii_cursor_trace, false, "CrashMoM",
+                    "Log the in-game Wii cursor's ray distance and drawn size twice a second (calibration)");
+
 extern "C" REX_FUNC(__imp__sub_82102F28);  // CBehaviour: switch on / off (r3 it, r5 on): slot 15 / 16
 
 namespace wii_cursor {
@@ -58,61 +66,66 @@ namespace {
 
 using Clock = std::chrono::steady_clock;
 
-// THE LOOK (2026-12-09, measured frame by frame in Wii gameplay footage): a
-// hollow, glowing "guitar pick": a rounded triangle, point DOWN, its sides
-// bowed outward (a Reuleaux triangle: three arcs, each centred on the
-// opposite corner) with softened corners; a near-white ring fading into a
-// cyan glow, empty inside. It never turns or stretches. Moving, it leaves a
-// trail of smaller, fading copies of itself. The picture is the PORT'S OWN
-// drawing, made at start-up from that description (MakePickRgba, below): no
-// Wii file is used, the 360 disc has none (findings/47 s.3).
-// Its shape, in a square from -1 to 1 (y down): the Reuleaux triangle's
-// corners at kPickCorner from the middle (one straight down), its outline
-// pushed out by kPickRound (rounds the corners), the ring kPickCore wide
-// around that line with a soft edge, the glow fading over kPickGlow beyond it.
-// kPickTall stretches it a little taller (the footage is about as tall as
-// wide; the plain shape is a bit squat). Tuned against footage crops at the
-// same size.
-constexpr int kPickTexels = 128;
-constexpr float kPickCorner = 0.31f, kPickRound = 0.22f, kPickCore = 0.075f, kPickGlow = 0.30f;
-// The texture covers kPickExtent x the shape's square, so the wide glow isn't
-// cut at its edges. (Round 2, same day: the glow was too thin and the white
-// line too thick next to footage crops on the same backgrounds: core 0.11 ->
-// 0.075, glow 0.19 -> 0.30, a little smaller overall, ring a touch cyan.)
-constexpr float kPickExtent = 1.35f;
-constexpr float kPickTall = 1.06f, kPickDown = 0.02f;  // taller by, moved down by (shape units)
-constexpr float kPickGlowAlpha = 1.0f;                  // the glow's strength at the ring
-constexpr uint8_t kCoreColour[3] = {205, 250, 255};     // the ring: white with a touch of cyan
-constexpr uint8_t kGlowColour[3] = {40, 215, 255};      // the glow: the Wii cursor's cyan
-// THE SIZE: in play the cursor is as big as a thing of fixed size lying at
-// the pointed spot (the Wii cursor was an object in the world, the MOJO_VAC
-// collector placed where the pointer's ray lands: findings/47 s.5), so it is
-// SMALLER pointed far away and BIGGER pointed close (footage at 720p: ~10
-// pixels across on the far wall, ~30 on the floor in front of the camera).
-// Pixels across at 720p = kSizeAtUnit / distance (world units, from the game
-// cursor's ray), kept within kMinSize..kMaxSize and eased over kSizeSeconds
-// (a pointer crossing an edge jumps between near and far: eased, it doesn't
-// pop). In MENUS (no world to point at) and before the first measure: kMenuSize.
-constexpr float kSizeAtUnit = 440.0f;  // = 20 pixels at 22 units (pointing at Crash: measured on Wumpa Island)
-constexpr float kMinSize = 10.0f, kMaxSize = 32.0f, kMenuSize = 22.0f;
-constexpr float kSizeSeconds = 0.05f;
+// THE LOOK (round 4, 2026-12-19: Wii footage rendered at 1080p, measured
+// frame by frame, findings/47 s.13; rounds 1-3 used a blurred 480p
+// recording): a hollow "guitar pick", a rounded triangle, point DOWN, its
+// sides bowed outward (a Reuleaux triangle: three arcs, each centred on the
+// opposite corner) with softened corners, as tall as wide. ONE LINE: white in
+// its middle, a cyan GLOW on both sides of it fading out fast, nothing in
+// the middle (the cyan "fill" a still cursor shows is its TRAIL stacking on
+// one spot, below). It never turns or stretches. The picture is the PORT'S
+// OWN drawing, made at start-up from that description (MakePickRgba, below):
+// no Wii file is used, the 360 disc has none (findings/47 s.3).
+// Shape: in a square from -1 to 1 (y down), the Reuleaux triangle's corners
+// at kPickCorner from the middle (one straight down), its outline pushed out
+// by kPickRound (rounds the corners): that line is the cursor's LINE (its
+// centre). Sizes across it are in units of the line's WIDEST WIDTH, centre
+// to centre ("across"), the measure used everywhere below. Footage, a 30 px
+// wide cursor on a plain wall: white within 0.03 of the centre, cyan by
+// 0.09; the cyan's strength (alpha) 1 to 0.06 out, then 0.67 at 0.12, 0.41
+// at 0.18, 0.15 at 0.25, 0.03 at 0.32: exp(-((t - 0.06) / 0.14)^2) (kGlow*).
+constexpr float kPickCorner = 0.29f, kPickRound = 0.25f;
+constexpr float kWhiteTo = 0.03f, kWhiteFade = 0.06f;            // white core, then cyan
+constexpr float kSolidTo = 0.06f, kGlowWidth = 0.14f, kGlowEnd = 0.40f;  // alpha
+constexpr uint8_t kCoreColour[3] = {228, 252, 255};  // the line's middle: white, a touch of cyan
+constexpr uint8_t kEdgeColour[3] = {45, 205, 240};   // the glow: the Wii cursor's cyan (footage)
+// THE SIZE, as the LINE'S WIDTH ("across", above). In PLAY the cursor is an
+// object of fixed size lying at the pointed spot (the Wii cursor was one: the
+// MOJO_VAC collector placed where the pointer's ray lands, findings/47 s.5),
+// drawn in perspective: footage at 720p, 7 px on far terrain, 16-18 on the
+// ground next to Crash (0.12 x Crash's height), about 22 on near walls; it
+// jumps between near and far in one frame (no easing). In the game's picture
+// (native renderer) it is a real world-sized thing: kWorldAcross world units
+// across, projected with the frame's own camera (DrawInGame). Elsewhere (the
+// overlay: emulated picture, split screen) the same from the ray's distance:
+// kAcrossAtUnit / distance pixels at 720p. MENUS: one size, kMenuAcross
+// (footage: 25 in the in-game menus, constant wherever it points; 26 in the
+// main menu). Before round 4 the port drew it at ~0.6 x these (its "size"
+// counted the old glow's margin, and round 3 took the glow out).
+constexpr float kWorldAcross = 0.20f;   // world units: 0.12 x Crash's 1.66 (checked in game: 17.4 px next to him, 11.7 units off)
+constexpr float kAcrossAtUnit = 205.0f;  // 720p px x ray distance = kWorldAcross x the camera's 1024 px per unit at 1 unit
+constexpr float kMinAcross = 6.0f;       // 720p px: the overlay's floor (sky: the ray's reach, 60)
+constexpr float kMaxAcross = 30.0f;      // 720p px: and its ceiling
+constexpr float kMenuAcross = 25.0f;     // 720p px
 // A measure older than this (the game's cursor stopped: a menu, a mask) is
-// forgotten: the size goes back to kMenuSize.
+// forgotten: the menu size.
 constexpr auto kAimFresh = std::chrono::milliseconds(200);
-// THE TRAIL (Wii footage, frame by frame): while the pointer moves, the
-// cursor leaves a copy where it was EVERY GAME FRAME (the footage's 30 a
-// second: kTrailEvery), each copy staying put, a plain cyan ring (no white
-// core), starting at kTrailStart x the cursor's size and kTrailAlpha, then
-// shrinking to kTrailEnd and fading out over kTrailLife (about 8 frames).
-// Still or slow (moved under kTrailMinMove x its size since the last copy):
-// no copy, it would sit under the cursor. Timed by the clock, so the trail
-// looks the same at any frame rate.
+// THE TRAIL (footage, a fast swipe, each copy followed at its known spot):
+// a copy is left EVERY GAME FRAME (the Wii's 30 a second: kTrailEvery, by
+// the clock, the same at any frame rate), ALSO when the pointer barely moves
+// or stands still: still, the shrinking copies stack on one spot and fill the
+// ring with cyan, weakest in the middle (the "dark dot" the footage shows;
+// cyan excess inside: still +132, moving slowly +81, a fast swipe none).
+// Each copy stays where it was left (in play: at its spot in the WORLD), is
+// the ring alone in cyan (no white core: the picture tinted kTrailTint),
+// starts at kTrailStart x the cursor's size and shrinks steadily to
+// kTrailEnd; its strength kTrailAlpha holds for kTrailHold of its life, then
+// fades out: gone after kTrailLife (10-11 frames). Drawn under the cursor.
 constexpr auto kTrailEvery = std::chrono::microseconds(33333);
-constexpr auto kTrailLife = std::chrono::milliseconds(270);
-constexpr float kTrailStart = 0.8f, kTrailEnd = 0.3f;
-constexpr float kTrailAlpha = 0.5f;
-constexpr float kTrailMinMove = 0.35f;
-constexpr ImU32 kTrailTint = IM_COL32(110, 225, 255, 255);  // the white ring tinted cyan
+constexpr auto kTrailLife = std::chrono::milliseconds(367);
+constexpr float kTrailStart = 0.9f, kTrailEnd = 0.35f;
+constexpr float kTrailAlpha = 0.45f, kTrailHold = 0.7f;
+constexpr uint8_t kTrailTint[3] = {70, 215, 250};  // the white line tinted cyan
 
 constexpr int kMaxPlayers = 4;
 
@@ -296,31 +309,73 @@ void OnFrameEnd(void*) {
   }
 }
 
-// The pick (THE LOOK, above) as straight-alpha RGBA, kPickTexels square.
-// Signed distance to the shape's outline: the Reuleaux triangle = the
+// The pick's shape (THE LOOK, above), measured once: its line's widest width
+// centre to centre (`across`) and its box, in shape units. The picture is a
+// square centred on that box (the footage's pointed spot = the box's middle:
+// the trail's copies shrink around it), reaching kGlowEnd x across beyond
+// the line on every side. `frac` = across / the square's side: a picture
+// drawn `s` pixels square shows a cursor s x frac across.
+struct PickShape {
+  float across = 1, cx = 0, cy = 0, half = 1, frac = 0.5f;
+};
+// Signed distance (about) to the line's centre: the Reuleaux triangle = the
 // intersection of three discs (radius = its side, each centred on a corner),
-// so the distance is the largest of the three "distance to that circle"
-// values; minus kPickRound = the rounded outline. The ring is |that| < half
-// of kPickCore (1.5 texels of soft edge), the glow a Gaussian beyond it.
-std::vector<uint8_t> MakePickRgba() {
-  const int n = kPickTexels;
-  const float a = kPickCorner, side = kPickCorner * std::sqrt(3.0f);
-  const float corners[3][2] = {{0.0f, a}, {-a * std::sqrt(3.0f) / 2, -a / 2}, {a * std::sqrt(3.0f) / 2, -a / 2}};
-  const float soft = 1.5f * 2.0f / n * kPickExtent;  // 1.5 texels, in shape units
+// so the largest of the three "distance to that circle" values; minus
+// kPickRound = the rounded outline.
+float PickLine(float x, float y) {
+  const float a = kPickCorner, side = kPickCorner * std::sqrt(3.0f), h = a * std::sqrt(3.0f) / 2;
+  const float corners[3][2] = {{0.0f, a}, {-h, -a / 2}, {h, -a / 2}};  // y down: corner 0 = bottom
+  float outline = -1e9f;
+  for (const auto& c : corners) outline = std::max(outline, std::hypot(x - c[0], y - c[1]) - side);
+  return outline - kPickRound;
+}
+const PickShape& Shape() {
+  static const PickShape shape = [] {
+    PickShape s;
+    constexpr int n = 1200;
+    constexpr float range = 1.5f, step = 2 * range / n;
+    float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f, widest = 0;
+    for (int j = 0; j <= n; ++j) {
+      const float y = -range + j * step;
+      float rx0 = 1e9f, rx1 = -1e9f;
+      for (int i = 0; i <= n; ++i) {
+        const float x = -range + i * step;
+        if (std::fabs(PickLine(x, y)) > step * 0.75f) continue;  // on the line's centre
+        rx0 = std::min(rx0, x), rx1 = std::max(rx1, x);
+      }
+      if (rx1 < rx0) continue;
+      widest = std::max(widest, rx1 - rx0);
+      x0 = std::min(x0, rx0), x1 = std::max(x1, rx1), y0 = std::min(y0, y), y1 = std::max(y1, y);
+    }
+    s.across = widest;
+    s.cx = (x0 + x1) / 2, s.cy = (y0 + y1) / 2;
+    s.half = std::max(x1 - x0, y1 - y0) / 2 + kGlowEnd * widest;
+    s.frac = widest / (2 * s.half);
+    return s;
+  }();
+  return shape;
+}
+
+// The pick as straight-alpha RGBA, `n` texels square (made at each size it
+// is drawn from, so small ones stay clean: no mip maps needed). t = distance
+// from the line's centre in units of `across`: white within kWhiteTo, cyan
+// by kWhiteTo + kWhiteFade; solid within kSolidTo, then the glow's curve,
+// cut softly at kGlowEnd. The square's border texels stay empty (clamped
+// sampling at the quad's edges).
+std::vector<uint8_t> MakePickRgba(int n) {
+  const PickShape& s = Shape();
   std::vector<uint8_t> rgba(size_t(n) * n * 4, 0);
   for (int py = 0; py < n; ++py) {
     for (int px = 0; px < n; ++px) {
-      const float x = ((px + 0.5f) / n * 2 - 1) * kPickExtent;
-      const float y = (((py + 0.5f) / n * 2 - 1) * kPickExtent - kPickDown) / kPickTall;  // y down: corner 0 = bottom
-      float outline = -1e9f;
-      for (const auto& c : corners) outline = std::max(outline, std::hypot(x - c[0], y - c[1]) - side);
-      const float d = std::fabs(outline - kPickRound) - kPickCore * 0.5f;  // < 0 = inside the ring
-      const float core = std::clamp(1.0f - d / soft, 0.0f, 1.0f);
-      const float beyond = std::max(d, 0.0f) / kPickGlow;
-      const float glow = kPickGlowAlpha * std::exp(-2.2f * beyond * beyond);
+      const float x = s.cx + ((px + 0.5f) / n * 2 - 1) * s.half;
+      const float y = s.cy + ((py + 0.5f) / n * 2 - 1) * s.half;
+      const float t = std::fabs(PickLine(x, y)) / s.across;
+      const float white = std::clamp(1.0f - (t - kWhiteTo) / kWhiteFade, 0.0f, 1.0f);
+      const float g = std::max(t - kSolidTo, 0.0f) / kGlowWidth;
+      const float alpha = std::exp(-g * g) * std::clamp((kGlowEnd - t) / 0.06f, 0.0f, 1.0f);
       uint8_t* o = &rgba[(size_t(py) * n + px) * 4];
-      for (int i = 0; i < 3; ++i) o[i] = uint8_t(kCoreColour[i] * core + kGlowColour[i] * (1 - core) + 0.5f);
-      o[3] = uint8_t(std::max(core, glow) * 255 + 0.5f);
+      for (int i = 0; i < 3; ++i) o[i] = uint8_t(kCoreColour[i] * white + kEdgeColour[i] * (1 - white) + 0.5f);
+      o[3] = uint8_t(alpha * 255 + 0.5f);
     }
   }
   return rgba;
@@ -345,6 +400,254 @@ bool InteractiveWindowOpen() {
     return true;
   }
   return false;
+}
+
+// --- THE TRAIL (both ways of drawing) -------------------------------------------
+// One copy: in play in the game's picture, a spot in the WORLD (x y z, its
+// size `across` in world units); otherwise a spot on the screen (x y in
+// pixels, `across` in pixels).
+struct Copy {
+  float x = 0, y = 0, z = 0;
+  float across = 0;
+  bool world = false;
+  Clock::time_point when{};
+};
+// THE TRAIL (above): Step once per drawn frame with where the cursor is; a
+// copy is left there every kTrailEvery (by the clock). ForEach hands each
+// live copy, oldest first, with its size factor and strength.
+class Trail {
+ public:
+  void Clear() {
+    copies_.clear();
+    last_ = {};
+  }
+  void Step(Clock::time_point now, Copy here) {
+    if (!copies_.empty() && copies_.back().world != here.world) copies_.clear();  // play <-> menu
+    if (last_.time_since_epoch().count() == 0 || now - last_ > kTrailEvery * 3) {
+      last_ = now;  // (re)starting: the next copy a step from now
+      return;
+    }
+    if (now - last_ < kTrailEvery) return;
+    last_ += kTrailEvery;
+    here.when = now;
+    copies_.push_back(here);
+  }
+  template <typename F>
+  void ForEach(Clock::time_point now, F&& f) {
+    const float life = std::chrono::duration<float>(kTrailLife).count();
+    while (!copies_.empty() && std::chrono::duration<float>(now - copies_.front().when).count() >= life) {
+      copies_.pop_front();
+    }
+    for (const Copy& c : copies_) {
+      const float k = std::clamp(std::chrono::duration<float>(now - c.when).count() / life, 0.0f, 1.0f);
+      const float scale = kTrailStart + (kTrailEnd - kTrailStart) * k;
+      const float strength = kTrailAlpha * (k < kTrailHold ? 1.0f : (1.0f - k) / (1.0f - kTrailHold));
+      f(c, scale, strength);
+    }
+  }
+
+ private:
+  std::deque<Copy> copies_;
+  Clock::time_point last_{};
+};
+
+// --- IN THE GAME'S PICTURE (round 4, 2026-12-19) ---------------------------------
+// The cursor as a thing in the game's own frame: a few quads drawn with the
+// game's simple material (texture x vertex colour, alpha blended) right
+// before the finished picture is copied out (native/recorder.h
+// SetBeforeFrontbuffer: over the HUD and menus, like a pointer), so it is in
+// F10 photos and everything the renderer does. In PLAY it stands at the spot
+// the game cursor's ray hit, projected with the frame's own camera
+// (camera_motion.h CurrentCamera): a real object kWorldAcross world units
+// across, in perspective, which sizes it exactly (no distance formula, no
+// clamps) and keeps it on that spot while the camera moves; the trail's
+// copies stay at their spots in the world. In MENUS (no world) it sits at
+// the pointer, kMenuAcross. Only while the native renderer's picture is in
+// the main window and not in split screen (the views have their own
+// cameras): otherwise the overlay draws it as before.
+//
+// Its picture lives in GUEST memory as an ordinary texture (k_8_8_8_8,
+// linear, no byte swap), so the renderer's texture cache reads it like the
+// game's own: at 3 sizes (kGuestTexels), each drawn analytically
+// (MakePickRgba), the smallest one at least as big as the quad is drawn.
+constexpr int kOverlayTexels = 128;
+constexpr int kGuestTexels[3] = {32, 64, 128};
+struct GuestPick {
+  uint32_t address = 0;
+  native::GuestTexture texture;
+};
+GuestPick g_guest_picks[3];
+bool g_guest_failed = false;
+
+bool GuestPicksReady() {
+  if (g_guest_picks[2].address) return true;
+  if (g_guest_failed) return false;
+  auto* memory = rex::system::kernel_memory();
+  for (int i = 0; i < 3; ++i) {
+    const int n = kGuestTexels[i];
+    const uint32_t row = (uint32_t(n) * 4 + 255) & ~255u;  // linear rows: 256-byte aligned (xenos.h)
+    const uint32_t address = memory ? memory->SystemHeapAlloc(row * uint32_t(n), 0x1000) : 0;
+    if (!address) {
+      g_guest_failed = true;
+      REXLOG_WARN("Wii cursor: no guest memory for the in-game cursor's picture; the overlay draws it");
+      return false;
+    }
+    const std::vector<uint8_t> rgba = MakePickRgba(n);
+    uint8_t* out = GuestPtr(memory->virtual_membase(), address);
+    for (int y = 0; y < n; ++y) std::memcpy(out + size_t(y) * row, &rgba[size_t(y) * n * 4], size_t(n) * 4);
+    rex::graphics::xenos::xe_gpu_texture_fetch_t f{};
+    f.type = rex::graphics::xenos::FetchConstantType::kTexture;
+    f.clamp_x = f.clamp_y = f.clamp_z = rex::graphics::xenos::ClampMode::kClampToEdge;
+    f.pitch = uint32_t(row / 4) >> 5;  // texels / 32
+    f.tiled = 0;
+    f.format = rex::graphics::xenos::TextureFormat::k_8_8_8_8;
+    f.endianness = rex::graphics::xenos::Endian::kNone;  // bytes R G B A as written
+    f.base_address = address >> 12;
+    f.size_2d.width = uint32_t(n - 1);
+    f.size_2d.height = uint32_t(n - 1);
+    f.swizzle = 0 | (1 << 3) | (2 << 6) | (3 << 9);  // X Y Z W = R G B A
+    f.mip_min_level = 0;
+    f.mip_max_level = 0;
+    f.dimension = rex::graphics::xenos::DataDimension::k2DOrStacked;
+    GuestPick& pick = g_guest_picks[i];
+    pick.address = address;
+    pick.texture.fetch = {f.dword_0, f.dword_1, f.dword_2, f.dword_3, f.dword_4, f.dword_5};
+  }
+  REXLOG_INFO("Wii cursor: in-game picture ready ({} / {} / {} texels)", kGuestTexels[0], kGuestTexels[1],
+              kGuestTexels[2]);
+  return true;
+}
+
+// The pointed spot in the world (the game cursor's ray, its wrapper below)
+// and when it was measured; read by DrawInGame.
+std::atomic<float> g_aim_x{0}, g_aim_y{0}, g_aim_z{0};
+Trail g_game_trail;  // game thread
+// When the cursor was last drawn in the game's picture (steady clock
+// ticks): the overlay stays away for kInGameFresh after it.
+std::atomic<int64_t> g_in_game_when{0};
+constexpr auto kInGameFresh = std::chrono::milliseconds(150);
+// The overlay's strength this frame (awake, fading: CursorDialog), 0 =
+// hidden; the in-game cursor draws with it.
+std::atomic<float> g_alpha{0.0f};
+
+// A world spot -> surface pixels + pixels per world unit there (for a thing
+// facing the camera): false if behind the camera. vp column-major, D3D clip
+// (y up). Pixels per unit = (height / 2) x |d ndc_y / d world| along the
+// steepest world direction: |row1 - ndc_y row3| / w.
+bool Project(const float vp[16], float x, float y, float z, float sw, float sh, float& sx, float& sy, float& per_unit) {
+  float c[4];
+  for (int r = 0; r < 4; ++r) c[r] = vp[r] * x + vp[4 + r] * y + vp[8 + r] * z + vp[12 + r];
+  if (!(c[3] > 1e-4f)) return false;
+  const float nx = c[0] / c[3], ny = c[1] / c[3];
+  sx = (nx + 1.0f) * 0.5f * sw;
+  sy = (1.0f - ny) * 0.5f * sh;
+  const float gx = vp[1] - ny * vp[3], gy = vp[5] - ny * vp[7], gz = vp[9] - ny * vp[11];
+  per_unit = std::sqrt(gx * gx + gy * gy + gz * gz) / c[3] * 0.5f * sh;
+  return std::isfinite(sx) && std::isfinite(sy) && std::isfinite(per_unit);
+}
+
+// recorder::SetBeforeFrontbuffer's callback (game thread, once per recorded
+// frame): the trail's copies, then the cursor.
+void DrawInGame(uint8_t* base, uint32_t surface_width, uint32_t surface_height) {
+  (void)base;
+  const float alpha = g_alpha.load();
+  const kbm::KeyboardMouseDriver* driver = kbm::KeyboardMouseDriver::Get();
+  float px = 0, py = 0;
+  uint32_t moves = 0;
+  if (alpha <= 0 || !native::MainWindowShowsNative() || split_screen::On() || !driver ||
+      !driver->Pointer(&px, &py, &moves) || !GuestPicksReady()) {
+    g_game_trail.Clear();
+    return;
+  }
+  const Clock::time_point now = Clock::now();
+  g_in_game_when.store(now.time_since_epoch().count());
+  const float sw = float(surface_width), sh = float(surface_height);
+  const float unit = sh / 720.0f;
+
+  // Where: the pointed spot in the world (play, while the game's cursor
+  // measures it and the frame has a camera), else the pointer on the screen.
+  const int64_t when = g_aim_when.load();
+  const bool fresh = when != 0 && now.time_since_epoch().count() - when <
+                                      std::chrono::duration_cast<Clock::duration>(kAimFresh).count();
+  float vp[16];
+  const bool camera = !g_in_menu.load() && fresh && native::camera_motion::CurrentCamera(vp);
+  Copy here;
+  float sx = 0, sy = 0, per_unit = 0;
+  if (camera && Project(vp, g_aim_x.load(), g_aim_y.load(), g_aim_z.load(), sw, sh, sx, sy, per_unit)) {
+    here = Copy{g_aim_x.load(), g_aim_y.load(), g_aim_z.load(), kWorldAcross, true};
+  } else {
+    // The pointer: 0..1 over the game's screen (its middle part of a wide
+    // picture, widescreen.h), the surface = the whole picture.
+    const float fx = 0.5f + (px - 0.5f) / widescreen::Wide();
+    float across = kMenuAcross;
+    if (fresh && !g_in_menu.load()) {
+      const float distance = g_aim_distance.load();
+      if (distance > 0) across = std::clamp(kAcrossAtUnit / distance, kMinAcross, kMaxAcross);
+    }
+    here = Copy{fx * sw, py * sh, 0, across * unit, false};
+  }
+  g_game_trail.Step(now, here);
+
+  // CALIBRATION (debug_wii_cursor_trace): the ray's distance and the size it
+  // came out, to compare with the footage (findings/47 s.13).
+  if (REXCVAR_GET(debug_wii_cursor_trace) && here.world) {
+    static Clock::time_point last{};
+    if (now - last > std::chrono::milliseconds(500)) {
+      last = now;
+      REXLOG_INFO("Wii cursor: in game at ({:.1f} {:.1f}) px, ray {:.1f} units, {:.1f} px across at 720p ({:.1f} px per unit)",
+                  sx, sy, g_aim_distance.load(), kWorldAcross * per_unit / unit, per_unit / unit);
+    }
+  }
+
+  // The quads: pixels -> D3D clip (y up), column-major.
+  native::DrawCommand d;
+  d.material = native::Material::kSimple;
+  d.topology = native::Topology::kTriangleList;
+  d.layout.stride = 24;  // position 3 floats, colour (D3DCOLOR), uv 2 floats
+  d.layout.colour = 12;
+  d.layout.uv = 16;
+  std::fill(std::begin(d.mvp), std::end(d.mvp), 0.0f);
+  d.mvp[0] = 2.0f / sw;
+  d.mvp[5] = -2.0f / sh;
+  d.mvp[10] = 1.0f;
+  d.mvp[12] = -1.0f;
+  d.mvp[13] = 1.0f;
+  d.mvp[15] = 1.0f;
+  d.textured = true;
+  d.blend = native::Blend{true, 0, 6, 7};  // src alpha, 1 - src alpha
+  d.colour_mask = 0x7;
+  d.texture_sampler.address_u = d.texture_sampler.address_v = 2;  // clamp to edge
+  d.texture_sampler.linear = d.texture_sampler.min_linear = true;
+  const float frac = Shape().frac;
+  auto quad = [&](const Copy& c, float scale, float a, const uint8_t rgb[3]) {
+    float cx = c.x, cy = c.y, across = c.across;
+    if (c.world) {
+      float per = 0;
+      if (!camera || !Project(vp, c.x, c.y, c.z, sw, sh, cx, cy, per)) return;
+      across = c.across * per;
+    }
+    const float side = across * scale / frac, r = side * 0.5f;
+    if (!(r > 0.25f) || r > sh) return;
+    // The smallest picture at least 1.5 x the drawn size (render scale up to 1.5x without blur).
+    int t = 0;
+    while (t < 2 && float(kGuestTexels[t]) < side * 1.5f) ++t;
+    d.texture = g_guest_picks[t].texture;
+    const uint32_t colour = uint32_t(std::clamp(a, 0.0f, 1.0f) * 255 + 0.5f) << 24 | uint32_t(rgb[0]) << 16 |
+                            uint32_t(rgb[1]) << 8 | rgb[2];
+    const float corners[6][4] = {{-1, -1, 0, 0}, {1, -1, 1, 0}, {1, 1, 1, 1},
+                                 {-1, -1, 0, 0}, {1, 1, 1, 1}, {-1, 1, 0, 1}};
+    uint32_t words[6 * 6];
+    for (int v = 0; v < 6; ++v) {
+      const float p[3] = {cx + corners[v][0] * r, cy + corners[v][1] * r, 0.5f};
+      std::memcpy(&words[v * 6], p, 12);
+      words[v * 6 + 3] = colour;
+      std::memcpy(&words[v * 6 + 4], &corners[v][2], 8);
+    }
+    native::recorder::AddOwnDraw(d, words, 6);
+  };
+  static constexpr uint8_t kWhite[3] = {255, 255, 255};
+  g_game_trail.ForEach(now, [&](const Copy& c, float scale, float a) { quad(c, scale, a * alpha, kTrailTint); });
+  quad(here, 1.0f, alpha, kWhite);
 }
 
 class CursorDialog : public rex::ui::ImGuiDialog {
@@ -392,10 +695,14 @@ class CursorDialog : public rex::ui::ImGuiDialog {
     }
     const bool drawn = g_show.load() && pointer && alpha > 0 && TextureReady();
     g_drawn.store(drawn);
-    if (!drawn) {
-      trail_.clear();
-      size_ = 0.0f;  // it comes back at its size, not grown from the last one
-      have_spot_ = false;
+    g_alpha.store(drawn ? alpha : 0.0f);
+    // In the game's picture this frame (DrawInGame, the native renderer's main
+    // window): the overlay steps aside; it stays the way for the emulated
+    // picture, split screen and dual mode.
+    const bool in_game = now.time_since_epoch().count() - g_in_game_when.load() <
+                         std::chrono::duration_cast<Clock::duration>(kInGameFresh).count();
+    if (!drawn || in_game) {
+      trail_.Clear();
       return;
     }
 
@@ -414,53 +721,34 @@ class CursorDialog : public rex::ui::ImGuiDialog {
                                g_view_y1.load(), px, py, hx, hy);
       px = hx, py = hy;
     }
-    const ImVec2 at(game.x + px * game.w, game.y + py * game.h);
+    const float x = game.x + px * game.w, y = game.y + py * game.h;
 
     // THE SIZE (above): from the pointed spot's distance while the game's
-    // cursor measures it (play, crosshair mode), else the menu size; eased.
-    float want = kMenuSize;
+    // cursor measures it (play, crosshair mode), else the menu size. No easing
+    // (the Wii's jumps in one frame).
+    float across = kMenuAcross;
     const int64_t when = g_aim_when.load();
     const bool fresh = when != 0 && now.time_since_epoch().count() - when <
                                         std::chrono::duration_cast<Clock::duration>(kAimFresh).count();
-    const bool in_menu = g_in_menu.load();
-    if (fresh && !in_menu) {
+    if (fresh && !g_in_menu.load()) {
       const float distance = g_aim_distance.load();
-      if (distance > 0) want = std::clamp(kSizeAtUnit / distance, kMinSize, kMaxSize);
+      if (distance > 0) across = std::clamp(kAcrossAtUnit / distance, kMinAcross, kMaxAcross);
     }
-    const float frame_s = last_when_.time_since_epoch().count() ? std::chrono::duration<float>(now - last_when_).count() : 0.0f;
-    last_when_ = now;
-    size_ = size_ <= 0 ? want : size_ + (want - size_) * (1.0f - std::exp(-frame_s / kSizeSeconds));
-    const float half = size_ * unit * 0.5f;
+    across *= unit;
 
-    // THE TRAIL (above): one copy per kTrailEvery while moving.
-    if (now - last_copy_ >= kTrailEvery) {
-      const float moved = std::hypot(at.x - last_at_.x, at.y - last_at_.y);
-      if (have_spot_ && moved >= kTrailMinMove * 2 * half) trail_.push_back({now, last_at_, half});
-      if (!have_spot_ || moved >= kTrailMinMove * 2 * half || now - last_copy_ > kTrailEvery * 2) {
-        last_at_ = at;  // where the next copy goes: this game-frame's spot
-        have_spot_ = true;
-      }
-      last_copy_ = now;
-    }
-    while (!trail_.empty() && now - trail_.front().when > kTrailLife) trail_.pop_front();
-
+    // THE TRAIL (above), in window pixels.
+    trail_.Step(now, Copy{x, y, 0, across, false});
     ImDrawList* list = ImGui::GetForegroundDrawList();
     const ImTextureID id = ImTextureID(reinterpret_cast<uintptr_t>(texture_.get()));
-    // The picture's square is drawn kPickSquare x the cursor's size (its
-    // glow included, as measured in the footage): 1.55 (ring + glow) x
-    // kPickExtent (the wider texture) x 0.87 (round 2: ours was a bit big).
-    constexpr float kPickSquare = 1.55f * kPickExtent * 0.87f;
-    auto pick = [&](ImVec2 c, float h, float a, ImU32 tint) {
-      const float r = h * kPickSquare;
-      const ImU32 col = (tint & ~IM_COL32_A_MASK) | (ImU32(std::clamp(a, 0.0f, 1.0f) * 255 + 0.5f) << IM_COL32_A_SHIFT);
-      list->AddImage(id, ImVec2(c.x - r, c.y - r), ImVec2(c.x + r, c.y + r), ImVec2(0, 0), ImVec2(1, 1), col);
+    const float frac = Shape().frac;
+    auto pick = [&](float cx, float cy, float a_across, float a, const uint8_t rgb[3]) {
+      const float r = a_across / frac * 0.5f;
+      const ImU32 col = IM_COL32(rgb[0], rgb[1], rgb[2], int(std::clamp(a, 0.0f, 1.0f) * 255 + 0.5f));
+      list->AddImage(id, ImVec2(cx - r, cy - r), ImVec2(cx + r, cy + r), ImVec2(0, 0), ImVec2(1, 1), col);
     };
-    for (const Point& t : trail_) {
-      const float k = 1.0f - std::chrono::duration<float>(now - t.when).count() /
-                                 std::chrono::duration<float>(kTrailLife).count();  // 1 new .. 0 gone
-      pick(t.at, t.half * (kTrailEnd + (kTrailStart - kTrailEnd) * k), kTrailAlpha * k * alpha, kTrailTint);
-    }
-    pick(at, half, alpha, IM_COL32_WHITE);
+    static constexpr uint8_t kWhite[3] = {255, 255, 255};
+    trail_.ForEach(now, [&](const Copy& c, float scale, float a) { pick(c.x, c.y, c.across * scale, a * alpha, kTrailTint); });
+    pick(x, y, across, alpha, kWhite);
   }
 
  private:
@@ -468,28 +756,18 @@ class CursorDialog : public rex::ui::ImGuiDialog {
   bool TextureReady() {
     if (texture_) return true;
     if (failed_ || !immediate_) return false;
-    const std::vector<uint8_t> rgba = MakePickRgba();
-    texture_ = immediate_->CreateTexture(uint32_t(kPickTexels), uint32_t(kPickTexels),
+    const std::vector<uint8_t> rgba = MakePickRgba(kOverlayTexels);
+    texture_ = immediate_->CreateTexture(uint32_t(kOverlayTexels), uint32_t(kOverlayTexels),
                                          rex::ui::ImmediateTextureFilter::kLinear, false, rgba.data());
     failed_ = !texture_;
     if (failed_) REXLOG_WARN("Wii cursor: couldn't make the cursor's texture");
     return !failed_;
   }
 
-  struct Point {
-    Clock::time_point when;
-    ImVec2 at;
-    float half;  // the cursor's half size when the copy was left
-  };
   rex::ui::ImmediateDrawer* immediate_;
   std::unique_ptr<rex::ui::ImmediateTexture> texture_;
   bool failed_ = false;
-  std::deque<Point> trail_;
-  float size_ = 0.0f;  // pixels across at 720p, eased; 0 = not shown last draw
-  bool have_spot_ = false;
-  ImVec2 last_at_{0, 0};          // the spot the next trail copy goes to
-  Clock::time_point last_copy_{};  // when the trail last took a step
-  Clock::time_point last_when_{};
+  Trail trail_;
   // Sleeping: the pointer's move counter last seen, when it last changed,
   // and whether the cursor is awake (only the overlay touches these).
   bool seen_moves_ = false;
@@ -503,7 +781,10 @@ CursorDialog* g_dialog = nullptr;
 
 }  // namespace
 
-void Install() { pddi::AddFrameEndListener(&OnFrameEnd, nullptr); }
+void Install() {
+  pddi::AddFrameEndListener(&OnFrameEnd, nullptr);
+  native::recorder::SetBeforeFrontbuffer(&DrawInGame);
+}
 
 void SwitchGameCursors(PPCContext& ctx, uint8_t* base) {
   const bool crosshair = mouse_reticle::Mode() == 2;
@@ -641,6 +922,9 @@ extern "C" REX_FUNC(sub_8224C6C0) {
   const bool hit = (ctx.r3.u32 & 0xFF) != 0;
   const float distance = ReadFloat(base, hit ? cursor_result + kResultDistance : query + kQueryReach);
   if (std::isfinite(distance) && distance > 0.0f) {
+    wii_cursor::g_aim_x.store(ReadFloat(base, cursor_result + kResultSpot));
+    wii_cursor::g_aim_y.store(ReadFloat(base, cursor_result + kResultSpot + 4));
+    wii_cursor::g_aim_z.store(ReadFloat(base, cursor_result + kResultSpot + 8));
     wii_cursor::g_aim_distance.store(distance);
     wii_cursor::g_aim_when.store(std::chrono::steady_clock::now().time_since_epoch().count());
   }

@@ -63,6 +63,7 @@ namespace tree_probe { std::string Command(const std::vector<std::string_view>& 
 #include "input_record.h"
 #include "input/prompt_icons.h"
 #include "native/ab_capture.h"
+#include "native/gpu_profiler.h"
 #include "players/more_players.h"
 #include "net/session_start.h"
 #include "saves/save_files.h"
@@ -1172,6 +1173,15 @@ std::string Run(std::string_view line) {
     return memory_survey::Report();
   }  // the game's heaps + guest memory (debug/memory_survey.h)
   if (verb == "tree") return tree_probe::Command(w);  // debug/tree_probe.cpp (research)
+  if (verb == "gpu") {
+    // `gpu` = GPU time per kind of draw (native/gpu_profiler.h); `gpu reset`
+    // starts the sums again (measure one spot: reset, wait, gpu).
+    native::GpuProfiler* gp = native::ActiveGpuProfiler();
+    if (!gp) return "GPU profile: not running (emulated renderer, gpu_profile = false, or no timestamps)\n";
+    if (w.size() >= 2 && w[1] == "reset") { gp->Reset(); return "GPU profile: sums reset\n"; }
+    if (w.size() >= 2 && w[1] == "resolves") return native::ResolveListForConsole();
+    return gp->Report();
+  }
   if (verb == "xbox") return xbox_calls::Report();  // the Xbox calls meter (debug/xbox_calls.h)
   if (verb == "steam") {
     // `steam` = status + friends hosting; `steam selftest` = a packet to our

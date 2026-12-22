@@ -33,6 +33,15 @@ REXCVAR_DEFINE_INT32(render_resolution, 1080, "CrashMoM",
                      "the width follows the aspect ratio), or -1 = match the window. Old values "
                      "0-3 = 720p, 1080p, 1440p, 4K")
     .range(-1, 4320);
+// RENDER SCALE (2026-12-22): a percentage of render_resolution's height
+// (or of the window's, with -1), for small GPUs: 50 = half the rows and half
+// the columns = a quarter of the pixels. The picture is still shown at the
+// window's size (the present pass scales it up). native/render_targets.cpp
+// RenderScaleSetting applies it.
+REXCVAR_DEFINE_INT32(render_scale, 100, "CrashMoM",
+                     "Render scale, native renderer only: percent of the Render Resolution (or of the window, with "
+                     "match window) actually drawn, 25-100; the picture is scaled up to the window")
+    .range(25, 100);
 REXCVAR_DEFINE_INT32(motion_blur, 0, "CrashMoM",
                      "Motion blur, the port's own (the original has none), native renderer only: "
                      "0 off, 1 low, 2 medium, 3 high")

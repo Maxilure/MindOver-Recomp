@@ -3035,3 +3035,50 @@ killed, the N. Gin lab cutscene, dummy players joining as masks, dropping
 out (becoming a hidden main rider, section 51) and the host dying. The
 remaining cause, if any, is a SHOW from a place not yet met in a test: the
 watch names it the first time it happens.
+
+## 74. "Any player" objective checks and the backup titan
+
+Some areas need a titan to go on (here, a Ratcicle to freeze water). If nobody
+has one, the level sends a fresh enemy titan to knock out and jack, and if the
+players lose theirs it sends another after a while. With 3-4 players, a new
+Ratcicle arrived even while player 3 rode one: the game didn't count player 3.
+
+**Cause.** Three objective requirements can ask about one player (their
+player field) or, with -2, about *any* player:
+
+| Requirement | check (vtable slot 1) | per-player helper | player field |
+|---|---|---|---|
+| `CRequirementJackingEnemyType` (riding a titan of this kind) | `sub_822A2AD0` | `sub_822A2B48` | +0x10 |
+| `CRequirementPowerUpState` | `sub_822A3910` | `sub_822A3988` | +0x08 |
+| `CRequirementStoredActorType` (pocketed titan) | `sub_822A4D30` | `sub_822A4DA8` | +0x10 |
+
+The "any player" loop is `p = 0; ... addi p,p,1; cmpwi p,1; ble`: players 1-2
+only. Section 16's audit looked for loops that compare with **2**; these compare
+with **1**, so it missed them. A scan of the whole code for that loop shape
+(`addi rX,rX,1` + `cmpwi rX,1` + a backward `ble`) finds exactly these three.
+The helpers already answer for players 3-4 (their character lookups are hooked,
+section 10), so only the loops were short.
+
+**Fix** (`more_players.cpp`, `AnyPlayerCheck`): with -2 the three checks ask the
+helper for every local player. Setting `coop_any_player_checks` (default on;
+off = the original). The log says `Co-op: objective check <addr> (vtable
+82040EDC) asks about any player: yes, player 3` when players 3-4 change the
+answer.
+
+**Tested** (4 players, the first Ratcicle area of the jungle level, the save
+where the level's "crazed" Ratcicle is introduced): player 3 knocks out and
+jacks it, then everyone waits.
+- off: about 7 s after the victory cutscene a new crazed Ratcicle arrives
+  (red smoke, then a fight) while player 3 still rides the first;
+- on: the check fires for the Ratcicle requirement (`82040EDC`) with player 3,
+  and no new titan comes in 30-40 s.
+
+Also seen in the same tests: the jack's **victory cutscene** leaves the other
+players where they stood (a row of Crashes behind the titan with 4 players);
+players who are **masks stay masks** through it (2 players: one mask; 4: three
+masks side by side next to the rider), the same for players 3-4 as for player 2.
+The level intro cutscene showed nothing wrong with the co-op camera, players
+together or spread out.
+
+A new console command lists enemies for such tests: `cheat enemies` (actor,
+position, health, into the log).

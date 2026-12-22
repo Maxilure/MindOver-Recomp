@@ -1295,3 +1295,26 @@ THE SUBTITLE EDITOR (tools/subtitle_editor) knows the tags too:
 Checked with the editor's `--screenshot` on a copy of the files with tagged
 lines: Space / mouse buttons / Shift / WASD + the arrow drawn in both places,
 the unknown tag reported, no font warning for the tags.
+
+## 28. Frozen under the pause menu
+
+A line that had just appeared when the pause menu opened was gone after
+resuming. The lines' timers are wall-clock times (start, end = start + the
+voice's length + the linger), and the menu only hid the stack, so the timers
+ran out underneath it.
+
+Now (`SubtitleDialog::UpdatePause`): while the pause menu, or the Options
+screen opened from it, stands over a level, the stack stays on screen exactly
+as it was (drawn with a frame time of 0: no fade, slide or dimming moves), and
+the lines' "now" stays at the moment of the pause (also for a voice cut that
+arrives meanwhile). When the menu goes:
+- back to play (front-end state 489, or a 3D cutscene 517-729 the pause stood
+  over): every line's start and end move on by the time paused, and the fades
+  carry on where they stopped;
+- anything else (Quit Game, a level change): every line is cleared at once.
+  Leaving a level clears them too.
+
+Log: `Subtitles: pause over after N ms (front end state S): lines go on |
+cleared`. Tested by console with a test line (`subtitle 4 <text>`): a 9 s
+pause -> "go on"; pause, Quit Game, Yes -> "cleared" 60 ms after the choice.
+The look under the menu isn't in photos (subtitles are drawn over the picture).

@@ -220,6 +220,7 @@ struct Requests {
   int hud_test = 0;  // debug FIFO only: HUD parts shown on demand (hud_scale::ShowTestParts)
   bool respawn = false;
   // Kill every enemy within this many units of player 1 (0 = none asked).
+  bool list_enemies = false;  // console `cheat enemies`: log every enemy (ListEnemies)
   float kill_enemies = 0.0f;  // debug FIFO only: respawn every player, as a Crash <-> Coco outfit pick does
   bool free_jack[kPlayers] = {};
   bool unlock[size_t(UnlockKind::kCount)] = {};
@@ -504,6 +505,25 @@ void KillEnemies(PPCContext& ctx, uint8_t* base, float range) {
   REXLOG_INFO("Cheats: killed {} enemies within {:.0f} units of player 1", killed, range);
 }
 
+// LIST ENEMIES (console `cheat enemies`, 2026-12-19, for tests that need to
+// walk up to a titan): every damageable character of the last frame that
+// isn't a player's body, its actor, position and hitpoints, into the log.
+void ListEnemies() {
+  int n = 0;
+  for (const auto& [actor, dmg] : g_damageable_of) {
+    if (IsPlayerBody(actor)) continue;
+    const uint32_t matrix = Read32(actor + 44);
+    if (!matrix || !Readable(matrix + 48, 12)) continue;
+    const uint32_t hp = Read32(dmg + kDmgHitpoints), max = Read32(dmg + kDmgMaxHitpoints);
+    const bool health = Readable(hp, 4) && Readable(max, 4);
+    REXLOG_INFO("Cheats: enemy actor {:08X} at ({:.1f} {:.1f} {:.1f}) health {:.1f}/{:.1f}", actor,
+                ReadFloat(matrix + 48), ReadFloat(matrix + 52), ReadFloat(matrix + 56),
+                health ? ReadFloat(hp) : 0.0f, health ? ReadFloat(max) : 0.0f);
+    ++n;
+  }
+  REXLOG_INFO("Cheats: {} enemies listed", n);
+}
+
 void Kill(PPCContext& ctx, uint8_t* base, int p, uint32_t body, bool titan) {
   const uint32_t dmg = DamageableOf(body);
   if (!dmg) {
@@ -719,6 +739,7 @@ void Tick(PPCContext& ctx, uint8_t* base) {
   }
 
   if (requests.kill_enemies > 0.0f && in_level) KillEnemies(ctx, base, requests.kill_enemies);
+  if (requests.list_enemies && in_level) ListEnemies();
 
   for (auto it = g_killed.begin(); it != g_killed.end();) {
     it = --it->second <= 0 ? g_killed.erase(it) : std::next(it);
@@ -965,6 +986,10 @@ bool DebugCommand(std::string_view command) {
   } else if (verb == "refill" && player_ok) RequestRefillHealth(player);
   else if (verb == "freejack" && player_ok) RequestFreeJack(player);
   else if (verb == "kill" && player_ok) RequestKill(player);
+  else if (verb == "enemies") {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    g_requests.list_enemies = true;
+  }
   else if (verb == "killenemies") {
     RequestKillEnemies(count > 1 ? std::strtof(std::string(words[1]).c_str(), nullptr) : 60.0f);
   }

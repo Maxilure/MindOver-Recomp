@@ -221,6 +221,234 @@ comparable.
   refraction variant (b11), the unlit simple shader's point lights and Fx
   shadows (its literals differ: c255.w = 0.65, like the water's shadows).
 
+## 6. Overlapping glows on Wumpa Island
+
+At `goto 1 430.020 -5.021 -357.549` on Wumpa Island, the native renderer
+spent more time waiting for the GPU. The photo's draw list showed 14
+`xnParticleShader` batches. Six had flags `0x8D` and some of their screen
+rectangles extended beyond the whole view. A rectangle measures the bounds
+of a batch, so it cannot tell how many pixels the GPU actually shaded.
+
+The spotter's erase modes zero vertex colours. The GPU still runs the
+shader. For timing, a temporary build instead left the selected draws
+without a pipeline in `PrepareScene`, so `RecordPasses` skipped them.
+Simulation, vertex generation and the scene depth copy stayed on. This
+measures the cost of drawing the effects in this view. It does not measure
+all particle work or explain CPU performance in other scenes.
+
+Linux, native only, 1920×1080, uncapped. Each sample was a three-second
+console profile after a 400 ms settling interval. Modes alternated in one
+session with the player stationary. Frame time is 1000 / median fps.
+
+| Draws | Samples | Median fps | ms/frame |
+|---|---:|---:|---:|
+| Original fragment module | 4 | 225.55 | 4.43 |
+| Skip all particles | 2 | 306.80 | 3.26 |
+| Skip particles with `fade_rgb` (additive or subtractive) | 1 | 305.80 | 3.27 |
+| Skip particles without `fade_rgb` | 1 | 228.50 | 4.38 |
+| Specialize the six glow batches | 4 | 252.45 | 3.96 |
+
+The main cost here was the group that fades RGB. Removing just the
+alpha-test branch in a separate trial gave no clear gain. Instead,
+`NativeRenderer::PrepareScene` checks the final flags after depth binding.
+For exactly `0x8D` (textured, fade RGB, fog, soft depth), the pipeline
+cache selects a fragment specialization with those flags fixed. This lets
+the driver remove the unused paths, including palette filtering. It keeps
+the same shader math, textures, depth reads, blending and draw order.
+All other flags, including reduced flashes, use the general path.
+
+Freezing gameplay still allowed animated draws to change between photos.
+A temporary replay of the same recorded `native::Frame` through the original
+and specialized shaders gave **0 changed RGB pixels out of 2,073,600**.
+The project's same-frame A/B capture at 1280×720 gave a full-frame mean
+absolute RGB difference of **0.736 / 255** between native and emulated.
+That comparison includes differences elsewhere in the two renderers.
+Start with `--renderer=emulated --native_only=false --emulated_draw_every=1`,
+`--render_resolution=720 --readback_resolve=full` and the capture directory
+and trigger from finding 11. Switch with `tool bind_renderer` before
+triggering. Starting with `--renderer=native` now leaves the emulated GPU
+idle for the session.
+
+The timing switches and frame replay were local tests only. Other effects,
+drivers, Windows and frame times during combat remain unmeasured.
+
+## 7. Particle simulation and geometry on Wumpa Island
+
+How much of the cost in s.6 is on the CPU? The shader experiment still
+ran the simulation and built the geometry. The game also submits other
+immediate draws, so timing every `BeginPrims` would include unrelated work.
+
+`tools/rtti_vtables.py` identified the Pure3D methods. The recompiled
+functions show these paths (offsets in bytes).
+
+* `ParticleController` slot 7 (`sub_823CB148`) and `SpriteParticleEmitter`
+  slot 18 (`sub_823D1538`) cover the update. The emitter can call its
+  stepping routine `sub_823D13D0` twice.
+* `SpriteParticleUpdater` slots 4 and 5 (`sub_823CAD40` and `sub_823CAF08`)
+  walk the particle pointers at emitter +528. Both advance age (+48) and
+  call four handlers. Slot 4 compares age to lifetime (+44), interpolates
+  size (+16) using the table object at emitter +516 and passes the interval
+  and fraction to callbacks. One motion callback, `sub_823CA028`, reads
+  three scalar curves and a vector table at object +20, +32, +48 and +52.
+* `SpriteParticleRenderer` slot 4 (`sub_823D1CD8`) requests six vertices
+  per sprite in format `0x2021`. The loop at `0x823D1E20` transforms the
+  centre into camera space, uses the rotation at +20 and size at +16
+  for the corners, and writes two triangles with colour (+12) and UVs
+  selected by the frame byte (+25). Each vertex calls `sub_820D77B8` to
+  advance the stream columns by their stride and increment the count.
+
+A local timing build wrapped those five methods and measured the interval
+from the return of `BeginPrims` to entry to `EndPrims` inside the sprite
+renderer. Median per-frame times across 31 blocks of 300 frames at the
+s.6 position, Linux, 1080p uncapped, original stream code, after the
+number of vertices settled (at least 380,000 per block, median 1,351 per
+frame). Times include nested calls and timer overhead.
+
+| CPU work | Microseconds per frame |
+|---|---:|
+| Particle controller | 66.85 |
+| Emitter update, including both updater paths | 65.54 |
+| Updater slots 4 and 5 | 26.76 and 14.08 |
+| Sprite renderer including draw setup | 67.59 |
+| Geometry within that renderer | 37.18 |
+
+Two trials that did not pay off:
+
+* A rotation cache keyed by the exact angle hit about 36% of the time.
+  With lookup and call overhead the loop took about 50 microseconds.
+* The motion callback ran about 174 times per frame. Adding just the
+  guest range checks for its table object and four curves to the original
+  raised slot 4 from 28.4 to 48.0 microseconds. A future simulation
+  rewrite should validate a batch at a time where the data lifetime
+  allows it. The original still updates every sprite.
+
+The change in `src/decomp/vertex_streams.cpp` replaces the single-vertex
+advance for all callers. The intermediate comparisons of optional columns
+do not survive the final UV comparison. Keep the final condition register,
+the full 64-bit sums in the registers, the low 32 bits in the stream and
+the null columns exactly as before. The existing `native_vertex_streams`
+switch selects the original when off. `debug_native_vertex_check` compared
+all 32 stream bytes and the registers in `decomp::RegistersDiffer` on
+**4,665,359 calls with zero differences**.
+
+The first timing switch inside the helper added overhead of its own.
+Separate builds with no such switch gave 165.7 and 155.1 ns per sprite
+(original and trial). In the final version with the existing port flags,
+switching native streams on, off, then on in one run gave the following
+medians inside the sprite geometry loop. The flag also controls the mesh
+batch writer, so only the sprite interval is compared.
+
+| Stream advance | 300-frame blocks | Microseconds/frame | ns/sprite |
+|---|---:|---:|---:|
+| Recompiled | 6 | 37.51 | 168.0 |
+| Native | 12 | 35.85 | 160.9 |
+
+This is a small CPU saving. No whole-frame speedup was established.
+The final same-frame A/B capture at 720p with native streams enabled
+showed 14 particle draws and a mean absolute RGB difference of 0.703 / 255
+between native and emulated. Both renderers consume the same stream, so
+the register and memory check above is the test against the original.
+Windows and particle-heavy combat remain untested. The timers, rotation
+cache and range-check experiment were local only.
+
+## 8. Low-resolution particles (setting `particle_resolution`)
+
+The overlapping glows in s.6 cover much of the screen, so the GPU blends the
+same pixels many times. Their cost grows with the number of pixels, which
+makes them the first thing a small GPU runs out of time for (waterfall mist,
+explosions, enemies vanishing in a group). The GPU profile (finding 57
+s.20) puts them at about a third of the frame at the waterfall of Wumpa
+Island under a simulated slow GPU.
+
+`particle_resolution` 1 (half) or 2 (quarter) draws them into a smaller
+layer and puts that layer on the scene in one pass. Only the resolution
+changes: the same sprites, shader and order.
+
+**Which draws.** A run of back-to-back `xnParticleShader` draws on the same
+surfaces, each with:
+
+* additive blending (ONE, ONE) or "over" blending (SRC_ALPHA,
+  ONE_MINUS_SRC_ALPHA), the two modes the sprites at the waterfall use;
+* a depth test that passes in front of the scene (GEQUAL or GREATER, the
+  depth being reversed), no depth write, no stencil.
+
+Any other draw ends the run. A frame at the waterfall had about 14 sprite
+draws in about 3 runs; 13 of the 14 qualified.
+
+**The layer.** It starts as (0, 0, 0, 1). Its colour gathers C, the light
+the sprites add; its alpha holds T, how much of the scene still shows. The
+colour blends as the game asks. The alpha of an "over" sprite multiplies T
+by one minus its alpha; an additive sprite leaves it. Drawing a mix of the
+two kinds one by one onto a scene colour S gives S x T + C, so one pass
+(`particle_layer.frag`, colour blend ONE and SRC_ALPHA, the scene's alpha
+kept) gives the same result as the sprites drawn at full size. Rounding
+differs: C and T are stored in 8 bits per channel once instead of after
+every sprite.
+
+**Depth.** The sprites keep their depth test. At the start of each run the
+depth surface, as it is at that moment, is shrunk to the layer's size (the
+depth copy pass reading sample 0 at the centre of each 2x2 or 4x4 block,
+`RenderTargets::LayerDepth`). In the layer, the sprite's fragment shader
+discards a pixel behind it (`kLayerDepthTest`, specialization constant 1).
+The game's own soft-edge depth copy is still read as before.
+
+A first version used only the soft edge: a soft sprite fades to nothing
+behind the scene, so the depth test seemed redundant. It qualified no
+sprite at the waterfall, because the depth surface is written after the
+game's depth copy (characters are drawn later), so the copy no longer
+matches what the depth test would see.
+
+**Results.** Wumpa Island waterfall, 1920x1080, 2x anti-aliasing, every draw
+sent six times (`debug_gpu_slowdown=6`, a GPU six times slower), three
+settings alternated twice in one session:
+
+| particle_resolution | glow draws (ms) | GPU frame (ms) |
+|---|---:|---:|
+| 0 full (original) | 4.28 | 11.6 |
+| 1 half | 3.1 | 10.55 |
+| 2 quarter | 1.8 | 9.1 |
+
+Each run has a fixed cost: the clear, the depth shrink, and a composite
+over the whole surface. That keeps half from saving three quarters of the
+sprite time.
+
+Frozen-frame photos at normal load: half differs from full by a mean 0.43
+/ 255 and quarter by 0.55, against 0.30 between two photos at full
+(animation keeps running while frozen). At quarter the edges of the mist
+look slightly blocky. Crash's outline in front of the mist stays sharp at
+both.
+
+**Small runs stay at full size.** A run's screen part is the union of its
+sprites' vertices through their MVP; a vertex behind the camera counts as
+the whole view. Runs under 2% of the view stay at full size, since their
+own passes would cost more than they save. Bigger runs clear, shrink the
+depth and composite only their part (2 pixels' margin; the layer keeps 1
+more for the composite's filtering). Before this rule, the 4 to 5 tiny glow
+runs a frame on Wumpa Island cost about 0.4 ms at the simulated slow GPU
+while gaining nothing.
+
+**TNT.** Three `StateProps:global:sp_crateTNT` crates (`cheat spawn
+StateProps:global:sp_crateTNT 1 1 at <x y z>`) set off by a punch next to
+Crash's house, GPU time per 0.4 s window at six times the load:
+
+| particle_resolution | calm | blast peak | extra over calm |
+|---|---:|---:|---:|
+| 0 full | 6.3 ms | 11-11.9 ms | +5.0 ms |
+| 1 half | 6.3 ms | 8.6 ms | +2.3 ms |
+| 2 quarter | 6.3 ms | 7.4 ms | +1.2 ms |
+
+Most of the blast's cost is its smoke ("over" sprites), then its fire
+glows. The flying planks are meshes. Photos of the blast at the three
+settings show the same smoke and dust; its soft edges stay soft at quarter.
+
+**Mutants attacking.** Three Ratcicles with their AI on, fighting Crash for
+6 s: 7.8 to 9.5 ms per frame at any setting (each fight plays out
+differently). Particles are 10 to 15% of that; the world's meshes (the ice
+attacks are meshes), characters and depth of field make up most of the
+rest.
+
+Not tested yet: Windows, AMD.
+
 ## Reproduce
 
 On a **copy** of the save data, loading a save in the waterfall area. The
