@@ -49,6 +49,7 @@
 #include "session_start.h"
 #include "session_sync.h"
 #include "transport.h"
+#include "steam_api.h"  // optional Steam: Init at boot, Tick every frame
 #include "enemy_input.h"
 #include "world_sync.h"
 #include "wave_sync.h"
@@ -1418,6 +1419,9 @@ uint16_t GetBeButtons(const uint8_t* gamepad_be12) {
 }  // namespace
 
 void Install() {
+  // Steam (optional, loaded at run time): started at boot so a friend's
+  // "hosting" shows up by the time Join Game asks (net/steam_api.h).
+  steam::Init();
   session_start::Install();
   online_menu::Install();
   leave_session::Install();
@@ -1439,7 +1443,9 @@ bool StartHost(uint16_t port) {
     g_net.last_send_time = {};
     g_net.next_send_time = {};
     g_net.last_local_physics_time = {};
-    g_net.transport = CreateUdpTransport();
+    // Play Online -> Network: Steam = UDP on `port` + Steam when it's running
+    // (net/steam_transport.cpp); Direct IP = UDP alone.
+    g_net.transport = steam::Wanted() ? CreateHostTransport() : CreateUdpTransport();
     if (!g_net.transport->Host(port)) {
       REXLOG_ERROR("Online: failed to host on port {}: {}", port, g_net.transport->LastError());
       g_net.transport.reset();
@@ -1479,7 +1485,14 @@ bool StartJoin(std::string_view address, uint16_t port) {
     g_net.last_send_time = {};
     g_net.next_send_time = {};
     g_net.last_local_physics_time = {};
-    g_net.transport = CreateUdpTransport();
+    // "steam:<Steam ID>" = over Steam (a friend picked by name in Join Game,
+    // online_menu.cpp), anything else = direct IP over UDP.
+    if (address.substr(0, kSteamAddressPrefix.size()) == kSteamAddressPrefix) {
+      address.remove_prefix(kSteamAddressPrefix.size());
+      g_net.transport = CreateSteamTransport();
+    } else {
+      g_net.transport = CreateUdpTransport();
+    }
     if (!g_net.transport->Connect(address, port)) {
       REXLOG_ERROR("Online: failed to connect to {}:{}: {}", address, port,
                    g_net.transport->LastError());

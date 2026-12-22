@@ -43,6 +43,7 @@
 #include "../input/title_any_button.h"
 #include "../net/session_sync.h"
 #include "../net/state_sync.h"
+#include "../net/steam_api.h"
 #include "../input/name_typing.h"
 #include "../overlay_banner.h"
 #include "../gameplay/game_mods.h"
@@ -1892,6 +1893,10 @@ extern "C" REX_FUNC(sub_824742F0) {
   // route local input exclusively to local_slot (so a client never drives P1),
   // and feed remote players' replicated controls BEFORE game_mods::FilterPad
   // so simple spinning / keep spinning runs on the right player slot.
+  // Steam's callbacks once a frame, in an online session or not: friends'
+  // "hosting" for Join Game, session requests, the console's self-test
+  // (net/steam_api.h; nothing when Steam isn't running).
+  if (user == 0) net::steam::Tick();
   if (state && net::Active()) {
     uint32_t res = ctx.r3.u32;
     net::FilterControllerState(user, GuestPtr(base, state + 4), res, base);

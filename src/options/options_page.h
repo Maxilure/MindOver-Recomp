@@ -101,8 +101,9 @@ bool MainMenuAvailable();
 // Credits; Play Online for the third: HOST GAME, JOIN GAME and a third item
 // (net/online_menu.h: their words and how many show change with the session:
 // hosting = New Game / Load Game / Stop Hosting, a guest = Leave Session). B
-// goes back. One menu holds all eleven (a hidden set is hidden and not
-// selectable). (Achievements: the pause menu only.)
+// goes back. One menu holds all twelve (a hidden set is hidden and not
+// selectable). (Achievements: the pause menu only.) Since 2026-12-20 the Online set has a
+// fourth item, Network (Steam / Direct IP): twelve items in all.
 constexpr int kMainMenuOnlineItem = 2;
 constexpr int kMainMenuOptionsItem = 3;
 constexpr int kMainMenuExtrasItem = 4;
@@ -111,13 +112,14 @@ constexpr int kMainMenuPlayersItem = 6;
 constexpr int kMainMenuCreditsItem = 7;
 constexpr int kMainMenuHostItem = 8;
 constexpr int kMainMenuJoinItem = 9;
-constexpr int kMainMenuOnlineThirdItem = 10;  // shown while hosting (Stop Hosting)
+constexpr int kMainMenuOnlineThirdItem = 10;  // Change Name (before a session)
+constexpr int kMainMenuOnlineFourthItem = 11; // Network: Steam / Direct IP (before a session; 2026-12-20)
 constexpr int kMainMenuTopItems = 6;    // items 0-5: the first set
-constexpr int kMainMenuItemCount = 11;  // + 6-7: the Extras set, 8-10: the Online set
+constexpr int kMainMenuItemCount = 12;  // + 6-7: the Extras set, 8-11: the Online set
 // Which set item `i` belongs to (0 first, 1 Extras, 2 Online), its first item
 // and its size.
 constexpr int kMainMenuSetFirst[3] = {0, kMainMenuPlayersItem, kMainMenuHostItem};
-constexpr int kMainMenuSetSize[3] = {kMainMenuTopItems, 2, 3};
+constexpr int kMainMenuSetSize[3] = {kMainMenuTopItems, 2, 4};
 constexpr int MainMenuSetOf(int i) { return i >= kMainMenuHostItem ? 2 : i >= kMainMenuPlayersItem ? 1 : 0; }
 // Whether the pause pages got their "Players" and "Achievements" items
 // (right after Options, in that order; options_page.cpp AddPauseItems).

@@ -130,6 +130,8 @@ set(CRASHMOM_SOURCES
     src/players/split_screen.cpp  # split screen (prototype): the world drawn once per player
     src/players/menu_input.cpp  # which player's controller a menu listens to (findings/26)
     src/net/udp_transport.cpp   # online co-op: pluggable IPv4 UDP transport with reliable ACKs
+    src/net/steam_api.cpp       # online co-op: Steam loaded at run time (friends, messages; no SDK in the repo)
+    src/net/steam_transport.cpp # online co-op: Steam transport + the host's UDP-and-Steam transport
     src/net/state_sync.cpp      # online co-op: host-authoritative state synchronization (Phase 1)
     src/net/lobby.cpp           # online S2: the lobby's facts (names, Ready, ping, kicks)
     src/net/online_menu.cpp     # online S2: main menu Play Online (Host / Join / Start), status line
@@ -426,6 +428,9 @@ target_link_libraries(crash_mom PRIVATE rex::libavcodec rex::libavutil)
 if(WIN32)
   # Online co-op's UDP transport (src/net/udp_transport.cpp): Winsock.
   target_link_libraries(crash_mom PRIVATE ws2_32)
+else()
+  # Online co-op's Steam (src/net/steam_api.cpp) opens libsteam_api.so with dlopen.
+  target_link_libraries(crash_mom PRIVATE ${CMAKE_DL_LIBS})
 endif()
 
 # Copy ReXGlue's shared libraries next to the executable (Linux and Windows).

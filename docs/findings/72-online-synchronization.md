@@ -765,3 +765,130 @@ three times) and drops `--online_host` / `--online_join` from the new
 command line with `--load_save`. Tested: host Yes, Yes -> the guest logs
 "the host ended the session" in the same millisecond and goes back to the
 title, the host restarts into an ordinary boot and its main menu.
+
+## 20. Steam networking: friends join by name, no port forwarding
+
+The UDP transport reaches a host only when its port is open to the internet
+(port forwarding) or both PCs share a VPN. Steam's networking avoids that: a
+packet is addressed to a Steam ID, and Steam finds a direct path or relays it
+through Valve's servers (SDR). Two backends now sit behind `ITransport`
+(`src/net/transport.h`):
+
+* `SteamTransport` (`src/net/steam_transport.cpp`) sends over
+  `ISteamNetworkingMessages`. It keeps the UDP transport's promises to the
+  session code: on a guest the host is peer 1 from `Connect()` on, a host hears
+  `kConnected` at a new Steam ID's first packet, and `kDisconnected` comes
+  after 16 s of silence or at once on a goodbye. One byte in front of each
+  payload frames it (1 = data, 2 = goodbye). Steam does the resending and
+  ordering of reliable packets.
+* `HostTransport` (same file) opens both: UDP on `online_port` and Steam when
+  available. A host never picks a mode. Steam peers get ids from `0x10000000`
+  up, so the id tells which transport carries a peer.
+
+**Steam is loaded at run time** (`src/net/steam_api.*`): `libsteam_api.so` /
+`steam_api64.dll` is opened from next to the game with `dlopen` /
+`LoadLibrary`, and the few functions of Steam's "flat" C API that we use are
+looked up by name. No Steamworks SDK file is in the repository or needed to
+build. If the library is missing, Steam isn't running or Direct IP is picked,
+the game logs why and online play uses direct IP only. Each interface accessor
+has a list of version names (`SteamAPI_SteamFriends_v018`, `_v017`), newest
+first, because Steam libraries rename them as interfaces grow. Init tries
+`SteamAPI_InitFlat` (SDK 1.58+), then `SteamAPI_Init`, then
+`SteamAPI_InitSafe` (the only one some 1.56-1.57 libraries export).
+
+The hand-written struct layouts: a `SteamNetworkingIdentity` is only filled
+and read through the library's own `SteamNetworkingIdentity_SetSteamID64` /
+`_GetSteamID64`. A received `SteamNetworkingMessage_t` holds its data pointer
+at +0, its size at +8 and the sender's identity at +16. A session request
+holds the sender's identity at +0. The session-request handler is set as a
+global config value (204, `Callback_MessagesSessionRequest`), and Steam calls
+it from `SteamAPI_RunCallbacks`. A host accepts a session only from Steam
+friends unless `online_steam_friends_only` is off. A guest accepts one request
+only: from the host it joined (`steam::ExpectHost`, set by
+`SteamTransport::Connect`, cleared by `Close`). Steam closes a session that
+has been idle and opens it again from whichever side sends next; before this,
+a guest refused every request ("not hosting"), so a session that Steam
+reopened from the host's side was dropped.
+
+On Windows the library path is turned into text with `u8string()`:
+`std::filesystem::path::string()` throws for a folder name with letters
+outside the system code page (a game installed under a user folder with such
+a name).
+
+**App id:** `online_steam_app_id`, default 480 (Valve's public test app
+"Spacewar"). It goes into `SteamAppId` / `SteamGameId` before init, so no
+`steam_appid.txt` is needed. Every player must use the same id. Steam then
+shows the player as playing Spacewar.
+
+**Joining:** a hosting game sets the rich-presence key `mor_hosting` = 1, and
+friends in the same app can read it. Join Game's text field takes a hosting
+friend's Steam name (letters and digits compared, case ignored, an unambiguous
+start is enough), a 17-digit Steam ID, or nothing when exactly one friend is
+hosting. Text with a dot or a colon is always an address. A name no hosting
+friend has falls through to the address rules, so `localhost` still works.
+`--online_join=steam:<id>` joins from the command line.
+
+**Checks:** the console command `steam` prints the state and the hosting
+friends. `steam selftest` sends a packet to this PC's own Steam ID and reports
+whether it came back intact, which proves the message layout with the Steam
+library in use. Tested so far: direct-IP hosting through `HostTransport`
+(two copies, guest killed = host drops it after the timeout), and the library
+loading against three real `libsteam_api.so` builds (every function found;
+init reports Steam's own error when the client isn't running), and with Steam
+running: `steam selftest` PASS (26 bytes back in ~0.2 s: message layout and the
+session callback work), hosting turns the rich presence on and leaving turns
+it off. The self-test found the per-frame Steam tick running only during a
+session; it now runs from the controller-state wrapper every frame
+(`save_library.cpp`). Retested after the `ExpectHost` change with Steam open: `steam selftest` PASS
+on host and guest (26 bytes in ~215 ms), the host's `mor_hosting` set while
+hosting and cleared by leaving, direct IP between two copies unchanged.
+Not tested yet: a Steam session between two accounts
+(it needs two PCs: one Steam client signs in one account), Windows.
+
+### 20.1 Network in Play Online, and saying why Steam can't be used
+
+Play Online has a fourth item, **Network: Steam / Direct IP** (setting
+`online_network`, 0 = Steam). A switches it before hosting or joining.
+
+* **Steam**: a host opens Steam and direct IP. Join Game takes a Steam name.
+  The player's name is the Steam name, so Change Name is hidden while Steam
+  works.
+* **Direct IP**: the host opens UDP alone, Join Game takes addresses only, and
+  Steam is never started (nobody shows as playing Spacewar). Change Name is
+  shown.
+
+Steam starts at boot only when Steam is picked. A failed start is tried again
+on the next Host, Join or switch to Steam, so opening Steam after the game
+works.
+
+**When Steam can't be used** the reason is named in the player's language:
+Steam's file missing next to the game (`steam_api64.dll` /
+`libsteam_api.so`), the file too old, or Steam not running / not signed in.
+
+* Picking Steam opens the game's own full-screen **storage message**: Load
+  Game's "no game data" screen (state 263 `NoGameDataScreen`, page
+  `FE_TRG_Message_Frontend`, the dimmed frame behind its `Message` text and
+  "Continue"). Play Online takes that state's own way in (exit 262 -> 263: an
+  exit node can be taken from any state). Our words replace the message in
+  its first frames. The state's own decision handles A (exit 265 -> main menu
+  68), and a new B press by any player takes the same exit
+  (`input_record::LastRead`). The cursor comes back on Network. "Couldn't host
+  on port N" uses the same screen. Both used to be message-bar cards, which
+  exist only in a level: raised in the main menu they waited in the queue
+  unseen. A first version used the Quit Game question box; it was a smaller
+  panel, not the storage-message look.
+* In Join Game, a plain word (no dot or colon, not `localhost`) on Steam is a
+  Steam name. With Steam unusable the connection card says why. Before, such a
+  word was tried as a computer name over direct IP and failed with "Couldn't
+  reach the host". The card's reason line is now drawn at the host line's
+  size (0.8, was 0.6).
+
+The self-test also found that Steam's per-frame tick ran only during an online
+session. It now runs from the controller-state wrapper every frame
+(`save_library.cpp`, socket 0).
+
+Tested with one copy (photos): both Network values, Change Name showing only
+on Direct IP; without Steam's file the storage-message screen, A and B leaving
+it, and the Join Game reason. "Couldn't host" on that screen is not tested
+(it needs the port taken). With Steam open: hosting turns the rich presence on and
+leaving turns it off. Two copies over direct IP still connect.

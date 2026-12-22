@@ -54,13 +54,13 @@ msgstr "AFFICHAGE {0}"
 msgid "Achievement Unlocked"
 msgstr "Succès débloqué"
 
-#: src/achievements/achievements_screen.cpp:34 src/options/options_menu.cpp:1158 src/options/options_menu.cpp:3087 src/options/options_settings.cpp:1813
+#: src/achievements/achievements_screen.cpp:34 src/options/options_menu.cpp:1158 src/options/options_menu.cpp:3088 src/options/options_settings.cpp:1813
 #, fuzzy
 msgid "Achievements"
 msgstr "Succès"
 
 #. The online lobby's left panel heading.
-#: src/achievements/achievements_screen.cpp:45 src/options/options_menu.cpp:2229 launcher/settings_page.cpp:496
+#: src/achievements/achievements_screen.cpp:45 src/options/options_menu.cpp:2230 launcher/settings_page.cpp:496
 #, fuzzy
 msgid "Players"
 msgstr "Joueurs"
@@ -138,27 +138,27 @@ msgstr "Voici à quoi ressemblent les sous-titres."
 msgid "Note"
 msgstr ""
 
-#: src/saves/save_library.cpp:775
+#: src/saves/save_library.cpp:776
 #, fuzzy
 msgid "Create New Save"
 msgstr "Nouvelle sauvegarde"
 
-#: src/saves/save_library.cpp:859
+#: src/saves/save_library.cpp:860
 #, fuzzy
 msgid "Delete"
 msgstr "Supprimer"
 
-#: src/saves/save_library.cpp:861
+#: src/saves/save_library.cpp:862
 #, fuzzy
 msgid "Rename"
 msgstr "Renommer"
 
-#: src/saves/save_library.cpp:1101
+#: src/saves/save_library.cpp:1102
 #, fuzzy
 msgid "Are you sure you wish to delete this save file? It will be moved to the Deleted saves folder."
 msgstr "Supprimer ce fichier de sauvegarde ? Il sera déplacé dans le dossier Deleted saves."
 
-#: src/saves/save_library.cpp:1983
+#: src/saves/save_library.cpp:1988
 #, fuzzy
 msgid "Backspace"
 msgstr "Effacer"
@@ -182,116 +182,185 @@ msgid "Saving..."
 msgstr "Sauvegarde..."
 
 #. Online lobby, a session rule: players' attacks hurt each other.
-#: src/net/lobby.cpp:423 src/options/options_settings.cpp:1232
+#: src/net/lobby.cpp:426 src/options/options_settings.cpp:1232
 #, fuzzy
 msgid "Friendly Fire"
 msgstr "Tir ami"
 
 #. Online lobby, a session rule: a partner's hit ends your combo.
-#: src/net/lobby.cpp:425
+#: src/net/lobby.cpp:428
 msgid "Partner Hits Break Combos"
 msgstr ""
 
 #. Online lobby, a session rule: the cheat menu works (no achievements then).
-#: src/net/lobby.cpp:427
+#: src/net/lobby.cpp:430
 msgid "Allow Cheats"
 msgstr ""
 
-#. The heading of the message bar card for online session news.
+#. Play Online, Steam can't be used: Steam's file is missing next to the game (keep the file name).
+#: src/net/online_menu.cpp:116
+msgid "steam_api64.dll is missing next to the game."
+msgstr ""
+
+#. Play Online, Steam can't be used: Steam's file is missing next to the game (keep the file name).
 #: src/net/online_menu.cpp:119
+msgid "libsteam_api.so is missing next to the game."
+msgstr ""
+
+#. Play Online, Steam can't be used: the Steam file next to the game is an old version.
+#: src/net/online_menu.cpp:123
+msgid "The Steam file next to the game is too old."
+msgstr ""
+
+#. Play Online, Steam can't be used: the Steam app isn't open or no account is signed in.
+#: src/net/online_menu.cpp:126
+msgid "Steam isn't running, or isn't signed in."
+msgstr ""
+
+#. Play Online, Steam can't be used, for another reason.
+#: src/net/online_menu.cpp:129
+msgid "Steam didn't start."
+msgstr ""
+
+#. The heading of the message bar card for online session news.
+#: src/net/online_menu.cpp:215
 msgid "Online"
 msgstr ""
 
 #. The game's difficulty levels (as its own New Game screen names them).
-#: src/net/online_menu.cpp:236
+#: src/net/online_menu.cpp:333
 msgid "Mild"
 msgstr ""
 
 #. The game's difficulty levels (as its own New Game screen names them).
-#: src/net/online_menu.cpp:236
+#: src/net/online_menu.cpp:333
 msgid "Bonkers"
 msgstr ""
 
 #. The game's difficulty levels (as its own New Game screen names them).
-#: src/net/online_menu.cpp:236
+#: src/net/online_menu.cpp:333
 msgid "Tricky"
 msgstr ""
 
-#: src/net/online_menu.cpp:270
+#: src/net/online_menu.cpp:367
 msgid "The host ended the session."
 msgstr ""
 
-#: src/net/online_menu.cpp:272
+#: src/net/online_menu.cpp:369
 msgid "The host isn't responding."
 msgstr ""
 
 #. Main menu item: opens the online play choices (host / join).
-#: src/net/online_menu.cpp:300
+#: src/net/online_menu.cpp:397
 msgid "Play Online"
 msgstr ""
 
 #. Main menu, Play Online, after Host Game: host a new game (the game's own New Game).
-#: src/net/online_menu.cpp:303
+#: src/net/online_menu.cpp:400
 msgid "New Game"
 msgstr ""
 
 #. Main menu, Play Online, while joined or joining: leave the host's session.
-#: src/net/online_menu.cpp:305
+#: src/net/online_menu.cpp:402
 msgid "Leave Session"
 msgstr ""
 
 #. Main menu, Play Online: start hosting a game others can join.
-#: src/net/online_menu.cpp:307
+#: src/net/online_menu.cpp:404
 msgid "Host Game"
 msgstr ""
 
 #. Main menu, Play Online, after Host Game: host one of this player's saves (the game's own Load Game).
-#: src/net/online_menu.cpp:310
+#: src/net/online_menu.cpp:407
 msgid "Load Game"
 msgstr ""
 
 #. Main menu, Play Online: type a host's address and join their game.
-#: src/net/online_menu.cpp:312
+#: src/net/online_menu.cpp:409
 msgid "Join Game"
 msgstr ""
 
 #. Main menu, Play Online: the name the other players see (only before hosting / joining).
-#: src/net/online_menu.cpp:315
+#: src/net/online_menu.cpp:412
 msgid "Change Name"
 msgstr ""
 
-#. Main menu, Play Online: hosting failed (the port is taken, ...). {0} = port number.
+#. Main menu, Play Online: which network online play uses; A switches. Steam = through Steam (friends join by Steam name).
+#: src/net/online_menu.cpp:415
+msgid "Network: Steam"
+msgstr ""
+
+#. Main menu, Play Online: which network online play uses; A switches. Direct IP = by typing the host's IP address.
 #: src/net/online_menu.cpp:417
+msgid "Network: Direct IP"
+msgstr ""
+
+#. Play Online, Network switched to Steam but it can't be used: the notice's first line; the reason follows.
+#: src/net/online_menu.cpp:463
+msgid "Steam can't be used."
+msgstr ""
+
+#. Main menu, Play Online: hosting failed (the port is taken, ...). {0} = port number.
+#: src/net/online_menu.cpp:544
 msgid "Couldn't host on port {0}."
 msgstr ""
 
-#: src/net/online_menu.cpp:460
+#: src/net/online_menu.cpp:588
 msgid "New Game: {0}, {1}"
 msgstr ""
 
 #. The online lobby, under the game's name, before the host has answered.
-#: src/net/online_menu.cpp:506 src/options/options_menu.cpp:2215
+#: src/net/online_menu.cpp:634 src/options/options_menu.cpp:2216
 msgid "Connecting..."
 msgstr ""
 
-#: src/net/online_menu.cpp:507
+#: src/net/online_menu.cpp:635
 msgid "Session ended"
 msgstr ""
 
-#: src/net/online_menu.cpp:508
+#: src/net/online_menu.cpp:636
 msgid "Connection failed"
 msgstr ""
 
+#. Join Game: a name was typed on the Steam network but Steam can't be used. {0} = the reason.
+#: src/net/online_menu.cpp:684
+msgid "Steam can't be used: {0}"
+msgstr ""
+
+#. Join Game over Steam: the friend being joined ({} = their Steam name).
+#: src/net/online_menu.cpp:695
+msgid "{0} (Steam)"
+msgstr ""
+
+#: src/net/online_menu.cpp:701
+msgid "Couldn't start Steam's networking."
+msgstr ""
+
+#. Join Game over Steam: the typed name fits more than one hosting friend (or none typed).
+#: src/net/online_menu.cpp:707
+msgid "More than one Steam friend is hosting. Type more of the name."
+msgstr ""
+
+#. Join Game over Steam, nothing typed and no friend is hosting.
+#: src/net/online_menu.cpp:712
+msgid "None of your Steam friends is hosting right now."
+msgstr ""
+
+#. Join Game, nothing matched: neither a hosting Steam friend's name nor an address.
+#: src/net/online_menu.cpp:725
+msgid "No hosting Steam friend has that name. Or enter an IP address like 192.168.1.2."
+msgstr ""
+
 #. Join Game, invalid host. An example of a complete IPv4 address.
-#: src/net/online_menu.cpp:547
+#: src/net/online_menu.cpp:729
 msgid "Enter a host name or a full IP address like 192.168.1.2."
 msgstr ""
 
-#: src/net/online_menu.cpp:550
+#: src/net/online_menu.cpp:732
 msgid "Enter a port from 1 to 65535."
 msgstr ""
 
-#: src/net/online_menu.cpp:562
+#: src/net/online_menu.cpp:744
 msgid "Couldn't reach the host. Check the address."
 msgstr ""
 
@@ -299,41 +368,41 @@ msgstr ""
 msgid "Exit on Hold"
 msgstr ""
 
-#: src/net/state_sync.cpp:481
+#: src/net/state_sync.cpp:482
 msgid "Player {0}"
 msgstr ""
 
-#: src/net/state_sync.cpp:488 src/cheats/cheats.cpp:261
+#: src/net/state_sync.cpp:489 src/cheats/cheats.cpp:261
 #, fuzzy
 msgid "Cheats Enabled"
 msgstr "Triches activées"
 
-#: src/net/state_sync.cpp:488
+#: src/net/state_sync.cpp:489
 msgid "A player used a cheat: no achievements this session"
 msgstr ""
 
-#: src/net/state_sync.cpp:540
+#: src/net/state_sync.cpp:541
 msgid "The session is full."
 msgstr ""
 
-#: src/net/state_sync.cpp:542
+#: src/net/state_sync.cpp:543
 msgid "The host plays version {0}, you have {1}. Both need the same version."
 msgstr ""
 
-#: src/net/state_sync.cpp:543
+#: src/net/state_sync.cpp:544
 msgid "The host's build talks differently. Update both games to the same build."
 msgstr ""
 
-#: src/net/state_sync.cpp:544
+#: src/net/state_sync.cpp:545
 msgid "The host's game disc is different from yours (another region or revision)."
 msgstr ""
 
 #. Online: the host removed this player from the session (lobby or game).
-#: src/net/state_sync.cpp:546
+#: src/net/state_sync.cpp:547
 msgid "The host removed you from the session."
 msgstr ""
 
-#: src/net/state_sync.cpp:548
+#: src/net/state_sync.cpp:549
 msgid "The host turned the connection down."
 msgstr ""
 
@@ -544,7 +613,7 @@ msgstr "Orange"
 msgid "Crash"
 msgstr "Crash"
 
-#: src/players/outfit_picker.cpp:1106 src/options/options_menu.cpp:1457 src/options/options_menu.cpp:1471 src/options/options_menu.cpp:2074 src/options/options_menu.cpp:2151 src/options/options_menu.cpp:3475 launcher/installer.cpp:806 launcher/installer.cpp:913 launcher/installer.cpp:977
+#: src/players/outfit_picker.cpp:1106 src/options/options_menu.cpp:1457 src/options/options_menu.cpp:1471 src/options/options_menu.cpp:2074 src/options/options_menu.cpp:2152 src/options/options_menu.cpp:3476 launcher/installer.cpp:806 launcher/installer.cpp:913 launcher/installer.cpp:977
 #, fuzzy
 msgid "Back"
 msgstr "Retour"
@@ -700,7 +769,7 @@ msgstr "Échanger"
 msgid "Move Here"
 msgstr "Placer ici"
 
-#: src/options/options_menu.cpp:1462 src/options/options_menu.cpp:2151 launcher/installer.cpp:1681 launcher/setup.cpp:2145
+#: src/options/options_menu.cpp:1462 src/options/options_menu.cpp:2152 launcher/installer.cpp:1681 launcher/setup.cpp:2145
 #, fuzzy
 msgid "Cancel"
 msgstr "Annuler"
@@ -787,147 +856,147 @@ msgid "Waiting for the host..."
 msgstr ""
 
 #. The in-game Players screen online, under the game's name, on the host's screen.
-#: src/options/options_menu.cpp:2207
+#: src/options/options_menu.cpp:2208
 msgid "You are hosting this game"
 msgstr ""
 
 #. The online lobby, under the game's name, on a guest's screen. {0} = the host's name.
-#: src/options/options_menu.cpp:2209 src/options/options_menu.cpp:2221
+#: src/options/options_menu.cpp:2210 src/options/options_menu.cpp:2222
 msgid "{0}'s game"
 msgstr ""
 
 #. The online lobby, under the game's name: the port others join on. {0} = port number.
-#: src/options/options_menu.cpp:2212
+#: src/options/options_menu.cpp:2213
 msgid "Hosting on port {0}"
 msgstr ""
 
 #. The online lobby, on a guest's screen while the host plays: joining a running game isn't possible yet.
-#: src/options/options_menu.cpp:2218
+#: src/options/options_menu.cpp:2219
 msgid "The host is playing: you join when they come back to the lobby."
 msgstr ""
 
 #. The online lobby: how many players are in. {0} = 1-4.
-#: src/options/options_menu.cpp:2237
+#: src/options/options_menu.cpp:2238
 msgid "{0} of 4"
 msgstr ""
 
 #. The online lobby's right panel heading: the session's rules.
-#: src/options/options_menu.cpp:2240
+#: src/options/options_menu.cpp:2241
 #, fuzzy
 msgid "Rules"
 msgstr "Règles"
 
 #. The online lobby, beside "Rules": only the host changes them.
-#: src/options/options_menu.cpp:2243
+#: src/options/options_menu.cpp:2244
 msgid "host's choice"
 msgstr ""
 
 #. The online lobby, beside "Rules": only the host changes them.
-#: src/options/options_menu.cpp:2243
+#: src/options/options_menu.cpp:2244
 msgid "set by the host"
 msgstr ""
 
-#: src/options/options_menu.cpp:2270
+#: src/options/options_menu.cpp:2271
 msgid "Empty"
 msgstr ""
 
-#: src/options/options_menu.cpp:2270
+#: src/options/options_menu.cpp:2271
 msgid "Waiting for a player..."
 msgstr ""
 
 #. The online lobby: this PC's own row.
-#: src/options/options_menu.cpp:2285
+#: src/options/options_menu.cpp:2286
 msgid "You"
 msgstr ""
 
 #. The in-game Players screen online: the host's row, under the name.
-#: src/options/options_menu.cpp:2289
+#: src/options/options_menu.cpp:2290
 msgid "Host"
 msgstr ""
 
-#: src/options/options_menu.cpp:2293
+#: src/options/options_menu.cpp:2294
 msgid "{0} ms"
 msgstr ""
 
 #. The in-game Players screen online: a player row's tag (capitals).
-#: src/options/options_menu.cpp:2306
+#: src/options/options_menu.cpp:2307
 msgid "OUT"
 msgstr ""
 
 #. The in-game Players screen online: the player has a menu open (capitals).
-#: src/options/options_menu.cpp:2308
+#: src/options/options_menu.cpp:2309
 msgid "IN A MENU"
 msgstr ""
 
 #. The in-game Players screen online: the player rides a partner as a mask (capitals).
-#: src/options/options_menu.cpp:2310
+#: src/options/options_menu.cpp:2311
 msgid "MASK"
 msgstr ""
 
 #. The in-game Players screen online: the player is playing (capitals).
-#: src/options/options_menu.cpp:2312
+#: src/options/options_menu.cpp:2313
 msgid "PLAYING"
 msgstr ""
 
 #. The online lobby: the host's row tag (capitals).
 #. The online lobby: a player who is playing a level right now (capitals).
-#: src/options/options_menu.cpp:2316
+#: src/options/options_menu.cpp:2317
 msgid "IN GAME"
 msgstr ""
 
-#: src/options/options_menu.cpp:2317
+#: src/options/options_menu.cpp:2318
 msgid "HOST"
 msgstr ""
 
 #. The online lobby: a guest's state, seen by everyone (capitals).
-#: src/options/options_menu.cpp:2319
+#: src/options/options_menu.cpp:2320
 msgid "READY"
 msgstr ""
 
-#: src/options/options_menu.cpp:2320
+#: src/options/options_menu.cpp:2321
 msgid "NOT READY"
 msgstr ""
 
 #. The online lobby: a rule's value.
-#: src/options/options_menu.cpp:2342 src/options/options_settings.cpp:348 src/options/options_settings.cpp:433 src/options/options_settings.cpp:686 src/options/options_settings.cpp:915 src/options/options_settings.cpp:1232 src/options/options_settings.cpp:1252 src/options/options_settings.cpp:1281 src/options/options_settings.cpp:1523 src/options/options_settings.cpp:1528 src/options/options_settings.cpp:1622 src/options/options_settings.cpp:1654 src/options/options_settings.cpp:1680 src/options/options_settings.cpp:1739 src/options/options_settings.cpp:1749
+#: src/options/options_menu.cpp:2343 src/options/options_settings.cpp:348 src/options/options_settings.cpp:433 src/options/options_settings.cpp:686 src/options/options_settings.cpp:915 src/options/options_settings.cpp:1232 src/options/options_settings.cpp:1252 src/options/options_settings.cpp:1281 src/options/options_settings.cpp:1523 src/options/options_settings.cpp:1528 src/options/options_settings.cpp:1622 src/options/options_settings.cpp:1654 src/options/options_settings.cpp:1680 src/options/options_settings.cpp:1739 src/options/options_settings.cpp:1749
 #, fuzzy
 msgid "On"
 msgstr "Oui"
 
 #. The online lobby: a rule's value.
-#: src/options/options_menu.cpp:2342 src/options/options_settings.cpp:348 src/options/options_settings.cpp:368 src/options/options_settings.cpp:433 src/options/options_settings.cpp:665 src/options/options_settings.cpp:733 src/options/options_settings.cpp:915 src/options/options_settings.cpp:1095 src/options/options_settings.cpp:1122 src/options/options_settings.cpp:1232 src/options/options_settings.cpp:1252 src/options/options_settings.cpp:1281 src/options/options_settings.cpp:1523 src/options/options_settings.cpp:1528 src/options/options_settings.cpp:1574 src/options/options_settings.cpp:1622 src/options/options_settings.cpp:1639 src/options/options_settings.cpp:1654 src/options/options_settings.cpp:1680 src/options/options_settings.cpp:1739 src/options/options_settings.cpp:1749
+#: src/options/options_menu.cpp:2343 src/options/options_settings.cpp:348 src/options/options_settings.cpp:368 src/options/options_settings.cpp:433 src/options/options_settings.cpp:665 src/options/options_settings.cpp:733 src/options/options_settings.cpp:915 src/options/options_settings.cpp:1095 src/options/options_settings.cpp:1122 src/options/options_settings.cpp:1232 src/options/options_settings.cpp:1252 src/options/options_settings.cpp:1281 src/options/options_settings.cpp:1523 src/options/options_settings.cpp:1528 src/options/options_settings.cpp:1574 src/options/options_settings.cpp:1622 src/options/options_settings.cpp:1639 src/options/options_settings.cpp:1654 src/options/options_settings.cpp:1680 src/options/options_settings.cpp:1739 src/options/options_settings.cpp:1749
 #, fuzzy
 msgid "Off"
 msgstr "Non"
 
 #. The online lobby: the host's question before removing a player. {0} = the player's name.
-#: src/options/options_menu.cpp:2402
+#: src/options/options_menu.cpp:2403
 msgid "Kick {0}? They can't come back to this session."
 msgstr ""
 
-#: src/options/options_menu.cpp:2659
+#: src/options/options_menu.cpp:2660
 #, fuzzy
 msgid "Not changed."
 msgstr "Pas de changement."
 
 #. {0} = a key's name ("Enter"), {1} = a menu move's name ("Menu: Confirm").
-#: src/options/options_menu.cpp:2666
+#: src/options/options_menu.cpp:2667
 #, fuzzy
 msgid "{0} is the menus' {1}: pick another key."
 msgstr "{0} sert aux menus ({1}) : choisis une autre touche."
 
-#: src/options/options_menu.cpp:2678
+#: src/options/options_menu.cpp:2679
 #, fuzzy
 msgid "{0} was {1}'s key: it's {2}'s now."
 msgstr "{0} était la touche de {1} : elle est à {2} maintenant."
 
-#: src/options/options_menu.cpp:2699
+#: src/options/options_menu.cpp:2700
 #, fuzzy
 msgid "No key to remove."
 msgstr "Aucune touche à retirer."
 
 #. {0} = a key's name.
-#: src/options/options_menu.cpp:2707
+#: src/options/options_menu.cpp:2708
 #, fuzzy
 msgid "{0} removed."
 msgstr "{0} retirée."

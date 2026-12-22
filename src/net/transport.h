@@ -8,8 +8,10 @@
 // BACKENDS (planned / implemented):
 //   1. UdpTransport (net/udp_transport.cpp) -- direct LAN / IP over UDP with a
 //      lightweight reliable-channel ACK layer. Zero external dependencies.
-//   2. Future: Valve's open-source GameNetworkingSockets (encryption + relay).
-//   3. Future: Steamworks / Spacewar (friend invites + Valve SDR relay).
+//   2. SteamTransport (net/steam_transport.cpp) -- Steam's networking, loaded
+//      at run time (net/steam_api.h): peers by Steam ID, Valve's relay = no
+//      port forwarding. Joined by a friend's Steam name in Join Game.
+//   3. HostTransport (same file) -- a host opens BOTH: UDP and Steam.
 //
 // THREADING: callers drive Poll() from the game's main loop (non-blocking),
 // so no background threads touch guest memory or race with the game.
@@ -82,5 +84,17 @@ class ITransport {
 
 // Creates the direct LAN / IPv4 UDP transport (net/udp_transport.cpp).
 std::unique_ptr<ITransport> CreateUdpTransport();
+
+// Steam's networking (net/steam_transport.cpp). Connect() takes the host's
+// Steam ID in decimal; fails when Steam isn't available (net/steam_api.h).
+std::unique_ptr<ITransport> CreateSteamTransport();
+
+// What a host opens: UDP on its port AND Steam when available (either alone
+// is enough). Peer ids from 0x10000000 up are Steam guests.
+std::unique_ptr<ITransport> CreateHostTransport();
+
+// --online_join / Join Game addresses that start with this go over Steam:
+// "steam:76561198000000000".
+inline constexpr std::string_view kSteamAddressPrefix = "steam:";
 
 }  // namespace net

@@ -1505,14 +1505,15 @@ bool PatchMainMenu(const Bytes& original, Bytes* patched) {
             pure3d::SetNodeName(out->children[0].children[0], text_name);
             return true;
           };
-          Node online, extras, quit, players, host, join, third;
+          Node online, extras, quit, players, host, join, third, fourth;
           if (!make(ps2_item, "OnlineItem", "OnlineItemText", &online) ||
               !make(ps2_item, "ExtrasItem", "ExtrasItemText", &extras) ||
               !make(credits, "QuitItem", "QuitItemText", &quit) ||
               !make(ps2_item, "PlayersItem", "PlayersItemText", &players) ||
               !make(ps2_item, "HostItem", "HostItemText", &host) ||
               !make(ps2_item, "JoinItem", "JoinItemText", &join) ||
-              !make(ps2_item, "OnlineThirdItem", "OnlineThirdItemText", &third)) {
+              !make(ps2_item, "OnlineThirdItem", "OnlineThirdItemText", &third) ||
+              !make(ps2_item, "OnlineFourthItem", "OnlineFourthItemText", &fourth)) {
             return false;
           }
           items.insert(items.begin() + kMainMenuOnlineItem, online);  // New, Load, Online, Options
@@ -1523,6 +1524,7 @@ bool PatchMainMenu(const Bytes& original, Bytes* patched) {
           items.push_back(host);
           items.push_back(join);
           items.push_back(third);
+          items.push_back(fourth);  // Network: Steam / Direct IP (net/online_menu.h)
           if (int(items.size()) != kMainMenuItemCount) return false;
           // Evenly apart (each item's text: look -> text), each set CENTRED on
           // the same middle (y 205).

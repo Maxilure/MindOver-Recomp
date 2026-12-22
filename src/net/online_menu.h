@@ -18,6 +18,17 @@
 //                    keys added to its keyboard meanwhile; "host:port" picks
 //                    the port), prefilled with the last one (setting
 //                    online_last_address); Done opens the connection card, then the LOBBY.
+//     CHANGE NAME -> the name screen for this player's name (shown only when
+//                    Steam isn't in use: on Steam the Steam name is the name).
+//     NETWORK     -> A switches Steam / Direct IP (setting online_network,
+//                    2026-12-20). Steam: a host opens Steam + direct IP, Join
+//                    Game takes a friend's Steam name (net/steam_api.h);
+//                    Direct IP: addresses only, Steam never started. When
+//                    Steam can't be used (its file missing next to the game,
+//                    Steam closed) the game's full-screen storage message
+//                    (Load Game's "no game data" screen, our words) says why
+//                    on picking Steam; Join Game's card says it for a typed
+//                    Steam name. "Couldn't host" uses the same screen.
 //   THE LOBBY = the Players screen's four cards in their online mode
 //   (options/options_menu.cpp, layout "A": long player rows + the rules; facts:
 //   net/lobby.h): name, "You" / ping, HOST / READY / NOT READY, the session's
@@ -103,7 +114,8 @@ void FrontEndFrame(bool shown);
 // The address typed (connects) or the new name (saved).
 void OnAddressEntered(uint8_t* base, bool done);
 
-// Back from the address screen (once): the main menu puts its cursor on Join Game.
-bool TakeSelectJoin();
+// Back from the address screen (once): the main menu puts its cursor on Join
+// Game (its item index; -1 = nothing to do).
+int TakeSelectItem();
 
 }  // namespace net::online_menu

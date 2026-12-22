@@ -217,7 +217,8 @@ void FrontEndFrame(PPCContext& ctx, uint8_t* base) {
   }
   Word(ctx, base, menu, options_page::kMainMenuExtrasItem, tr(kExtrasWords));
   for (const int i : {options_page::kMainMenuOnlineItem, options_page::kMainMenuHostItem,
-                      options_page::kMainMenuJoinItem, options_page::kMainMenuOnlineThirdItem}) {
+                      options_page::kMainMenuJoinItem, options_page::kMainMenuOnlineThirdItem,
+                      options_page::kMainMenuOnlineFourthItem}) {
     Word(ctx, base, menu, i, net::online_menu::ItemWords(i));
   }
   // An open session keeps the menu on the Online set (net/online_menu.h).
@@ -228,8 +229,8 @@ void FrontEndFrame(PPCContext& ctx, uint8_t* base) {
   ShowSet(ctx, base, menu);
   const uint32_t fe = shown && g_set == 2 ? FrontEnd(base) : 0;
   if (fe && (*GuestPtr(base, fe + kMenuFlags) & kMenusTakeInput) &&
-      !net::online_menu::LobbyOpen() && net::online_menu::TakeSelectJoin()) {
-    scrooby::Select(ctx, base, menu, options_page::kMainMenuJoinItem);
+      !net::online_menu::LobbyOpen()) {
+    if (const int item = net::online_menu::TakeSelectItem(); item >= 0) scrooby::Select(ctx, base, menu, item);
   }
 }
 

@@ -3,6 +3,7 @@
 // =============================================================================
 
 #include "lobby.h"
+#include "steam_api.h"  // OwnName: the Steam name on Steam
 
 #include <algorithm>
 #include <chrono>
@@ -152,7 +153,9 @@ std::string AccountName() {
 }  // namespace
 
 std::string OwnName() {
-  std::string name = REXCVAR_GET(online_name);
+  // On Steam the name IS the Steam name (Play Online hides Change Name then):
+  // the friend who joins by typing it sees the same one on the card.
+  std::string name = steam::Available() ? steam::MyName() : REXCVAR_GET(online_name);
   if (name.empty()) name = AccountName();
   // At most 16 characters (the game's name screen's room), never cut in a
   // character.

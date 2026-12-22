@@ -2144,7 +2144,8 @@ void UpdateConnectionCard(Env& env, int owner) {
     scrooby::SetText(ctx, base, g.join_host, net::online_menu::JoinTarget());
     scrooby::SetScale(ctx, base, g.join_host, kLobHeadScale);
     scrooby::SetText(ctx, base, g.join_detail, waiting ? tr(u"Waiting for the host...") : error);
-    scrooby::SetScale(ctx, base, g.join_detail, kLobLineScale);
+    // The reason line at the host line's size (0.6 was too small to read, 2026-12-20).
+    scrooby::SetScale(ctx, base, g.join_detail, kLobHeadScale);
     // Reuse the game's lower-left B and its normal hit targets. The icon
     // follows the menu owner's bindings through prompt_icons::FrontEndFrame.
     scrooby::SetText(ctx, base, g.prompts[0], std::u16string(1, prompt_icons::MenuGlyph(kGlyphB)));
@@ -3598,7 +3599,7 @@ extern "C" REX_FUNC(sub_8211B6C8) {
   const int index = int(ctx.r3.s32);
   ctx = saved;
   // (Calibration, 89, is no longer in the list: options_page.cpp.)
-  // The eleven items (options_page.h; three sets, ui/main_menu_extras.h):
+  // The twelve items (options_page.h; three sets, ui/main_menu_extras.h):
   // "Players" (players/players_setup.h) = the Options screen in its third
   // mode: Options' exit, plus the request. Extras and Quit Game have
   // no exit: their picks never close the screen (main_menu_extras.cpp /
@@ -3606,7 +3607,7 @@ extern "C" REX_FUNC(sub_8211B6C8) {
   constexpr int32_t kStay = -1;
   // (Play Online opens the Online set; Host / Join: net/online_menu.h below.)
   constexpr int32_t kExits[] = {kExitNewGame, kExitLoadGame, kStay, kExitOptions, kStay, kStay,
-                                kExitOptions, kExitCredits,  kStay, kStay,        kStay};
+                                kExitOptions, kExitCredits,  kStay, kStay,        kStay, kStay};
   static_assert(std::size(kExits) == options_page::kMainMenuItemCount);
   static_assert(kExits[options_page::kMainMenuOptionsItem] == kExitOptions);
   static_assert(kExits[options_page::kMainMenuPlayersItem] == kExitOptions);

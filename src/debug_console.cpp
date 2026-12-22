@@ -67,6 +67,7 @@ namespace tree_probe { std::string Command(const std::vector<std::string_view>& 
 #include "net/session_start.h"
 #include "saves/save_files.h"
 #include "net/state_sync.h"
+#include "net/steam_api.h"  // console `steam`
 
 REXCVAR_DEFINE_STRING(debug_console, "", "CrashMoM",
                       "Debug: a Unix socket at this path answers questions about the running game "
@@ -1172,6 +1173,12 @@ std::string Run(std::string_view line) {
   }  // the game's heaps + guest memory (debug/memory_survey.h)
   if (verb == "tree") return tree_probe::Command(w);  // debug/tree_probe.cpp (research)
   if (verb == "xbox") return xbox_calls::Report();  // the Xbox calls meter (debug/xbox_calls.h)
+  if (verb == "steam") {
+    // `steam` = status + friends hosting; `steam selftest` = a packet to our
+    // own Steam ID and back (net/steam_api.h).
+    if (w.size() >= 2 && w[1] == "selftest") return net::steam::StartSelfTest();
+    return net::steam::DebugStatus();
+  }
   if (verb == "online") {
     if (w.size() >= 2 && w[1] == "host") {
       const uint16_t port = w.size() >= 3 ? uint16_t(Number(w[2], "port"))
