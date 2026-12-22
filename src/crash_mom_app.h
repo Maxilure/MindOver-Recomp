@@ -448,14 +448,18 @@ class CrashMomApp : public rex::ReXApp {
     frame_capture_.Stop();
   }
 
-  // Letters beyond Latin-1 for the translated tool windows (ui/imgui_fonts.h).
-  void OnConfigureFonts(ImFontAtlas* atlas) override { imgui_fonts::AddExtraLetters(atlas); }
+  // Letters beyond Latin-1 for the translated tool windows + the frame-rate
+  // counter's plain font (ui/imgui_fonts.h).
+  void OnConfigureFonts(ImFontAtlas* atlas) override {
+    imgui_fonts::AddExtraLetters(atlas);
+    imgui_fonts::AddCounterFont(atlas);
+  }
 
   // Our ImGui overlay windows, drawn over the main window's picture.
   void OnCreateDialogs(rex::ui::ImGuiDrawer* drawer) override {
     // The short message shown when the renderer / second window switch (overlay_banner.h).
     overlay_banner::Create(drawer);
-    // The frame-rate counter over the picture, in the game's font (fps_overlay.h).
+    // The frame-rate counter over the picture, in a plain system font (fps_overlay.h).
     fps_overlay::Create(drawer, immediate_drawer());
     subtitles::Create(drawer, immediate_drawer());  // subtitles over the picture (findings/63)
     // The Wii-style gameplay cursor on the mouse pointer (ui/wii_cursor.h).

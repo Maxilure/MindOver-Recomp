@@ -24,7 +24,7 @@
 #include "language/texts.h"
 #include "frame_rate.h"
 #include "pddi/intercept.h"
-#include "ui/game_font.h"
+#include "ui/imgui_fonts.h"
 
 REXCVAR_DEFINE_INT32(fps_overlay_position, 0, "CrashMoM",
                      "Where the frame-rate counter is: 0 top left, 1 top centre, 2 top right, 3 "
@@ -137,8 +137,7 @@ ImU32 ColourFor(double fps) {
 
 // The line in one of the three styles (fps_overlay.h).
 std::u16string Line(const Numbers& n, int style) {
-  // Numbers in plain ASCII, the words in the player's language (upper case,
-  // like the original line; the game's font: no Ё).
+  // Numbers in plain ASCII, the words in the player's language (upper case).
   auto num = [](const char* f, double v) {
     const std::string t = fmt::format(fmt::runtime(f), v);
     return std::u16string(t.begin(), t.end());
@@ -163,21 +162,51 @@ std::u16string Line(const Numbers& n, int style) {
 }
 
 // ---------------------------------------------------------------------------
-// The drawing: our own text on the layer over the finished picture
+// The drawing: plain text on the layer over the finished picture
 // ---------------------------------------------------------------------------
-// An ImGui "dialog" with no window: it only puts textured quads (the game
-// font's letters, game_font.h) on ImGui's foreground draw list, which the
-// SDK paints over the guest picture in the main window, whichever renderer
-// made it. Nothing in the game decides whether it shows.
+// An ImGui "dialog" with no window: it puts a small dark box and the line, in
+// a plain system font (ui/imgui_fonts.h CounterFont: NOT the game's font, on
+// purpose: the counter is a tool over the picture, not part of the game), on
+// ImGui's foreground draw list, which the SDK paints over the guest picture
+// in the main window, whichever renderer made it. Nothing in the game
+// decides whether it shows.
 
-constexpr float kCapHeight = 15.0f;  // a capital's height at 720p (the HUD's small text x 0.7)
-constexpr float kMargin = 10.0f;     // from the picture's edges, at 720p
-constexpr ImU32 kOutlineColour = IM_COL32(0, 0, 0, 210);
+constexpr float kTextHeight = 17.0f;  // the font's size (em) at 720p
+constexpr float kMargin = 10.0f;      // from the picture's edges, at 720p
+constexpr float kPadX = 6.0f, kPadY = 3.0f;  // the box around the text, at 720p
+constexpr ImU32 kBoxColour = IM_COL32(0, 0, 0, 150);
+constexpr ImU32 kShadowColour = IM_COL32(0, 0, 0, 220);
+
+// UTF-16 (the texts' form, language/texts.h) -> UTF-8 (ImGui's).
+std::string Utf8(const std::u16string& s) {
+  std::string out;
+  for (size_t i = 0; i < s.size(); ++i) {
+    uint32_t c = s[i];
+    if (c >= 0xD800 && c < 0xDC00 && i + 1 < s.size()) {  // surrogate pair
+      c = 0x10000 + ((c - 0xD800) << 10) + (s[++i] - 0xDC00);
+    }
+    if (c < 0x80) {
+      out += char(c);
+    } else if (c < 0x800) {
+      out += char(0xC0 | (c >> 6));
+      out += char(0x80 | (c & 0x3F));
+    } else if (c < 0x10000) {
+      out += char(0xE0 | (c >> 12));
+      out += char(0x80 | ((c >> 6) & 0x3F));
+      out += char(0x80 | (c & 0x3F));
+    } else {
+      out += char(0xF0 | (c >> 18));
+      out += char(0x80 | ((c >> 12) & 0x3F));
+      out += char(0x80 | ((c >> 6) & 0x3F));
+      out += char(0x80 | (c & 0x3F));
+    }
+  }
+  return out;
+}
 
 class CounterDialog : public rex::ui::ImGuiDialog {
  public:
-  CounterDialog(rex::ui::ImGuiDrawer* drawer, rex::ui::ImmediateDrawer* immediate)
-      : ImGuiDialog(drawer), immediate_(immediate) {}
+  explicit CounterDialog(rex::ui::ImGuiDrawer* drawer) : ImGuiDialog(drawer) {}
 
   // The window repaints with every game frame anyway; no extra repaints.
   bool WantsContinuousRepaint() const override { return false; }
@@ -185,14 +214,14 @@ class CounterDialog : public rex::ui::ImGuiDialog {
  protected:
   void OnDraw(ImGuiIO& io) override {
     const int style = REXCVAR_GET(fps_overlay);
-    if (style <= 0 || !FontReady()) return;
+    if (style <= 0) return;
     // New numbers 4 times a second (every frame would be unreadable).
     const Clock::time_point now = Clock::now();
     if (now >= next_update_ || style != shown_style_) {
       next_update_ = now + std::chrono::milliseconds(250);
       shown_style_ = style;
       const Numbers n = Compute();
-      line_ = n.valid ? Line(n, style) : u"";
+      line_ = n.valid ? Utf8(Line(n, style)) : std::string();
       colour_ = n.valid ? ColourFor(n.fps) : 0;
     }
     if (line_.empty()) return;
@@ -206,78 +235,40 @@ class CounterDialog : public rex::ui::ImGuiDialog {
     const widescreen::Rect pic = rex::cvar::Query<int32_t>("widescreen_hud") == 1
                                      ? widescreen::Picture(window_w, window_h)
                                      : widescreen::Game(window_w, window_h);
-    const float pic_x = pic.x, pic_y = pic.y, pic_w = pic.w, pic_h = pic.h;
-    const float unit = pic_h / 720.0f;  // one pixel of the game's 720p picture
-    const float scale = kCapHeight * unit / font_.cap_height();
-    const float width = font_.Measure(line_) * scale, height = font_.cell_height() * scale;
+    const float unit = pic.h / 720.0f;  // one pixel of the game's 720p picture
+    ImFont* font = imgui_fonts::CounterFont();
+    if (!font) font = ImGui::GetFont();  // no system font: ImGui's own
+    // Whole pixels: a fractional size blurs the letters.
+    const float size = std::max(10.0f, std::round(kTextHeight * unit));
+    const ImVec2 text = font->CalcTextSizeA(size, 1e9f, 0.0f, line_.c_str());
+    const float pad_x = std::round(kPadX * unit), pad_y = std::round(kPadY * unit);
+    const float width = text.x + 2 * pad_x, height = text.y + 2 * pad_y;
     const float margin = kMargin * unit;
 
     // The place (--fps_overlay_position): 0 top left, 1 top centre, 2 top
     // right, 3 bottom left, 4 bottom right.
     const int place = std::clamp(int(REXCVAR_GET(fps_overlay_position)), 0, 4);
-    float x = pic_x + margin;
-    if (place == 1) x = pic_x + (pic_w - width) * 0.5f;
-    if (place == 2 || place == 4) x = pic_x + pic_w - margin - width;
-    const float y = place >= 3 ? pic_y + pic_h - margin - height : pic_y + margin;
+    float x = pic.x + margin;
+    if (place == 1) x = pic.x + (pic.w - width) * 0.5f;
+    if (place == 2 || place == 4) x = pic.x + pic.w - margin - width;
+    const float y = place >= 3 ? pic.y + pic.h - margin - height : pic.y + margin;
+    const ImVec2 box_a(std::round(x), std::round(y));
+    const ImVec2 box_b(box_a.x + std::round(width), box_a.y + std::round(height));
 
-    // Outline layer first (dark), then the letters (coloured), each letter
-    // at whole pixels so it stays sharp.
+    // A soft dark box (readable over snow and sky), then the line with a
+    // one-pixel shadow, in the frame-rate colour.
     ImDrawList* list = ImGui::GetForegroundDrawList();
-    for (int layer = 0; layer < 2; ++layer) {
-      float pen = std::round(x);
-      for (char16_t c : line_) {
-        const game_font::Glyph* g = font_.Find(c);
-        if (!g) continue;
-        if (g->width > 0) {
-          rex::ui::ImmediateTexture* texture = Texture(g->page, layer == 1);
-          if (texture) {
-            const ImVec2 a(std::round(pen + g->left * scale), std::round(y + g->top * scale));
-            const ImVec2 b(a.x + g->width * scale, a.y + g->height * scale);
-            list->AddImage(ImTextureID(reinterpret_cast<uintptr_t>(texture)), a, b,
-                           ImVec2(g->u0, g->v0), ImVec2(g->u1, g->v1),
-                           layer == 0 ? kOutlineColour : colour_);
-          }
-        }
-        pen += g->advance * scale;
-      }
-    }
+    list->AddRectFilled(box_a, box_b, kBoxColour, 4.0f * unit);
+    const ImVec2 pen(box_a.x + pad_x, box_a.y + pad_y);
+    const float shadow = std::max(1.0f, std::round(unit));
+    list->AddText(font, size, ImVec2(pen.x + shadow, pen.y + shadow), kShadowColour, line_.c_str());
+    list->AddText(font, size, pen, colour_, line_.c_str());
   }
 
  private:
-  // The font, read once the first time the counter is on (from the game's
-  // archive: the runtime must exist). A failure is final (logged once).
-  bool FontReady() {
-    if (font_.loaded()) return true;
-    if (font_failed_ || !rex::Runtime::instance()) return false;
-    font_failed_ = !font_.Load("Titans_Small");
-    if (!font_failed_) {
-      textures_.resize(font_.page_count());
-    }
-    return !font_failed_;
-  }
-
-  // A page's layer as a texture, made on first use (UI thread).
-  rex::ui::ImmediateTexture* Texture(uint32_t page, bool fill) {
-    if (!immediate_ || page >= textures_.size()) return nullptr;
-    std::unique_ptr<rex::ui::ImmediateTexture>& slot = fill ? textures_[page].fill : textures_[page].outline;
-    if (!slot) {
-      const game_font::PageLayers& l = font_.Layers(page);
-      slot = immediate_->CreateTexture(l.width, l.height, rex::ui::ImmediateTextureFilter::kLinear,
-                                       false, fill ? l.fill.data() : l.outline.data());
-    }
-    return slot.get();
-  }
-
-  struct PageTextures {
-    std::unique_ptr<rex::ui::ImmediateTexture> fill, outline;
-  };
-  rex::ui::ImmediateDrawer* immediate_;
-  game_font::Font font_;
-  bool font_failed_ = false;
-  std::vector<PageTextures> textures_;
   Clock::time_point next_update_;
   int shown_style_ = -1;
-  std::u16string line_;
+  std::string line_;
   ImU32 colour_ = 0;
 };
 
@@ -291,7 +282,8 @@ void Install() { pddi::AddFrameEndListener(&OnFrameEnd, nullptr); }
 
 void Create(rex::ui::ImGuiDrawer* drawer, rex::ui::ImmediateDrawer* immediate) {
   if (drawer && !g_dialog) {
-    g_dialog = new CounterDialog(drawer, immediate);  // registers itself with the drawer
+    (void)immediate;
+    g_dialog = new CounterDialog(drawer);  // registers itself with the drawer
   }
 }
 
