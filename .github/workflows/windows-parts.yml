@@ -47,12 +47,22 @@ jobs:
         with:
           arch: x64
 
+      # The newest LLVM, like winget gives players: Visual Studio's C++ library
+      # refuses an older clang than it was tested with ("STL1000: Unexpected
+      # compiler version, expected Clang 22 or newer", 2026-12-24).
+      - name: LLVM
+        shell: pwsh
+        run: |
+          choco upgrade llvm -y --no-progress
+          & "C:\Program Files\LLVM\bin\clang.exe" --version
+
       # Windows gets the INSTALLER (launcher/installer.cpp): it installs,
       # updates and uninstalls the game; the game starts from its own
       # Start menu entry.
       - name: Build the installer
         shell: cmd
         run: |
+          set "PATH=C:\Program Files\LLVM\bin;%PATH%"
           clang --version
           cmake -S launcher -B out/build/launcher-release -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ "-DMOR_VERSION_OVERRIDE=${{ inputs.version }}" || exit /b 1
           cmake --build out/build/launcher-release --target mind_over_recomp || exit /b 1
@@ -71,6 +81,8 @@ jobs:
       NINJA_VERSION: "1.13.2"
       PYTHON_VERSION: "3.12.10"
       VULKAN_SDK_VERSION: "1.4.363.0"
+      # Raise it after changing HOW the kit is made (the steps below).
+      KIT_REVISION: "1"
     steps:
       - name: Git settings for Windows
         run: |
@@ -82,8 +94,8 @@ jobs:
         with:
           submodules: recursive
 
-      # The kit depends only on the SDK's commit, our patches and this file:
-      # the same three = the very same kit, taken from GitHub's cache
+      # The kit depends only on the SDK's commit, our patches and the versions
+      # above: all the same = the very same kit, taken from GitHub's cache
       # (seconds instead of ~half an hour; and the same BYTES, so a player's
       # update rebuilds nothing because of it).
       - name: The kit's key (SDK commit)
@@ -97,7 +109,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: kit
-          key: windows-kit-${{ steps.sdk.outputs.commit }}-${{ hashFiles('patches/rexglue-sdk/*.patch', '.github/workflows/windows-parts.yml', 'tools/release/BUILDTOOLS_LICENSES.txt') }}
+          key: windows-kit-${{ steps.sdk.outputs.commit }}-${{ hashFiles('patches/rexglue-sdk/*.patch') }}-${{ env.CMAKE_VERSION }}-${{ env.NINJA_VERSION }}-${{ env.PYTHON_VERSION }}-${{ env.VULKAN_SDK_VERSION }}-r${{ env.KIT_REVISION }}
 
       - name: Visual Studio's x64 environment
         uses: ilammy/msvc-dev-cmd@v1
