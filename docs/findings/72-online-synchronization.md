@@ -892,3 +892,32 @@ on Direct IP; without Steam's file the storage-message screen, A and B leaving
 it, and the Join Game reason. "Couldn't host" on that screen is not tested
 (it needs the port taken). With Steam open: hosting turns the rich presence on and
 leaving turns it off. Two copies over direct IP still connect.
+
+### 20.2 Steam invites and "Join Game" from the friends list
+
+Hosting only set a private rich-presence key (`mor_hosting`), so Steam itself
+had nothing to offer: no "Invite to Game" on a friend, no "Join Game" on the
+host. Steam shows both only when the game sets its own rich-presence key
+`connect`. A host now sets `connect = "+mor_join <host Steam ID>"` (cleared
+with `mor_hosting` when hosting stops).
+
+The accepted invite / clicked "Join Game" reaches a running game as callback
+337, `GameRichPresenceJoinRequested_t` (+0 the friend's Steam ID, +8 the
+256-byte connect text). Steam's usual callback route is a C++ class, so the
+port switches the library to MANUAL DISPATCH (`SteamAPI_ManualDispatch_Init`
+before `SteamAPI_Init`; each frame `ManualDispatch_RunFrame`, then
+`GetNextCallback` / `FreeLastCallback` over `CallbackMsg_t` {int32 user,
+int32 id, uint8* param, int32 size}). In that mode the networking session
+request (1251) is read from the same queue too; the config callback stays set,
+and a doubled accept is harmless. A library without manual dispatch falls back
+to `SteamAPI_RunCallbacks` and has no invites (`steam` in the console says
+"invites off").
+
+Play Online takes the host (`steam::TakeJoinRequest`) once the main menu has
+input and no session is open, and joins it the way a typed Steam name does.
+During play a bar card says to quit to the main menu; inside a session the
+invite is refused with a card.
+
+Limit: with app id 480, an invite accepted while the friend's port is NOT
+running makes Steam launch Spacewar. The friend starts the port first (it
+signs in to Steam at boot), then accepts.

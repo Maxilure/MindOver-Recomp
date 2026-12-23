@@ -25,6 +25,15 @@
 //   * Who am I, who are my friends, which friends are HOSTING right now (the
 //     host sets the rich-presence key "mor_hosting"; friends in the same app
 //     see it), so a guest can type a FRIEND'S STEAM NAME in Join Game.
+//   * STEAM INVITES: while hosting, the rich-presence key "connect" holds
+//     "+mor_join <host's Steam ID>". That key is what makes Steam's friends
+//     list offer "Invite to Game" (host right-clicks a friend) and "Join Game"
+//     (guest right-clicks the host). When the guest accepts / clicks with the
+//     game already running, Steam sends the game a "join requested" callback
+//     (GameRichPresenceJoinRequested_t) carrying that text; TakeJoinRequest()
+//     hands its host to Play Online (net/online_menu.cpp), which joins as if
+//     the name had been typed. (A friend whose game ISN'T running gets Steam
+//     launching app 480 Spacewar instead: start the port first.)
 //   * Messages (ISteamNetworkingMessages): send / receive packets to a Steam
 //     ID, sessions opened on demand; incoming sessions accepted only from
 //     friends while hosting (setting online_steam_friends_only).
@@ -80,6 +89,10 @@ struct Friend {
   uint64_t id = 0;
   std::string name;
 };
+// A Steam invite accepted / "Join Game" clicked in Steam's friends list: the
+// host's Steam ID once (0 = none waiting), and that host's Steam name.
+uint64_t TakeJoinRequest(std::string* host_name);
+
 // Friends whose game currently says "hosting" (same Steam app only).
 std::vector<Friend> HostingFriends();
 

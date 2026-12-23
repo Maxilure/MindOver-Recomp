@@ -640,8 +640,49 @@ const std::u16string& JoinTarget() { return g_join_target; }
 
 bool LobbyClosing() { return !LobbyOpen() || quick_load::Pending() || g_start != Start::kIdle; }
 
+// A STEAM INVITE accepted, or "Join Game" clicked on a hosting friend in
+// Steam's friends list (net/steam_api.h TakeJoinRequest): the host waits here
+// until the main menu has input and no session is open, then it is joined the
+// same way as a typed Steam name (OnAddressEntered). In a level: one bar card
+// says where to go.
+uint64_t g_steam_invite = 0;
+std::string g_steam_invite_name;
+void TakeSteamInvite(bool shown) {
+  std::string name;
+  if (const uint64_t id = steam::TakeJoinRequest(&name)) {
+    if (Active()) {
+      REXLOG_INFO("Online menu: Steam invite from {} ignored: already in a session", id);
+      // TR: bar card heading: a Steam invite arrived while already in an online session.
+      achievements::ShowNotice(tr(u"Steam Invite"), tr(u"Leave this session first to join another."));
+      return;
+    }
+    g_steam_invite = id;
+    g_steam_invite_name = name;
+    REXLOG_INFO("Online menu: Steam invite from \"{}\" ({}): joins at the main menu", name, id);
+    if (!shown) {
+      // TR: bar card for a Steam invite received during play; {0} = the friend's Steam name.
+      achievements::ShowNotice(tr(u"Steam Invite"),
+                               trf(tr(u"Quit to the main menu to join {0}."), {Utf16(name)}));
+    }
+  }
+  if (!g_steam_invite || !shown || Active() || quick_load::Pending() || g_start != Start::kIdle) return;
+  g_choosing = false;  // (picking a game to host: the invite wins)
+  const uint64_t id = g_steam_invite;
+  g_steam_invite = 0;
+  g_join_error.clear();
+  g_joined = false;
+  g_join_target = trf(tr(u"{0} (Steam)"), {Utf16(g_steam_invite_name)});
+  const std::string address = std::string(kSteamAddressPrefix) + std::to_string(id);
+  if (StartJoin(address, 0)) {
+    g_join_started = Clock::now();
+    REXLOG_INFO("Online menu: joining Steam ID {} from a Steam invite", id);
+  } else {
+    g_join_error = tr(u"Couldn't start Steam's networking.");
+  }
+}
+
 void FrontEndFrame(bool shown) {
-  (void)shown;
+  TakeSteamInvite(shown);
   WatchSession();
   if (!Active() && g_start != Start::kIdle && !more_players::InPlay()) g_start = Start::kIdle;
 }

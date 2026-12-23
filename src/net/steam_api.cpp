@@ -18,6 +18,21 @@
 //     SteamNetworkingIdentity. Freed with SteamNetworkingMessage_t_Release.
 //   SteamNetworkingMessagesSessionRequest_t: the sender's identity at +0.
 //
+// CALLBACKS BY HAND ("manual dispatch"): Steam's usual callback route is a
+// C++ class (CCallback) we can't use from a flat C binding. Instead, when the
+// library has it, SteamAPI_ManualDispatch_Init (called BEFORE SteamAPI_Init)
+// turns callbacks into a queue Tick() drains: GetNextCallback gives a
+// CallbackMsg_t {int32 user, int32 callback id, uint8* param, int32 size}
+// (24 bytes), FreeLastCallback releases it. We read two kinds:
+//   337  GameRichPresenceJoinRequested_t {uint64 friend; char connect[256]}:
+//        an invite accepted / "Join Game" clicked (see steam_api.h).
+//   1251 SteamNetworkingMessagesSessionRequest_t {identity}: a first message
+//        (also set as the networking config callback below: in manual
+//        dispatch mode only the queue is sure to deliver it; accepting twice
+//        is harmless).
+// An old library without manual dispatch = SteamAPI_RunCallbacks as before
+// (no invites then).
+//
 // APP ID: Steam needs an app id at start. We set the SteamAppId / SteamGameId
 // environment variables (what Steam itself sets when it launches a game) to
 // online_steam_app_id just before SteamAPI_Init. 480 = "Spacewar", the app
@@ -78,6 +93,12 @@ struct Api {
   bool (*Init)() = nullptr;
   void (*Shutdown)() = nullptr;
   void (*RunCallbacks)() = nullptr;
+  // Manual dispatch (see the header comment). All optional.
+  void (*MD_Init)() = nullptr;
+  int32_t (*GetPipe)() = nullptr;
+  void (*MD_RunFrame)(int32_t pipe) = nullptr;
+  bool (*MD_GetNext)(int32_t pipe, void* callback_msg) = nullptr;
+  void (*MD_FreeLast)(int32_t pipe) = nullptr;
 
   // Interface accessors (see kAccessors).
   void* (*User)() = nullptr;
@@ -130,6 +151,13 @@ constexpr int kSendReliable = 8 | 1 | 32;
 constexpr int kChannel = 0;
 // Rich-presence key a hosting game sets (friends in the same app read it).
 constexpr const char* kHostingKey = "mor_hosting";
+// Steam's own key: set = friends list offers "Invite to Game" / "Join Game",
+// and the text travels with the invite. Ours: "+mor_join <host Steam ID>".
+constexpr const char* kConnectKey = "connect";
+constexpr const char* kJoinWord = "+mor_join";
+// Callback ids (k_iSteamFriendsCallbacks 300 + 37; networking messages 1250 + 1).
+constexpr int kCallbackJoinRequested = 337;
+constexpr int kCallbackSessionRequest = 1251;
 
 struct State {
   // Self-test (StartSelfTest): pending, its marker, when it started, result.
@@ -143,6 +171,11 @@ struct State {
   bool hosting = false;
   // A guest's host (ExpectHost): its session requests are always accepted.
   uint64_t expected_host = 0;
+  // Manual dispatch on (callbacks read from the queue in Tick), its pipe.
+  bool manual = false;
+  int32_t pipe = 0;
+  // An invite accepted / Join Game clicked: the host, waiting for Play Online.
+  uint64_t join_request = 0;
   std::string why = "not started";
   Api api;
   void* user = nullptr;
@@ -235,10 +268,56 @@ void OnSessionRequest(void* request) {
   }
   if (accept) {
     g.api.Msg_Accept(g.messages, request);
-    REXLOG_INFO("Steam: accepted a session from {}", from);
+    // (the queue and the config callback may both report one request)
+    static SteamId last_logged = 0;
+    if (from != last_logged) REXLOG_INFO("Steam: accepted a session from {}", from);
+    last_logged = from;
   } else {
     REXLOG_INFO("Steam: refused a session from {} ({})", from,
                 g.hosting ? "not a Steam friend" : "not hosting, and not the host we joined");
+  }
+}
+
+// GameRichPresenceJoinRequested_t: +0 the friend's Steam ID, +8 the connect
+// text (256 bytes) the host set. The host = the ID in "+mor_join <id>" (a
+// player could right-click a friend who is only a guest: their connect text
+// is empty, so nothing happens), else the friend themself.
+void OnJoinRequested(const uint8_t* param, int size) {
+  if (size < 8) return;
+  SteamId friend_id = 0;
+  std::memcpy(&friend_id, param, sizeof(friend_id));
+  std::string connect;
+  if (size >= 8 + 1) {
+    const char* text = reinterpret_cast<const char*>(param + 8);
+    connect.assign(text, strnlen(text, size_t(std::min(size - 8, 256))));
+  }
+  SteamId host = 0;
+  const auto at = connect.find(kJoinWord);
+  if (at != std::string::npos) host = std::strtoull(connect.c_str() + at + std::strlen(kJoinWord), nullptr, 10);
+  if (host == 0) host = friend_id;
+  REXLOG_INFO("Steam: join requested through Steam (friend {}, connect \"{}\") -> host {}", friend_id, connect, host);
+  if (host == 0 || host == MySteamId()) return;
+  g.join_request = host;
+}
+
+// Drains the manual-dispatch queue (see the header comment).
+void DrainCallbacks() {
+  // CallbackMsg_t: +0 int32 user, +4 int32 id, +8 uint8* param, +16 int32 size.
+  struct alignas(8) Msg {
+    int32_t user;
+    int32_t id;
+    uint8_t* param;
+    int32_t size;
+  } msg{};
+  g.api.MD_RunFrame(g.pipe);
+  for (int n = 0; n < 256 && g.api.MD_GetNext(g.pipe, &msg); ++n) {
+    if (msg.id == kCallbackJoinRequested && msg.param) {
+      OnJoinRequested(msg.param, msg.size);
+    } else if (msg.id == kCallbackSessionRequest && msg.param) {
+      OnSessionRequest(msg.param);
+    }
+    // (anything else, call results included, is ours to drop)
+    g.api.MD_FreeLast(g.pipe);
   }
 }
 
@@ -281,6 +360,11 @@ bool Init() {
   bool ok = (a.InitFlat || a.Init);
   ok &= Find(lib, a.Shutdown, {"SteamAPI_Shutdown"});
   ok &= Find(lib, a.RunCallbacks, {"SteamAPI_RunCallbacks"});
+  Find(lib, a.MD_Init, {"SteamAPI_ManualDispatch_Init"});
+  Find(lib, a.GetPipe, {"SteamAPI_GetHSteamPipe"});
+  Find(lib, a.MD_RunFrame, {"SteamAPI_ManualDispatch_RunFrame"});
+  Find(lib, a.MD_GetNext, {"SteamAPI_ManualDispatch_GetNextCallback"});
+  Find(lib, a.MD_FreeLast, {"SteamAPI_ManualDispatch_FreeLastCallback"});
   ok &= Find(lib, a.User, {"SteamAPI_SteamUser_v023", "SteamAPI_SteamUser_v022", "SteamAPI_SteamUser_v021",
                            "SteamAPI_SteamUser_v020"});
   ok &= Find(lib, a.Friends, {"SteamAPI_SteamFriends_v018", "SteamAPI_SteamFriends_v017"});
@@ -316,6 +400,9 @@ bool Init() {
   const std::string app = std::to_string(REXCVAR_GET(online_steam_app_id));
   SetEnv("SteamAppId", app);
   SetEnv("SteamGameId", app);
+  // Manual dispatch must be chosen before Steam starts.
+  g.manual = a.MD_Init && a.GetPipe && a.MD_RunFrame && a.MD_GetNext && a.MD_FreeLast;
+  if (g.manual) a.MD_Init();
   bool started = false;
   if (a.InitFlat) {
     char err[1024] = {};
@@ -331,6 +418,7 @@ bool Init() {
     return false;
   }
 
+  if (g.manual) g.pipe = a.GetPipe();
   g.user = a.User();
   g.friends = a.Friends();
   g.messages = a.Messages();
@@ -354,7 +442,8 @@ bool Init() {
   g.up = true;
   g.why.clear();
   g.problem = Problem::kNone;
-  REXLOG_INFO("Steam: ready, app {} (signed in, Steam ID {})", app, MySteamId());
+  REXLOG_INFO("Steam: ready, app {} (signed in, Steam ID {}){}", app, MySteamId(),
+              g.manual ? "" : "; this Steam library can't deliver invites (no manual dispatch)");
   return true;
 }
 
@@ -370,7 +459,8 @@ const std::string& WhyNotAvailable() {
 
 void Tick() {
   if (!g.up) return;
-  g.api.RunCallbacks();
+  if (g.manual) DrainCallbacks();
+  else g.api.RunCallbacks();
   if (!g.self_test) return;
   // The self-test owns the channel while it runs (no session is open then).
   Receive([](const Packet& p) {
@@ -407,10 +497,23 @@ void SetHosting(bool hosting) {
   g.hosting = hosting;
   // "" removes the key.
   g.api.Friends_SetRichPresence(g.friends, kHostingKey, hosting ? "1" : "");
+  // Steam's "Invite to Game" / "Join Game" (see steam_api.h).
+  const std::string connect = hosting ? fmt::format("{} {}", kJoinWord, MySteamId()) : std::string();
+  g.api.Friends_SetRichPresence(g.friends, kConnectKey, connect.c_str());
   REXLOG_INFO("Steam: {}", hosting ? "hosting (friends can join by your Steam name)" : "no longer hosting");
 }
 
 bool Hosting() { return g.hosting; }
+
+uint64_t TakeJoinRequest(std::string* host_name) {
+  const uint64_t id = g.join_request;
+  g.join_request = 0;
+  if (id && host_name && g.up) {
+    const char* n = g.api.Friends_GetFriendPersonaName(g.friends, id);
+    *host_name = n ? n : "";
+  }
+  return id;
+}
 
 std::vector<Friend> HostingFriends() {
   std::vector<Friend> out;
@@ -496,9 +599,10 @@ void CloseSession(uint64_t id) {
 
 std::string DebugStatus() {
   if (!Available()) return "Steam: not available: " + WhyNotAvailable() + "\n";
-  std::string out = fmt::format("Steam: ready, app {}, signed in as \"{}\" ({}), {}\n",
+  std::string out = fmt::format("Steam: ready, app {}, signed in as \"{}\" ({}), {}, invites {}\n",
                                 REXCVAR_GET(online_steam_app_id), MyName(), MySteamId(),
-                                g.hosting ? "hosting" : "not hosting");
+                                g.hosting ? "hosting" : "not hosting",
+                                g.manual ? "on" : "off (old Steam library)");
   const auto hosts = HostingFriends();
   out += fmt::format("Steam friends hosting: {}\n", hosts.size());
   for (const Friend& f : hosts) out += fmt::format("  {} ({})\n", f.name, f.id);

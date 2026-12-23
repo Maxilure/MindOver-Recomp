@@ -292,45 +292,60 @@ msgstr ""
 msgid "Connection failed"
 msgstr ""
 
-#. Join Game: a name was typed on the Steam network but Steam can't be used. {0} = the reason.
-#: src/net/online_menu.cpp:684
-msgid "Steam can't be used: {0}"
+#. bar card heading: a Steam invite arrived while already in an online session.
+#. bar card for a Steam invite received during play; {0} = the friend's Steam name.
+#: src/net/online_menu.cpp:656 src/net/online_menu.cpp:664
+msgid "Steam Invite"
+msgstr ""
+
+#. bar card heading: a Steam invite arrived while already in an online session.
+#: src/net/online_menu.cpp:656
+msgid "Leave this session first to join another."
+msgstr ""
+
+#: src/net/online_menu.cpp:665
+msgid "Quit to the main menu to join {0}."
 msgstr ""
 
 #. Join Game over Steam: the friend being joined ({} = their Steam name).
-#: src/net/online_menu.cpp:695
+#: src/net/online_menu.cpp:674 src/net/online_menu.cpp:736
 msgid "{0} (Steam)"
 msgstr ""
 
-#: src/net/online_menu.cpp:701
+#: src/net/online_menu.cpp:680 src/net/online_menu.cpp:742
 msgid "Couldn't start Steam's networking."
 msgstr ""
 
+#. Join Game: a name was typed on the Steam network but Steam can't be used. {0} = the reason.
+#: src/net/online_menu.cpp:725
+msgid "Steam can't be used: {0}"
+msgstr ""
+
 #. Join Game over Steam: the typed name fits more than one hosting friend (or none typed).
-#: src/net/online_menu.cpp:707
+#: src/net/online_menu.cpp:748
 msgid "More than one Steam friend is hosting. Type more of the name."
 msgstr ""
 
 #. Join Game over Steam, nothing typed and no friend is hosting.
-#: src/net/online_menu.cpp:712
+#: src/net/online_menu.cpp:753
 msgid "None of your Steam friends is hosting right now."
 msgstr ""
 
 #. Join Game, nothing matched: neither a hosting Steam friend's name nor an address.
-#: src/net/online_menu.cpp:725
+#: src/net/online_menu.cpp:766
 msgid "No hosting Steam friend has that name. Or enter an IP address like 192.168.1.2."
 msgstr ""
 
 #. Join Game, invalid host. An example of a complete IPv4 address.
-#: src/net/online_menu.cpp:729
+#: src/net/online_menu.cpp:770
 msgid "Enter a host name or a full IP address like 192.168.1.2."
 msgstr ""
 
-#: src/net/online_menu.cpp:732
+#: src/net/online_menu.cpp:773
 msgid "Enter a port from 1 to 65535."
 msgstr ""
 
-#: src/net/online_menu.cpp:744
+#: src/net/online_menu.cpp:785
 msgid "Couldn't reach the host. Check the address."
 msgstr ""
 
