@@ -62,6 +62,7 @@
 #include "input_record.h"
 #include "input/prompt_icons.h"
 #include "native/ab_capture.h"
+#include "native/gpu_frame_listing.h"
 #include "native/gpu_profiler.h"
 #include "players/more_players.h"
 
@@ -1160,6 +1161,12 @@ std::string Run(std::string_view line) {
     if (!gp) return "GPU profile: not running (emulated renderer, gpu_profile = false, or no timestamps)\n";
     if (w.size() >= 2 && w[1] == "reset") { gp->Reset(); return "GPU profile: sums reset\n"; }
     if (w.size() >= 2 && w[1] == "resolves") return native::ResolveListForConsole();
+    // `gpu frame <file> [frames]`: one frame command by command (native/gpu_frame_listing.h).
+    if (w.size() >= 3 && w[1] == "frame") {
+      native::GpuFrameListing* listing = native::ActiveGpuFrameListing();
+      if (!listing) return "gpu frame: not running (emulated renderer)\n";
+      return listing->Request(std::string(w[2]), w.size() >= 4 ? std::atoi(std::string(w[3]).c_str()) : 60);
+    }
     return gp->Report();
   }
   if (verb == "xbox") return xbox_calls::Report();  // the Xbox calls meter (debug/xbox_calls.h)

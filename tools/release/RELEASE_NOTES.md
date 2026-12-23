@@ -246,6 +246,13 @@ and put back when an update fails).
   of memory and crash). And none of the game's own memory pools can run out
   any more: one that fills up grows into spare memory instead of failing.
   With the emulated picture the console's limits stay.
+- **Much less work for small graphics cards.** The renderer now looks at the
+  whole frame before drawing it and leaves out everything that never reaches
+  the screen. The picture is the same, for about 25-50% less GPU time in our
+  tests on Wumpa Island at the default settings.
+- **Controls answer sooner on slow graphics cards.** When the graphics card
+  can't keep up, the game now waits for it before reading the controller, not
+  after: about half the delay at the same frame rate.
 - **Native Only is faster and uses less CPU.** While the port's own renderer
   shows the game, the game no longer builds Xbox GPU commands for its draws
   and the emulated GPU no longer works through them: about 10% more frames

@@ -56,9 +56,21 @@
 REXCVAR_DEFINE_INT32(particle_resolution, 0, "CrashMoM",
                      "Native renderer: see-through glows and smoke drawn at 0 = full resolution (original), 1 = half, "
                      "2 = quarter, then put on the picture (much less GPU work where many overlap)");
-REXCVAR_DEFINE_BOOL(native_resolve_merge, true, "CrashMoM",
-                    "Native renderer: the game's resolve strips become one copy, and a copy nothing has changed "
-                    "since is skipped (same picture; fewer GPU copies: findings/57 s.20); false = every copy as the game asks");
+// THE FRAME PLAN (frame_plan.h, docs/findings/73).
+REXCVAR_DEFINE_INT32(native_frame_plan, 2, "CrashMoM",
+                     "Native renderer: 2 = the whole frame is planned first and only what shows on the screen is done "
+                     "(same picture, much less GPU work), 1 = only repeated and unread copies are left out, "
+                     "0 = every command exactly as the game gives it");
+REXCVAR_DEFINE_BOOL(debug_frame_plan_check, false, "CrashMoM",
+                    "Debug: draw every frame twice, planned and exactly as the game asks, and compare the two "
+                    "pictures pixel by pixel (slow; the log says how many frames differ and by how much)");
+REXCVAR_DEFINE_INT32(texture_filtering, 16, "CrashMoM",
+                     "Native renderer: the most samples a slanted surface's texture gets (anisotropic filtering): 16 = "
+                     "as the game asks, 8, 4, 2, 1 = plain filtering (less GPU work, blurrier ground in the distance)");
+REXCVAR_DEFINE_BOOL(native_fresh_input, true, "CrashMoM",
+                    "Native renderer: on a GPU that can't keep up, wait for it BEFORE the game reads the controller "
+                    "for the next frame, not after: the same frame rate, but the picture answers one to two frames "
+                    "sooner");
 REXCVAR_DEFINE_INT32(debug_gpu_slowdown, 1, "CrashMoM",
                      "Debug: every native draw is sent N times (1-16) = the GPU work of a card N times slower, "
                      "same proportions (test what weak GPUs feel; see-through effects look wrong meanwhile)");
@@ -630,6 +642,8 @@ NativeRenderer::~NativeRenderer() {
   }
   native::SetActiveGpuProfiler(nullptr);
   gpu_profiler_.Shutdown();
+  native::SetActiveGpuFrameListing(nullptr);
+  gpu_listing_.Shutdown();
   DestroyVulkanObjects();
   if (tracker_) {
     tracker_->Shutdown();
@@ -797,9 +811,9 @@ bool NativeRenderer::Initialize() {
       VK_SUCCESS) {
     return false;
   }
-  VkDescriptorPoolSize pool_size{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2};
+  VkDescriptorPoolSize pool_size{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2 * uint32_t(kFramesInFlight)};
   VkDescriptorPoolCreateInfo pool_info{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
-  pool_info.maxSets = 1;
+  pool_info.maxSets = uint32_t(kFramesInFlight);
   pool_info.poolSizeCount = 1;
   pool_info.pPoolSizes = &pool_size;
   if (dfn.vkCreateDescriptorPool(device, &pool_info, nullptr, &present_descriptor_pool_) !=
@@ -810,21 +824,21 @@ bool NativeRenderer::Initialize() {
   alloc_info.descriptorPool = present_descriptor_pool_;
   alloc_info.descriptorSetCount = 1;
   alloc_info.pSetLayouts = &present_set_layout_;
-  if (dfn.vkAllocateDescriptorSets(device, &alloc_info, &present_set_) != VK_SUCCESS) {
-    return false;
+  // The gamma ramp's image never changes; the picture's is written into the
+  // slot's set when the frame is recorded (RecordAndSubmit).
+  for (VkDescriptorSet& set : present_sets_) {
+    if (dfn.vkAllocateDescriptorSets(device, &alloc_info, &set) != VK_SUCCESS) {
+      return false;
+    }
+    VkDescriptorImageInfo image_desc{point_sampler_, gamma_view_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+    VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+    write.dstSet = set;
+    write.dstBinding = 1;
+    write.descriptorCount = 1;
+    write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    write.pImageInfo = &image_desc;
+    dfn.vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
   }
-  // Both images never change (only their contents), so the set is written once.
-  VkDescriptorImageInfo image_desc[2] = {
-      {present_sampler_, frame_view_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
-      {point_sampler_, gamma_view_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
-  };
-  VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-  write.dstSet = present_set_;
-  write.dstBinding = 0;
-  write.descriptorCount = 2;
-  write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-  write.pImageInfo = image_desc;
-  dfn.vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
   VkPipelineLayoutCreateInfo present_layout_info{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
   present_layout_info.setLayoutCount = 1;
   present_layout_info.pSetLayouts = &present_set_layout_;
@@ -859,12 +873,13 @@ bool NativeRenderer::Initialize() {
     if (dfn.vkAllocateCommandBuffers(device, &cmd_info, &slot.cmd) != VK_SUCCESS) {
       return false;
     }
+    // (Twice the draws: debug_frame_plan_check records every frame twice.)
     const VkDescriptorPoolSize draw_pool_sizes[2] = {
-        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, kTexturesPerDraw * kMaxDrawsPerFrame},
-        {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, kMaxDrawsPerFrame},
+        {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2 * kTexturesPerDraw * kMaxDrawsPerFrame},
+        {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 2 * kMaxDrawsPerFrame},
     };
     VkDescriptorPoolCreateInfo draw_pool_info{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
-    draw_pool_info.maxSets = kMaxDrawsPerFrame;
+    draw_pool_info.maxSets = 2 * kMaxDrawsPerFrame;
     draw_pool_info.poolSizeCount = 2;
     draw_pool_info.pPoolSizes = draw_pool_sizes;
     if (dfn.vkCreateDescriptorPool(device, &draw_pool_info, nullptr, &slot.descriptor_pool) !=
@@ -936,6 +951,7 @@ bool NativeRenderer::Initialize() {
   record_thread_ = std::thread([this] { RecordThreadMain(); });
   // GPU time per kind of draw (gpu_profiler.h): before the first frame.
   if (gpu_profiler_.Initialize(device_, kFramesInFlight)) native::SetActiveGpuProfiler(&gpu_profiler_);
+  if (gpu_listing_.Initialize(device_, kFramesInFlight)) native::SetActiveGpuFrameListing(&gpu_listing_);
   pddi::AddFrameEndListener(&FrameEndThunk, this);
   // Loud log lines when a material we're hunting shows up (spotter.h).
   native::spotter::Install(
@@ -1112,7 +1128,8 @@ void NativeRenderer::DestroyVulkanObjects() {
   DestroyAndNullHandle(dfn.vkDestroyPipeline, device, present_pipeline_);
   DestroyAndNullHandle(dfn.vkDestroyPipelineLayout, device, present_layout_);
   DestroyAndNullHandle(dfn.vkDestroyDescriptorPool, device, present_descriptor_pool_);
-  present_set_ = VK_NULL_HANDLE;
+  present_sets_.fill(VK_NULL_HANDLE);
+  present_views_.fill(VK_NULL_HANDLE);
   DestroyAndNullHandle(dfn.vkDestroyDescriptorSetLayout, device, present_set_layout_);
   DestroyAndNullHandle(dfn.vkDestroySampler, device, present_sampler_);
   DestroyAndNullHandle(dfn.vkDestroySampler, device, point_sampler_);
@@ -1124,6 +1141,8 @@ void NativeRenderer::DestroyVulkanObjects() {
   texture_cache_.reset();
   buffer_cache_.reset();
   render_targets_.reset();
+  check_targets_.reset();
+  for (PlanCheck& check : plan_checks_) DestroyPlanCheck(check);
   vertex_pool_.reset();
   uniform_pool_.reset();
   for (auto& [key, pipeline] : pipelines_) {
@@ -1217,6 +1236,28 @@ constexpr uint32_t kSoftGlowFlags = native::kParticleTextured | native::kParticl
 // Everything both kinds of pipelines share: shader stages, viewport + scissor
 // as dynamic state (any size), one colour attachment. `depth_stencil`: null
 // for a render pass without depth (the present pass).
+// The simple material's flags for a draw (simple_params.glsl kFlag*): pushed
+// with it, and compiled into its pipeline (GetPipeline).
+uint32_t SimpleFlagsOf(const native::DrawCommand& d) {
+  return (d.textured ? kFlagTextured : 0) |
+          (d.textured && d.palette.present() ? kFlagPalettized : 0) |
+          (d.fade_rgb ? kFlagFadeRgb : 0) | (d.alpha_test ? kFlagAlphaTest : 0) |
+          (d.layout.colour == native::VertexLayout::kAbsent ? kFlagNoColour : 0) |
+          (d.layout.uv == native::VertexLayout::kAbsent ? kFlagNoUv : 0) |
+          (d.fog ? kFlagFog : 0) | (d.fx_add ? kFlagFxAdd : 0) |
+          ((d.material == native::Material::kFxGrid ||
+            d.material == native::Material::kMotionTrail || d.fade_rgb) &&
+                   REXCVAR_GET(reduce_screen_flashes)
+               ? kFlagCalmFx
+               : 0) |
+          (d.block != native::DrawCommand::kNoBlock ? kFlagLights : 0) |
+          (d.material == native::Material::kMotionTrail &&
+                   native::spotter::Highlighting() ==
+                       native::spotter::Highlight::kMotionTrails
+               ? kFlagHighlight
+               : 0);
+}
+
 VkPipeline BuildPipeline(const rex::ui::vulkan::VulkanDevice* device_, VkPipelineLayout layout,
                          VkRenderPass render_pass, const uint32_t* vs, size_t vs_size,
                          const uint32_t* fs, size_t fs_size,
@@ -1228,7 +1269,7 @@ VkPipeline BuildPipeline(const rex::ui::vulkan::VulkanDevice* device_, VkPipelin
                          const VkPipelineDepthStencilStateCreateInfo* depth_stencil = nullptr,
                          VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT,
                          bool alpha_to_coverage = false, bool soft_glow = false,
-                         bool layer_depth_test = false) {
+                         bool layer_depth_test = false, uint32_t known = 0) {
   const auto& dfn = device_->functions();
   const VkDevice device = device_->device();
   VkShaderModule vs_module = rex::ui::vulkan::util::CreateShaderModule(device_, vs, vs_size);
@@ -1252,11 +1293,18 @@ VkPipeline BuildPipeline(const rex::ui::vulkan::VulkanDevice* device_, VkPipelin
     // the fragment shader. Neither option changes the vertex shader.
     // Constant 1 (particles only): the low-res layer's own depth test
     // (particle.frag kLayerDepthTest).
-    const uint32_t values[2] = {soft_glow ? kSoftGlowFlags : alpha_to_coverage ? VK_TRUE : 0u,
-                                layer_depth_test ? VK_TRUE : VK_FALSE};
-    const VkSpecializationMapEntry entries[2] = {{0, 0, sizeof(uint32_t)}, {1, 4, sizeof(uint32_t)}};
-    const VkSpecializationInfo specialization{layer_depth_test ? 2u : 1u, entries, sizeof(values), values};
-    if (alpha_to_coverage || soft_glow || layer_depth_test) stages[1].pSpecializationInfo = &specialization;
+    // Constant 2 (world meshes and sprites, simple.frag): the draw's flags.
+    const uint32_t values[3] = {soft_glow ? kSoftGlowFlags : alpha_to_coverage ? VK_TRUE : 0u,
+                                layer_depth_test ? VK_TRUE : VK_FALSE, known};
+    // Each constant only where it has a value: a shader without it must not
+    // be given one for another type.
+    VkSpecializationMapEntry entries[3];
+    uint32_t entry_count = 0;
+    if (alpha_to_coverage || soft_glow) entries[entry_count++] = {0, 0, 4};
+    if (layer_depth_test) entries[entry_count++] = {1, 4, 4};
+    if (known) entries[entry_count++] = {2, 8, 4};
+    const VkSpecializationInfo specialization{entry_count, entries, sizeof(values), values};
+    if (entry_count) stages[1].pSpecializationInfo = &specialization;
     VkPipelineInputAssemblyStateCreateInfo input_assembly{
         VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
     input_assembly.topology = topology;
@@ -1361,11 +1409,18 @@ VkPipeline NativeRenderer::GetLayerCompositePipeline(VkSampleCountFlagBits sampl
 }
 
 VkPipeline NativeRenderer::GetPipeline(const native::DrawCommand& draw, bool has_depth,
-                                       VkSampleCountFlagBits samples, bool soft_glow, bool layer) {
+                                       VkSampleCountFlagBits samples, bool soft_glow, bool layer, bool plain) {
   if (layer) samples = VK_SAMPLE_COUNT_1_BIT;  // the layer is 1x
   PipelineKey key = MakePipelineKey(draw, has_depth, samples);
   key.soft_glow = soft_glow;
   key.layer = layer;
+  // SHADERS FOR EXACTLY THIS DRAW (simple.frag kKnownFlags, findings/73): most
+  // of the world is this one material; without the parts a draw doesn't use
+  // (above all the `discard`) it costs 1-4% less of the whole frame's GPU
+  // time, up to 14% where cut-outs are rare.
+  if (draw.material == native::Material::kSimple && !plain) {
+    key.known = uint16_t(SimpleFlagsOf(draw) | uint32_t(draw.alpha_func & 7) << 11 | 1u << 15);
+  }
   auto it = pipelines_.find(key);
   if (it != pipelines_.end()) {
     return it->second;
@@ -1505,16 +1560,21 @@ VkPipeline NativeRenderer::GetPipeline(const native::DrawCommand& draw, bool has
     // already fades it to nothing behind the scene: LayerEligible).
     depth.depthTestEnable = depth.depthWriteEnable = depth.stencilTestEnable = VK_FALSE;
   }
+  const auto made_at = std::chrono::steady_clock::now();
   VkPipeline pipeline =
       BuildPipeline(device_, draw_layout_, render_targets_->render_pass(samples), vs, vs_size,
                     fs, fs_size, vertex_input, ToTopology(draw.topology), blend,
                     ToFacing(key.cull).cull, ToFacing(key.cull).front, &depth, samples,
-                    key.alpha_to_coverage != 0, key.soft_glow != 0, key.layer != 0);
+                    key.alpha_to_coverage != 0, key.soft_glow != 0, key.layer != 0, key.known);
   if (!pipeline) {
     REXLOG_ERROR("NativeRenderer: can't create a pipeline (material {}, stride {})", key.material,
                  key.stride);
   }
   pipelines_[key] = pipeline;  // a failure is cached too (not retried)
+  const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - made_at).count();
+  ++pipelines_made_;
+  pipelines_ms_ += ms;
+  pipelines_worst_ms_ = std::max(pipelines_worst_ms_, ms);
   return pipeline;
 }
 
@@ -1532,6 +1592,8 @@ VkSampler NativeRenderer::GetSampler(const native::SamplerState& game_state) {
     const int setting = std::clamp(int(REXCVAR_GET(texture_sharpness)), 0, 2);
     state.lod_bias = int16_t(state.lod_bias - setting * 16);
   }
+  // TEXTURE FILTERING (the texture_filtering setting, findings/73).
+  state.anisotropy = std::min<decltype(state.anisotropy)>(state.anisotropy, std::clamp(REXCVAR_GET(texture_filtering), 1, 16));
   // Everything the sampler depends on, packed into one key.
   const uint64_t key = uint64_t(state.address_u & 7) | uint64_t(state.address_v & 7) << 3 |
                        uint64_t(state.linear) << 6 | uint64_t(state.min_linear) << 7 |
@@ -1623,22 +1685,14 @@ void NativeRenderer::DestroyFrameImage() {
 
 bool NativeRenderer::ResizeFrameImage(uint32_t width, uint32_t height) {
   // Rare (the Render Resolution setting changed): wait for all our work,
-  // which may still sample the old image through present_set_.
+  // which may still sample the old image through present_sets_.
   tracker_->AwaitAllSubmissionsCompletion();
   DestroyFrameImage();
   if (!CreateFrameImage(width, height)) {
     REXLOG_ERROR("NativeRenderer: can't create a {}x{} frame image", width, height);
     return false;
   }
-  VkDescriptorImageInfo image_desc{present_sampler_, frame_view_,
-                                   VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-  VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-  write.dstSet = present_set_;
-  write.dstBinding = 0;
-  write.descriptorCount = 1;
-  write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-  write.pImageInfo = &image_desc;
-  device_->functions().vkUpdateDescriptorSets(device_->device(), 1, &write, 0, nullptr);
+  present_views_.fill(VK_NULL_HANDLE);  // (the old view is gone: write the sets again)
   REXLOG_INFO("NativeRenderer: render resolution {}x{}", width, height);
   return true;
 }
@@ -1893,6 +1947,43 @@ void NativeRenderer::OnFrameEnd() {
     record_job_ = true;
   }
   record_cv_.notify_all();
+  WaitForTheGpu();
+  next_started_ = CostClock::now();
+}
+
+// FRESH INPUT. Up to three frames can be on their way (kFramesInFlight): one
+// the GPU draws, the others queued behind it. A GPU that's faster than the
+// game never has a queue. One that isn't fills it, and then the game waits in
+// PrepareFrame, with the NEXT frame already worked out from a controller read
+// long before: at 18 ms a frame the picture answers a button some 50 ms and
+// more after the press, and 50 fps feels like 20 (issue #42, a GeForce 920M:
+// 5-11 ms of each frame spent waiting there). The waiting has to be done
+// anyway; done here, before the next frame starts, the game reads the
+// controller after it. The GPU always has this frame to work on meanwhile,
+// so it never runs dry and the frame rate stays the same.
+void NativeRenderer::WaitForTheGpu() {
+  if (!REXCVAR_GET(native_fresh_input)) return;
+  // The frame before the one just handed over. Has the GPU finished it?
+  const uint64_t last = slots_[(slot_index_ + kFramesInFlight - 1) % kFramesInFlight].submission;
+  if (last <= completed_at_prepare_) return;
+  const CostClock::time_point start = CostClock::now();
+  // The fences belong to whichever thread is at work (the tracker has no
+  // lock): the record thread first finishes handing this frame to the GPU.
+  {
+    std::unique_lock<std::mutex> lock(record_mutex_);
+    record_cv_.wait(lock, [this] { return !record_job_; });
+  }
+  const CostClock::time_point gpu = CostClock::now();
+  tracker_->AwaitSubmissionCompletion(last);
+  NoteAnswer(slots_[(slot_index_ + kFramesInFlight - 1) % kFramesInFlight], MsSince(gpu));
+  cost_.early_wait_ms += MsSince(start);
+}
+
+void NativeRenderer::NoteAnswer(const FrameSlot& slot, double waited_ms) {
+  // (No wait = it was done some time before: unknown when.)
+  if (waited_ms < 0.2 || slot.started == CostClock::time_point{}) return;
+  cost_.answer_ms += MsSince(slot.started);
+  ++cost_.answers;
 }
 
 void NativeRenderer::RefreshAndSubmit(VulkanPresenter* target) {
@@ -1984,6 +2075,12 @@ void NativeRenderer::LogCost(double frame_ms, double thread_ms) {
   const double n = cost_.frames;
   const double rest =
       cost_.total_ms - cost_.gpu_wait_ms - cost_.textures_ms - cost_.buffers_ms;
+  if (cost_.answers > cost_.frames / 4) {
+    REXLOG_INFO("NativeRenderer: the GPU is slower than the game: {:.1f} ms from a frame's start (the controller is "
+                "read) to its finished picture; waited {:.1f} ms per frame before the start (native_fresh_input), "
+                "{:.1f} ms after",
+                cost_.answer_ms / cost_.answers, cost_.early_wait_ms / n, cost_.gpu_wait_ms / n);
+  }
   REXLOG_INFO("NativeRenderer: last {} frames, on the game's main thread: {:.2f} ms per frame "
               "(waiting for the GPU {:.2f}, textures {:.2f}, mesh buffers {:.2f}, the rest "
               "{:.2f}), worst frame {:.1f} ms; on the record thread {:.2f} ms per frame",
@@ -1991,12 +2088,28 @@ void NativeRenderer::LogCost(double frame_ms, double thread_ms) {
               cost_.buffers_ms / n, rest / n, cost_.worst_ms, cost_.thread_ms / n);
   // How the texture checks went (texture_cache.h, "when it re-uploads"):
   // "unchanged" ones cost no hash thanks to the write watch.
-  // Resolve merge (native_resolve_merge): the copies the game asked for vs made.
-  REXLOG_INFO("NativeRenderer: resolves per frame: {:.1f} copies made, {:.1f} strips joined, {:.1f} repeats skipped, {:.1f} "
-              "dead copies skipped (no draw samples them)",
-              double(resolve_stats_.done) / n, double(resolve_stats_.merged) / n, double(resolve_stats_.skipped) / n,
-              double(resolve_stats_.dead) / n);
-  resolve_stats_ = {};
+  // The frame plan (frame_plan.h): what was left of the game's copies and draws.
+  const native::FramePlan::Stats plan = plan_.TakeStats();
+  if (const double frames = double(plan.frames); frames > 0) {
+    REXLOG_INFO("NativeRenderer: frame plan (level {}), per frame: {:.1f} copies made ({:.1f} of them in part, {:.2f} "
+                "pictures' worth of pixels), {:.1f} shared instead of copied, {:.1f} strips joined, {:.1f} repeats and "
+                "{:.1f} unread copies skipped, {:.1f} draws skipped",
+                REXCVAR_GET(native_frame_plan), double(plan.copies_run) / frames, double(plan.copies_partial) / frames,
+                plan.copy_area / frames, double(plan.shared) / frames, double(plan.joined) / frames,
+                double(plan.repeated) / frames, double(plan.unread) / frames, double(plan.draws_skipped) / frames);
+  }
+  if (pipelines_made_) {
+    // (Shader + state combinations met for the first time: a hitch if slow.)
+    REXLOG_INFO("NativeRenderer: {} new pipelines made in {:.1f} ms (the slowest {:.1f} ms), {} in all", pipelines_made_,
+                pipelines_ms_, pipelines_worst_ms_, pipelines_.size());
+    pipelines_made_ = 0;
+    pipelines_ms_ = pipelines_worst_ms_ = 0;
+  }
+  if (checked_frames_) {
+    REXLOG_INFO("NativeRenderer: frame plan check: {} frames compared, {} differ (largest difference {}/255), {} by "
+                "the driver's rounding alone",
+                checked_frames_, checked_wrong_, checked_worst_, checked_rounding_);
+  }
   if (layer_stats_.composites) {
     REXLOG_INFO("NativeRenderer: particle layer per frame: {:.1f} sprite draws in {:.1f} layers, {:.1f} runs too "
                 "small (full size) (particle_resolution)",
@@ -2113,6 +2226,7 @@ void NativeRenderer::PrepareScene(VkCommandBuffer cmd, uint64_t submission,
   // 2. Images for the game's surfaces and resolve destinations (new ones
   //    are cleared), before anything samples them.
   render_targets_->Prepare(frame_, cmd, submission);
+  if (check_targets_) check_targets_->Prepare(frame_, cmd, submission);
   // A texture: our image if the game resolves into it, else from guest memory.
   // Debug aid (--debug_native_emulated_resolves): sample the emulated GPU's
   // resolves (read back into guest memory) instead of our own.
@@ -2120,10 +2234,12 @@ void NativeRenderer::PrepareScene(VkCommandBuffer cmd, uint64_t submission,
   // Those resolves are written by the emulated GPU, past the write watch.
   texture_cache_->UseWriteWatch(!use_emulated_resolves && REXCVAR_GET(debug_native_write_watch));
   buffer_cache_->UseWriteWatch(!use_emulated_resolves && REXCVAR_GET(debug_native_write_watch));
+  native::CopyRead copy_read;  // which of the frame's copies the last get_texture found
   auto get_texture = [&](const native::GuestTexture& texture) {
     const native::RenderTargets::TextureView resolved =
         use_emulated_resolves ? native::RenderTargets::TextureView{}
                               : render_targets_->FindTexture(texture);
+    copy_read = resolved.copy;
     if (resolved.view) {
       return native::TextureCache::View{resolved.view, resolved.width, resolved.height};
     }
@@ -2164,6 +2280,7 @@ void NativeRenderer::PrepareScene(VkCommandBuffer cmd, uint64_t submission,
       continue;
     }
     p.has_depth = d.targets.depth != 0;
+    p.samples = uint32_t(render_targets_->SurfaceSamples(d.targets.colour));
     if (d.mesh) {
       TickTimer timer(cost_.buffer_ticks);
       p.vertex_buffer = buffer_cache_->Get(d.vertex_buffer, cmd, submission);
@@ -2187,6 +2304,7 @@ void NativeRenderer::PrepareScene(VkCommandBuffer cmd, uint64_t submission,
     // the looked-up colours itself); palettes are point-sampled and clamped.
     VkImageView views[kTexturesPerDraw];
     VkSampler samplers[kTexturesPerDraw];
+    auto clamps = [](const native::SamplerState& state) { return state.address_u == 2 && state.address_v == 2; };
     for (uint32_t t = 0; t < kTexturesPerDraw; ++t) {
       views[t] = white_view_;
       samplers[t] = GetSampler(native::SamplerState{});
@@ -2212,6 +2330,8 @@ void NativeRenderer::PrepareScene(VkCommandBuffer cmd, uint64_t submission,
         return false;
       }
       views[binding] = view.view;
+      p.reads[binding] = copy_read;
+      p.reads[binding].clamped = clamps(state);
       // A depth copy (the game's k_24_8 / k_24_8_FLOAT formats, 22 / 23) is
       // filtered only if the GPU can (depth_copy_linear_).
       const uint32_t format = texture.fetch[1] & 0x3F;
@@ -2368,6 +2488,8 @@ void NativeRenderer::PrepareScene(VkCommandBuffer cmd, uint64_t submission,
         }
         if (ok) {
           views[0] = copy.view;
+          p.reads[0] = copy.copy;
+          p.reads[0].clamped = clamps(d.stencil_sampler);
           samplers[0] = GetSampler(d.stencil_sampler);
         }
         break;
@@ -2400,6 +2522,10 @@ void NativeRenderer::PrepareScene(VkCommandBuffer cmd, uint64_t submission,
                            block->particle.flags[0] == kSoftGlowFlags;
     p.pipeline = GetPipeline(d, p.has_depth, render_targets_->SurfaceSamples(d.targets.colour),
                              soft_glow);
+    if (check_targets_) {
+      p.plain_pipeline = GetPipeline(d, p.has_depth, render_targets_->SurfaceSamples(d.targets.colour), soft_glow,
+                                     false, /*plain=*/true);
+    }
     if (!p.pipeline) {
       skipped(d, "its pipeline couldn't be made (shader / state combination)");
     }
@@ -2426,6 +2552,100 @@ void NativeRenderer::PrepareScene(VkCommandBuffer cmd, uint64_t submission,
   }
 }
 
+// Console `gpu frame` (gpu_frame_listing.h): one line per command of
+// pass_frame_: what it is, its state, its targets and, for a copy ("resolve"),
+// the commands that read it before the next copy into the same texture; two
+// more lines for the frame copy and the present pass.
+std::vector<std::string> NativeRenderer::DescribeCommands() const {
+  using Do = native::CommandPlan::Do;
+  const native::Frame& frame = pass_frame_;
+  std::vector<std::string> out;
+  std::unordered_map<uint64_t, uint32_t> written_by;            // copy's key and kind -> command
+  std::unordered_map<uint32_t, std::vector<uint32_t>> readers;  // copy command -> readers
+  std::vector<std::string> reads(frame.commands.size());
+  auto id = [](uint32_t key, native::CopyRead::Kind kind) { return uint64_t(key) << 8 | kind; };
+  for (uint32_t ci = 0; ci < frame.commands.size(); ++ci) {
+    const native::Command& c = frame.commands[ci];
+    if (plan_[ci].action == Do::kSkip) continue;
+    if (c.type == native::Command::Type::kResolve) {
+      const uint32_t key = render_targets_->TargetOfCopy(plan_[ci].resolve).key;
+      if (plan_[ci].resolve.depth) {
+        written_by[id(key, native::CopyRead::kDepth)] = written_by[id(key, native::CopyRead::kStencil)] = ci;
+      } else {
+        written_by[id(key, native::CopyRead::kColour)] = ci;
+      }
+    } else if (c.type == native::Command::Type::kDraw && prepared_[c.index].pipeline) {
+      for (uint32_t k = 0; k < kDrawTextures; ++k) {
+        const native::CopyRead& r = prepared_[c.index].reads[k];
+        auto it = r.kind ? written_by.find(id(r.key, r.kind)) : written_by.end();
+        if (it == written_by.end()) continue;
+        readers[it->second].push_back(ci);
+        reads[ci] += fmt::format(" s{}=copy {}", k, it->second);
+      }
+    }
+  }
+  auto part = [](const native::Region& r) {
+    return r.all() ? std::string() : r.empty() ? std::string(" [none]")
+                                               : fmt::format(" [{:.3f},{:.3f}-{:.3f},{:.3f}]", r.x0, r.y0, r.x1, r.y1);
+  };
+  for (uint32_t ci = 0; ci < frame.commands.size(); ++ci) {
+    const native::Command& c = frame.commands[ci];
+    const native::CommandPlan& plan = plan_[ci];
+    std::string how = plan.action == Do::kSkip             ? fmt::format("SKIP ({}) ", plan.why)
+                      : plan.action == Do::kShareToTexture ? "SHARE "
+                      : plan.action == Do::kShareToSurface ? "SHARE "
+                                                           : "";
+    if (plan.whole) how += "WHOLE ";
+    if (plan.overwrites && plan.action == Do::kRun) how += "OVERWRITES ";
+    if (plan.behind) how += "BEHIND ";
+    switch (c.type) {
+      case native::Command::Type::kDraw: {
+        const native::DrawCommand& d = frame.draws[c.index];
+        const PreparedDraw& p = prepared_[c.index];
+        const native::Stencil& st = d.stencil;
+        out.push_back(fmt::format(
+            "{}draw {}{} {} n{}{} | col {:08X} depth {:08X} mask {:X} {}x | {}{}{}{} zfunc {} | blend {} {}/{} {}{}{}{}{}{}{}",
+            how, GpuSectionOf(d), p.pipeline ? "" : " (NOT DRAWN)", d.mesh ? "mesh" : "imm",
+            d.index_count ? d.index_count : d.vertex_count, part(plan.region), d.targets.colour, d.targets.depth,
+            d.colour_mask & 0xF, p.samples, d.depth_test ? "Z" : "-", d.depth_write ? "W" : "-", st.enable ? "S" : "-",
+            d.cull ? "C" : "-", d.depth_func, d.blend.enable ? 1 : 0, d.blend.src, d.blend.dst, d.alpha_test ? "atest " : "",
+            d.textured ? "tex " : "", d.palette.present() ? "pal " : "", d.fog ? "fog " : "",
+            d.block != native::DrawCommand::kNoBlock ? "block " : "", reads[ci],
+            st.enable ? fmt::format(" stencil func {} ref {} ops {}{}{} / {}{}{} write {:02X}", st.func, st.reference,
+                                    st.fail, st.depth_fail, st.pass, st.back_fail, st.back_depth_fail, st.back_pass,
+                                    st.write_mask)
+                      : ""));
+        break;
+      }
+      case native::Command::Type::kClear: {
+        const native::ClearCommand& k = frame.clears[c.index];
+        std::string rects;
+        for (const auto& r : k.rects) rects += fmt::format(" ({},{})-({},{})", r[0], r[1], r[2], r[3]);
+        out.push_back(fmt::format("{}clear{}{}{} | col {:08X} depth {:08X} |{}", how, k.colour ? " colour" : "",
+                                  k.depth ? " depth" : "", k.stencil ? " stencil" : "", k.targets.colour,
+                                  k.targets.depth, rects));
+        break;
+      }
+      case native::Command::Type::kResolve: {
+        const native::ResolveCommand& r =
+            plan.action == Do::kSkip && !plan.resolve.source ? frame.resolves[c.index] : plan.resolve;
+        std::string who;
+        for (uint32_t reader : readers[ci]) who += fmt::format(" {}", reader);
+        out.push_back(fmt::format("{}copy {} {:08X} {}x -> {:08X} rect ({},{})-({},{}) to ({},{}){}{}{} | read by:{}", how,
+                                  r.depth ? "DEPTH" : "colour", r.source, int(render_targets_->SurfaceSamples(r.source)),
+                                  r.dest.fetch[1] & 0xFFFFF000u, r.x0, r.y0, r.x1, r.y1, r.dest_x, r.dest_y, part(plan.region),
+                                  r.depth ? " stencil" + part(plan.stencil_region) : "", r.frontbuffer ? " FRONTBUFFER" : "", who));
+        break;
+      }
+      default:
+        out.push_back("split-screen view");
+    }
+  }
+  out.push_back("frame copy (frontbuffer texture -> our picture)");
+  out.push_back("present (our picture -> the window's)");
+  return out;
+}
+
 // The second half (RECORD THREAD, native_renderer.h): only pass_frame_,
 // prepared_, scene_, the render targets and our images; no guest memory.
 void NativeRenderer::RecordPasses(VkCommandBuffer cmd) {
@@ -2447,6 +2667,10 @@ void NativeRenderer::RecordPasses(VkCommandBuffer cmd) {
   }
   const VkBuffer vertex_buffer = scene_.vertex_buffer, index_buffer = scene_.index_buffer;
   const VkDeviceSize vertex_base = scene_.vertex_base, index_base = scene_.index_base;
+  // GPU time per kind of work (gpu_profiler.h); not of the check's second picture.
+  auto mark = [&](const char* section) {
+    if (!recording_check_) gpu_profiler_.Mark(cmd, section);
+  };
   // A gap (scan.h) is reported on the game thread (FinishRecordedFrame).
   auto skipped = [this](const native::DrawCommand& draw, const char* reason) {
     pass_gaps_.push_back(std::string("skipped draw: ") + MaterialName(draw.material) +
@@ -2466,12 +2690,14 @@ void NativeRenderer::RecordPasses(VkCommandBuffer cmd) {
   VkBuffer bound_vertices = VK_NULL_HANDLE, bound_indices = VK_NULL_HANDLE;
   VkDeviceSize bound_vertex_offset = 0;
   // Opens (or keeps) the pass for `targets`; false = skip the command.
-  auto enter_pass = [&](const native::Targets& targets) {
+  // (`overwrites`: its first draw replaces every pixel.)
+  VkRect2D bound_scissor{};
+  auto enter_pass = [&](const native::Targets& targets, bool overwrites = false) {
     if (in_pass && targets == pass_targets) {
       return true;
     }
     bool has_depth = false;
-    if (!render_targets_->BeginPass(targets, cmd, has_depth)) {
+    if (!render_targets_->BeginPass(targets, cmd, has_depth, overwrites)) {
       in_pass = false;
       return false;
     }
@@ -2480,6 +2706,7 @@ void NativeRenderer::RecordPasses(VkCommandBuffer cmd) {
     const VkExtent2D extent = render_targets_->pass_extent();
     const VkRect2D scissor{{0, 0}, extent};
     dfn.vkCmdSetScissor(cmd, 0, 1, &scissor);
+    bound_scissor = scissor;
     viewport_set = false;
     return true;
   };
@@ -2500,118 +2727,29 @@ void NativeRenderer::RecordPasses(VkCommandBuffer cmd) {
     }
     return out;
   };
-  // RESOLVE PLAN (native_resolve_merge, findings/57 s.20), made before any
-  // command is recorded. The game draws for the Xbox's 3-strip tiling: every
-  // copy it asks for ("resolve") comes as THREE strips 448 pixels wide (x 0,
-  // 416, 832; 32 pixels overlap), 28 a frame on Wumpa Island. We draw the
-  // whole surface at once, so:
-  //  1. JOIN: back-to-back strips of the same copy (same source, destination,
-  //     kind, rows, offset; nothing drawn between them) are ONE copy.
-  //  2. REPEAT: a copy identical to the last one into that texture, with
-  //     nothing drawn into the source since, is skipped (same bytes again).
-  //  3. DEAD: a copy no draw samples before the next full copy into the same
-  //     texture overwrites it is skipped. The frame's LAST copy into a
-  //     texture is kept whenever any draw sampled that texture in the last
-  //     RenderTargets::kUnreadFrames frames (the next frame may read it).
-  // All three leave the picture as it was: what every draw samples is
-  // exactly what it sampled before.
-  // plan[ci]: kRun = copy `merged[ci]`; anything else = skip this command.
-  enum : uint8_t { kNotResolve, kRun, kJoined, kRepeat, kDead };
-  const bool merge_resolves = REXCVAR_GET(native_resolve_merge);
-  std::vector<uint8_t> plan(frame.commands.size(), kNotResolve);
-  std::vector<native::ResolveCommand> merged_of(merge_resolves ? frame.commands.size() : 0);
-  if (merge_resolves) {
-    // `generation`: per surface, bumped by every draw / clear / view that may
-    // write it (any draw that names it, whatever its masks: the safe side).
-    std::unordered_map<uint32_t, uint32_t> generation;
-    auto touch = [&](const native::Targets& t) {
-      ++generation[t.colour];
-      if (t.depth) ++generation[t.depth];
-    };
-    struct LastCopy {
-      native::ResolveCommand r;
-      uint32_t generation = 0;
-    };
-    std::unordered_map<uint32_t, LastCopy> last_copy;  // by destination address
-    auto address_of = [](const native::GuestTexture& t) { return t.fetch[1] & 0xFFFFF000u; };
-    auto same_copy = [](const native::ResolveCommand& a, const native::ResolveCommand& b) {
-      return a.source == b.source && a.depth == b.depth && a.dest.fetch == b.dest.fetch &&
-             a.sample_select == b.sample_select && a.frontbuffer == b.frontbuffer && a.x0 == b.x0 &&
-             a.y0 == b.y0 && a.x1 == b.x1 && a.y1 == b.y1 && a.dest_x == b.dest_x && a.dest_y == b.dest_y;
-    };
-    for (size_t ci = 0; ci < frame.commands.size(); ++ci) {
-      const native::Command& c = frame.commands[ci];
-      if (c.type == native::Command::Type::kDraw) {
-        touch(frame.draws[c.index].targets);
-        continue;
-      }
-      if (c.type == native::Command::Type::kClear) {
-        touch(frame.clears[c.index].targets);
-        continue;
-      }
-      if (c.type == native::Command::Type::kView) {
-        ++generation[frame.views[c.index].surface];
-        continue;
-      }
-      if (c.type != native::Command::Type::kResolve) continue;
-      native::ResolveCommand m = frame.resolves[c.index];
-      const size_t first = ci;
-      while (ci + 1 < frame.commands.size() &&
-             frame.commands[ci + 1].type == native::Command::Type::kResolve) {
-        const native::ResolveCommand& n = frame.resolves[frame.commands[ci + 1].index];
-        const bool joins = n.source == m.source && n.depth == m.depth && n.dest.fetch == m.dest.fetch &&
-                           n.sample_select == m.sample_select && !n.frontbuffer && !m.frontbuffer &&
-                           n.y0 == m.y0 && n.y1 == m.y1 && n.dest_x - n.x0 == m.dest_x - m.x0 &&
-                           n.dest_y - n.y0 == m.dest_y - m.y0 && n.x0 <= m.x1 && n.x1 >= m.x0;
-        if (!joins) break;
-        const int32_t shift = m.dest_x - m.x0;
-        m.x0 = std::min(m.x0, n.x0);
-        m.x1 = std::max(m.x1, n.x1);
-        m.dest_x = m.x0 + shift;
-        plan[++ci] = kJoined;
-        ++resolve_stats_.merged;
-      }
-      const uint32_t source_generation = generation[m.source];
-      auto it = last_copy.find(address_of(m.dest));
-      if (it != last_copy.end() && it->second.generation == source_generation && same_copy(it->second.r, m)) {
-        plan[first] = kRepeat;
-        ++resolve_stats_.skipped;
-        continue;
-      }
-      last_copy[address_of(m.dest)] = {m, source_generation};
-      plan[first] = kRun;
-      merged_of[first] = m;
-    }
-    // DEAD copies: walk back from the frame's end with the set of images some
-    // later draw samples (`needed`).
-    std::unordered_set<VkImageView> needed, written;
-    for (size_t ci = frame.commands.size(); ci-- > 0;) {
-      const native::Command& c = frame.commands[ci];
-      if (c.type == native::Command::Type::kDraw) {
-        for (const VkDescriptorImageInfo& image : prepared_[c.index].images) {
-          if (image.imageView) needed.insert(image.imageView);
-        }
-        continue;
-      }
-      if (plan[ci] != kRun) continue;
-      const native::ResolveCommand& m = merged_of[ci];
-      const native::RenderTargets::ResolveTarget t = render_targets_->TargetOf(m);
-      if (!t.view) continue;  // no image: Resolve does nothing anyway
-      const bool last_in_frame = written.insert(t.view).second;
-      const bool live = m.frontbuffer || needed.count(t.view) || (t.stencil_view && needed.count(t.stencil_view)) ||
-                        (last_in_frame && t.read_lately);
-      // A copy over the whole texture hides every earlier one from the
-      // draws after it.
-      if (t.whole) {
-        needed.erase(t.view);
-        if (t.stencil_view) needed.erase(t.stencil_view);
-      }
-      if (!live) {
-        plan[ci] = kDead;
-        ++resolve_stats_.dead;
-      }
+  // THE FRAME PLAN (frame_plan.h, findings/73): made before any command is
+  // recorded: which commands anything on the screen depends on, and where.
+  using Do = native::CommandPlan::Do;
+  native::PlanLevel level = native::PlanLevel(std::clamp(REXCVAR_GET(native_frame_plan), 0, 2));
+  // (The emulated GPU's copies come through guest memory: nothing to plan by.)
+  if (recording_check_ || REXCVAR_GET(debug_native_emulated_resolves)) level = native::PlanLevel::kNone;
+  native::FramePlan check_plan;
+  native::FramePlan& plan = recording_check_ ? check_plan : plan_;
+  plan_draws_.resize(frame.draws.size());
+  for (size_t i = 0; i < frame.draws.size(); ++i) {
+    plan_draws_[i].drawn = prepared_[i].pipeline != VK_NULL_HANDLE;
+    plan_draws_[i].reads = prepared_[i].reads;
+  }
+  plan.Build(frame, plan_draws_, *render_targets_, level);
+  if (!recording_check_) {
+    for (uint32_t key : plan.TakeSurprises()) {
+      REXLOG_WARN("NativeRenderer: the picture copied to {:08X} was read a frame later, and had been cut "
+                  "(one frame may have looked wrong; kept whole from now on)", key);
     }
   }
+  // (The check: what the plan leaves out is filled with garbage.)
+  const bool poison = check_targets_ && !recording_check_ && level != native::PlanLevel::kNone;
+  render_targets_->PoisonCopies(poison);
   // PARTICLE LAYER (particle_resolution 1 = half, 2 = quarter; findings/14
   // s.8). Overlapping see-through glows are what small GPUs choke on (issue
   // #42): each covers much of the screen, so the GPU blends the same pixels
@@ -2683,6 +2821,12 @@ void NativeRenderer::RecordPasses(VkCommandBuffer cmd) {
     };
     for (size_t ci = 0; ci < frame.commands.size(); ++ci) {
       const native::Command& c = frame.commands[ci];
+      // Not drawn: it neither starts nor ends a run, so fewer, larger layers
+      // than the game's list would give. (While the frame plan is being
+      // checked, both pictures get the game's grouping: two small runs that
+      // become one large enough for the layer look a little different, up to
+      // 75/255 on a few hundred pixels, and that would hide real mistakes.)
+      if (plan[ci].action == Do::kSkip && !REXCVAR_GET(debug_frame_plan_check)) continue;
       if (c.type == native::Command::Type::kDraw) {
         const native::DrawCommand& d = frame.draws[c.index];
         if (eligible(d, prepared_[c.index])) {
@@ -2714,7 +2858,7 @@ void NativeRenderer::RecordPasses(VkCommandBuffer cmd) {
     bound = VK_NULL_HANDLE;
     viewport_set = false;
     const VkImageView view = render_targets_->FinishLayer(cmd);
-    gpu_profiler_.Mark(cmd, "particle layer: put on the picture");
+    mark("particle layer: put on the picture");
     if (!view || !enter_pass(layer_targets)) return;
     const VkPipeline pipeline = GetLayerCompositePipeline(render_targets_->SurfaceSamples(layer_targets.colour));
     if (!pipeline) return;
@@ -2737,7 +2881,8 @@ void NativeRenderer::RecordPasses(VkCommandBuffer cmd) {
     dfn.vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
     const VkViewport whole{0.0f, 0.0f, float(extent.width), float(extent.height), 0.0f, 1.0f};
     dfn.vkCmdSetViewport(cmd, 0, 1, &whole);
-    dfn.vkCmdSetScissor(cmd, 0, 1, &layer_surface_rect);  // only the run's part (enter_pass sets it back)
+    dfn.vkCmdSetScissor(cmd, 0, 1, &layer_surface_rect);  // only the run's part
+    bound_scissor = layer_surface_rect;
     dfn.vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, draw_layout_, 0, 1, &set, 0, nullptr);
     const float push[4] = {1.0f / float(extent.width), 1.0f / float(extent.height), 0.0f, 0.0f};
     dfn.vkCmdPushConstants(cmd, draw_layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
@@ -2745,8 +2890,26 @@ void NativeRenderer::RecordPasses(VkCommandBuffer cmd) {
     dfn.vkCmdDraw(cmd, 3, 1, 0, 0);
     ++layer_stats_.composites;
   };
-  for (size_t ci = 0; ci < frame.commands.size(); ++ci) {
+  // Console `gpu frame` (gpu_frame_listing.h): time every command of this
+  // frame on its own. Two frames are "the same" when their commands are.
+  uint64_t listing_signature = 1469598103934665603ull;
+  for (const native::Command& c : frame.commands) {
+    uint64_t v = uint64_t(c.type);
+    if (c.type == native::Command::Type::kDraw) {
+      const native::DrawCommand& d = frame.draws[c.index];
+      v = v * 31 + uint64_t(d.material) + (d.mesh ? 100 : 0);
+    }
+    listing_signature = (listing_signature ^ v) * 1099511628211ull;
+  }
+  const bool listing =
+      !recording_check_ && gpu_listing_.Begin(cmd, slot_index_, listing_signature, frame.commands.size() + 2);
+  if (listing && gpu_listing_.wants_text()) gpu_listing_.SetText(DescribeCommands());
+  // In the plan's order (the game's, with the sky behind the solid world).
+  uint32_t before = UINT32_MAX;  // the command recorded last
+  for (const uint32_t ci : plan.order()) {
     const native::Command& command = frame.commands[ci];
+    if (listing && before != UINT32_MAX) gpu_listing_.After(cmd, before);
+    before = ci;
     if (layer_active && ci >= layer_until) finish_layer();
     if (layer_div > 1 && layer_end[ci] != 0) {
       // A run starts: open the layer at 1/2 or 1/4 of its surface's size.
@@ -2783,19 +2946,24 @@ void NativeRenderer::RecordPasses(VkCommandBuffer cmd) {
         layer_stats_.draws += layer_until - ci;
       }
     }
-    if (command.type == native::Command::Type::kResolve) {
-      if (merge_resolves && plan[ci] != kRun) continue;  // joined, repeated or dead (above)
-      const native::ResolveCommand merged = merge_resolves ? merged_of[ci] : frame.resolves[command.index];
-      ++resolve_stats_.done;
-      {
-        // Three kinds, timed apart (gpu_profiler.h): which copies are worth cutting.
-        const native::ResolveCommand& r = merged;
-        gpu_profiler_.Mark(cmd, r.depth ? "resolves: depth + stencil copies"
-                                : render_targets_->SurfaceSamples(r.source) != VK_SAMPLE_COUNT_1_BIT
-                                    ? "resolves: picture, anti-aliasing averaged"
-                                    : "resolves: picture copies (1x)");
+    const native::CommandPlan& todo = plan[ci];
+    if (todo.action == Do::kSkip) {  // nothing on the screen depends on it
+      if (poison && command.type == native::Command::Type::kResolve && todo.poison) {
+        render_targets_->PoisonCopy(todo.resolve, cmd);
+        in_pass = false;
       }
-      render_targets_->Resolve(merged, cmd);
+      continue;
+    }
+    if (command.type == native::Command::Type::kResolve) {
+      const native::ResolveCommand& r = todo.resolve;
+      if (todo.action != Do::kShareToTexture || !render_targets_->ShareToTexture(r, cmd)) {
+        // Three kinds, timed apart (gpu_profiler.h): which copies are worth cutting.
+        mark(r.depth ? "resolves: depth + stencil copies"
+             : render_targets_->SurfaceSamples(r.source) != VK_SAMPLE_COUNT_1_BIT
+                 ? "resolves: picture, anti-aliasing averaged"
+                 : "resolves: picture copies (1x)");
+        render_targets_->Resolve(r, cmd, todo.region, todo.stencil_region);
+      }
       in_pass = false;
       // A resolve may run a pass of its own (the multisampled depth copy)
       // with its own pipeline bound: the next draw binds its pipeline again
@@ -2806,7 +2974,7 @@ void NativeRenderer::RecordPasses(VkCommandBuffer cmd) {
     if (command.type == native::Command::Type::kView) {
       // Split screen (frame.h ViewCommand): save a view / put them together.
       const native::ViewCommand& v = frame.views[command.index];
-      gpu_profiler_.Mark(cmd, "split-screen views");
+      mark("split-screen views");
       if (v.compose) {
         split_screen::Layout layout;
         layout.stacked = v.stacked, layout.three = v.three, layout.three_top = v.three_top;
@@ -2820,7 +2988,15 @@ void NativeRenderer::RecordPasses(VkCommandBuffer cmd) {
     }
     if (command.type == native::Command::Type::kClear) {
       const native::ClearCommand& c = frame.clears[command.index];
-      gpu_profiler_.Mark(cmd, "clears");
+      mark("clears");
+      // The whole surface: the next pass starts with it (render_targets.h
+      // "CLEARS WAIT"). Not for the depth or stencil alone in the middle of a
+      // pass (the shadows' stencil): there it's cheaper done on the spot.
+      if (todo.whole && !(in_pass && c.targets == pass_targets && !c.colour) &&
+          render_targets_->SetPendingClear(c, cmd)) {
+        in_pass = false;
+        continue;
+      }
       if (!enter_pass(c.targets)) {
         continue;
       }
@@ -2853,8 +3029,9 @@ void NativeRenderer::RecordPasses(VkCommandBuffer cmd) {
           rects[rect_count++] = {{{x0, y0}, {uint32_t(x1 - x0), uint32_t(y1 - y0)}}, 0, 1};
         }
       }
-      if (c.rects.empty()) {
-        rects[rect_count++] = {{{0, 0}, extent}, 0, 1};
+      if (c.rects.empty() || todo.whole) {
+        rects[0] = {{{0, 0}, extent}, 0, 1};
+        rect_count = 1;
       }
       if (count && rect_count) {
         dfn.vkCmdClearAttachments(cmd, count, attachments, rect_count, rects);
@@ -2865,6 +3042,13 @@ void NativeRenderer::RecordPasses(VkCommandBuffer cmd) {
     const PreparedDraw& p = prepared_[command.index];
     if (!p.pipeline) {
       continue;  // reported above (or a skipped draw)
+    }
+    // A quad that only carries a finished picture onto this surface.
+    if (todo.action == Do::kShareToSurface) {
+      if (render_targets_->ShareToSurface(d.targets.colour, prepared_[command.index].reads[0].key, cmd)) {
+        in_pass = false;
+        continue;
+      }
     }
     // Its descriptor set (the textures + MaterialBlock PrepareScene found).
     PreparedDraw& pd = prepared_[command.index];
@@ -2877,6 +3061,11 @@ void NativeRenderer::RecordPasses(VkCommandBuffer cmd) {
       continue;
     }
     if (layer_active) pd.images[2] = layer_depth;  // the layer's own depth test (particle.frag)
+    // The frame's own copies: whichever image holds each one right now.
+    for (uint32_t k = 0; k < kTexturesPerDraw; ++k) {
+      if (pd.reads[k].kind == native::CopyRead::kNone) continue;
+      if (const VkImageView view = render_targets_->ViewOf(pd.reads[k])) pd.images[k].imageView = view;
+    }
     VkWriteDescriptorSet writes[2]{};
     writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
     writes[0].dstSet = pd.set;
@@ -2891,21 +3080,42 @@ void NativeRenderer::RecordPasses(VkCommandBuffer cmd) {
     writes[1].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
     writes[1].pBufferInfo = &pd.block_info;
     dfn.vkUpdateDescriptorSets(device, 2, writes, 0, nullptr);
-    if (!layer_active && !enter_pass(d.targets)) {
+    if (!layer_active && !enter_pass(d.targets, todo.overwrites)) {
       skipped(d, "its render pass couldn't be opened (surfaces)");
       continue;
     }
-    gpu_profiler_.Mark(cmd, GpuSectionOf(d));
+    mark(GpuSectionOf(d));
+    // Only the part of the picture somebody looks at (frame_plan.h).
+    if (!layer_active) {
+      const VkExtent2D extent = render_targets_->pass_extent();
+      VkRect2D scissor{{0, 0}, extent};
+      if (!todo.region.all()) {
+        const int32_t x0 = std::max(int32_t(std::floor(todo.region.x0 * float(extent.width))) - 1, 0);
+        const int32_t y0 = std::max(int32_t(std::floor(todo.region.y0 * float(extent.height))) - 1, 0);
+        const int32_t x1 = std::min(int32_t(std::ceil(todo.region.x1 * float(extent.width))) + 1, int32_t(extent.width));
+        const int32_t y1 = std::min(int32_t(std::ceil(todo.region.y1 * float(extent.height))) + 1, int32_t(extent.height));
+        scissor = {{x0, y0}, {uint32_t(std::max(x1 - x0, 0)), uint32_t(std::max(y1 - y0, 0))}};
+      }
+      if (std::memcmp(&scissor, &bound_scissor, sizeof(scissor)) != 0) {
+        dfn.vkCmdSetScissor(cmd, 0, 1, &scissor);
+        bound_scissor = scissor;
+      }
+    }
     // In the particle layer: the layer's own pipeline (1x, layer blending,
     // no depth test) and the viewport at the layer's scale.
     const VkPipeline pipeline =
-        layer_active ? GetPipeline(d, false, VK_SAMPLE_COUNT_1_BIT, false, /*layer=*/true) : p.pipeline;
+        layer_active ? GetPipeline(d, false, VK_SAMPLE_COUNT_1_BIT, false, /*layer=*/true)
+        : recording_check_ && p.plain_pipeline ? p.plain_pipeline
+                                               : p.pipeline;
     if (!pipeline) continue;
     if (pipeline != bound) {
       dfn.vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
       bound = pipeline;
     }
     VkViewport viewport = to_vulkan(d.viewport);
+    // The sky, drawn after the solid world: at depth 0, so the game's own
+    // test only passes where the depth is still 0 (frame_plan.h, BEHIND).
+    if (todo.behind) viewport.minDepth = viewport.maxDepth = 0.0f;
     if (layer_active) {
       const float k = 1.0f / float(layer_div);
       viewport.x *= k, viewport.y *= k, viewport.width *= k, viewport.height *= k;
@@ -2990,23 +3200,7 @@ void NativeRenderer::RecordPasses(VkCommandBuffer cmd) {
       params.alpha_ref_fog_colour[1] = d.fog_colour[0];
       params.alpha_ref_fog_colour[2] = d.fog_colour[1];
       params.alpha_ref_fog_colour[3] = d.fog_colour[2];
-      params.flags[0] = (d.textured ? kFlagTextured : 0) |
-                        (d.textured && d.palette.present() ? kFlagPalettized : 0) |
-                        (d.fade_rgb ? kFlagFadeRgb : 0) | (d.alpha_test ? kFlagAlphaTest : 0) |
-                        (d.layout.colour == native::VertexLayout::kAbsent ? kFlagNoColour : 0) |
-                        (d.layout.uv == native::VertexLayout::kAbsent ? kFlagNoUv : 0) |
-                        (d.fog ? kFlagFog : 0) | (d.fx_add ? kFlagFxAdd : 0) |
-                        ((d.material == native::Material::kFxGrid ||
-                          d.material == native::Material::kMotionTrail || d.fade_rgb) &&
-                                 REXCVAR_GET(reduce_screen_flashes)
-                             ? kFlagCalmFx
-                             : 0) |
-                        (d.block != native::DrawCommand::kNoBlock ? kFlagLights : 0) |
-                        (d.material == native::Material::kMotionTrail &&
-                                 native::spotter::Highlighting() ==
-                                     native::spotter::Highlight::kMotionTrails
-                             ? kFlagHighlight
-                             : 0);
+      params.flags[0] = SimpleFlagsOf(d);
       params.flags[1] = d.alpha_func;
       dfn.vkCmdPushConstants(cmd, draw_layout_,
                              VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
@@ -3018,6 +3212,10 @@ void NativeRenderer::RecordPasses(VkCommandBuffer cmd) {
     // repeated see-through draws add up (glows brighter, shadows wrong).
     // Resolves are never repeated (some clear their source after copying).
     const int repeat = std::clamp(REXCVAR_GET(debug_gpu_slowdown), 1, 16);
+    if (listing) {
+      const VkExtent2D e = render_targets_->pass_extent();
+      gpu_listing_.BeginSamples(cmd, uint32_t(ci), double(e.width) * e.height * double(std::max<uint32_t>(p.samples, 1)));
+    }
     for (int r = 0; r < repeat; ++r) {
       if (indices) {
         dfn.vkCmdDrawIndexed(cmd, d.index_count, 1, d.mesh ? 0 : d.first_index, 0, 0);
@@ -3025,10 +3223,12 @@ void NativeRenderer::RecordPasses(VkCommandBuffer cmd) {
         dfn.vkCmdDraw(cmd, d.vertex_count, 1, 0, 0);
       }
     }
+    if (listing) gpu_listing_.EndSamples(cmd, uint32_t(ci));
   }
   if (layer_active) finish_layer();
   render_targets_->EndPass(cmd);
-  gpu_profiler_.Mark(cmd, "frame copy");
+  if (listing && before != UINT32_MAX) gpu_listing_.After(cmd, before);
+  mark("frame copy");
 
   // 5. The finished picture: what EndFrame resolved into the frontbuffer
   //    (our image standing for that texture, filled by the resolves above,
@@ -3042,8 +3242,15 @@ void NativeRenderer::RecordPasses(VkCommandBuffer cmd) {
       frontbuffer = r.dest;
     }
   }
+  // The plan's way: no copy, the image itself is kept (KeepPicture; whoever
+  // draws next takes another one).
+  if ((level == native::PlanLevel::kFull || check_targets_) &&
+      render_targets_->KeepPicture(frontbuffer, frame_width_, frame_height_)) {
+    return;
+  }
   if (render_targets_->CopyToImage(frontbuffer, frame_image_, frame_layout_, frame_width_,
                                    frame_height_, cmd)) {
+    render_targets_->DropPicture();
     frame_layout_ = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
   } else if (frame_layout_ == VK_IMAGE_LAYOUT_UNDEFINED) {
     // Nothing shown yet: start from black, in the layout the present pass samples.
@@ -3081,14 +3288,21 @@ bool NativeRenderer::PrepareFrame() {
   slot_index_ = (slot_index_ + 1) % kFramesInFlight;
   FrameSlot& slot = slots_[slot_index_];
   {
-    CostTimer wait(cost_.gpu_wait_ms);
+    const CostClock::time_point start = CostClock::now();
     tracker_->AwaitSubmissionCompletion(slot.submission);
+    const double waited = MsSince(start);
+    cost_.gpu_wait_ms += waited;
+    NoteAnswer(slot, waited);
   }
+  slot.started = next_started_;
   // That slot's last frame is done: its GPU times can be read (gpu_profiler.h).
   gpu_profiler_.Collect(slot_index_);
+  gpu_listing_.Collect(slot_index_);
+  ComparePlanCheck(plan_checks_[slot_index_]);
   dfn.vkResetCommandPool(device, slot.pool, 0);
   dfn.vkResetDescriptorPool(device, slot.descriptor_pool, 0);
   const uint64_t completed = tracker_->UpdateAndGetCompletedSubmission();
+  completed_at_prepare_ = completed;
   {
     CostTimer timer(cost_.textures_ms);
     texture_cache_->BeginFrame(completed);
@@ -3099,6 +3313,21 @@ bool NativeRenderer::PrepareFrame() {
   }
   render_targets_->BeginFrame(completed);
   render_targets_->SetScale(frame_scale_, frame_wide_);
+  // debug_frame_plan_check: the second set of surfaces, while it's on.
+  if (REXCVAR_GET(debug_frame_plan_check)) {
+    if (!check_targets_) {
+      check_targets_ = std::make_unique<native::RenderTargets>(device_, kFrameFormat, depth_format_);
+      check_warm_up_ = kCheckWarmUp;
+      if (!check_targets_->Initialize()) check_targets_.reset();
+    }
+    if (check_targets_) {
+      check_targets_->BeginFrame(completed);
+      check_targets_->SetScale(frame_scale_, frame_wide_);
+    }
+  } else if (check_targets_) {
+    tracker_->AwaitAllSubmissionsCompletion();
+    check_targets_.reset();
+  }
   if ((frame_width_ != out_width_ || frame_height_ != out_height_) &&
       !ResizeFrameImage(out_width_, out_height_)) {
     return false;
@@ -3269,6 +3498,25 @@ bool NativeRenderer::RecordAndSubmit(VulkanPresenter::VulkanGuestOutputRefreshCo
 
   // 1. Our frame, second half: the game's commands in order.
   RecordPasses(slot.cmd);
+  if (check_targets_) RecordPlanCheck(slot.cmd);
+
+  gpu_listing_.After(slot.cmd, uint32_t(pass_frame_.commands.size()));  // the frame copy
+
+  // The finished picture: the image the game drew it in (KeepPicture), or our
+  // copy of it. The slot's last frame is done, so its set may change.
+  VkImageView picture = render_targets_->PictureView(slot.cmd);
+  if (!picture) picture = frame_view_;
+  if (present_views_[slot_index_] != picture) {
+    present_views_[slot_index_] = picture;
+    const VkDescriptorImageInfo image_desc{present_sampler_, picture, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+    VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+    write.dstSet = present_sets_[slot_index_];
+    write.dstBinding = 0;
+    write.descriptorCount = 1;
+    write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    write.pImageInfo = &image_desc;
+    dfn.vkUpdateDescriptorSets(device_->device(), 1, &write, 0, nullptr);
+  }
 
   // 2. Present: sample our frame into the presenter's image.
   gpu_profiler_.Mark(slot.cmd, "present (sharpening, sides, gamma)");
@@ -3283,7 +3531,7 @@ bool NativeRenderer::RecordAndSubmit(VulkanPresenter::VulkanGuestOutputRefreshCo
   dfn.vkCmdSetScissor(slot.cmd, 0, 1, &scissor);
   dfn.vkCmdBindPipeline(slot.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, present_pipeline_);
   dfn.vkCmdBindDescriptorSets(slot.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, present_layout_, 0, 1,
-                              &present_set_, 0, nullptr);
+                              &present_sets_[slot_index_], 0, nullptr);
   // SHARPENING (the `sharpening` setting, findings/41): its strength for the
   // contrast-adaptive filter in present.frag; 0 = off (the plain copy).
   constexpr float kSharpness[4] = {0.0f, 0.3f, 0.6f, 1.0f};
@@ -3304,6 +3552,7 @@ bool NativeRenderer::RecordAndSubmit(VulkanPresenter::VulkanGuestOutputRefreshCo
                          sizeof(push), &push);
   dfn.vkCmdDraw(slot.cmd, 3, 1, 0, 0);
   dfn.vkCmdEndRenderPass(slot.cmd);
+  gpu_listing_.After(slot.cmd, uint32_t(pass_frame_.commands.size() + 1));  // the present pass
   gpu_profiler_.EndFrame(slot.cmd);
 
   // Submit (the prepared half and this one: one command buffer).
@@ -3317,6 +3566,110 @@ bool NativeRenderer::RecordAndSubmit(VulkanPresenter::VulkanGuestOutputRefreshCo
   }
   context.SetIs8bpc(true);  // our frame is 8 bits per channel
   return true;
+}
+
+// --- debug_frame_plan_check (native_renderer.h, plan_checks_) -------------------
+// The frame once more, every command as the game gives it, on its own
+// surfaces; then both finished pictures into memory the CPU can read. A
+// comparison of two photos can't do this job: even a frozen scene animates
+// (water, glows), so two photos of the same frame number differ by themselves.
+
+void NativeRenderer::RecordPlanCheck(VkCommandBuffer cmd) {
+  std::swap(render_targets_, check_targets_);
+  recording_check_ = true;
+  RecordPasses(cmd);
+  recording_check_ = false;
+  std::swap(render_targets_, check_targets_);
+  PlanCheck& check = plan_checks_[slot_index_];
+  check.filled = false;
+  if (check_warm_up_ > 0) {
+    // (The second set of surfaces starts empty; pictures the game carries
+    // over from earlier frames need a moment to be there too.)
+    --check_warm_up_;
+    return;
+  }
+  if (!EnsurePlanCheck(check, frame_width_, frame_height_)) return;
+  if (!render_targets_->CopyPictureTo(check.buffer[0], cmd) || !check_targets_->CopyPictureTo(check.buffer[1], cmd)) {
+    return;  // (no picture kept: level below 2, or nothing shown yet)
+  }
+  VkMemoryBarrier barrier{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
+  barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+  barrier.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
+  device_->functions().vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1,
+                                            &barrier, 0, nullptr, 0, nullptr);
+  check.filled = true;
+  check.commands = uint32_t(pass_frame_.commands.size());
+  check.frame = pass_frame_.number;
+}
+
+bool NativeRenderer::EnsurePlanCheck(PlanCheck& check, uint32_t width, uint32_t height) {
+  if (check.buffer[0] && check.width == width && check.height == height) return true;
+  DestroyPlanCheck(check);
+  const VkDeviceSize size = VkDeviceSize(width) * height * 4;
+  for (int i = 0; i < 2; ++i) {
+    void* mapping = nullptr;
+    if (!rex::ui::vulkan::util::CreateDedicatedAllocationBuffer(
+            device_, size, VK_BUFFER_USAGE_TRANSFER_DST_BIT, rex::ui::vulkan::util::MemoryPurpose::kReadback,
+            check.buffer[i], check.memory[i]) ||
+        device_->functions().vkMapMemory(device_->device(), check.memory[i], 0, VK_WHOLE_SIZE, 0, &mapping) !=
+            VK_SUCCESS) {
+      DestroyPlanCheck(check);
+      return false;
+    }
+    check.mapping[i] = static_cast<const uint8_t*>(mapping);
+  }
+  check.width = width;
+  check.height = height;
+  return true;
+}
+
+void NativeRenderer::DestroyPlanCheck(PlanCheck& check) {
+  const VulkanDevice::Functions& dfn = device_->functions();
+  for (int i = 0; i < 2; ++i) {
+    if (check.buffer[i]) dfn.vkDestroyBuffer(device_->device(), check.buffer[i], nullptr);
+    if (check.memory[i]) dfn.vkFreeMemory(device_->device(), check.memory[i], nullptr);
+  }
+  check = PlanCheck{};
+}
+
+void NativeRenderer::ComparePlanCheck(PlanCheck& check) {
+  if (!check.filled) return;
+  check.filled = false;
+  ++checked_frames_;
+  const size_t bytes = size_t(check.width) * check.height * 4;
+  if (std::memcmp(check.mapping[0], check.mapping[1], bytes) == 0) return;
+  // Where, how many and how much (the fourth byte, alpha, isn't shown).
+  uint32_t worst = 0, x0 = check.width, y0 = check.height, x1 = 0, y1 = 0;
+  uint64_t pixels = 0;
+  for (uint32_t y = 0; y < check.height; ++y) {
+    const uint8_t* a = check.mapping[0] + size_t(y) * check.width * 4;
+    const uint8_t* b = check.mapping[1] + size_t(y) * check.width * 4;
+    if (std::memcmp(a, b, size_t(check.width) * 4) == 0) continue;
+    for (uint32_t x = 0; x < check.width; ++x) {
+      uint32_t most = 0;
+      for (int c = 0; c < 3; ++c) most = std::max(most, uint32_t(std::abs(int(a[x * 4 + c]) - int(b[x * 4 + c]))));
+      if (!most) continue;
+      ++pixels;
+      worst = std::max(worst, most);
+      x0 = std::min(x0, x), y0 = std::min(y0, y), x1 = std::max(x1, x), y1 = std::max(y1, y);
+    }
+  }
+  if (!pixels) return;
+  // THE DRIVER'S ROUNDING, not a mistake of the plan: averaging the two
+  // samples of an anti-aliased edge rounds a few pixels per frame 1/255 up or
+  // down depending on the copied rectangle (seen on an NVIDIA card: 3-10
+  // pixels just left of the third strip; gone when the strips stay apart).
+  if (worst <= 1 && pixels <= 500) {
+    ++checked_rounding_;
+    return;
+  }
+  ++checked_wrong_;
+  checked_worst_ = std::max(checked_worst_, worst);
+  if (checked_wrong_ <= 40 || checked_wrong_ % 200 == 0) {
+    REXLOG_WARN("NativeRenderer: FRAME PLAN CHECK: frame {} ({} commands) differs: {} pixels, at most {}/255, within "
+                "({},{})-({},{}) of {}x{}",
+                check.frame, check.commands, pixels, worst, x0, y0, x1, y1, check.width, check.height);
+  }
 }
 
 void NativeRenderer::SubmitPrepared() {

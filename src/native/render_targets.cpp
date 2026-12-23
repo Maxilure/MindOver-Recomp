@@ -8,6 +8,8 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
+#include <cstring>
 #include <mutex>
 #include <string>
 #include <unordered_set>
@@ -162,17 +164,20 @@ RenderTargets::RenderTargets(const VulkanDevice* device, VkFormat colour_format,
 RenderTargets::~RenderTargets() {
   const VulkanDevice::Functions& dfn = device_->functions();
   const VkDevice device = device_->device();
-  for (auto& [key, image] : surfaces_) DestroyImage(image);
-  for (auto& [key, image] : textures_) DestroyImage(image);
-  for (auto& [key, image] : depth_copies_) DestroyImage(image);
-  for (auto& [key, image] : stencil_copies_) DestroyImage(image);
+  // (A shared image is destroyed once: DestroyImage empties the object.)
+  for (auto* map : {&surfaces_, &textures_, &depth_copies_, &stencil_copies_}) {
+    for (auto& [key, image] : *map) {
+      if (image) DestroyImage(*image);
+    }
+  }
+  for (ImageRef& image : spares_) DestroyImage(*image);
+  if (picture_) DestroyImage(*picture_);
   if (staging_.buffer) vmaDestroyBuffer(allocator_, staging_.buffer, staging_.allocation);
   for (Buffer& b : buffer_graveyard_) vmaDestroyBuffer(allocator_, b.buffer, b.allocation);
   for (Image& image : scratch_depth_) DestroyImage(image);
   for (Image& image : views_) DestroyImage(image);
   DestroyImage(layer_);
   DestroyImage(layer_depth_);
-  DestroyImage(layer_stencil_);
   for (Image& image : image_graveyard_) DestroyImage(image);
   for (Framebuffer& fb : framebuffers_) dfn.vkDestroyFramebuffer(device, fb.framebuffer, nullptr);
   for (Framebuffer& fb : framebuffer_graveyard_) {
@@ -181,13 +186,22 @@ RenderTargets::~RenderTargets() {
   for (VkRenderPass pass : render_passes_) {
     if (pass) dfn.vkDestroyRenderPass(device, pass, nullptr);
   }
-  if (copy_pipeline_) dfn.vkDestroyPipeline(device, copy_pipeline_, nullptr);
-  if (copy_pipeline_single_) dfn.vkDestroyPipeline(device, copy_pipeline_single_, nullptr);
+  for (auto& by_ops : passes_with_) {
+    for (VkRenderPass pass : by_ops) {
+      if (pass) dfn.vkDestroyRenderPass(device, pass, nullptr);
+    }
+  }
+  for (int parts = 0; parts < 3; ++parts) {
+    if (copy_pipelines_[parts]) dfn.vkDestroyPipeline(device, copy_pipelines_[parts], nullptr);
+    if (copy_pipelines_single_[parts]) dfn.vkDestroyPipeline(device, copy_pipelines_single_[parts], nullptr);
+  }
   if (copy_layout_) dfn.vkDestroyPipelineLayout(device, copy_layout_, nullptr);
   if (copy_pool_) dfn.vkDestroyDescriptorPool(device, copy_pool_, nullptr);
   if (copy_set_layout_) dfn.vkDestroyDescriptorSetLayout(device, copy_set_layout_, nullptr);
   if (copy_sampler_) dfn.vkDestroySampler(device, copy_sampler_, nullptr);
-  if (copy_pass_) dfn.vkDestroyRenderPass(device, copy_pass_, nullptr);
+  for (VkRenderPass pass : copy_passes_) {
+    if (pass) dfn.vkDestroyRenderPass(device, pass, nullptr);
+  }
   if (sides_pipeline_) dfn.vkDestroyPipeline(device, sides_pipeline_, nullptr);
   if (sides_layout_) dfn.vkDestroyPipelineLayout(device, sides_layout_, nullptr);
   if (sides_pool_) dfn.vkDestroyDescriptorPool(device, sides_pool_, nullptr);
@@ -239,47 +253,11 @@ bool RenderTargets::Initialize() {
     }
   }
 
-  // Both attachments keep their contents across passes (loaded and stored)
-  // and stay in their attachment layouts; the transitions around passes are
-  // explicit barriers (Transition()), so no subpass dependencies are needed.
   // One pass per sample count: a pipeline must match its pass's.
-  VkAttachmentDescription attachments[2]{};
-  attachments[0].format = colour_format_;
-  attachments[0].samples = VK_SAMPLE_COUNT_1_BIT;
-  attachments[0].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
-  attachments[0].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-  attachments[0].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-  attachments[0].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-  attachments[0].initialLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-  attachments[0].finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-  attachments[1] = attachments[0];
-  attachments[1].format = depth_format_;
-  attachments[1].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
-  attachments[1].stencilStoreOp = VK_ATTACHMENT_STORE_OP_STORE;
-  attachments[1].initialLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-  attachments[1].finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-  VkAttachmentReference colour_ref{0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
-  VkAttachmentReference depth_ref{1, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL};
-  VkSubpassDescription subpass{};
-  subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
-  subpass.colorAttachmentCount = 1;
-  subpass.pColorAttachments = &colour_ref;
-  subpass.pDepthStencilAttachment = &depth_ref;
-  VkRenderPassCreateInfo info{VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO};
-  info.attachmentCount = 2;
-  info.pAttachments = attachments;
-  info.subpassCount = 1;
-  info.pSubpasses = &subpass;
-  const VkSampleCountFlagBits counts[4] = {VK_SAMPLE_COUNT_1_BIT, VK_SAMPLE_COUNT_2_BIT,
-                                           VK_SAMPLE_COUNT_4_BIT, VK_SAMPLE_COUNT_8_BIT};
-  for (VkSampleCountFlagBits samples : counts) {
-    if (!(msaa_supported_ & samples)) {
-      continue;
-    }
-    attachments[0].samples = attachments[1].samples = samples;
-    if (device_->functions().vkCreateRenderPass(device_->device(), &info, nullptr,
-                                                &render_passes_[SampleIndex(samples)]) !=
-        VK_SUCCESS) {
+  for (VkSampleCountFlagBits samples :
+       {VK_SAMPLE_COUNT_1_BIT, VK_SAMPLE_COUNT_2_BIT, VK_SAMPLE_COUNT_4_BIT, VK_SAMPLE_COUNT_8_BIT}) {
+    if ((msaa_supported_ & samples) &&
+        !CreateSurfacePass(samples, kLoad, kLoad, kLoad, render_passes_[SampleIndex(samples)])) {
       return false;
     }
   }
@@ -299,6 +277,57 @@ bool RenderTargets::Initialize() {
   g_max_samples.store(max_samples);
   REXLOG_INFO("NativeRenderer: MSAA up to {}x on this GPU", max_samples);
   return true;
+}
+
+// A pass on a surface pair: both attachments stored, each aspect loaded,
+// cleared (the clear values come with the pass's begin) or forgotten when
+// it starts. They stay in their attachment layouts; the transitions around
+// passes are explicit barriers (Transition()), so no subpass dependencies
+// are needed.
+bool RenderTargets::CreateSurfacePass(VkSampleCountFlagBits samples, LoadOp colour, LoadOp depth,
+                                      LoadOp stencil, VkRenderPass& pass) {
+  auto op = [](LoadOp o) {
+    return o == kLoad    ? VK_ATTACHMENT_LOAD_OP_LOAD
+           : o == kClear ? VK_ATTACHMENT_LOAD_OP_CLEAR
+                         : VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+  };
+  VkAttachmentDescription attachments[2]{};
+  attachments[0].format = colour_format_;
+  attachments[0].samples = samples;
+  attachments[0].loadOp = op(colour);
+  attachments[0].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+  attachments[0].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+  attachments[0].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+  attachments[0].initialLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+  attachments[0].finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+  attachments[1] = attachments[0];
+  attachments[1].format = depth_format_;
+  attachments[1].loadOp = op(depth);
+  attachments[1].stencilLoadOp = op(stencil);
+  attachments[1].stencilStoreOp = VK_ATTACHMENT_STORE_OP_STORE;
+  attachments[1].initialLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+  attachments[1].finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+  VkAttachmentReference colour_ref{0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+  VkAttachmentReference depth_ref{1, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL};
+  VkSubpassDescription subpass{};
+  subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+  subpass.colorAttachmentCount = 1;
+  subpass.pColorAttachments = &colour_ref;
+  subpass.pDepthStencilAttachment = &depth_ref;
+  VkRenderPassCreateInfo info{VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO};
+  info.attachmentCount = 2;
+  info.pAttachments = attachments;
+  info.subpassCount = 1;
+  info.pSubpasses = &subpass;
+  return device_->functions().vkCreateRenderPass(device_->device(), &info, nullptr, &pass) == VK_SUCCESS;
+}
+
+VkRenderPass RenderTargets::PassWith(VkSampleCountFlagBits samples, LoadOp colour, LoadOp depth,
+                                     LoadOp stencil) {
+  VkRenderPass& pass = passes_with_[SampleIndex(samples)][colour * 9 + depth * 3 + stencil];
+  if (colour == kLoad && depth == kLoad && stencil == kLoad) return render_pass(samples);
+  if (!pass && !CreateSurfacePass(samples, colour, depth, stencil, pass)) pass = VK_NULL_HANDLE;
+  return pass;
 }
 
 bool RenderTargets::CreateDepthCopyPipeline() {
@@ -325,12 +354,20 @@ bool RenderTargets::CreateDepthCopyPipeline() {
   subpass.colorAttachmentCount = 2;
   subpass.pColorAttachments = refs;
   VkRenderPassCreateInfo pass_info{VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO};
-  pass_info.attachmentCount = 2;
-  pass_info.pAttachments = attachments;
   pass_info.subpassCount = 1;
   pass_info.pSubpasses = &subpass;
-  if (dfn.vkCreateRenderPass(device, &pass_info, nullptr, &copy_pass_) != VK_SUCCESS) {
-    return false;
+  // One pass per choice of halves (copy_passes_): the half left out has no
+  // attachment, but keeps its place in the shader's outputs ("unused").
+  for (int parts = 0; parts < 3; ++parts) {
+    const VkAttachmentReference unused{VK_ATTACHMENT_UNUSED, VK_IMAGE_LAYOUT_UNDEFINED};
+    const VkAttachmentReference one[2][2] = {{refs[0], unused},
+                                             {unused, {0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL}}};
+    pass_info.attachmentCount = parts == 2 ? 2 : 1;
+    pass_info.pAttachments = parts == 1 ? &attachments[1] : attachments;
+    subpass.pColorAttachments = parts == 2 ? refs : one[parts];
+    if (dfn.vkCreateRenderPass(device, &pass_info, nullptr, &copy_passes_[parts]) != VK_SUCCESS) {
+      return false;
+    }
   }
   // Its inputs: the depth and the stencil of the multisampled surface, read
   // one sample at a time (texelFetch: no filtering; the sampler is required
@@ -386,8 +423,12 @@ bool RenderTargets::CreateDepthCopyPipeline() {
                                    device_, kDepthCopySingleFs, sizeof(kDepthCopySingleFs))
                              : rex::ui::vulkan::util::CreateShaderModule(device_, kDepthCopyFs,
                                                                          sizeof(kDepthCopyFs));
-  VkPipeline& pipeline = single ? copy_pipeline_single_ : copy_pipeline_;
-  if (vs && fs) {
+  for (int parts = 0; parts < 3 && vs && fs; ++parts) {
+    VkPipeline& pipeline = single ? copy_pipelines_single_[parts] : copy_pipelines_[parts];
+    // The shader's constant 0: which halves it reads and writes (bits).
+    const uint32_t part_bits = uint32_t(parts + 1);
+    const VkSpecializationMapEntry part_entry{0, 0, sizeof(part_bits)};
+    const VkSpecializationInfo part_info{1, &part_entry, sizeof(part_bits), &part_bits};
     VkPipelineShaderStageCreateInfo stages[2]{};
     for (uint32_t i = 0; i < 2; ++i) {
       stages[i].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
@@ -395,6 +436,7 @@ bool RenderTargets::CreateDepthCopyPipeline() {
       stages[i].module = i == 0 ? vs : fs;
       stages[i].pName = "main";
     }
+    stages[1].pSpecializationInfo = &part_info;
     VkPipelineVertexInputStateCreateInfo vertex_input{
         VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
     VkPipelineInputAssemblyStateCreateInfo input_assembly{
@@ -436,7 +478,7 @@ bool RenderTargets::CreateDepthCopyPipeline() {
     info.pColorBlendState = &blend;
     info.pDynamicState = &dynamic;
     info.layout = copy_layout_;
-    info.renderPass = copy_pass_;
+    info.renderPass = copy_passes_[parts];
     if (dfn.vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &info, nullptr, &pipeline) !=
         VK_SUCCESS) {
       pipeline = VK_NULL_HANDLE;
@@ -445,7 +487,7 @@ bool RenderTargets::CreateDepthCopyPipeline() {
   if (fs) dfn.vkDestroyShaderModule(device, fs, nullptr);
   }
   if (vs) dfn.vkDestroyShaderModule(device, vs, nullptr);
-  return copy_pipeline_ != VK_NULL_HANDLE;
+  return copy_pipelines_[0] && copy_pipelines_[1] && copy_pipelines_[2];
 }
 
 bool RenderTargets::CreateSidesPipeline() {
@@ -649,14 +691,13 @@ VkSampleCountFlagBits RenderTargets::SamplesFor(uint8_t msaa) const {
 }
 
 VkExtent2D RenderTargets::SurfaceExtent(uint32_t guest) const {
-  auto it = surfaces_.find(guest);
-  return it != surfaces_.end() && it->second.image ? VkExtent2D{it->second.width, it->second.height}
-                                                    : VkExtent2D{0, 0};
+  const Image* image = Get(surfaces_, guest);
+  return image ? VkExtent2D{image->width, image->height} : VkExtent2D{0, 0};
 }
 
 VkSampleCountFlagBits RenderTargets::SurfaceSamples(uint32_t guest) const {
-  auto it = surfaces_.find(guest);
-  return it != surfaces_.end() && it->second.image ? it->second.samples : VK_SAMPLE_COUNT_1_BIT;
+  const Image* image = Get(surfaces_, guest);
+  return image ? image->samples : VK_SAMPLE_COUNT_1_BIT;
 }
 
 bool RenderTargets::CreateImage(Image& image, uint32_t width, uint32_t height, bool depth,
@@ -714,7 +755,7 @@ bool RenderTargets::CreateImage(Image& image, uint32_t width, uint32_t height, b
   image.layout = VK_IMAGE_LAYOUT_UNDEFINED;
   // (Only a depth surface IN the depth format: the depth and stencil copies
   // are colour images made through here too.)
-  if (depth && copy_set_layout_ && (multisampled || copy_pipeline_single_)) {
+  if (depth && copy_set_layout_ && (multisampled || copy_pipelines_single_[2])) {
     // The depth copy shader reads each aspect through its own view, bound by
     // a descriptor set made once here (1x surfaces too: depth_copy_single).
     const auto& dfn = device_->functions();
@@ -794,6 +835,22 @@ void RenderTargets::BeginFrame(uint64_t completed) {
                                        return true;
                                      });
   buffer_graveyard_.erase(buffers_done, buffer_graveyard_.end());
+  // Spares nobody needed for a while (another resolution, another screen):
+  // to the graveyard, with the framebuffers made on them.
+  for (size_t i = spares_.size(); i-- > 0;) {
+    if (spares_[i]->spare_since + 300 > frame_number_) continue;
+    const VkImage old = spares_[i]->image;
+    for (auto it = framebuffers_.begin(); it != framebuffers_.end();) {
+      if (it->colour == old || it->depth == old) {
+        framebuffer_graveyard_.push_back(*it);
+        it = framebuffers_.erase(it);
+      } else {
+        ++it;
+      }
+    }
+    image_graveyard_.push_back(*spares_[i]);
+    spares_.erase(spares_.begin() + ptrdiff_t(i));
+  }
 }
 
 void RenderTargets::Transition(Image& image, VkImageLayout layout, VkCommandBuffer cmd) {
@@ -866,7 +923,13 @@ RenderTargets::Image* RenderTargets::EnsureSurface(const Surface& surface, VkCom
   // Our image is the surface at the render scale (RENDER SCALE).
   const uint32_t width = uint32_t(ScaledX(int32_t(surface.width)));
   const uint32_t height = uint32_t(ScaledY(int32_t(surface.height)));
-  Image& image = surfaces_[surface.guest];
+  ImageRef& ref = surfaces_[surface.guest];
+  if (!ref) ref = std::make_shared<Image>();
+  if (ref->image && ref.use_count() > 1 &&
+      (ref->width != width || ref->height != height || ref->depth != surface.depth || ref->samples != samples)) {
+    ref = std::make_shared<Image>();  // (its other names keep the old one)
+  }
+  Image& image = *ref;
   if (image.image && image.width == width && image.height == height &&
       image.depth == surface.depth && image.samples == samples) {
     return &image;
@@ -887,14 +950,20 @@ RenderTargets::Image* RenderTargets::EnsureSurface(const Surface& surface, VkCom
   return &image;
 }
 
-RenderTargets::Image* RenderTargets::EnsureColourImage(std::unordered_map<uint32_t, Image>& map,
+RenderTargets::Image* RenderTargets::EnsureColourImage(std::unordered_map<uint32_t, ImageRef>& map,
                                                        uint32_t key, uint32_t width,
                                                        uint32_t height, VkFormat format,
                                                        VkCommandBuffer cmd) {
   if (!key) {
     return nullptr;
   }
-  Image& image = map[key];
+  ImageRef& ref = map[key];
+  if (!ref) ref = std::make_shared<Image>();
+  if (ref->image && ref.use_count() > 1 &&
+      (ref->width != width || ref->height != height || ref->format != format)) {
+    ref = std::make_shared<Image>();  // (its other names keep the old one)
+  }
+  Image& image = *ref;
   if (image.image && image.width == width && image.height == height && image.format == format) {
     return &image;
   }
@@ -1028,34 +1097,33 @@ bool RenderTargets::BeginLayerPass(uint32_t width, uint32_t height, const VkRect
 VkImageView RenderTargets::LayerDepth(uint32_t depth_surface, uint32_t width, uint32_t height, int div,
                                       const VkRect2D& part, VkCommandBuffer cmd) {
   EndPass(cmd);
-  auto it = surfaces_.find(depth_surface);
-  if (it == surfaces_.end() || !it->second.image || !it->second.depth || !it->second.copy_set) return VK_NULL_HANDLE;
-  Image& src = it->second;
+  Image* source = Get(surfaces_, depth_surface);
+  if (!source || !source->depth || !source->copy_set) return VK_NULL_HANDLE;
+  Image& src = *source;
   const bool single = src.samples == VK_SAMPLE_COUNT_1_BIT;
-  if (single ? !copy_pipeline_single_ : !copy_pipeline_) return VK_NULL_HANDLE;
-  for (Image* image : {&layer_depth_, &layer_stencil_}) {
-    if (image->image && (image->width != width || image->height != height)) {
-      RETIRE(*image);
-    }
-    if (!image->image &&
-        !CreateImage(*image, width, height, false,
-                     image == &layer_depth_ ? VK_FORMAT_R32_SFLOAT : VK_FORMAT_R8_UNORM, VK_SAMPLE_COUNT_1_BIT)) {
-      return VK_NULL_HANDLE;
-    }
+  const VkPipeline pipeline = single ? copy_pipelines_single_[0] : copy_pipelines_[0];  // the depth half alone
+  if (!pipeline) return VK_NULL_HANDLE;
+  if (layer_depth_.image && (layer_depth_.width != width || layer_depth_.height != height)) {
+    RETIRE(layer_depth_);
   }
+  if (!layer_depth_.image &&
+      !CreateImage(layer_depth_, width, height, false, VK_FORMAT_R32_SFLOAT, VK_SAMPLE_COUNT_1_BIT)) {
+    return VK_NULL_HANDLE;
+  }
+  FlushClears(src, cmd);
   const VulkanDevice::Functions& dfn = device_->functions();
   Transition(src, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, cmd);
   Transition(layer_depth_, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, cmd);
-  Transition(layer_stencil_, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, cmd);
-  const VkFramebuffer framebuffer = GetFramebuffer(layer_depth_, layer_stencil_, copy_pass_);
+  Image none;
+  const VkFramebuffer framebuffer = GetFramebuffer(layer_depth_, none, copy_passes_[0]);
   if (!framebuffer) return VK_NULL_HANDLE;
   const VkRect2D area = part;  // only the run's part of the layer
   VkRenderPassBeginInfo begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
-  begin.renderPass = copy_pass_;
+  begin.renderPass = copy_passes_[0];
   begin.framebuffer = framebuffer;
   begin.renderArea = area;
   dfn.vkCmdBeginRenderPass(cmd, &begin, VK_SUBPASS_CONTENTS_INLINE);
-  dfn.vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, single ? copy_pipeline_single_ : copy_pipeline_);
+  dfn.vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
   const VkViewport viewport{0.0f, 0.0f, float(width), float(height), 0.0f, 1.0f};
   dfn.vkCmdSetViewport(cmd, 0, 1, &viewport);
   dfn.vkCmdSetScissor(cmd, 0, 1, &area);
@@ -1065,7 +1133,6 @@ VkImageView RenderTargets::LayerDepth(uint32_t depth_surface, uint32_t width, ui
   dfn.vkCmdDraw(cmd, 3, 1, 0, 0);
   dfn.vkCmdEndRenderPass(cmd);
   Transition(layer_depth_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, cmd);
-  Transition(layer_stencil_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, cmd);
   return layer_depth_.view;
 }
 
@@ -1094,53 +1161,230 @@ void RenderTargets::Prepare(const Frame& frame, VkCommandBuffer cmd, uint64_t su
 
 RenderTargets::TextureView RenderTargets::FindTexture(const GuestTexture& texture) const {
   const uint32_t format = TextureFormatOf(texture);
-  const auto& map =
-      format == kFormat24_8 || format == kFormat24_8Float ? depth_copies_ : textures_;
-  auto it = map.find(TextureKey(texture));
-  if (it == map.end() || !it->second.image) {
+  const bool depth = format == kFormat24_8 || format == kFormat24_8Float;
+  const uint32_t key = TextureKey(texture);
+  const Image* image = Get(depth ? depth_copies_ : textures_, key);
+  if (!image) {
     return {};
   }
-  it->second.read_frame = frame_number_;  // (copy census)
-  return {it->second.view, it->second.width, it->second.height};
+  image->read_frame = frame_number_;  // (copy census)
+  return {image->view, image->width, image->height, {depth ? CopyRead::kDepth : CopyRead::kColour, key}};
 }
 
-RenderTargets::ResolveTarget RenderTargets::TargetOf(const ResolveCommand& r) const {
-  ResolveTarget t;
-  const uint32_t key = TextureKey(r.dest);
-  const Image* image = nullptr;
-  const Image* stencil = nullptr;
-  if (r.depth) {
-    auto d = depth_copies_.find(key);
-    auto st = stencil_copies_.find(key);
-    if (d == depth_copies_.end() || st == stencil_copies_.end()) return t;
-    image = &d->second;
-    stencil = &st->second;
-  } else {
-    auto it = textures_.find(key);
-    if (it == textures_.end()) return t;
-    image = &it->second;
+RenderTargets::TextureView RenderTargets::FindStencilCopy(const GuestTexture& texture) const {
+  const uint32_t key = TextureKey(texture);
+  const Image* image = Get(stencil_copies_, key);
+  if (!image) {
+    return {};
   }
-  if (!image->image) return t;
-  t.view = image->view;
-  if (stencil && stencil->image) t.stencil_view = stencil->view;
-  uint64_t read = image->read_frame;
-  if (stencil) read = std::max(read, stencil->read_frame);
-  t.read_lately = read != 0 && read + kUnreadFrames >= frame_number_;
+  image->read_frame = frame_number_;  // (copy census)
+  return {image->view, image->width, image->height, {CopyRead::kStencil, key}};
+}
+
+VkImageView RenderTargets::ViewOf(const CopyRead& read) const {
+  const Image* image = Get(read.kind == CopyRead::kDepth     ? depth_copies_
+                           : read.kind == CopyRead::kStencil ? stencil_copies_
+                                                             : textures_,
+                           read.key);
+  return image ? image->view : VK_NULL_HANDLE;
+}
+
+// --- What the frame plan asks (frame_plan.h, PlanImages) -----------------------
+
+PlanImages::Size RenderTargets::SurfaceSize(uint32_t guest) const {
+  const Image* image = Get(surfaces_, guest);
+  return image ? Size{image->width, image->height, uint32_t(image->samples)} : Size{0, 0, 1};
+}
+
+PlanImages::CopyTarget RenderTargets::TargetOfCopy(const ResolveCommand& r) const {
+  CopyTarget t;
+  t.key = TextureKey(r.dest);
+  const Image* image = Get(r.depth ? depth_copies_ : textures_, t.key);
+  const Image* source = Get(surfaces_, r.source);
+  if (!image || !source || (r.depth && !Get(stencil_copies_, t.key)) || source->depth != r.depth) return t;
+  t.exists = true;
+  t.size = {image->width, image->height, 1};
   // Whole = the rectangle, scaled like Resolve scales it, starts at the
   // image's corner and reaches its far edges.
   t.whole = ScaledX(r.dest_x) <= 0 && ScaledY(r.dest_y) <= 0 &&
             ScaledX(r.x1) - ScaledX(r.x0) >= int32_t(image->width) &&
             ScaledY(r.y1) - ScaledY(r.y0) >= int32_t(image->height);
+  t.from_whole = t.whole && ScaledX(r.x0) == 0 && ScaledY(r.y0) == 0 && ScaledX(r.dest_x) == 0 &&
+                 ScaledY(r.dest_y) == 0 && source->width == image->width && source->height == image->height &&
+                 (r.depth || source->format == image->format);
   return t;
 }
 
-RenderTargets::TextureView RenderTargets::FindStencilCopy(const GuestTexture& texture) const {
-  auto it = stencil_copies_.find(TextureKey(texture));
-  if (it == stencil_copies_.end() || !it->second.image) {
-    return {};
+// --- Shared images (render_targets.h) -----------------------------------------
+
+void RenderTargets::Release(ImageRef& ref) {
+  if (ref && ref.use_count() == 1 && ref->image) {
+    ref->spare_since = frame_number_;
+    ref->clear_colour = ref->clear_depth = ref->clear_stencil = false;
+    spares_.push_back(std::move(ref));
   }
-  it->second.read_frame = frame_number_;  // (copy census)
-  return {it->second.view, it->second.width, it->second.height};
+  ref.reset();
+}
+
+RenderTargets::ImageRef RenderTargets::FreshImage(const Image& like) {
+  for (size_t i = spares_.size(); i-- > 0;) {
+    Image& spare = *spares_[i];
+    if (spare.width == like.width && spare.height == like.height && spare.format == like.format &&
+        spare.samples == like.samples && spare.depth == like.depth) {
+      ImageRef ref = std::move(spares_[i]);
+      spares_.erase(spares_.begin() + ptrdiff_t(i));
+      return ref;
+    }
+  }
+  ImageRef ref = std::make_shared<Image>();
+  if (!CreateImage(*ref, like.width, like.height, like.depth, like.format, like.samples)) return nullptr;
+  REXLOG_DEBUG("NativeRenderer: one more {}x{} image to share ({} spare)", like.width, like.height, spares_.size());
+  return ref;
+}
+
+RenderTargets::Image* RenderTargets::Writable(uint32_t guest, bool keep, VkCommandBuffer cmd) {
+  auto it = surfaces_.find(guest);
+  if (it == surfaces_.end() || !it->second || !it->second->image) return nullptr;
+  ImageRef& ref = it->second;
+  if (ref.use_count() == 1) return ref.get();
+  ImageRef fresh = FreshImage(*ref);
+  if (!fresh) return nullptr;
+  if (keep) {
+    // The copy the game asked for, now that both pictures really differ.
+    Transition(*ref, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, cmd);
+    Transition(*fresh, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, cmd);
+    VkImageCopy region{};
+    region.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+    region.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+    region.extent = {ref->width, ref->height, 1};
+    cmd_copy_image_(cmd, ref->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, fresh->image,
+                    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+    // (Its other names are textures: ready to be sampled, as always.)
+    Transition(*ref, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, cmd);
+  }
+  ref = std::move(fresh);
+  return ref.get();
+}
+
+bool RenderTargets::ShareToTexture(const ResolveCommand& r, VkCommandBuffer cmd) {
+  EndPass(cmd);
+  auto source = surfaces_.find(r.source);
+  auto dest = textures_.find(TextureKey(r.dest));
+  if (source == surfaces_.end() || dest == textures_.end() || !source->second || !source->second->image) return false;
+  if (dest->second == source->second) return true;  // already the same picture
+  Image& image = *source->second;
+  FlushClears(image, cmd);
+  const uint64_t read = dest->second ? dest->second->read_frame : 0;
+  Release(dest->second);
+  dest->second = source->second;
+  image.read_frame = std::max(image.read_frame, read);
+  // A texture is always ready to be sampled.
+  if (image.layout != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) {
+    Transition(image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, cmd);
+  }
+  return true;
+}
+
+bool RenderTargets::ShareToSurface(uint32_t surface, uint32_t key, VkCommandBuffer cmd) {
+  EndPass(cmd);
+  auto dest = surfaces_.find(surface);
+  auto source = textures_.find(key);
+  if (dest == surfaces_.end() || source == textures_.end() || !dest->second || !source->second ||
+      !dest->second->image || !source->second->image) {
+    return false;
+  }
+  if (dest->second == source->second) return true;
+  const Image &a = *dest->second, &b = *source->second;
+  if (a.width != b.width || a.height != b.height || a.format != b.format || a.samples != b.samples || a.depth) {
+    return false;
+  }
+  Release(dest->second);
+  dest->second = source->second;
+  return true;
+}
+
+// --- Clears that wait (render_targets.h) ----------------------------------------
+
+bool RenderTargets::SetPendingClear(const ClearCommand& c, VkCommandBuffer cmd) {
+  const Image* colour_now = Get(surfaces_, c.targets.colour);
+  Image* depth = c.targets.depth ? Get(surfaces_, c.targets.depth) : nullptr;
+  if (!colour_now || (c.targets.depth && !depth)) return false;
+  if (depth && (!depth->depth || depth->width != colour_now->width || depth->height != colour_now->height ||
+                depth->samples != colour_now->samples)) {
+    return false;
+  }
+  EndPass(cmd);
+  if (c.colour) {
+    Image* colour = Writable(c.targets.colour, false, cmd);
+    if (!colour) return false;
+    colour->clear_colour = true;
+    std::memcpy(colour->clear_colour_value.float32, c.colour_value, sizeof(c.colour_value));
+  }
+  if (depth && c.depth) {
+    depth->clear_depth = true;
+    depth->clear_depth_value.depth = std::clamp(c.depth_value, 0.0f, 1.0f);
+  }
+  if (depth && c.stencil) {
+    depth->clear_stencil = true;
+    depth->clear_depth_value.stencil = c.stencil_value;
+  }
+  return true;
+}
+
+void RenderTargets::FlushClears(Image& image, VkCommandBuffer cmd) {
+  if (!image.pending()) return;
+  Transition(image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, cmd);
+  if (image.depth) {
+    VkImageSubresourceRange range{0, 0, 1, 0, 1};
+    range.aspectMask = (image.clear_depth ? VK_IMAGE_ASPECT_DEPTH_BIT : 0) |
+                       (image.clear_stencil ? VK_IMAGE_ASPECT_STENCIL_BIT : 0);
+    cmd_clear_depth_stencil_image_(cmd, image.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                                   &image.clear_depth_value, 1, &range);
+  } else {
+    const VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    device_->functions().vkCmdClearColorImage(cmd, image.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                                              &image.clear_colour_value, 1, &range);
+  }
+  image.clear_colour = image.clear_depth = image.clear_stencil = false;
+}
+
+// --- The finished picture ---------------------------------------------------------
+
+bool RenderTargets::KeepPicture(const GuestTexture& resolved, uint32_t width, uint32_t height) {
+  auto it = textures_.find(TextureKey(resolved));
+  if (!resolved.present() || it == textures_.end() || !it->second || !it->second->image ||
+      it->second->width != width || it->second->height != height) {
+    return false;
+  }
+  if (picture_ == it->second) return true;
+  Release(picture_);
+  picture_ = it->second;
+  return true;
+}
+
+VkImageView RenderTargets::PictureView(VkCommandBuffer cmd) {
+  if (!picture_ || !picture_->image) return VK_NULL_HANDLE;
+  EndPass(cmd);
+  FlushClears(*picture_, cmd);
+  if (picture_->layout != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) {
+    Transition(*picture_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, cmd);
+  }
+  picture_->last_submission = recording_submission_;
+  return picture_->view;
+}
+
+bool RenderTargets::CopyPictureTo(VkBuffer buffer, VkCommandBuffer cmd) {
+  if (!picture_ || !picture_->image) return false;
+  EndPass(cmd);
+  FlushClears(*picture_, cmd);
+  Transition(*picture_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, cmd);
+  VkBufferImageCopy region{};
+  region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+  region.imageExtent = {picture_->width, picture_->height, 1};
+  device_->functions().vkCmdCopyImageToBuffer(cmd, picture_->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, buffer, 1,
+                                              &region);
+  Transition(*picture_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, cmd);
+  return true;
 }
 
 VkFramebuffer RenderTargets::GetFramebuffer(Image& first, Image& second, VkRenderPass pass) {
@@ -1153,7 +1397,7 @@ VkFramebuffer RenderTargets::GetFramebuffer(Image& first, Image& second, VkRende
   const VkImageView views[2] = {first.view, second.view};
   VkFramebufferCreateInfo info{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
   info.renderPass = pass;
-  info.attachmentCount = 2;
+  info.attachmentCount = second.image ? 2 : 1;  // (a pass on one image alone)
   info.pAttachments = views;
   info.width = first.width;
   info.height = first.height;
@@ -1167,27 +1411,29 @@ VkFramebuffer RenderTargets::GetFramebuffer(Image& first, Image& second, VkRende
   return framebuffer;
 }
 
-bool RenderTargets::BeginPass(const Targets& targets, VkCommandBuffer cmd, bool& has_depth) {
+bool RenderTargets::BeginPass(const Targets& targets, VkCommandBuffer cmd, bool& has_depth, bool overwrites) {
   if (pass_colour_ && targets == pass_targets_) {
     has_depth = !IsScratch(pass_depth_);
     return true;
   }
   EndPass(cmd);
-  auto colour_it = surfaces_.find(targets.colour);
-  if (!targets.colour || colour_it == surfaces_.end() || !colour_it->second.image) {
+  const Image* colour_now = targets.colour ? Get(surfaces_, targets.colour) : nullptr;
+  if (!colour_now) {
     return false;
   }
-  Image& colour = colour_it->second;
+  // The surface's own image: a fresh one if this one has other names
+  // (SHARED IMAGES), with the old picture in it unless it's replaced anyway.
+  Image* own = Writable(targets.colour, !overwrites && !colour_now->clear_colour, cmd);
+  if (!own) {
+    return false;
+  }
+  Image& colour = *own;
   // The game's depth surface, if it has one that covers the colour surface
   // with the same number of samples (Vulkan wants both attachments alike);
   // otherwise the scratch image (draws then don't test depth).
-  Image* depth = nullptr;
-  auto depth_it = surfaces_.find(targets.depth);
-  if (targets.depth && depth_it != surfaces_.end() && depth_it->second.image &&
-      depth_it->second.width >= colour.width && depth_it->second.height >= colour.height &&
-      depth_it->second.samples == colour.samples) {
-    depth = &depth_it->second;
-  } else {
+  Image* depth = Get(surfaces_, targets.depth);
+  if (!targets.depth || !depth || depth->width < colour.width || depth->height < colour.height ||
+      depth->samples != colour.samples) {
     if (targets.depth) {
       ReportOnce("a depth surface smaller than its colour surface, or with other MSAA");
     }
@@ -1197,18 +1443,34 @@ bool RenderTargets::BeginPass(const Targets& targets, VkCommandBuffer cmd, bool&
     return false;
   }
   has_depth = !IsScratch(depth);
+  // Clears that wait start the pass; a depth image larger than the pass
+  // would be cleared in part only: that one now.
+  if (depth->pending() && (depth->width != colour.width || depth->height != colour.height)) {
+    FlushClears(*depth, cmd);
+  }
   Transition(colour, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, cmd);
   Transition(*depth, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, cmd);
-  const VkRenderPass pass = render_pass(colour.samples);
-  const VkFramebuffer framebuffer = GetFramebuffer(colour, *depth, pass);
+  VkRenderPass pass = PassWith(colour.samples, overwrites ? kForget : colour.clear_colour ? kClear : kLoad,
+                               depth->clear_depth ? kClear : kLoad, depth->clear_stencil ? kClear : kLoad);
+  if (!pass) {
+    return false;
+  }
+  const VkFramebuffer framebuffer = GetFramebuffer(colour, *depth, render_pass(colour.samples));
   if (!framebuffer) {
     return false;
   }
+  VkClearValue clear_values[2]{};
+  clear_values[0].color = colour.clear_colour_value;
+  clear_values[1].depthStencil = depth->clear_depth_value;
   VkRenderPassBeginInfo begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
   begin.renderPass = pass;
   begin.framebuffer = framebuffer;
   begin.renderArea = {{0, 0}, {colour.width, colour.height}};
+  begin.clearValueCount = 2;
+  begin.pClearValues = clear_values;
   device_->functions().vkCmdBeginRenderPass(cmd, &begin, VK_SUBPASS_CONTENTS_INLINE);
+  colour.clear_colour = false;
+  depth->clear_depth = depth->clear_stencil = false;
   pass_colour_ = &colour;
   pass_depth_ = depth;
   pass_targets_ = targets;
@@ -1224,20 +1486,85 @@ void RenderTargets::EndPass(VkCommandBuffer cmd) {
   pass_colour_ = pass_depth_ = nullptr;
 }
 
-void RenderTargets::Resolve(const ResolveCommand& r, VkCommandBuffer cmd) {
+namespace {
+// `region` (0..1 of a `width` x `height` picture) as whole pixels, one more
+// on every side.
+VkRect2D PixelsOf(const Region& region, uint32_t width, uint32_t height) {
+  if (region.empty()) return {{0, 0}, {0, 0}};
+  const int32_t x0 = std::max(int32_t(std::floor(region.x0 * float(width))) - 1, 0);
+  const int32_t y0 = std::max(int32_t(std::floor(region.y0 * float(height))) - 1, 0);
+  const int32_t x1 = std::min(int32_t(std::ceil(region.x1 * float(width))) + 1, int32_t(width));
+  const int32_t y1 = std::min(int32_t(std::ceil(region.y1 * float(height))) + 1, int32_t(height));
+  return {{x0, y0}, {uint32_t(std::max(x1 - x0, 0)), uint32_t(std::max(y1 - y0, 0))}};
+}
+}  // namespace
+
+void RenderTargets::PoisonCopy(const ResolveCommand& r, VkCommandBuffer cmd) {
+  if (!poison_) return;
   EndPass(cmd);
+  const uint32_t key = TextureKey(r.dest);
+  auto fill = [&](std::unordered_map<uint32_t, ImageRef>& map, VkClearColorValue value) {
+    auto it = map.find(key);
+    if (it == map.end() || !it->second || !it->second->image) return;
+    if (it->second.use_count() > 1) {  // (its other names keep their picture)
+      ImageRef fresh = FreshImage(*it->second);
+      if (!fresh) return;
+      fresh->read_frame = it->second->read_frame;
+      Release(it->second);
+      it->second = std::move(fresh);
+    }
+    Image& image = *it->second;
+    Transition(image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, cmd);
+    const VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    device_->functions().vkCmdClearColorImage(cmd, image.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &value, 1, &range);
+    Transition(image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, cmd);
+  };
   if (r.depth) {
-    ResolveDepth(r, cmd);
+    fill(depth_copies_, {{0.5f, 0.5f, 0.5f, 0.5f}});
+    fill(stencil_copies_, {{1.0f, 1.0f, 1.0f, 1.0f}});
+  } else {
+    fill(textures_, {{1.0f, 0.0f, 1.0f, 1.0f}});
+  }
+}
+
+void RenderTargets::Resolve(const ResolveCommand& r, VkCommandBuffer cmd, const Region& region_wanted,
+                            const Region& stencil_region) {
+  EndPass(cmd);
+  if (!region_wanted.all() || (r.depth && !stencil_region.all())) PoisonCopy(r, cmd);
+  if (r.depth) {
+    ResolveDepth(r, cmd, region_wanted, stencil_region);
     return;
   }
-  auto src_it = surfaces_.find(r.source);
+  Image* source = Get(surfaces_, r.source);
   auto dst_it = textures_.find(TextureKey(r.dest));
-  if (src_it == surfaces_.end() || dst_it == textures_.end() || !src_it->second.image ||
-      !dst_it->second.image) {
+  if (!source || dst_it == textures_.end() || !dst_it->second || !dst_it->second->image) {
     return;
   }
-  Image& src = src_it->second;
-  Image& dst = dst_it->second;
+  // Writing into a texture whose image has other names: a fresh image (with
+  // the old picture if this copy doesn't cover it).
+  if (dst_it->second.use_count() > 1) {
+    const CopyTarget t = TargetOfCopy(r);
+    ImageRef fresh = FreshImage(*dst_it->second);
+    if (!fresh) return;
+    if (!t.whole) {
+      Image& old = *dst_it->second;
+      Transition(old, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, cmd);
+      Transition(*fresh, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, cmd);
+      VkImageCopy whole{};
+      whole.srcSubresource = whole.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+      whole.extent = {old.width, old.height, 1};
+      cmd_copy_image_(cmd, old.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, fresh->image,
+                      VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &whole);
+      Transition(old, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, cmd);
+    }
+    fresh->read_frame = dst_it->second->read_frame;
+    Release(dst_it->second);
+    dst_it->second = std::move(fresh);
+    source = Get(surfaces_, r.source);  // (the same object: the map didn't change)
+  }
+  Image& src = *source;
+  Image& dst = *dst_it->second;
+  FlushClears(src, cmd);
   ++census_.colour;
   if (!r.frontbuffer && dst.read_frame + kUnreadFrames < frame_number_) ++census_.colour_unread;
   // Clamp the rectangle to both images.
@@ -1247,10 +1574,20 @@ void RenderTargets::Resolve(const ResolveCommand& r, VkCommandBuffer cmd) {
   const int32_t y0 = std::clamp(ScaledY(r.y0), 0, int32_t(src.height));
   const int32_t x1 = std::clamp(ScaledX(r.x1), x0, int32_t(src.width));
   const int32_t y1 = std::clamp(ScaledY(r.y1), y0, int32_t(src.height));
-  const int32_t dx = std::clamp(ScaledX(r.dest_x), 0, int32_t(dst.width));
-  const int32_t dy = std::clamp(ScaledY(r.dest_y), 0, int32_t(dst.height));
-  const int32_t w = std::min(x1 - x0, int32_t(dst.width) - dx);
-  const int32_t h = std::min(y1 - y0, int32_t(dst.height) - dy);
+  int32_t dx = std::clamp(ScaledX(r.dest_x), 0, int32_t(dst.width));
+  int32_t dy = std::clamp(ScaledY(r.dest_y), 0, int32_t(dst.height));
+  int32_t w = std::min(x1 - x0, int32_t(dst.width) - dx);
+  int32_t h = std::min(y1 - y0, int32_t(dst.height) - dy);
+  int32_t sx = x0, sy = y0;
+  // Only the part somebody looks at (the plan gives one only to copies whose
+  // rectangle is the whole picture).
+  if (!region_wanted.all()) {
+    const VkRect2D part = PixelsOf(region_wanted, dst.width, dst.height);
+    sx += part.offset.x, sy += part.offset.y;
+    dx += part.offset.x, dy += part.offset.y;
+    w = std::min(int32_t(part.extent.width), int32_t(dst.width) - dx);
+    h = std::min(int32_t(part.extent.height), int32_t(dst.height) - dy);
+  }
   if (w <= 0 || h <= 0) {
     return;
   }
@@ -1266,7 +1603,7 @@ void RenderTargets::Resolve(const ResolveCommand& r, VkCommandBuffer cmd) {
     }
     VkImageResolve region{};
     region.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-    region.srcOffset = {x0, y0, 0};
+    region.srcOffset = {sx, sy, 0};
     region.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
     region.dstOffset = {dx, dy, 0};
     region.extent = {uint32_t(w), uint32_t(h), 1};
@@ -1275,7 +1612,7 @@ void RenderTargets::Resolve(const ResolveCommand& r, VkCommandBuffer cmd) {
   } else {
     VkImageCopy region{};
     region.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-    region.srcOffset = {x0, y0, 0};
+    region.srcOffset = {sx, sy, 0};
     region.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
     region.dstOffset = {dx, dy, 0};
     region.extent = {uint32_t(w), uint32_t(h), 1};
@@ -1321,11 +1658,12 @@ RenderTargets::Image* RenderTargets::EnsureView(int i, const Image& like, VkComm
 
 void RenderTargets::SaveView(uint32_t surface, int view, VkCommandBuffer cmd) {
   EndPass(cmd);
-  auto it = surfaces_.find(surface);
-  if (view < 0 || view > 2 || it == surfaces_.end() || !it->second.image || it->second.depth) {
+  Image* source = Get(surfaces_, surface);
+  if (view < 0 || view > 2 || !source || source->depth) {
     return;
   }
-  Image& src = it->second;
+  Image& src = *source;
+  FlushClears(src, cmd);
   Image* dst = EnsureView(view, src, cmd);
   if (!dst) {
     return;
@@ -1343,12 +1681,12 @@ void RenderTargets::SaveView(uint32_t surface, int view, VkCommandBuffer cmd) {
 void RenderTargets::ComposeViews(uint32_t surface, int count, const split_screen::Layout& layout,
                                  VkCommandBuffer cmd) {
   EndPass(cmd);
-  auto it = surfaces_.find(surface);
-  if (count < 2 || count > 4 || it == surfaces_.end() || !it->second.image ||
-      it->second.depth) {
+  Image* canvas = count >= 2 && count <= 4 ? Writable(surface, true, cmd) : nullptr;
+  if (!canvas || canvas->depth) {
     return;
   }
-  Image& out = it->second;
+  Image& out = *canvas;
+  FlushClears(out, cmd);
   const int last = count - 1;
   // Every saved view must be there, the same shape as the surface (a view
   // that drew elsewhere: show the last view alone rather than garbage).
@@ -1444,11 +1782,12 @@ bool RenderTargets::CopyToImage(const GuestTexture& resolved, VkImage dest,
                                 VkImageLayout dest_layout, uint32_t width, uint32_t height,
                                 VkCommandBuffer cmd) {
   EndPass(cmd);
-  auto it = textures_.find(TextureKey(resolved));
-  if (!resolved.present() || it == textures_.end() || !it->second.image) {
+  Image* source = Get(textures_, TextureKey(resolved));
+  if (!resolved.present() || !source) {
     return false;
   }
-  Image& src = it->second;
+  Image& src = *source;
+  FlushClears(src, cmd);
   Transition(src, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, cmd);
   // `dest` isn't one of ours: its barriers by hand.
   Image dst;
@@ -1462,6 +1801,7 @@ bool RenderTargets::CopyToImage(const GuestTexture& resolved, VkImage dest,
   cmd_copy_image_(cmd, src.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, dest,
                                       VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
   Transition(dst, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, cmd);
+  Transition(src, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, cmd);  // (a texture stays ready to be sampled)
   return true;
 }
 
@@ -1470,26 +1810,26 @@ bool RenderTargets::CopyToImage(const GuestTexture& resolved, VkImage dest,
 // Each aspect: image -> staging buffer -> colour image, with barriers so the
 // staging buffer's uses never overlap (earlier frames' included: a barrier
 // covers everything submitted before it).
-void RenderTargets::ResolveDepth(const ResolveCommand& r, VkCommandBuffer cmd) {
+void RenderTargets::ResolveDepth(const ResolveCommand& r, VkCommandBuffer cmd, const Region& region_wanted,
+                                 const Region& stencil_region) {
   const uint32_t key = TextureKey(r.dest);
-  auto src_it = surfaces_.find(r.source);
-  auto depth_it = depth_copies_.find(key);
-  auto stencil_it = stencil_copies_.find(key);
-  if (src_it == surfaces_.end() || depth_it == depth_copies_.end() ||
-      stencil_it == stencil_copies_.end() || !src_it->second.image || !src_it->second.depth ||
-      !depth_it->second.image || !stencil_it->second.image) {
+  Image* source = Get(surfaces_, r.source);
+  Image* depth_copy = Get(depth_copies_, key);
+  Image* stencil_copy = Get(stencil_copies_, key);
+  if (!source || !source->depth || !depth_copy || !stencil_copy) {
     return;
   }
-  Image& src = src_it->second;
+  Image& src = *source;
+  FlushClears(src, cmd);
   ++census_.depth;
-  if (depth_it->second.read_frame + kUnreadFrames < frame_number_) ++census_.depth_unread;
-  if (stencil_it->second.read_frame + kUnreadFrames < frame_number_) ++census_.stencil_unread;
+  if (depth_copy->read_frame + kUnreadFrames < frame_number_) ++census_.depth_unread;
+  if (stencil_copy->read_frame + kUnreadFrames < frame_number_) ++census_.stencil_unread;
   // Clamp the rectangle to both images (the copies share one size).
-  const Image& dst_size = stencil_it->second;
+  const Image& dst_size = *stencil_copy;
   // (The game's rectangle in its pixels, at the render scale: each edge
   // scaled alone so neighbouring strips still meet.)
-  const int32_t x0 = std::clamp(ScaledX(r.x0), 0, int32_t(src.width));
-  const int32_t y0 = std::clamp(ScaledY(r.y0), 0, int32_t(src.height));
+  int32_t x0 = std::clamp(ScaledX(r.x0), 0, int32_t(src.width));
+  int32_t y0 = std::clamp(ScaledY(r.y0), 0, int32_t(src.height));
   const int32_t x1 = std::clamp(ScaledX(r.x1), x0, int32_t(src.width));
   const int32_t y1 = std::clamp(ScaledY(r.y1), y0, int32_t(src.height));
   const int32_t dx = std::clamp(ScaledX(r.dest_x), 0, int32_t(dst_size.width));
@@ -1501,9 +1841,27 @@ void RenderTargets::ResolveDepth(const ResolveCommand& r, VkCommandBuffer cmd) {
   }
   // By shader when we can (multisampled: the only way; 1x: much lighter than
   // the copy engine route below, which stays as the fallback).
-  if (src.samples != VK_SAMPLE_COUNT_1_BIT || (src.copy_set && copy_pipeline_single_)) {
-    ResolveRect rect{x0, y0, dx, dy, w, h};
-    ResolveDepthMultisampled(r, rect, src, depth_it->second, stencil_it->second, cmd);
+  if (src.samples != VK_SAMPLE_COUNT_1_BIT || (src.copy_set && copy_pipelines_single_[2])) {
+    // Each half only where somebody looks at it: one pass for both when
+    // their parts are the same, else one each.
+    auto part_of = [&](const Region& region) {
+      ResolveRect rect{x0, y0, dx, dy, w, h};
+      if (!region.all()) {
+        const VkRect2D part = PixelsOf(region, dst_size.width, dst_size.height);
+        rect = {x0 + part.offset.x, y0 + part.offset.y, dx + part.offset.x, dy + part.offset.y,
+                std::min(int32_t(part.extent.width), w - part.offset.x),
+                std::min(int32_t(part.extent.height), h - part.offset.y)};
+      }
+      return rect;
+    };
+    const ResolveRect a = part_of(region_wanted), b = part_of(stencil_region);
+    const bool want_a = !region_wanted.empty() && a.w > 0 && a.h > 0, want_b = !stencil_region.empty() && b.w > 0 && b.h > 0;
+    if (want_a && want_b && std::memcmp(&a, &b, sizeof(a)) == 0) {
+      ResolveDepthMultisampled(r, a, src, *depth_copy, *stencil_copy, 3, cmd);
+    } else {
+      if (want_a) ResolveDepthMultisampled(r, a, src, *depth_copy, *stencil_copy, 1, cmd);
+      if (want_b) ResolveDepthMultisampled(r, b, src, *depth_copy, *stencil_copy, 2, cmd);
+    }
     return;
   }
   if (!EnsureStaging(VkDeviceSize(w) * h * 4)) {
@@ -1543,11 +1901,11 @@ void RenderTargets::ResolveDepth(const ResolveCommand& r, VkCommandBuffer cmd) {
   // The depth aspect copies out as 32-bit floats only from a float depth
   // format (D24's would be packed integers).
   if (depth_format_ == VK_FORMAT_D32_SFLOAT_S8_UINT) {
-    copy_aspect(VK_IMAGE_ASPECT_DEPTH_BIT, depth_it->second);
+    copy_aspect(VK_IMAGE_ASPECT_DEPTH_BIT, *depth_copy);
   } else {
     ReportOnce("depth copies with a 24-bit depth buffer");
   }
-  copy_aspect(VK_IMAGE_ASPECT_STENCIL_BIT, stencil_it->second);
+  copy_aspect(VK_IMAGE_ASPECT_STENCIL_BIT, *stencil_copy);
   staging_.last_submission = recording_submission_;
 }
 
@@ -1558,28 +1916,34 @@ void RenderTargets::ResolveDepth(const ResolveCommand& r, VkCommandBuffer cmd) {
 // copies as two colour attachments.
 void RenderTargets::ResolveDepthMultisampled(const ResolveCommand& r, const ResolveRect& rect,
                                              Image& src, Image& depth_copy,
-                                             Image& stencil_copy, VkCommandBuffer cmd) {
+                                             Image& stencil_copy, int parts, VkCommandBuffer cmd) {
   if (!src.copy_set) {
     return;
   }
   const VulkanDevice::Functions& dfn = device_->functions();
-  Transition(src, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, cmd);
-  Transition(depth_copy, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, cmd);
-  Transition(stencil_copy, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, cmd);
-  const VkFramebuffer framebuffer = GetFramebuffer(depth_copy, stencil_copy, copy_pass_);
+  if (src.layout != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) {
+    Transition(src, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, cmd);
+  }
+  if (parts & 1) Transition(depth_copy, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, cmd);
+  if (parts & 2) Transition(stencil_copy, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, cmd);
+  const VkRenderPass pass = copy_passes_[parts - 1];
+  Image none;
+  const VkFramebuffer framebuffer = parts == 1   ? GetFramebuffer(depth_copy, none, pass)
+                                    : parts == 2 ? GetFramebuffer(stencil_copy, none, pass)
+                                                 : GetFramebuffer(depth_copy, stencil_copy, pass);
   if (!framebuffer) {
     return;
   }
   // Only the rectangle is drawn (and, loaded, the rest keeps its contents).
   const VkRect2D area{{rect.dx, rect.dy}, {uint32_t(rect.w), uint32_t(rect.h)}};
   VkRenderPassBeginInfo begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
-  begin.renderPass = copy_pass_;
+  begin.renderPass = pass;
   begin.framebuffer = framebuffer;
   begin.renderArea = area;
   dfn.vkCmdBeginRenderPass(cmd, &begin, VK_SUBPASS_CONTENTS_INLINE);
   const bool single = src.samples == VK_SAMPLE_COUNT_1_BIT;
   dfn.vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                        single ? copy_pipeline_single_ : copy_pipeline_);
+                        single ? copy_pipelines_single_[parts - 1] : copy_pipelines_[parts - 1]);
   const VkViewport viewport{0.0f, 0.0f, float(depth_copy.width), float(depth_copy.height),
                             0.0f, 1.0f};
   dfn.vkCmdSetViewport(cmd, 0, 1, &viewport);
@@ -1598,8 +1962,8 @@ void RenderTargets::ResolveDepthMultisampled(const ResolveCommand& r, const Reso
                          &params);
   dfn.vkCmdDraw(cmd, 3, 1, 0, 0);
   dfn.vkCmdEndRenderPass(cmd);
-  Transition(depth_copy, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, cmd);
-  Transition(stencil_copy, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, cmd);
+  if (parts & 1) Transition(depth_copy, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, cmd);
+  if (parts & 2) Transition(stencil_copy, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, cmd);
 }
 
 }  // namespace native

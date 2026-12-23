@@ -118,6 +118,7 @@
 #include <rex/ui/vulkan/submission_tracker.h>
 #include <rex/ui/vulkan/upload_buffer_pool.h>
 
+#include "gpu_frame_listing.h"
 #include "gpu_profiler.h"
 #include "buffer_cache.h"
 #include "frame.h"
@@ -279,7 +280,7 @@ class NativeRenderer {
     uint8_t alpha_to_coverage;  // see MakePipelineKey
     uint8_t soft_glow;  // specialized particle fragment shader (findings/14 s.6)
     uint8_t layer;      // drawn into the low-res particle layer (particle_resolution)
-    uint8_t unused[2];  // keeps the size a multiple of 8 for the hash
+    uint16_t known;     // the simple material's flags compiled in (simple.frag kKnownFlags; 0 = not)
     bool operator==(const PipelineKey& o) const { return std::memcmp(this, &o, sizeof(*this)) == 0; }
   };
   static_assert(sizeof(PipelineKey) == 32);
@@ -294,7 +295,12 @@ class NativeRenderer {
                                      VkSampleCountFlagBits samples);
   // The pipeline for a draw (cached by PipelineKey).
   VkPipeline GetPipeline(const native::DrawCommand& draw, bool has_depth,
-                         VkSampleCountFlagBits samples, bool soft_glow, bool layer = false);
+                         VkSampleCountFlagBits samples, bool soft_glow, bool layer = false,
+                         bool plain = false);
+  // `plain`: the shaders as written, nothing compiled in or left out (what
+  // debug_frame_plan_check compares against).
+  uint32_t pipelines_made_ = 0;     // since the last cost line, and the time they took
+  double pipelines_ms_ = 0, pipelines_worst_ms_ = 0;
   // Low-res particles: the pass that puts the layer on a scene surface of
   // `samples` (particle_layer.frag), made on first use.
   VkPipeline GetLayerCompositePipeline(VkSampleCountFlagBits samples);
@@ -357,6 +363,13 @@ class NativeRenderer {
   bool job_deferred_ = false;    // a frame went to the thread: finish it next time
   double job_main_ms_ = 0;       // the game thread's half of that frame
   double job_thread_ms_ = 0;     // the record thread's half (under record_mutex_)
+  // FRESH INPUT (setting native_fresh_input, findings/73): waits, at the end of a frame, until the GPU
+  // has caught up with the frame before it.
+  void WaitForTheGpu();
+  struct FrameSlot;
+  void NoteAnswer(const FrameSlot& slot, double waited_ms);
+  std::chrono::steady_clock::time_point next_started_{};  // the frame the game works on now: its start
+  uint64_t completed_at_prepare_ = 0;  // the last submission done when this frame was prepared
   // Native gaps (scan.h) RecordPasses met: reported on the game thread.
   std::vector<std::string> pass_gaps_;
   // Our frame image: the finished picture (copied from the surface the game
@@ -423,17 +436,22 @@ class NativeRenderer {
   static constexpr uint32_t kDrawTextures = 9;  // = kTexturesPerDraw (.cpp)
   struct PreparedDraw {
     VkPipeline pipeline = VK_NULL_HANDLE;  // null = skip this draw
+    VkPipeline plain_pipeline = VK_NULL_HANDLE;  // debug_frame_plan_check's reference
     VkDescriptorSet set = VK_NULL_HANDLE;
     float texture_width = 1, texture_height = 1;
     // Meshes: their buffers (from the buffer cache). Immediate draws use the
     // frame's shared vertex buffer.
     bool has_depth = true;  // the game has a depth surface bound
+    uint32_t samples = 1;   // its colour surface's sample count (`gpu frame`)
     VkBuffer vertex_buffer = VK_NULL_HANDLE;
     VkBuffer index_buffer = VK_NULL_HANDLE;
     // What its descriptor set holds: allocated and written by RecordPasses
     // (the record thread: vkUpdateDescriptorSets per draw was most of the
     // driver's time on the game thread).
     VkDescriptorImageInfo images[kDrawTextures];
+    // The slots that read one of the frame's own copies: looked up again when
+    // the draw is recorded (its image may be another one by then).
+    std::array<native::CopyRead, kDrawTextures> reads{};
     VkDescriptorBufferInfo block_info{};
   };
   std::vector<PreparedDraw> prepared_;
@@ -457,7 +475,11 @@ class NativeRenderer {
   VkSampler point_sampler_ = VK_NULL_HANDLE;  // for the gamma ramp
   VkDescriptorSetLayout present_set_layout_ = VK_NULL_HANDLE;
   VkDescriptorPool present_descriptor_pool_ = VK_NULL_HANDLE;
-  VkDescriptorSet present_set_ = VK_NULL_HANDLE;
+  // One per frame slot: which image holds the finished picture changes from
+  // frame to frame (RenderTargets::KeepPicture); `present_views_` = what each
+  // set points at now.
+  std::array<VkDescriptorSet, kFramesInFlight> present_sets_{};
+  std::array<VkImageView, kFramesInFlight> present_views_{};
   VkPipelineLayout present_layout_ = VK_NULL_HANDLE;
   VkPipeline present_pipeline_ = VK_NULL_HANDLE;
   struct PresentFramebuffer {
@@ -475,20 +497,47 @@ class NativeRenderer {
     VkCommandBuffer cmd = VK_NULL_HANDLE;
     VkDescriptorPool descriptor_pool = VK_NULL_HANDLE;
     uint64_t submission = 0;  // tracker index of its last submission (0 = never)
+    // When the game started on this frame (it reads the controller then).
+    std::chrono::steady_clock::time_point started{};
   };
   std::array<FrameSlot, kFramesInFlight> slots_;
   // GPU time per kind of draw, per slot's command buffer (gpu_profiler.h).
-  // Resolve merge counts (native_resolve_merge, RecordPasses), logged with
-  // the cost line: strips joined into one copy, copies skipped, copies made.
-  struct ResolveStats {
-    uint64_t merged = 0, skipped = 0, dead = 0, done = 0;
-  } resolve_stats_;
+  // THE FRAME PLAN (frame_plan.h, setting native_frame_plan): what of the
+  // game's command list has to be done at all, and where on the screen.
+  native::FramePlan plan_;
+  std::vector<native::FramePlan::Draw> plan_draws_;  // (Build's input, reused)
+  // debug_frame_plan_check: every frame drawn a second time, exactly as the
+  // game asks (plan level 0, its own surfaces), and the two finished pictures
+  // compared pixel by pixel on the game thread once the GPU is done.
+  std::unique_ptr<native::RenderTargets> check_targets_;
+  bool recording_check_ = false;  // RecordPasses is drawing the second one
+  struct PlanCheck {
+    VkBuffer buffer[2] = {};
+    VkDeviceMemory memory[2] = {};
+    const uint8_t* mapping[2] = {};
+    uint32_t width = 0, height = 0;
+    bool filled = false;
+    uint32_t commands = 0;
+    uint64_t frame = 0;
+  };
+  static constexpr int kCheckWarmUp = 10;  // frames before the first comparison
+  int check_warm_up_ = 0;
+  void RecordPlanCheck(VkCommandBuffer cmd);
+  std::array<PlanCheck, kFramesInFlight> plan_checks_;
+  uint64_t checked_frames_ = 0, checked_wrong_ = 0, checked_rounding_ = 0;
+  uint32_t checked_worst_ = 0;  // the largest difference in one colour (0-255)
+  bool EnsurePlanCheck(PlanCheck& check, uint32_t width, uint32_t height);
+  void DestroyPlanCheck(PlanCheck& check);
+  void ComparePlanCheck(PlanCheck& check);
   // Low-res particles (particle_resolution): sprite draws sent into the
   // layer, and layers put on the scene.
   struct LayerStats {
     uint64_t draws = 0, composites = 0, small_runs = 0;
   } layer_stats_;
   native::GpuProfiler gpu_profiler_;
+  // Console `gpu frame` (gpu_frame_listing.h): one line per command.
+  native::GpuFrameListing gpu_listing_;
+  std::vector<std::string> DescribeCommands() const;
   size_t slot_index_ = 0;
   // Ends the slot's command buffer, flushes the uploads, submits.
   bool SubmitCommands(FrameSlot& slot, uint64_t submission);
@@ -509,6 +558,11 @@ class NativeRenderer {
   struct Cost {
     double total_ms = 0, gpu_wait_ms = 0, textures_ms = 0, buffers_ms = 0, worst_ms = 0;
     double thread_ms = 0;  // the record thread's half (not on the game thread)
+    double early_wait_ms = 0;  // WaitForTheGpu
+    // From a frame's start to its picture done on the GPU, for the frames
+    // whose end we were waiting for (else nobody notes the moment).
+    double answer_ms = 0;
+    uint32_t answers = 0;
     // Per-draw texture / mesh-buffer lookups, in time-stamp-counter ticks
     // (TickTimer in the .cpp: no clock call per lookup); LogCost adds them.
     uint64_t texture_ticks = 0, buffer_ticks = 0;

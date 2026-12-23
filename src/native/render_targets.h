@@ -59,6 +59,23 @@
 // A new scale takes effect at the next frame's Prepare: images of the old
 // size are re-created (cleared) like any surface that changed size.
 //
+// SHARED IMAGES (2026-12-23, frame_plan.h, docs/findings/73): a copy of a
+// whole single-sample surface into a texture is only a second name for the
+// same image: `surfaces_` and `textures_` hold references (ImageRef), and
+// the texture's now points at the surface's image. The picture must not
+// change under a name that still wants the old one, so whoever WRITES into
+// an image with other names takes a fresh one first (Writable): empty when
+// every pixel is about to be replaced (the usual case: a frame starts with a
+// clear), else with the old contents copied in (the copy the game asked for,
+// made later; never more work than before). Images nobody names any more
+// wait in `spares_` to be used again. The finished picture is one more name
+// (KeepPicture): the present pass samples the image the game drew it in.
+//
+// CLEARS WAIT (SetPendingClear): a clear of a whole surface is only noted on
+// its image; the next render pass on it starts with it (load operation
+// "clear", which a GPU does without touching the pixels), or a later clear
+// replaces it. Whatever reads the image first makes it real (FlushClears).
+//
 // LIMITS (for now): colour surfaces are all RGBA8 (the hub's are A8R8G8B8);
 // only render target 0 is drawn: the game only ever sets target 1 to
 // nothing (its motion blur is switched off on the Xbox, docs/findings/21),
@@ -70,6 +87,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <unordered_map>
 #include <vector>
 
@@ -78,6 +96,7 @@
 #include <rex/ui/vulkan/mem_alloc.h>
 
 #include "frame.h"
+#include "frame_plan.h"
 #include "../players/split_screen.h"
 
 namespace native {
@@ -98,13 +117,13 @@ inline int32_t ScaleSize(int32_t v, float scale) {
   return int32_t(float(v) * scale + 0.5f);
 }
 
-class RenderTargets {
+class RenderTargets : public PlanImages {
  public:
   // `colour_format` / `depth_format`: what surfaces are made of (the render
   // pass and every draw pipeline use these).
   RenderTargets(const rex::ui::vulkan::VulkanDevice* device, VkFormat colour_format,
                 VkFormat depth_format);
-  ~RenderTargets();  // the GPU must be done with everything (caller awaits)
+  ~RenderTargets() override;  // the GPU must be done with everything (caller awaits)
 
   RenderTargets(const RenderTargets&) = delete;
   RenderTargets& operator=(const RenderTargets&) = delete;
@@ -148,23 +167,61 @@ class RenderTargets {
   struct TextureView {
     VkImageView view = VK_NULL_HANDLE;
     uint32_t width = 0, height = 0;
+    CopyRead copy;  // which copy it is (frame_plan.h): the image may be another
+                    // one by the time the draw is recorded (ViewOf)
   };
   // (For a k_24_8 / k_24_8_FLOAT texture: the depth copy of a depth resolve.)
   TextureView FindTexture(const GuestTexture& texture) const;
   // The stencil copy of a depth resolve into `texture` (R8: stencil / 255).
   TextureView FindStencilCopy(const GuestTexture& texture) const;
+  // The view of the copy `read` right now (RecordPasses, per draw).
+  VkImageView ViewOf(const CopyRead& read) const;
 
   // --- Recording the frame's commands, in order ---
   // Opens a render pass on `targets` (nothing if it's already open). False
   // if the colour surface has no image (the draw or clear is then skipped).
   // `has_depth` tells whether the game has a depth surface bound; without
   // one, a scratch depth image fills the slot and draws must not test depth.
-  bool BeginPass(const Targets& targets, VkCommandBuffer cmd, bool& has_depth);
+  // `overwrites`: the pass starts with a draw that replaces every pixel of
+  // the colour surface (its old contents need not be loaded).
+  bool BeginPass(const Targets& targets, VkCommandBuffer cmd, bool& has_depth, bool overwrites = false);
   void EndPass(VkCommandBuffer cmd);
   VkExtent2D pass_extent() const { return pass_extent_; }
   // Copies the resolve's rectangle into its destination's image (averaging
   // the samples of a multisampled colour surface).
-  void Resolve(const ResolveCommand& resolve, VkCommandBuffer cmd);
+  // Only `region` of it (0..1 of the picture; depth resolves: the depth half
+  // of the copy; `stencil_region` = the stencil half; empty = not at all).
+  void Resolve(const ResolveCommand& resolve, VkCommandBuffer cmd, const Region& region = Region::All(),
+               const Region& stencil_region = Region::All());
+  // debug_frame_plan_check: before a copy that was cut or left out, its
+  // texture is filled with garbage (magenta; depth 0.5; stencil "in shadow"):
+  // without it the parts left out still hold the last frame, which looks
+  // almost right while the camera stands still.
+  void PoisonCopies(bool on) { poison_ = on; }
+  void PoisonCopy(const ResolveCommand& resolve, VkCommandBuffer cmd);
+  // SHARED IMAGES: the texture `resolve` copies into becomes another name of
+  // its source surface's image / the surface becomes another name of the
+  // texture `key`'s image (CopyRead::key). False = can't (copy instead).
+  bool ShareToTexture(const ResolveCommand& resolve, VkCommandBuffer cmd);
+  bool ShareToSurface(uint32_t surface, uint32_t key, VkCommandBuffer cmd);
+  // CLEARS WAIT: notes a clear of the whole of `clear`'s surfaces.
+  bool SetPendingClear(const ClearCommand& clear, VkCommandBuffer cmd);
+
+  // PlanImages (frame_plan.h).
+  Size SurfaceSize(uint32_t guest) const override;
+  CopyTarget TargetOfCopy(const ResolveCommand& r) const override;
+  float PixelsPerGameX() const override { return scale_x_; }
+  float PixelsPerGameY() const override { return scale_; }
+
+  // THE FINISHED PICTURE: keeps the image standing for `resolved` (the
+  // frontbuffer) if it's `width` x `height`; the frames after may go on
+  // drawing, this one stays as it is. False = no such image (use
+  // CopyToImage). PictureView: it, ready to be sampled (null = none kept).
+  bool KeepPicture(const GuestTexture& resolved, uint32_t width, uint32_t height);
+  void DropPicture() { Release(picture_); }
+  VkImageView PictureView(VkCommandBuffer cmd);
+  // debug_frame_plan_check: copies the kept picture into `buffer`.
+  bool CopyPictureTo(VkBuffer buffer, VkCommandBuffer cmd);
   // End of the frame: copies the image standing for `resolved` (a texture
   // the frame resolved into: the frontbuffer) into `dest` (the picture we
   // show), which is then left in SHADER_READ_ONLY_OPTIMAL. False if there's
@@ -193,17 +250,6 @@ class RenderTargets {
   // are looked up before the frame's commands are recorded). Counts since
   // the last TakeCensus.
   static constexpr uint64_t kUnreadFrames = 300;
-  // What a resolve writes (the resolve plan in NativeRenderer::RecordPasses):
-  // the image a draw would sample (colour: the texture's image; depth: the
-  // depth copy, plus the stencil copy), whether it covers that image
-  // whole, and whether any draw sampled it in the last kUnreadFrames frames.
-  // Marks nothing as read.
-  struct ResolveTarget {
-    VkImageView view = VK_NULL_HANDLE, stencil_view = VK_NULL_HANDLE;
-    bool whole = false;
-    bool read_lately = false;
-  };
-  ResolveTarget TargetOf(const ResolveCommand& r) const;
 
   // LOW-RES PARTICLES (particle_resolution): open a pass on the particle
   // layer (`width` x `height`, cleared to "nothing added, all shows"), and
@@ -244,7 +290,29 @@ class RenderTargets {
     // The frame number (frame_number_) a draw last sampled this image
     // (FindTexture / FindStencilCopy): the copy census (CopyCensus).
     mutable uint64_t read_frame = 0;
+    // CLEARS WAIT: a clear of the whole image not done yet, per aspect.
+    bool clear_colour = false, clear_depth = false, clear_stencil = false;
+    VkClearColorValue clear_colour_value{};
+    VkClearDepthStencilValue clear_depth_value{};
+    uint64_t spare_since = 0;  // frame number it became a spare
+    bool pending() const { return clear_colour || clear_depth || clear_stencil; }
   };
+  // SHARED IMAGES (above): the maps hold references.
+  using ImageRef = std::shared_ptr<Image>;
+  static Image* Get(const std::unordered_map<uint32_t, ImageRef>& map, uint32_t key) {
+    auto it = map.find(key);
+    return it != map.end() && it->second && it->second->image ? it->second.get() : nullptr;
+  }
+  // Lets go of a reference; an image nobody else names becomes a spare.
+  void Release(ImageRef& ref);
+  // An image like `like` nobody names: a spare, or a new one (contents
+  // undefined). Null if it can't be made.
+  ImageRef FreshImage(const Image& like);
+  // The image of surface `guest`, for writing: its own alone. `keep` = with
+  // its contents. Null if there's none.
+  Image* Writable(uint32_t guest, bool keep, VkCommandBuffer cmd);
+  // Makes noted clears real (before anything but a render pass uses it).
+  void FlushClears(Image& image, VkCommandBuffer cmd);
   // render_passes_ / scratch_depth_ index of a sample count: 1 -> 0, 2 -> 1,
   // 4 -> 2 (the game's own MSAA numbering, xenos::MsaaSamples), 8 -> 3 (only
   // the anti-aliasing setting asks for it).
@@ -285,10 +353,11 @@ class RenderTargets {
   bool EnsureDepthCopies(const GuestTexture& texture, VkCommandBuffer cmd);
   // An image kept in `map` under `key`, `width` x `height` of `format`,
   // (re)created and cleared as needed, left readable by shaders.
-  Image* EnsureColourImage(std::unordered_map<uint32_t, Image>& map, uint32_t key,
+  Image* EnsureColourImage(std::unordered_map<uint32_t, ImageRef>& map, uint32_t key,
                            uint32_t width, uint32_t height, VkFormat format,
                            VkCommandBuffer cmd);
-  void ResolveDepth(const ResolveCommand& resolve, VkCommandBuffer cmd);
+  void ResolveDepth(const ResolveCommand& resolve, VkCommandBuffer cmd, const Region& region,
+                    const Region& stencil_region);
   // A resolve's rectangle, clamped to both images: source corner, where it
   // lands, size.
   struct ResolveRect {
@@ -296,8 +365,9 @@ class RenderTargets {
   };
   // ResolveDepth by shader (shaders/depth_copy*): one sample of a
   // multisampled depth surface, or a 1x one's pixels.
+  // `parts`: bit 0 = write the depth copy, bit 1 = the stencil copy.
   void ResolveDepthMultisampled(const ResolveCommand& resolve, const ResolveRect& rect,
-                                Image& src, Image& depth_copy, Image& stencil_copy,
+                                Image& src, Image& depth_copy, Image& stencil_copy, int parts,
                                 VkCommandBuffer cmd);
   // The staging buffer depth resolves go through, at least `size` bytes.
   bool EnsureStaging(VkDeviceSize size);
@@ -311,6 +381,13 @@ class RenderTargets {
   // A framebuffer of `pass` on the two images (a surface pair, or the
   // depth copy's two outputs), cached until either image is retired.
   VkFramebuffer GetFramebuffer(Image& first, Image& second, VkRenderPass pass);
+  // The render pass for `samples` samples that starts by loading, clearing
+  // or forgetting (kLoad, kClear, kForget) each aspect; made on first use.
+  // They are all compatible with render_pass(samples): any pipeline fits.
+  enum LoadOp : uint32_t { kLoad = 0, kClear = 1, kForget = 2 };
+  VkRenderPass PassWith(VkSampleCountFlagBits samples, LoadOp colour, LoadOp depth, LoadOp stencil);
+  bool CreateSurfacePass(VkSampleCountFlagBits samples, LoadOp colour, LoadOp depth, LoadOp stencil,
+                         VkRenderPass& pass);
 
   // A size or position in the game's pixels -> in our images' pixels.
   int32_t ScaledX(int32_t v) const { return ScaleSize(v, scale_x_); }
@@ -322,6 +399,7 @@ class RenderTargets {
   float scale_x_ = 1.0f;  // ... x widescreen (widths, x)
   VmaAllocator allocator_ = VK_NULL_HANDLE;
   VkRenderPass render_passes_[4] = {};  // by SampleIndex
+  VkRenderPass passes_with_[4][27] = {};  // ... and the load operations (PassWith)
   PFN_vkCmdCopyImage cmd_copy_image_ = nullptr;
   PFN_vkCmdClearDepthStencilImage cmd_clear_depth_stencil_image_ = nullptr;
   PFN_vkCmdResolveImage cmd_resolve_image_ = nullptr;
@@ -332,11 +410,13 @@ class RenderTargets {
   // The multisampled depth copy (shaders/depth_copy.*): a pass writing the
   // depth (R32F) and stencil (R8) copies, its pipeline, and what binds the
   // source: a point sampler, one descriptor set per multisampled depth image.
-  VkRenderPass copy_pass_ = VK_NULL_HANDLE;
+  // By the parts it writes: [0] the depth copy alone, [1] the stencil copy
+  // alone, [2] both (frame_plan.h: a copy's halves have different readers).
+  VkRenderPass copy_passes_[3] = {};
   VkDescriptorSetLayout copy_set_layout_ = VK_NULL_HANDLE;
   VkPipelineLayout copy_layout_ = VK_NULL_HANDLE;
-  VkPipeline copy_pipeline_ = VK_NULL_HANDLE;         // multisampled sources
-  VkPipeline copy_pipeline_single_ = VK_NULL_HANDLE;  // 1x sources (shaders/depth_copy_single.frag)
+  VkPipeline copy_pipelines_[3] = {};         // multisampled sources, by parts
+  VkPipeline copy_pipelines_single_[3] = {};  // 1x sources (shaders/depth_copy_single.frag)
   VkSampler copy_sampler_ = VK_NULL_HANDLE;
   VkDescriptorPool copy_pool_ = VK_NULL_HANDLE;
   // SPLIT SCREEN, three players, blurred sides (shaders/split_sides.frag,
@@ -356,10 +436,13 @@ class RenderTargets {
   VkDescriptorSet sides_set_ = VK_NULL_HANDLE;
   VkImageView sides_set_view_ = VK_NULL_HANDLE;  // the view image sides_set_ binds
 
-  std::unordered_map<uint32_t, Image> surfaces_;  // key: guest D3D surface object
-  std::unordered_map<uint32_t, Image> textures_;  // key: physical address of the texture
-  std::unordered_map<uint32_t, Image> depth_copies_;    // R32_SFLOAT, same keys
-  std::unordered_map<uint32_t, Image> stencil_copies_;  // R8_UNORM, same keys
+  std::unordered_map<uint32_t, ImageRef> surfaces_;  // key: guest D3D surface object
+  std::unordered_map<uint32_t, ImageRef> textures_;  // key: physical address of the texture
+  std::unordered_map<uint32_t, ImageRef> depth_copies_;    // R32_SFLOAT, same keys (never shared)
+  std::unordered_map<uint32_t, ImageRef> stencil_copies_;  // R8_UNORM, same keys (never shared)
+  std::vector<ImageRef> spares_;  // images without a name, to use again
+  ImageRef picture_;              // the finished picture (KeepPicture)
+  bool poison_ = false;           // PoisonCopies
   // Staging buffer for depth resolves (depth/stencil image -> buffer ->
   // colour image), and replaced ones waiting for the GPU.
   struct Buffer {
@@ -375,7 +458,7 @@ class RenderTargets {
   // composing goes in the slot after the saved ones.
   Image views_[4];
   Image layer_;  // the low-res particle layer (BeginLayerPass)
-  Image layer_depth_, layer_stencil_;  // its depth (LayerDepth; the stencil half is unused)
+  Image layer_depth_;  // its depth (LayerDepth)
   // Makes views_[i] match `like` (size, format, samples), new if not.
   Image* EnsureView(int i, const Image& like, VkCommandBuffer cmd);
   std::vector<Framebuffer> framebuffers_;

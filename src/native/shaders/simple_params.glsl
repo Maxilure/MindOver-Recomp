@@ -52,9 +52,9 @@ const uint kFlagCalmFx = 1024u;
 
 // The GPU's alpha test (the game's materials set it in their state cache):
 // true = keep the pixel. Compare function and reference from `params`.
-bool AlphaTest(float alpha) {
+bool AlphaTestWith(uint function, float alpha) {
   float ref = params.alpha_ref_fog_colour.x;
-  switch (params.flags.y) {
+  switch (function) {
     case 0u: return false;
     case 1u: return alpha < ref;
     case 2u: return alpha == ref;
@@ -65,3 +65,4 @@ bool AlphaTest(float alpha) {
     default: return true;
   }
 }
+bool AlphaTest(float alpha) { return AlphaTestWith(params.flags.y, alpha); }

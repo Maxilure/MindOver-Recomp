@@ -51,9 +51,16 @@ layout(location = 0) out vec4 out_colour;
 // on (native_renderer.cpp). The "alpha > reference" test then becomes a soft
 // edge one pixel wide whose alpha the GPU turns into MSAA coverage.
 layout(constant_id = 0) const bool kAlphaToCoverage = false;
+// The draw's flags (bits 0-10) and alpha test function (11-13), known when the
+// pipeline is made (bit 15 set; native_renderer.cpp GetPipeline): the driver
+// then compiles only what this draw needs. What that saves above all is the
+// `discard`: a shader that might throw a pixel away can't let the GPU finish
+// the depth test early, even for the solid ground that never does.
+layout(constant_id = 2) const uint kKnownFlags = 0u;
 
 void main() {
-  uint flags = params.flags.x;
+  uint flags = kKnownFlags != 0u ? (kKnownFlags & 0x7FFu) : params.flags.x;
+  uint alpha_func = kKnownFlags != 0u ? ((kKnownFlags >> 11) & 7u) : params.flags.y;
   vec4 colour = in_colour;
   if ((flags & kFlagTextured) != 0u) {
     colour *= (flags & kFlagPalettized) != 0u
@@ -94,10 +101,10 @@ void main() {
     colour.rgb *= fade;
   }
   if ((flags & kFlagAlphaTest) != 0u) {
-    if (kAlphaToCoverage && params.flags.y == 4u) {
+    if (kAlphaToCoverage && alpha_func == 4u) {
       float ref = params.alpha_ref_fog_colour.x;
       colour.a = clamp((colour.a - ref) / max(fwidth(colour.a), 1e-4) + 0.5, 0.0, 1.0);
-    } else if (!AlphaTest(colour.a)) {
+    } else if (!AlphaTestWith(alpha_func, colour.a)) {
       discard;
     }
   }

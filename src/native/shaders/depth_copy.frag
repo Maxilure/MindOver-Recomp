@@ -23,6 +23,10 @@ layout(push_constant) uniform DepthCopyParams {
   ivec4 offset_sample;  // xy source minus destination pixel, z the Vulkan sample, w shrink
 } params;
 
+// Which halves this copy writes: bit 0 the depth, bit 1 the stencil (a copy
+// whose stencil nobody reads doesn't read it either; frame_plan.h).
+layout(constant_id = 0) const uint kParts = 3u;
+
 layout(location = 0) out float out_depth;
 layout(location = 1) out float out_stencil;
 
@@ -31,6 +35,6 @@ void main() {
   // LayerDepth): destination pixel n reads source pixel n x w + xy. 0 = 1.
   ivec2 source = ivec2(gl_FragCoord.xy) * max(params.offset_sample.w, 1) + params.offset_sample.xy;
   int sample_index = params.offset_sample.z;
-  out_depth = texelFetch(u_depth, source, sample_index).r;
-  out_stencil = float(texelFetch(u_stencil, source, sample_index).r) / 255.0;
+  if ((kParts & 1u) != 0u) out_depth = texelFetch(u_depth, source, sample_index).r;
+  if ((kParts & 2u) != 0u) out_stencil = float(texelFetch(u_stencil, source, sample_index).r) / 255.0;
 }

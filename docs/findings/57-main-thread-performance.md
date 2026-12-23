@@ -607,8 +607,9 @@ Killing eight Znus at once changed none of these numbers.
 **Resolves.** The game draws for the Xbox's 3-strip tiling. Every copy it
 asks for is three strips 448 pixels wide (x 0, 416 and 832, overlapping by
 32), 28 a frame at the waterfall. The same depth surface is copied into the
-same texture several times a frame. `native_resolve_merge` (on) plans the
-frame's copies before recording:
+same texture several times a frame. `native_resolve_merge` (now
+`native_frame_plan` 1; level 2 goes much further, [finding 73](73-frame-plan-for-small-gpus.md))
+plans the frame's copies before recording:
 
 1. back-to-back strips of the same copy (same source, destination, kind,
    rows and offset, nothing drawn between them) become one copy;
