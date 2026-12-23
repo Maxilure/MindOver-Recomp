@@ -16,17 +16,18 @@ How to start (Linux)
 1. Have your disc image ready: an .iso dumped from your own Xbox 360 disc
    of Crash: Mind over Mutant. Putting it in this folder saves a click.
    USA VERSION ONLY: the European (PAL) release is not supported.
-   Keep this folder on a drive with ~25 GB free.
+   Keep this folder on a drive with ~15 GB free.
 
-2. Double-click "Mind over Recomp" in this folder.
+2. Double-click "Mind over Recomp" in this folder (or the .AppImage again).
    (If nothing happens: right-click it, Properties, allow it to run as a
    program. Or start it from a terminal.)
 
-3. The launcher opens on "Setup". It lists any build tools your system
-   is missing, with the package names: install those with your system's
-   package manager, then press "Check again".
-   Then press "Set up everything" and let it work. The first time takes a
-   while (it downloads ~550 MB and builds the game on your computer).
+3. The launcher opens on "Setup". Press "Set up everything", pick your
+   .iso and let it work. The first time takes a while (often 20-60
+   minutes): it builds the game on your computer. Everything it needs for
+   that is included, there is nothing to install.
+   Needs a system from 2022 or newer (for example SteamOS 3, Ubuntu 22.04,
+   Debian 12, Fedora 36) with a graphics driver that has Vulkan.
 
 4. Press Play. The launcher also puts itself in your applications menu.
 

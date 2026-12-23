@@ -151,6 +151,10 @@ std::string Capture(const std::vector<std::string>& argv, bool* ok,
                     const std::filesystem::path& work_folder = {}, int timeout_ms = 10000,
                     const Environment* environment = nullptr);
 
+// LINUX: the file a library name leads to on this PC ("libstdc++.so.6" ->
+// /usr/lib/libstdc++.so.6.0.35); empty if there is none (and on Windows).
+std::filesystem::path LoadedLibraryPath(const char* name);
+
 // This process's environment (for building a modified one).
 Environment CurrentEnvironment();
 

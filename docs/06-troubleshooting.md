@@ -382,13 +382,30 @@ program, or start it from a terminal in that folder:
 ./"Mind over Recomp"
 ```
 
-### "GLIBC_2.39 not found"
+### The AppImage doesn't open
 
-Your distribution is older than the launcher supports. It needs glibc 2.39
-or newer: Ubuntu 24.04, Fedora 40, Linux Mint 22, current Arch, or newer.
-The game also needs clang 20 or newer, which older systems don't ship.
+* It has to be allowed to run: right-click it → **Properties** → allow it to
+  run as a program (or `chmod +x` it).
+* It asks for the folder only the first time. To use another one later, move the
+  folder there and tell it once (also if the folder window doesn't open):
+
+  ```bash
+  ./MindOverRecomp-<version>-linux-x86_64.AppImage --folder=/run/media/deck/<card>/Crash
+  ```
+
+* A message about FUSE: start it once with `--appimage-extract-and-run`.
+  After that, "Mind over Recomp" in the folder you picked opens without the AppImage.
+
+### "GLIBC_2.35 not found"
+
+Your distribution is older than the launcher supports. It needs glibc 2.35
+or newer (2022): SteamOS 3, Ubuntu 22.04, Debian 12, Fedora 36, Linux
+Mint 21, current Arch, or newer.
 
 ### Setup says clang is too old
+
+(Only when building from a clone of the repository: the downloads bring their
+own compiler.)
 
 Some distributions name newer versions `clang-20`, `clang-21` and keep an
 older one as plain `clang`. The launcher checks `clang --version`.

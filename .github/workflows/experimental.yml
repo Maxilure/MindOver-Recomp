@@ -25,6 +25,7 @@
 #   plan           the version, and which systems this change concerns
 #                  (tools/experimental_build.py: docs only = nobody)
 #   windows-parts  the installer + the build kit (shared with release.yml)
+#   linux-parts    the launcher + the build kit
 #   compile-check  our source against stand-in headers, with that kit
 #   pack           the downloads, the feed, the notes
 #   publish        the new release, then the feed (last: a launcher never
@@ -99,6 +100,41 @@ jobs:
     with:
       version: ${{ needs.plan.outputs.version }}
 
+  linux-parts:
+    needs: plan
+    if: needs.plan.outputs.linux == 'true'
+    uses: ./.github/workflows/linux-parts.yml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+
+  compile-check-linux:
+    needs: [plan, linux-parts]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-kit
+      # (The SDK's source is only there for the stand-in headers' template: see
+      # the Windows check below.)
+      - name: The kit and the stand-in headers
+        run: |
+          mkdir kit && tar -C kit -xf kit.tar.zst
+          git submodule update --init --depth 1 thirdparty/rexglue-sdk
+          kit/buildtools/python/bin/python3 tools/compile_check.py stand-in
+          rm -rf thirdparty/rexglue-sdk
+      # Only the kit's tools, by full path, like a player's launcher does it
+      # (launcher/setup.cpp GameJob).
+      - name: Compile our source files
+        run: |
+          t=$PWD/kit/buildtools
+          "$t/cmake/bin/cmake" --preset linux-amd64-relwithdebinfo \
+            "-Drexglue_DIR=$PWD/kit/rexglue-install/lib/cmake/rexglue" -DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF \
+            "-DCMAKE_CXX_COMPILER=$t/llvm/bin/clang++" "-DCMAKE_MAKE_PROGRAM=$t/ninja/ninja" \
+            "-DGLSLC_EXECUTABLE=$t/glslc/glslc" "-DCRASHMOM_COMPILE_CHECK=$PWD/stand-in" \
+            "-DCMAKE_CXX_FLAGS_RELWITHDEBINFO=-O0 -DNDEBUG"
+          "$t/cmake/bin/cmake" --build --preset linux-amd64-relwithdebinfo --target crash_mom_compile_check -- -k 0
+
   compile-check:
     needs: [plan, windows-parts]
     runs-on: windows-2025
@@ -140,7 +176,7 @@ jobs:
           cmake --build --preset win-amd64-relwithdebinfo --target crash_mom_compile_check -- -k 0 || exit /b 1
 
   pack:
-    needs: [plan, windows-parts, compile-check]
+    needs: [plan, windows-parts, linux-parts, compile-check, compile-check-linux]
     # A change for Linux only skips the Windows jobs; a FAILED one stops here.
     if: ${{ !cancelled() && !failure() && needs.plan.outputs.any == 'true' }}
     runs-on: ubuntu-24.04
@@ -175,23 +211,24 @@ jobs:
           tools/make_release.sh --version "$VERSION" --game-build "$GAME_BUILD" --system windows \
             --notes "$RUNNER_TEMP/files/history.md" \
             --launcher "$RUNNER_TEMP/windows-launcher/mind_over_recomp.exe" --kit "$RUNNER_TEMP/windows-kit"
-      - name: Build tools and SDL3's window-system headers (the Linux launcher)
+      - name: Fetch the Linux parts
+        if: needs.plan.outputs.linux == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: linux-*
+          path: ${{ runner.temp }}
+      # The .tar.gz: what installed copies update from. The AppImage: the same
+      # in one double-click file, for new players (tools/release/AppRun).
+      - name: The Linux downloads
         if: needs.plan.outputs.linux == 'true'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            clang ninja-build cmake pkg-config \
-            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev \
-            libxfixes-dev libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols \
-            libegl-dev libgl-dev libdecor-0-dev libdbus-1-dev libudev-dev libdrm-dev libgbm-dev
-      - name: The Linux download
-        if: needs.plan.outputs.linux == 'true'
-        env:
-          CC: clang
-          CXX: clang++
-        run: >-
-          tools/make_release.sh --version "$VERSION" --game-build "$GAME_BUILD"
-          --notes "$RUNNER_TEMP/files/history.md"
+          sudo apt-get update -q && sudo apt-get install -y -q squashfs-tools
+          mkdir "$RUNNER_TEMP/linux" && tar -C "$RUNNER_TEMP/linux" -xf "$RUNNER_TEMP/linux-kit/kit.tar.zst"
+          chmod +x "$RUNNER_TEMP/linux-launcher/launcher"
+          tools/make_release.sh --version "$VERSION" --game-build "$GAME_BUILD" \
+            --notes "$RUNNER_TEMP/files/history.md" \
+            --launcher "$RUNNER_TEMP/linux-launcher/launcher" --kit "$RUNNER_TEMP/linux"
+          tools/make_appimage.sh "out/release/$VERSION/MindOverRecomp-$VERSION-linux-x86_64.tar.gz"
       - name: The feed
         run: |
           python3 tools/experimental_build.py feed --feed "$RUNNER_TEMP/old.toml" --game-build "$GAME_BUILD" \
@@ -233,7 +270,7 @@ jobs:
             echo "The newest changes, right away. Pick your system's newest build and download it there:"
             echo
             echo "- **Windows:** $(link windows)"
-            echo "- **Linux:** $(link linux)"
+            echo "- **Linux:** $(link linux) (the .AppImage; the .tar.gz holds the same files)"
             echo
             echo "An installed experimental build updates itself. The two files below are for the launcher."
           } > channel.md

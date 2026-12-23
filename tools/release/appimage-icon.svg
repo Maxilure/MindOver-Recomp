@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- The AppImage's icon: drawn for the port (no game art), the launcher's dark + orange. -->
+  <rect x="8" y="8" width="240" height="240" rx="48" fill="#19191d"/>
+  <path d="M56 184 V80 L104 136 L128 108 L152 136 L200 80 V184" fill="none" stroke="#f58e23" stroke-width="26" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

@@ -74,6 +74,7 @@ target_link_libraries(launcher_imgui PUBLIC SDL3::SDL3-static)
 # --- the launcher ------------------------------------------------------------
 add_executable(crash_mom_launcher WIN32   # WIN32: a window, no console (Windows)
     main.cpp          # the window and the Play page
+    folder_page.cpp   # "Where should the game go?": the AppImage's first window
     ui_look.cpp       # colours, fonts, style (shared with the installer)
     platform_posix.cpp  # Linux: processes, places, facts (platform.h)
     platform_win.cpp    # Windows: the same
@@ -142,6 +143,8 @@ if(MOR_VERSION_OVERRIDE)
     set(MOR_VERSION "${MOR_VERSION_OVERRIDE}")
 endif()
 target_compile_definitions(mind_over_recomp PRIVATE MOR_VERSION="${MOR_VERSION}")
+# (The Linux launcher: whether it's experimental, for its menu entry.)
+target_compile_definitions(crash_mom_launcher PRIVATE MOR_VERSION="${MOR_VERSION}")
 target_link_libraries(mind_over_recomp PRIVATE launcher_imgui)
 if(WIN32)
     # ole32 / shell32 / uuid: shortcuts (COM's IShellLink), known folders;

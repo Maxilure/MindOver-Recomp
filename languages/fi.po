@@ -796,7 +796,7 @@ msgstr "Vaihda"
 msgid "Move Here"
 msgstr "Siirrä tähän"
 
-#: src/options/options_menu.cpp:1462 src/options/options_menu.cpp:2152 launcher/installer.cpp:1728 launcher/setup.cpp:2156
+#: src/options/options_menu.cpp:1462 src/options/options_menu.cpp:2152 launcher/folder_page.cpp:246 launcher/installer.cpp:1728 launcher/setup.cpp:2289
 #, fuzzy
 msgid "Cancel"
 msgstr "Peruuta"
@@ -2769,7 +2769,7 @@ msgstr "Liike"
 msgid "Subtitles"
 msgstr "Tekstitykset"
 
-#: src/options/options_settings.cpp:1979 launcher/main.cpp:953
+#: src/options/options_settings.cpp:1979 launcher/main.cpp:954
 #, fuzzy
 msgid "None"
 msgstr "Ei mitään"
@@ -2929,30 +2929,94 @@ msgstr "Vasemman sauvan painallus"
 msgid "Right Stick Click"
 msgstr "Oikean sauvan painallus"
 
-#: launcher/desktop_entry.cpp:140 launcher/report.cpp:518 launcher/settings.cpp:284
+#: launcher/desktop_entry.cpp:151 launcher/report.cpp:518 launcher/settings.cpp:284
 #, fuzzy
 msgid "Couldn't write {0}"
 msgstr "Ei voitu kirjoittaa: {0}"
 
-#: launcher/desktop_entry.cpp:146
+#: launcher/desktop_entry.cpp:157
 #, fuzzy
 msgid "Couldn't write {0}: {1}"
 msgstr "Ei voitu kirjoittaa {0}: {1}"
 
-#: launcher/desktop_entry.cpp:294
+#: launcher/desktop_entry.cpp:305
 #, fuzzy
 msgid "Couldn't write the Start menu shortcut."
 msgstr "Käynnistä-valikon pikakuvaketta ei voitu kirjoittaa."
 
-#: launcher/desktop_entry.cpp:317
+#: launcher/desktop_entry.cpp:328
 #, fuzzy
 msgid "Couldn't remove the Start menu shortcut: {0}"
 msgstr "Käynnistä-valikon pikakuvaketta ei voitu poistaa: {0}"
 
-#: launcher/desktop_entry.cpp:348
+#: launcher/desktop_entry.cpp:359
 #, fuzzy
 msgid "Couldn't remove {0}: {1}"
 msgstr "Ei voitu poistaa {0}: {1}"
+
+#: launcher/folder_page.cpp:65
+msgid "Pick a folder, or type its full path (it starts with /)."
+msgstr ""
+
+#: launcher/folder_page.cpp:86
+msgid "{0} is a file, not a folder."
+msgstr ""
+
+#: launcher/folder_page.cpp:90
+msgid "You can't write in {0}. Pick another folder."
+msgstr ""
+
+#: launcher/folder_page.cpp:97
+msgid "Programs aren't allowed to run on this drive. Pick a folder on another one."
+msgstr ""
+
+#: launcher/folder_page.cpp:106
+msgid "This drive's format (exFAT, FAT) can't hold the game. Pick a folder on a drive formatted for Linux, such as ext4 or btrfs."
+msgstr ""
+
+#: launcher/folder_page.cpp:113
+msgid "Not enough free space: about 15 GB are needed, {0} GB are free."
+msgstr ""
+
+#: launcher/folder_page.cpp:188
+msgid "Where should the game go?"
+msgstr ""
+
+#: launcher/folder_page.cpp:190
+msgid "The game is built on your PC. Everything goes into this one folder: the disc's files, your saves and later updates. It needs about 15 GB."
+msgstr ""
+
+#: launcher/folder_page.cpp:195
+msgid "Last time the game was in {0}, but it isn't there now. If that is on a drive or memory card, connect it and open this again."
+msgstr ""
+
+#: launcher/folder_page.cpp:200 launcher/folder_page.cpp:204 launcher/installer.cpp:771 launcher/installer.cpp:783 launcher/installer.cpp:878 launcher/installer.cpp:890
+msgid "Browse..."
+msgstr ""
+
+#: launcher/folder_page.cpp:216
+msgid "The desktop's folder window didn't open: type the path here instead."
+msgstr ""
+
+#: launcher/folder_page.cpp:220
+msgid "The game is already in {0}."
+msgstr ""
+
+#: launcher/folder_page.cpp:220
+msgid "The game goes into {0}"
+msgstr ""
+
+#: launcher/folder_page.cpp:230
+msgid "{0} GB free there."
+msgstr ""
+
+#: launcher/folder_page.cpp:234
+msgid "Open it"
+msgstr ""
+
+#: launcher/folder_page.cpp:234
+msgid "Use this folder"
+msgstr ""
 
 #: launcher/game_process.cpp:99
 #, fuzzy
@@ -3023,7 +3087,7 @@ msgstr ""
 msgid "Some files couldn't be removed (is the game still running?), e.g. {0}"
 msgstr ""
 
-#: launcher/installer.cpp:154 launcher/main.cpp:114
+#: launcher/installer.cpp:154 launcher/main.cpp:115
 #, fuzzy
 msgid "%ld h %02ld min"
 msgstr "%ld h %02ld min"
@@ -3032,7 +3096,7 @@ msgstr "%ld h %02ld min"
 msgid "%ld min %02ld s"
 msgstr ""
 
-#: launcher/installer.cpp:158 launcher/main.cpp:118
+#: launcher/installer.cpp:158 launcher/main.cpp:119
 #, fuzzy
 msgid "%ld s"
 msgstr "%ld s"
@@ -3065,7 +3129,7 @@ msgstr ""
 msgid "Show details"
 msgstr ""
 
-#: launcher/installer.cpp:399 launcher/main.cpp:395 launcher/setup.cpp:2170
+#: launcher/installer.cpp:399 launcher/main.cpp:396 launcher/setup.cpp:2303
 #, fuzzy
 msgid "Log: %s"
 msgstr "Loki: %s"
@@ -3154,10 +3218,6 @@ msgstr ""
 msgid "Your saves, settings and logs stay. The current version is kept in the game folder's \"previous\" folder: if the update fails it's put back by itself."
 msgstr ""
 
-#: launcher/installer.cpp:771 launcher/installer.cpp:783 launcher/installer.cpp:878 launcher/installer.cpp:890
-msgid "Browse..."
-msgstr ""
-
 #: launcher/installer.cpp:795
 msgid "The installed game's folder"
 msgstr ""
@@ -3186,7 +3246,7 @@ msgstr ""
 msgid "The game is running: close it, then press Next."
 msgstr ""
 
-#: launcher/installer.cpp:847 launcher/installer.cpp:946 launcher/setup.cpp:1531
+#: launcher/installer.cpp:847 launcher/installer.cpp:946 launcher/setup.cpp:1632
 #, fuzzy
 msgid "Pick your disc image (.iso) first."
 msgstr "Valitse ensin levykuvasi (.iso)."
@@ -3291,11 +3351,11 @@ msgstr ""
 msgid "What's missing can't be installed from here (see the list)."
 msgstr ""
 
-#: launcher/installer.cpp:1029 launcher/setup.cpp:2354
+#: launcher/installer.cpp:1029 launcher/setup.cpp:2487
 msgid "Installing the build tools"
 msgstr ""
 
-#: launcher/installer.cpp:1035 launcher/setup.cpp:2432
+#: launcher/installer.cpp:1035 launcher/setup.cpp:2565
 #, fuzzy
 msgid "Check again"
 msgstr "Tarkista uudelleen"
@@ -3380,7 +3440,7 @@ msgstr ""
 msgid "\"Use fewer resources\" is on: the build gives way to other programs, so it takes longer."
 msgstr ""
 
-#: launcher/installer.cpp:1328 launcher/setup.cpp:2424
+#: launcher/installer.cpp:1328 launcher/setup.cpp:2557
 #, fuzzy
 msgid "Checking what's there..."
 msgstr "Tarkistetaan, mitä on..."
@@ -3429,7 +3489,7 @@ msgstr ""
 msgid "Updates and uninstalling: \"Mind over Recomp\" in the Start menu (it looks for new versions), or Windows' Installed apps."
 msgstr ""
 
-#: launcher/installer.cpp:1400 launcher/installer.cpp:1507 launcher/main.cpp:438 launcher/main.cpp:565 launcher/main.cpp:1109
+#: launcher/installer.cpp:1400 launcher/installer.cpp:1507 launcher/main.cpp:439 launcher/main.cpp:566 launcher/main.cpp:1110
 #, fuzzy
 msgid "Play"
 msgstr "Pelaa"
@@ -3462,7 +3522,7 @@ msgstr ""
 msgid "Build it now"
 msgstr ""
 
-#: launcher/installer.cpp:1481 launcher/setup.cpp:2518
+#: launcher/installer.cpp:1481 launcher/setup.cpp:2651
 #, fuzzy
 msgid "Pick the disc image..."
 msgstr "Valitse levykuva..."
@@ -3535,7 +3595,7 @@ msgstr ""
 msgid "This is the newest version."
 msgstr ""
 
-#: launcher/installer.cpp:1630 launcher/installer.cpp:1635 launcher/main.cpp:640
+#: launcher/installer.cpp:1630 launcher/installer.cpp:1635 launcher/main.cpp:641
 #, fuzzy
 msgid "Version %s is out."
 msgstr "Versio %s on julkaistu."
@@ -3624,581 +3684,581 @@ msgstr ""
 msgid "Your saves, settings and logs are still in {0}. Installing into the same place again picks them up."
 msgstr ""
 
-#: launcher/installer.cpp:1746 launcher/main.cpp:1043
+#: launcher/installer.cpp:1746 launcher/main.cpp:1044
 #, fuzzy
 msgid "Close"
 msgstr "Sulje"
 
 #. Short month names (3 letters if the language has short forms), in the save list's dates.
-#: launcher/main.cpp:106
+#: launcher/main.cpp:107
 #, fuzzy
 msgid "Jan"
 msgstr "tammi"
 
 #. Short month names (3 letters if the language has short forms), in the save list's dates.
-#: launcher/main.cpp:106
+#: launcher/main.cpp:107
 #, fuzzy
 msgid "Feb"
 msgstr "helmi"
 
 #. Short month names (3 letters if the language has short forms), in the save list's dates.
-#: launcher/main.cpp:106
+#: launcher/main.cpp:107
 #, fuzzy
 msgid "Mar"
 msgstr "maalis"
 
 #. Short month names (3 letters if the language has short forms), in the save list's dates.
-#: launcher/main.cpp:106
+#: launcher/main.cpp:107
 #, fuzzy
 msgid "Apr"
 msgstr "huhti"
 
 #. Short month names (3 letters if the language has short forms), in the save list's dates.
-#: launcher/main.cpp:106
+#: launcher/main.cpp:107
 #, fuzzy
 msgid "May"
 msgstr "touko"
 
 #. Short month names (3 letters if the language has short forms), in the save list's dates.
-#: launcher/main.cpp:106
+#: launcher/main.cpp:107
 #, fuzzy
 msgid "Jun"
 msgstr "kesä"
 
-#: launcher/main.cpp:107
+#: launcher/main.cpp:108
 #, fuzzy
 msgid "Jul"
 msgstr "heinä"
 
-#: launcher/main.cpp:107
+#: launcher/main.cpp:108
 #, fuzzy
 msgid "Aug"
 msgstr "elo"
 
-#: launcher/main.cpp:107
+#: launcher/main.cpp:108
 #, fuzzy
 msgid "Sep"
 msgstr "syys"
 
-#: launcher/main.cpp:107
+#: launcher/main.cpp:108
 #, fuzzy
 msgid "Oct"
 msgstr "loka"
 
-#: launcher/main.cpp:107
+#: launcher/main.cpp:108
 #, fuzzy
 msgid "Nov"
 msgstr "marras"
 
-#: launcher/main.cpp:107
+#: launcher/main.cpp:108
 #, fuzzy
 msgid "Dec"
 msgstr "joulu"
 
-#: launcher/main.cpp:116
+#: launcher/main.cpp:117
 #, fuzzy
 msgid "%ld min"
 msgstr "%ld min"
 
 #. A save's date: %s = short month, %d = day, then the time. Reorder freely only by keeping %s before %d.
-#: launcher/main.cpp:130
+#: launcher/main.cpp:131
 #, fuzzy
 msgid "%s %d, %02d:%02d"
 msgstr "%s %d, %02d:%02d"
 
-#: launcher/main.cpp:151
+#: launcher/main.cpp:152
 #, fuzzy
 msgid "today %02d:%02d"
 msgstr "tänään %02d:%02d"
 
-#: launcher/main.cpp:153
+#: launcher/main.cpp:154
 #, fuzzy
 msgid "yesterday %02d:%02d"
 msgstr "eilen %02d:%02d"
 
-#: launcher/main.cpp:155
+#: launcher/main.cpp:156
 #, fuzzy
 msgid "%ld days ago"
 msgstr "%ld päivää sitten"
 
-#: launcher/main.cpp:157
+#: launcher/main.cpp:158
 #, fuzzy
 msgid "%s %d"
 msgstr "%s %d"
 
-#: launcher/main.cpp:280
+#: launcher/main.cpp:281
 #, fuzzy
 msgid "Mind over Recomp"
 msgstr "Mind over Recomp"
 
-#: launcher/main.cpp:286
+#: launcher/main.cpp:287
 #, fuzzy
 msgid "(alpha)"
 msgstr "(alfa)"
 
-#: launcher/main.cpp:290
+#: launcher/main.cpp:291
 #, fuzzy
 msgid "An unofficial PC port of Crash: Mind over Mutant"
 msgstr "Epävirallinen PC-portti pelistä Crash: Mind over Mutant"
 
-#: launcher/main.cpp:305
+#: launcher/main.cpp:306
 #, fuzzy
 msgid "Couldn't find the game."
 msgstr "Peliä ei löytynyt."
 
-#: launcher/main.cpp:306
+#: launcher/main.cpp:307
 #, fuzzy
 msgid "Put the launcher in the game's folder (next to program/), or start it with --game_folder=<path to the game folder>."
 msgstr "Laita käynnistin pelin kansioon (program/-kansion viereen) tai käynnistä se asetuksella --game_folder=<polku pelin kansioon>."
 
-#: launcher/main.cpp:312
+#: launcher/main.cpp:313
 #, fuzzy
 msgid "The game isn't ready to play yet."
 msgstr "Peli ei ole vielä valmis pelattavaksi."
 
-#: launcher/main.cpp:313
+#: launcher/main.cpp:314
 #, fuzzy
 msgid "Open Setup"
 msgstr "Avaa Asennus"
 
-#: launcher/main.cpp:319
+#: launcher/main.cpp:320
 #, fuzzy
 msgid "The game isn't built yet."
 msgstr "Peliä ei ole vielä käännetty."
 
-#: launcher/main.cpp:320
+#: launcher/main.cpp:321
 #, fuzzy
 msgid "Expected at {0}. Build it first (docs/01-building.md, steps 2 to 4)."
 msgstr "Odotettiin kohteessa {0}. Käännä se ensin (docs/01-building.md, vaiheet 2-4)."
 
-#: launcher/main.cpp:325
+#: launcher/main.cpp:326
 #, fuzzy
 msgid "The disc's files aren't there."
 msgstr "Levyn tiedostoja ei ole."
 
-#: launcher/main.cpp:326
+#: launcher/main.cpp:327
 #, fuzzy
 msgid "Expected in {0} (default.xex and the rest). Extract your disc image first (docs/01-building.md, step 1)."
 msgstr "Odotettiin kohteessa {0} (default.xex ja muut). Pura levykuva ensin (docs/01-building.md, vaihe 1)."
 
-#: launcher/main.cpp:338
+#: launcher/main.cpp:339
 #, fuzzy
 msgid "Playing"
 msgstr "Pelataan"
 
-#: launcher/main.cpp:342
+#: launcher/main.cpp:343
 #, fuzzy
 msgid "for %s"
 msgstr "jo %s"
 
-#: launcher/main.cpp:343
+#: launcher/main.cpp:344
 #, fuzzy
 msgid "The game is running in its own window. This window can stay open: it shows how the session ended when the game closes."
 msgstr "Peli on käynnissä omassa ikkunassaan. Tämä ikkuna voi jäädä auki: se näyttää, miten istunto päättyi, kun peli sulkeutuu."
 
-#: launcher/main.cpp:345
+#: launcher/main.cpp:346
 #, fuzzy
 msgid "Watch the game log"
 msgstr "Seuraa pelin lokia"
 
-#: launcher/main.cpp:349
+#: launcher/main.cpp:350
 #, fuzzy
 msgid "Stop the game..."
 msgstr "Pysäytä peli..."
 
-#: launcher/main.cpp:351 launcher/main.cpp:353
+#: launcher/main.cpp:352 launcher/main.cpp:354
 #, fuzzy
 msgid "Stop the game?"
 msgstr "Pysäytetäänkö peli?"
 
-#: launcher/main.cpp:354
+#: launcher/main.cpp:355
 #, fuzzy
 msgid "Progress since your last save is lost."
 msgstr "Edistyminen viimeisen tallennuksen jälkeen menetetään."
 
-#: launcher/main.cpp:356
+#: launcher/main.cpp:357
 #, fuzzy
 msgid "Stop it"
 msgstr "Pysäytä"
 
-#: launcher/main.cpp:361
+#: launcher/main.cpp:362
 #, fuzzy
 msgid "Keep playing"
 msgstr "Jatka pelaamista"
 
-#: launcher/main.cpp:375
+#: launcher/main.cpp:376
 #, fuzzy
 msgid "The game crashed after %s"
 msgstr "Peli kaatui %s jälkeen"
 
-#: launcher/main.cpp:377
+#: launcher/main.cpp:378
 #, fuzzy
 msgid "The game was ended from outside after %s"
 msgstr "Peli lopetettiin ulkopuolelta %s jälkeen"
 
-#: launcher/main.cpp:379
+#: launcher/main.cpp:380
 #, fuzzy
 msgid "The game was stopped after %s"
 msgstr "Peli pysäytettiin %s jälkeen"
 
-#: launcher/main.cpp:381
+#: launcher/main.cpp:382
 #, fuzzy
 msgid "The game quit with an error (code %d) after %s"
 msgstr "Peli päättyi virheeseen (koodi %d) %s jälkeen"
 
-#: launcher/main.cpp:384
+#: launcher/main.cpp:385
 #, fuzzy
 msgid "The game closed normally after %s"
 msgstr "Peli sulkeutui normaalisti %s jälkeen"
 
-#: launcher/main.cpp:389
+#: launcher/main.cpp:390
 #, fuzzy
 msgid "Ended by %s.%s"
 msgstr "Lopettaja: %s.%s"
 
-#: launcher/main.cpp:391
+#: launcher/main.cpp:392
 #, fuzzy
 msgid " (Also what the system does when memory runs out.)"
 msgstr " (Näin tekee myös järjestelmä, kun muisti loppuu.)"
 
-#: launcher/main.cpp:399
+#: launcher/main.cpp:400
 #, fuzzy
 msgid " Errors: %d (%d different), warnings: %d (%d different)"
 msgstr " Virheitä: %d (%d erilaista), varoituksia: %d (%d erilaista)"
 
-#: launcher/main.cpp:404
+#: launcher/main.cpp:405
 #, fuzzy
 msgid "Frame rate: %s"
 msgstr "Ruudunpäivitys: %s"
 
-#: launcher/main.cpp:407
+#: launcher/main.cpp:408
 #, fuzzy
 msgid "Open the log"
 msgstr "Avaa loki"
 
-#: launcher/main.cpp:411 launcher/main.cpp:718 launcher/main.cpp:748
+#: launcher/main.cpp:412 launcher/main.cpp:719 launcher/main.cpp:749
 #, fuzzy
 msgid "Logs folder"
 msgstr "Lokikansio"
 
-#: launcher/main.cpp:415
+#: launcher/main.cpp:416
 #, fuzzy
 msgid "Show the game log"
 msgstr "Näytä pelin loki"
 
-#: launcher/main.cpp:421 launcher/main.cpp:422 launcher/main.cpp:596
+#: launcher/main.cpp:422 launcher/main.cpp:423 launcher/main.cpp:597
 #, fuzzy
 msgid "Report a problem..."
 msgstr "Ilmoita ongelmasta..."
 
-#: launcher/main.cpp:426 launcher/main.cpp:660 launcher/setup.cpp:2165
+#: launcher/main.cpp:427 launcher/main.cpp:661 launcher/setup.cpp:2298
 #, fuzzy
 msgid "OK"
 msgstr "OK"
 
-#: launcher/main.cpp:444
+#: launcher/main.cpp:445
 #, fuzzy
 msgid "From the start"
 msgstr "Alusta"
 
-#: launcher/main.cpp:446
+#: launcher/main.cpp:447
 #, fuzzy
 msgid "Intro movies (Esc or Start skips them), the title screen and the menus."
 msgstr "Introvideot (Esc tai Start ohittaa ne), alkuruutu ja valikot."
 
-#: launcher/main.cpp:455
+#: launcher/main.cpp:456
 #, fuzzy
 msgid "Continue"
 msgstr "Jatka"
 
 #. Under Continue: %d%% = the save's percent, %s = play time, %s = when last played.
-#: launcher/main.cpp:466
+#: launcher/main.cpp:467
 #, fuzzy
 msgid "%d%%  ·  %s  ·  played %s. Straight in: no movies or menus."
 msgstr "%d%%  ·  %s  ·  pelattu %s. Suoraan peliin: ei videoita eikä valikoita."
 
-#: launcher/main.cpp:483
+#: launcher/main.cpp:484
 #, fuzzy
 msgid "Your saves"
 msgstr "Tallennuksesi"
 
-#: launcher/main.cpp:486
+#: launcher/main.cpp:487
 #, fuzzy
 msgid "(%zu)"
 msgstr "(%zu)"
 
-#: launcher/main.cpp:488
+#: launcher/main.cpp:489
 #, fuzzy
 msgid "No saves yet. Start a New Game from the main menu: it makes its own save."
 msgstr "Ei vielä tallennuksia. Aloita Uusi peli päävalikosta: se tekee oman tallennuksensa."
 
-#: launcher/main.cpp:495
+#: launcher/main.cpp:496
 #, fuzzy
 msgid "Find a save..."
 msgstr "Etsi tallennus..."
 
-#: launcher/main.cpp:506
+#: launcher/main.cpp:507
 #, fuzzy
 msgid "Name"
 msgstr "Nimi"
 
-#: launcher/main.cpp:507
+#: launcher/main.cpp:508
 #, fuzzy
 msgid "Progress"
 msgstr "Edistyminen"
 
-#: launcher/main.cpp:508
+#: launcher/main.cpp:509
 #, fuzzy
 msgid "Play time"
 msgstr "Peliaika"
 
-#: launcher/main.cpp:509
+#: launcher/main.cpp:510
 #, fuzzy
 msgid "Difficulty"
 msgstr "Vaikeustaso"
 
-#: launcher/main.cpp:510
+#: launcher/main.cpp:511
 #, fuzzy
 msgid "Last played"
 msgstr "Viimeksi pelattu"
 
-#: launcher/main.cpp:537
+#: launcher/main.cpp:538
 #, fuzzy
 msgid "(no name)"
 msgstr "(ei nimeä)"
 
-#: launcher/main.cpp:550
+#: launcher/main.cpp:551
 #, fuzzy
 msgid "Save file %d, saved %s"
 msgstr "Tallennustiedosto %d, tallennettu %s"
 
-#: launcher/main.cpp:578
+#: launcher/main.cpp:579
 #, fuzzy
 msgid "Open:"
 msgstr "Avaa:"
 
-#: launcher/main.cpp:580
+#: launcher/main.cpp:581
 #, fuzzy
 msgid "Saves"
 msgstr "Tallennukset"
 
-#: launcher/main.cpp:584
+#: launcher/main.cpp:585
 #, fuzzy
 msgid "Photos (F10)"
 msgstr "Kuvat (F10)"
 
-#: launcher/main.cpp:588
+#: launcher/main.cpp:589
 #, fuzzy
 msgid "Logs"
 msgstr "Lokit"
 
-#: launcher/main.cpp:592
+#: launcher/main.cpp:593
 #, fuzzy
 msgid "Settings file"
 msgstr "Asetustiedosto"
 
-#: launcher/main.cpp:601
+#: launcher/main.cpp:602
 #, fuzzy
 msgid "Add to the applications menu"
 msgstr "Lisää sovellusvalikkoon"
 
-#: launcher/main.cpp:602
+#: launcher/main.cpp:603
 #, fuzzy
 msgid "Update the menu entry"
 msgstr "Päivitä valikon kohta"
 
-#: launcher/main.cpp:603
+#: launcher/main.cpp:604
 #, fuzzy
 msgid "Remove from the menu"
 msgstr "Poista valikosta"
 
-#: launcher/main.cpp:625
+#: launcher/main.cpp:626
 #, fuzzy
 msgid "The launcher is in your applications menu (right-click it there for \"Continue last save\")."
 msgstr "Käynnistin on sovellusvalikossasi (napsauta sitä siellä hiiren oikealla saadaksesi \"Jatka viimeisintä tallennusta\")."
 
-#: launcher/main.cpp:627
+#: launcher/main.cpp:628
 #, fuzzy
 msgid "Puts the launcher in your desktop's applications menu, with a \"Continue last save\" shortcut on right-click."
 msgstr "Lisää käynnistimen työpöytäsi sovellusvalikkoon, ja hiiren oikealla saa pikakuvakkeen \"Jatka viimeisintä tallennusta\"."
 
-#: launcher/main.cpp:642
+#: launcher/main.cpp:643
 #, fuzzy
 msgid "See the update"
 msgstr "Katso päivitys"
 
-#: launcher/main.cpp:654
+#: launcher/main.cpp:655
 #, fuzzy
 msgid "Updated to %s"
 msgstr "Päivitetty versioon %s"
 
-#: launcher/main.cpp:656
+#: launcher/main.cpp:657
 #, fuzzy
 msgid "What's new:"
 msgstr "Uutta:"
 
-#: launcher/main.cpp:664 launcher/setup.cpp:1198
+#: launcher/main.cpp:665 launcher/setup.cpp:1299
 #, fuzzy
 msgid "Release page"
 msgstr "Julkaisusivu"
 
-#: launcher/main.cpp:673
+#: launcher/main.cpp:674
 #, fuzzy
 msgid "Building the game for this version..."
 msgstr "Peliä käännetään tälle versiolle..."
 
-#: launcher/main.cpp:675
+#: launcher/main.cpp:676
 #, fuzzy
 msgid "Watch it in Setup"
 msgstr "Seuraa Asennuksessa"
 
-#: launcher/main.cpp:680
+#: launcher/main.cpp:681
 #, fuzzy
 msgid "The game isn't rebuilt for this version yet: Play starts the old build."
 msgstr "Peliä ei ole vielä käännetty uudelleen tälle versiolle: Pelaa käynnistää vanhan käännöksen."
 
-#: launcher/main.cpp:682
+#: launcher/main.cpp:683
 #, fuzzy
 msgid "Rebuild it in Setup"
 msgstr "Käännä uudelleen Asennuksessa"
 
-#: launcher/main.cpp:695
+#: launcher/main.cpp:696
 #, fuzzy
 msgid "The game is already running (started some other way)."
 msgstr "Peli on jo käynnissä (käynnistetty muuten)."
 
-#: launcher/main.cpp:696
+#: launcher/main.cpp:697
 #, fuzzy
 msgid "Close it first: two copies at once would fight over the saves."
 msgstr "Sulje se ensin: kaksi kopiota yhtä aikaa tappelisi tallennuksista."
 
-#: launcher/main.cpp:716
+#: launcher/main.cpp:717
 #, fuzzy
 msgid "Nothing yet: once the game starts from here, its log shows up in this tab as it is written. Earlier sessions' logs are in the logs folder."
 msgstr "Ei vielä mitään: kun peli käynnistetään täältä, sen loki näkyy tällä välilehdellä sitä mukaa kuin sitä kirjoitetaan. Aiempien istuntojen lokit ovat lokikansiossa."
 
-#: launcher/main.cpp:727
+#: launcher/main.cpp:728
 #, fuzzy
 msgid "Live"
 msgstr "Reaaliaikainen"
 
-#: launcher/main.cpp:727
+#: launcher/main.cpp:728
 #, fuzzy
 msgid "Last session"
 msgstr "Viime istunto"
 
-#: launcher/main.cpp:729
+#: launcher/main.cpp:730
 #, fuzzy
 msgid " Errors: %d"
 msgstr " Virheitä: %d"
 
-#: launcher/main.cpp:731
+#: launcher/main.cpp:732
 #, fuzzy
 msgid "Warnings: %d (%d different)"
 msgstr "Varoituksia: %d (%d erilaista)"
 
-#: launcher/main.cpp:737
+#: launcher/main.cpp:738
 #, fuzzy
 msgid "Show only lines containing..."
 msgstr "Näytä vain rivit, joissa on..."
 
-#: launcher/main.cpp:740
+#: launcher/main.cpp:741
 #, fuzzy
 msgid "Errors and warnings only"
 msgstr "Vain virheet ja varoitukset"
 
-#: launcher/main.cpp:742
+#: launcher/main.cpp:743
 #, fuzzy
 msgid "Follow new lines"
 msgstr "Seuraa uusia rivejä"
 
-#: launcher/main.cpp:744
+#: launcher/main.cpp:745
 #, fuzzy
 msgid "Open in an editor"
 msgstr "Avaa editorissa"
 
-#: launcher/main.cpp:779
+#: launcher/main.cpp:780
 #, fuzzy
 msgid "(the first %zu lines are only in the file)"
 msgstr "(ensimmäiset %zu riviä ovat vain tiedostossa)"
 
-#: launcher/main.cpp:856 launcher/main.cpp:863
+#: launcher/main.cpp:857 launcher/main.cpp:864
 #, fuzzy
 msgid "Report a problem"
 msgstr "Ilmoita ongelmasta"
 
-#: launcher/main.cpp:866
+#: launcher/main.cpp:867
 #, fuzzy
 msgid "Makes one .zip file with what's needed to look into a problem: the logs of the sessions you pick, your settings and a short summary (version, system, graphics card), plus a save if you pick one. Nothing is sent anywhere: you attach the file to a bug report yourself. Your home folder's name is taken out of the files."
 msgstr "Tekee yhden .zip-tiedoston, jossa on ongelman tutkimiseen tarvittava: valitsemiesi istuntojen lokit, asetuksesi ja lyhyt yhteenveto (versio, järjestelmä, näytönohjain) sekä tallennus, jos valitset sellaisen. Mitään ei lähetetä minnekään: liität tiedoston itse virheraporttiin. Kotikansiosi nimi poistetaan tiedostoista."
 
-#: launcher/main.cpp:873
+#: launcher/main.cpp:874
 #, fuzzy
 msgid "What happened?"
 msgstr "Mitä tapahtui?"
 
-#: launcher/main.cpp:876
+#: launcher/main.cpp:877
 #, fuzzy
 msgid "(optional: where in the game, what you did, what you saw)"
 msgstr "(vapaaehtoinen: missä pelissä, mitä teit, mitä näit)"
 
-#: launcher/main.cpp:882
+#: launcher/main.cpp:883
 #, fuzzy
 msgid "Sessions to include"
 msgstr "Mukaan otettavat istunnot"
 
-#: launcher/main.cpp:885
+#: launcher/main.cpp:886
 #, fuzzy
 msgid "(newest first)"
 msgstr "(uusin ensin)"
 
-#: launcher/main.cpp:887
+#: launcher/main.cpp:888
 #, fuzzy
 msgid "No game sessions logged yet."
 msgstr "Peli-istuntoja ei ole vielä kirjattu."
 
-#: launcher/main.cpp:898
+#: launcher/main.cpp:899
 #, fuzzy
 msgid "When"
 msgstr "Milloin"
 
-#: launcher/main.cpp:899
+#: launcher/main.cpp:900
 #, fuzzy
 msgid "Played"
 msgstr "Pelattu"
 
-#: launcher/main.cpp:900
+#: launcher/main.cpp:901
 #, fuzzy
 msgid "How it ended"
 msgstr "Miten päättyi"
 
-#: launcher/main.cpp:927
+#: launcher/main.cpp:928
 #, fuzzy
 msgid "(not recorded)"
 msgstr "(ei kirjattu)"
 
-#: launcher/main.cpp:934
+#: launcher/main.cpp:935
 #, fuzzy
 msgid "Settings and controls (settings.toml, controls.toml)"
 msgstr "Asetukset ja ohjaus (settings.toml, controls.toml)"
 
-#: launcher/main.cpp:936
+#: launcher/main.cpp:937
 #, fuzzy
 msgid "The newest Setup log (for problems while setting up or building)"
 msgstr "Uusin asennusloki (asennuksen tai kääntämisen ongelmia varten)"
 
-#: launcher/main.cpp:949
+#: launcher/main.cpp:950
 #, fuzzy
 msgid "Include a save:"
 msgstr "Ota mukaan tallennus:"
 
 #. A save in the report's list: {0} = number, {1} = name, {2} = percent, {3} = date.
-#: launcher/main.cpp:957
+#: launcher/main.cpp:958
 #, fuzzy
 msgid "{0}  {1}  ({2}%, saved {3})"
 msgstr "{0}  {1}  ({2} %, tallennettu {3})"
 
-#: launcher/main.cpp:970
+#: launcher/main.cpp:971
 #, fuzzy
 msgid ""
 "A save near the spot where it happens lets the problem be seen first-hand.\n"
@@ -4207,82 +4267,82 @@ msgstr ""
 "Tallennus läheltä paikkaa, jossa se tapahtuu, näyttää ongelman omin silmin.\n"
 "Siinä on tallennuksen nimi ja pelin edistyminen, ei muuta."
 
-#: launcher/main.cpp:976
+#: launcher/main.cpp:977
 #, fuzzy
 msgid "F10 photos taken in those sessions (%d files, %.1f MB)"
 msgstr "Näiden istuntojen F10-kuvat (%d tiedostoa, %.1f Mt)"
 
-#: launcher/main.cpp:993
+#: launcher/main.cpp:994
 #, fuzzy
 msgid "Save the report in:"
 msgstr "Tallenna raportti kansioon:"
 
-#: launcher/main.cpp:995
+#: launcher/main.cpp:996
 #, fuzzy
 msgid "Change..."
 msgstr "Vaihda..."
 
-#: launcher/main.cpp:1001
+#: launcher/main.cpp:1002
 #, fuzzy
 msgid "Back to the default"
 msgstr "Takaisin oletukseen"
 
-#: launcher/main.cpp:1018
+#: launcher/main.cpp:1019
 #, fuzzy
 msgid "Make the report"
 msgstr "Tee raportti"
 
-#: launcher/main.cpp:1054
+#: launcher/main.cpp:1055
 #, fuzzy
 msgid "Report saved:"
 msgstr "Raportti tallennettu:"
 
-#: launcher/main.cpp:1056
+#: launcher/main.cpp:1057
 #, fuzzy
 msgid "%s (%.1f MB)"
 msgstr "%s (%.1f Mt)"
 
-#: launcher/main.cpp:1063
+#: launcher/main.cpp:1064
 #, fuzzy
 msgid "Inside: %s"
 msgstr "Sisältö: %s"
 
-#: launcher/main.cpp:1065
+#: launcher/main.cpp:1066
 #, fuzzy
 msgid "Show the file"
 msgstr "Näytä tiedosto"
 
-#: launcher/main.cpp:1069
+#: launcher/main.cpp:1070
 #, fuzzy
 msgid "Open the bug report form on GitHub"
 msgstr "Avaa virheraporttilomake GitHubissa"
 
-#: launcher/main.cpp:1073
+#: launcher/main.cpp:1074
 #, fuzzy
 msgid "Copy the summary"
 msgstr "Kopioi yhteenveto"
 
-#: launcher/main.cpp:1076
+#: launcher/main.cpp:1077
 #, fuzzy
 msgid "The form opens with the version, system, graphics card and settings filled in. Describe the problem there and drag the .zip into its \"Log\" box. (A GitHub account is needed to post. No account? Send the .zip to whoever asked for it.)"
 msgstr "Lomake aukeaa versio, järjestelmä, näytönohjain ja asetukset valmiiksi täytettyinä. Kuvaile ongelma siellä ja vedä .zip sen \"Log\"-kenttään. (Julkaisemiseen tarvitaan GitHub-tili. Ei tiliä? Lähetä .zip sille, joka sitä pyysi.)"
 
-#: launcher/main.cpp:1114
+#: launcher/main.cpp:1115
 #, fuzzy
 msgid "Settings"
 msgstr "Asetukset"
 
-#: launcher/main.cpp:1122
+#: launcher/main.cpp:1123
 #, fuzzy
 msgid "Setup"
 msgstr "Asennus"
 
-#: launcher/main.cpp:1130
+#: launcher/main.cpp:1131
 #, fuzzy
 msgid "Game log (live)"
 msgstr "Pelin loki (reaaliaikainen)"
 
-#: launcher/main.cpp:1130
+#: launcher/main.cpp:1131
 #, fuzzy
 msgid "Game log"
 msgstr "Pelin loki"
@@ -4664,619 +4724,631 @@ msgstr "Tallennetaan heti; ne tulevat voimaan pelin seuraavassa käynnistyksess�
 msgid "All settings (advanced)"
 msgstr "Kaikki asetukset (edistyneet)"
 
-#: launcher/setup.cpp:245
+#: launcher/setup.cpp:259
 #, fuzzy
 msgid "Replacing link files with copies (Git for Windows)"
 msgstr "Korvataan linkkitiedostot kopioilla (Git for Windows)"
 
-#: launcher/setup.cpp:583
+#: launcher/setup.cpp:597
 #, fuzzy
 msgid "checking..."
 msgstr "tarkistetaan..."
 
-#: launcher/setup.cpp:584
+#: launcher/setup.cpp:598
 #, fuzzy
 msgid "done"
 msgstr "valmis"
 
-#: launcher/setup.cpp:585
+#: launcher/setup.cpp:599
 #, fuzzy
 msgid "out of date"
 msgstr "vanhentunut"
 
-#: launcher/setup.cpp:586
+#: launcher/setup.cpp:600
 #, fuzzy
 msgid "to do"
 msgstr "tekemättä"
 
-#: launcher/setup.cpp:587
+#: launcher/setup.cpp:601
 #, fuzzy
 msgid "needs attention"
 msgstr "vaatii huomiota"
 
-#: launcher/setup.cpp:805 launcher/setup.cpp:856 launcher/setup.cpp:888 launcher/setup.cpp:902 launcher/setup.cpp:916 launcher/setup.cpp:927 launcher/setup.cpp:951 launcher/setup.cpp:1037 launcher/setup.cpp:1054 launcher/setup.cpp:1060
+#: launcher/setup.cpp:819 launcher/setup.cpp:872 launcher/setup.cpp:904 launcher/setup.cpp:918 launcher/setup.cpp:932 launcher/setup.cpp:943 launcher/setup.cpp:967 launcher/setup.cpp:1072 launcher/setup.cpp:1098 launcher/setup.cpp:1115 launcher/setup.cpp:1121
 #, fuzzy
 msgid "not found"
 msgstr "ei löytynyt"
 
-#: launcher/setup.cpp:808
+#: launcher/setup.cpp:822
 msgid "not found: update your graphics card's driver"
 msgstr ""
 
-#: launcher/setup.cpp:813 launcher/setup.cpp:871 launcher/setup.cpp:1279
+#: launcher/setup.cpp:827 launcher/setup.cpp:887 launcher/setup.cpp:1049 launcher/setup.cpp:1380
 msgid "included in this release"
 msgstr ""
 
-#: launcher/setup.cpp:814
+#: launcher/setup.cpp:828
 msgid "missing from the release folder: run the installer's Update (same version = repair), and check your antivirus"
 msgstr ""
 
-#: launcher/setup.cpp:860 launcher/setup.cpp:893 launcher/setup.cpp:1032 launcher/setup.cpp:1042
+#: launcher/setup.cpp:876 launcher/setup.cpp:909 launcher/setup.cpp:1093 launcher/setup.cpp:1103
 #, fuzzy
 msgid "too old: {0} ({1} or newer needed)"
 msgstr "liian vanha: {0} (tarvitaan {1} tai uudempi)"
 
-#: launcher/setup.cpp:872
+#: launcher/setup.cpp:888
 msgid "files missing from the release folder ({0}): run the installer's Update (same version = repair), and check your antivirus"
 msgstr ""
 
-#: launcher/setup.cpp:913
+#: launcher/setup.cpp:929
 #, fuzzy
 msgid "not found (or only the Store shortcut)"
 msgstr "ei löytynyt (tai vain Storen pikakuvake)"
 
-#: launcher/setup.cpp:952
+#: launcher/setup.cpp:968
 msgid "the Windows SDK is missing"
 msgstr ""
 
-#: launcher/setup.cpp:1027
+#: launcher/setup.cpp:1047
+msgid "Build tools (included)"
+msgstr ""
+
+#: launcher/setup.cpp:1050
+msgid "files are missing from the game's folder: {0}"
+msgstr ""
+
+#: launcher/setup.cpp:1088
 #, fuzzy
 msgid "not found (clang and clang++)"
 msgstr "ei löytynyt (clang ja clang++)"
 
-#: launcher/setup.cpp:1049
+#: launcher/setup.cpp:1110
 #, fuzzy
 msgid "not found (needs pkg-config too)"
 msgstr "ei löytynyt (tarvitsee myös pkg-configin)"
 
-#: launcher/setup.cpp:1086
+#: launcher/setup.cpp:1170
+msgid "Clearing the last configure"
+msgstr ""
+
+#: launcher/setup.cpp:1187
 msgid "Checking file dates"
 msgstr ""
 
-#: launcher/setup.cpp:1147
+#: launcher/setup.cpp:1248
 #, fuzzy
 msgid "Version %s"
 msgstr "Versio %s"
 
-#: launcher/setup.cpp:1150
+#: launcher/setup.cpp:1251
 #, fuzzy
 msgid " -  a developer copy: update it with git pull"
 msgstr " -  kehittäjän kopio: päivitä se komennolla git pull"
 
-#: launcher/setup.cpp:1155
+#: launcher/setup.cpp:1256
 #, fuzzy
 msgid " -  updated to %s: restart the launcher to finish"
 msgstr " -  päivitetty versioon %s: käynnistä käynnistin uudelleen viimeistelläksesi"
 
-#: launcher/setup.cpp:1158
+#: launcher/setup.cpp:1259
 #, fuzzy
 msgid "Restart the launcher"
 msgstr "Käynnistä käynnistin uudelleen"
 
-#: launcher/setup.cpp:1162 launcher/setup.cpp:2212
+#: launcher/setup.cpp:1263 launcher/setup.cpp:2345
 #, fuzzy
 msgid "Couldn't restart: start the launcher again by hand."
 msgstr "Uudelleenkäynnistys ei onnistunut: käynnistä käynnistin itse uudelleen."
 
-#: launcher/setup.cpp:1172
+#: launcher/setup.cpp:1273
 #, fuzzy
 msgid " -  checking for updates..."
 msgstr " -  etsitään päivityksiä..."
 
-#: launcher/setup.cpp:1174
+#: launcher/setup.cpp:1275
 #, fuzzy
 msgid " -  %s is available%s%s"
 msgstr " -  %s on saatavilla%s%s"
 
-#: launcher/setup.cpp:1179 launcher/setup.cpp:1184 launcher/setup.cpp:2378
+#: launcher/setup.cpp:1280 launcher/setup.cpp:1285 launcher/setup.cpp:2511
 #, fuzzy
 msgid "Update to {0}"
 msgstr "Päivitä versioon {0}"
 
-#: launcher/setup.cpp:1194
+#: launcher/setup.cpp:1295
 #, fuzzy
 msgid "Downloads the new version and swaps it in: your saves, settings and the game's files stay. Then the launcher restarts and rebuilds what changed."
 msgstr "Lataa uuden version ja vaihtaa sen paikalleen: tallennuksesi, asetuksesi ja pelin tiedostot säilyvät. Sitten käynnistin käynnistyy uudelleen ja kääntää muuttuneet osat."
 
-#: launcher/setup.cpp:1203
+#: launcher/setup.cpp:1304
 #, fuzzy
 msgid " -  the newest version"
 msgstr " -  uusin versio"
 
-#: launcher/setup.cpp:1210
+#: launcher/setup.cpp:1311
 #, fuzzy
 msgid "Check for updates"
 msgstr "Etsi päivityksiä"
 
-#: launcher/setup.cpp:1219
+#: launcher/setup.cpp:1320
 #, fuzzy
 msgid "What's new in %s"
 msgstr "Uutta versiossa %s"
 
-#: launcher/setup.cpp:1280
+#: launcher/setup.cpp:1381
 #, fuzzy
 msgid "the ReXGlue SDK and its libraries are there"
 msgstr "ReXGlue SDK ja sen kirjastot ovat paikalla"
 
-#: launcher/setup.cpp:1281
+#: launcher/setup.cpp:1382
 #, fuzzy
 msgid "the ReXGlue SDK isn't downloaded yet"
 msgstr "ReXGlue SDK:ta ei ole vielä ladattu"
 
-#: launcher/setup.cpp:1282
+#: launcher/setup.cpp:1383
 #, fuzzy
 msgid "the ReXGlue SDK submodule isn't downloaded yet"
 msgstr "ReXGlue SDK:n alimoduulia ei ole vielä ladattu"
 
-#: launcher/setup.cpp:1292
+#: launcher/setup.cpp:1393
 #, fuzzy
 msgid "this version needs another ReXGlue SDK ({0}): download it again"
 msgstr "tämä versio tarvitsee toisen ReXGlue SDK:n ({0}): lataa se uudelleen"
 
-#: launcher/setup.cpp:1306
+#: launcher/setup.cpp:1407
 #, fuzzy
 msgid "extracted in {0}"
 msgstr "purettu kohteeseen {0}"
 
-#: launcher/setup.cpp:1309
+#: launcher/setup.cpp:1410
 #, fuzzy
 msgid "no disc image found yet: pick your .iso"
 msgstr "levykuvaa ei vielä löytynyt: valitse .iso-tiedostosi"
 
-#: launcher/setup.cpp:1310
+#: launcher/setup.cpp:1411
 #, fuzzy
 msgid "ready to extract {0}"
 msgstr "valmis purkamaan {0}"
 
-#: launcher/setup.cpp:1346
+#: launcher/setup.cpp:1447
 msgid "not needed: the game comes ready-built"
 msgstr ""
 
-#: launcher/setup.cpp:1353
+#: launcher/setup.cpp:1454
 msgid "included in this release (built with our {0} patches)"
 msgstr ""
 
-#: launcher/setup.cpp:1355
+#: launcher/setup.cpp:1456
 msgid "files of the included SDK are missing: run the installer's Update (same version = repair), and check your antivirus"
 msgstr ""
 
-#: launcher/setup.cpp:1359
+#: launcher/setup.cpp:1460
 #, fuzzy
 msgid "needs the source parts first"
 msgstr "tarvitsee ensin lähdekoodin osat"
 
-#: launcher/setup.cpp:1366
+#: launcher/setup.cpp:1467
 #, fuzzy
 msgid "the patches changed (an update): it will be reset and patched again, then rebuilt"
 msgstr "korjaukset ovat muuttuneet (päivitys): se palautetaan, korjataan uudelleen ja käännetään sitten uudelleen"
 
-#: launcher/setup.cpp:1370
+#: launcher/setup.cpp:1471
 #, fuzzy
 msgid "our {0} SDK patches are neither all applied nor all missing: the SDK folder was changed by hand (or a patch was updated). Not touched; see docs/01-building.md, step 2 (git -C thirdparty/rexglue-sdk status)."
 msgstr "meidän {0} SDK-korjaustamme eivät ole kaikki käytössä eivätkä kaikki poissa: SDK-kansiota on muutettu käsin (tai korjausta on päivitetty). Ei koskettu; katso docs/01-building.md, vaihe 2 (git -C thirdparty/rexglue-sdk status)."
 
-#: launcher/setup.cpp:1376
+#: launcher/setup.cpp:1477
 #, fuzzy
 msgid "patched, not built yet"
 msgstr "korjattu, ei vielä käännetty"
 
-#: launcher/setup.cpp:1376
+#: launcher/setup.cpp:1477
 #, fuzzy
 msgid "not patched or built yet"
 msgstr "ei korjattu eikä käännetty"
 
-#: launcher/setup.cpp:1381
+#: launcher/setup.cpp:1482
 #, fuzzy
 msgid "built without our patches: rebuild it"
 msgstr "käännetty ilman korjauksiamme: käännä uudelleen"
 
-#: launcher/setup.cpp:1382
+#: launcher/setup.cpp:1483
 #, fuzzy
 msgid "the patches changed since the SDK was built: rebuild it"
 msgstr "korjaukset ovat muuttuneet SDK:n kääntämisen jälkeen: käännä uudelleen"
 
-#: launcher/setup.cpp:1385
+#: launcher/setup.cpp:1486
 #, fuzzy
 msgid "built and installed, {0} patches"
 msgstr "käännetty ja asennettu, {0} korjausta"
 
-#: launcher/setup.cpp:1395
+#: launcher/setup.cpp:1496
 msgid "the ready-built game is missing from program: run the installer's Update (same version = repair), and check your antivirus"
 msgstr ""
 
-#: launcher/setup.cpp:1400
+#: launcher/setup.cpp:1501
 msgid "ready-built; its icon is made from your disc next"
 msgstr ""
 
-#: launcher/setup.cpp:1403
+#: launcher/setup.cpp:1504
 msgid "ready-built: {0}"
 msgstr ""
 
-#: launcher/setup.cpp:1412 launcher/setup.cpp:1439
+#: launcher/setup.cpp:1513 launcher/setup.cpp:1540
 #, fuzzy
 msgid "built: {0}"
 msgstr "käännetty: {0}"
 
-#: launcher/setup.cpp:1413 launcher/setup.cpp:1436
+#: launcher/setup.cpp:1514 launcher/setup.cpp:1537
 #, fuzzy
 msgid "the sources changed since the last build: rebuild it"
 msgstr "lähdekoodi on muuttunut viime käännöksen jälkeen: käännä uudelleen"
 
-#: launcher/setup.cpp:1416
+#: launcher/setup.cpp:1517
 #, fuzzy
 msgid "not built yet"
 msgstr "ei vielä käännetty"
 
-#: launcher/setup.cpp:1419
+#: launcher/setup.cpp:1520
 #, fuzzy
 msgid "built, not copied into program/ yet"
 msgstr "käännetty, ei vielä kopioitu kansioon program/"
 
-#: launcher/setup.cpp:1462
+#: launcher/setup.cpp:1563
 #, fuzzy
 msgid "Downloading the source parts (git submodules)"
 msgstr "Ladataan lähdekoodin osat (git-alimoduulit)"
 
-#: launcher/setup.cpp:1481
+#: launcher/setup.cpp:1582
 #, fuzzy
 msgid "Finishing the SDK's libraries (a download was stopped)"
 msgstr "Viimeistellään SDK:n kirjastot (lataus keskeytyi)"
 
-#: launcher/setup.cpp:1492
+#: launcher/setup.cpp:1593
 #, fuzzy
 msgid "Removing the old SDK download"
 msgstr "Poistetaan vanha SDK-lataus"
 
-#: launcher/setup.cpp:1506
+#: launcher/setup.cpp:1607
 #, fuzzy
 msgid "Downloading the ReXGlue SDK {0} (and its libraries)"
 msgstr "Ladataan ReXGlue SDK {0} (ja sen kirjastot)"
 
-#: launcher/setup.cpp:1513
+#: launcher/setup.cpp:1614
 #, fuzzy
 msgid "Checking the SDK's version"
 msgstr "Tarkistetaan SDK:n versio"
 
-#: launcher/setup.cpp:1538
+#: launcher/setup.cpp:1639
 #, fuzzy
 msgid "Not enough free space: the game's files need about 6.5 GB, %.1f GB are free."
 msgstr "Ei tarpeeksi vapaata tilaa: pelin tiedostot tarvitsevat noin 6,5 Gt, vapaana on %.1f Gt."
 
-#: launcher/setup.cpp:1551
+#: launcher/setup.cpp:1652
 #, fuzzy
 msgid "That file isn't an Xbox 360 disc image the extractor can read."
 msgstr "Tiedosto ei ole Xbox 360 -levykuva, jota purkuohjelma osaa lukea."
 
-#: launcher/setup.cpp:1557
+#: launcher/setup.cpp:1658
 #, fuzzy
 msgid "That disc image has no default.xex: not a game disc?"
 msgstr "Levykuvassa ei ole default.xex-tiedostoa: ei pelilevy?"
 
-#: launcher/setup.cpp:1560
+#: launcher/setup.cpp:1661
 #, fuzzy
 msgid "Extracting the disc into game/"
 msgstr "Puretaan levy kansioon game/"
 
-#: launcher/setup.cpp:1572
+#: launcher/setup.cpp:1673
 #, fuzzy
 msgid "Checking the game's executable"
 msgstr "Tarkistetaan pelin suoritettava tiedosto"
 
-#: launcher/setup.cpp:1578
+#: launcher/setup.cpp:1679
 #, fuzzy
 msgid "default.xex isn't Crash: Mind over Mutant (title id 565507FA not found). The files are in game/; this port only runs that game."
 msgstr "default.xex ei ole Crash: Mind over Mutant (nimikkeen tunnusta 565507FA ei löytynyt). Tiedostot ovat kansiossa game/; tämä portti ajaa vain sitä peliä."
 
-#: launcher/setup.cpp:1582
+#: launcher/setup.cpp:1683
 #, fuzzy
 msgid "Title id 565507FA: Crash: Mind over Mutant."
 msgstr "Nimikkeen tunnus 565507FA: Crash: Mind over Mutant."
 
-#: launcher/setup.cpp:1608
+#: launcher/setup.cpp:1709
 msgid "Updating our fixes in the SDK (only the files that change)"
 msgstr ""
 
-#: launcher/setup.cpp:1618
+#: launcher/setup.cpp:1719
 #, fuzzy
 msgid "Applying our fixes to the SDK (patches/rexglue-sdk)"
 msgstr "Tehdään korjauksemme SDK:hon (patches/rexglue-sdk)"
 
-#: launcher/setup.cpp:1640
+#: launcher/setup.cpp:1741
 #, fuzzy
 msgid "Configuring the SDK"
 msgstr "Määritetään SDK"
 
-#: launcher/setup.cpp:1645
+#: launcher/setup.cpp:1746
 msgid "Building the SDK"
 msgstr ""
 
-#: launcher/setup.cpp:1653
+#: launcher/setup.cpp:1754
 #, fuzzy
 msgid "Noting which patches the SDK was built with"
 msgstr "Kirjataan, millä korjauksilla SDK käännettiin"
 
-#: launcher/setup.cpp:1672
+#: launcher/setup.cpp:1773
 msgid "Noting the icon step"
 msgstr ""
 
-#: launcher/setup.cpp:1694
+#: launcher/setup.cpp:1795
 msgid "Copying default.xex for the build"
 msgstr ""
 
-#: launcher/setup.cpp:1721
+#: launcher/setup.cpp:1822
 #, fuzzy
 msgid "Linking source/game to the disc's files"
 msgstr "Linkitetään source/game levyn tiedostoihin"
 
-#: launcher/setup.cpp:1752
+#: launcher/setup.cpp:1853
 #, fuzzy
 msgid "Configuring the game's build"
 msgstr "Määritetään pelin käännös"
 
-#: launcher/setup.cpp:1769
+#: launcher/setup.cpp:1881
 #, fuzzy
 msgid "Recompiling the game's code (default.xex -> C++)"
 msgstr "Käännetään pelin koodi uudelleen (default.xex -> C++)"
 
-#: launcher/setup.cpp:1775
+#: launcher/setup.cpp:1887
 #, fuzzy
 msgid "Compiling the game ({0} at a time; the first build takes a while)"
 msgstr "Käännetään peliä ({0} kerrallaan; ensimmäinen käännös kestää hetken)"
 
-#: launcher/setup.cpp:1788
+#: launcher/setup.cpp:1900
 #, fuzzy
 msgid "Copying the game into program/"
 msgstr "Kopioidaan peli kansioon program/"
 
-#: launcher/setup.cpp:1859
+#: launcher/setup.cpp:1992
 msgid "Making the game's icon from your disc"
 msgstr ""
 
-#: launcher/setup.cpp:1869
+#: launcher/setup.cpp:2002
 msgid "Putting the icon on the game"
 msgstr ""
 
-#: launcher/setup.cpp:1934
+#: launcher/setup.cpp:2067
 #, fuzzy
 msgid "Setting up"
 msgstr "Asennetaan"
 
-#: launcher/setup.cpp:2055
+#: launcher/setup.cpp:2188
 msgid "Checking the game's files against your disc"
 msgstr ""
 
-#: launcher/setup.cpp:2139
+#: launcher/setup.cpp:2272
 #, fuzzy
 msgid "%s: done"
 msgstr "%s: valmis"
 
-#: launcher/setup.cpp:2141
+#: launcher/setup.cpp:2274
 #, fuzzy
 msgid "%s: cancelled"
 msgstr "%s: peruttu"
 
-#: launcher/setup.cpp:2143
+#: launcher/setup.cpp:2276
 #, fuzzy
 msgid "%s: failed"
 msgstr "%s: epäonnistui"
 
-#: launcher/setup.cpp:2163
+#: launcher/setup.cpp:2296
 #, fuzzy
 msgid "This step can't be stopped: a few seconds."
 msgstr "Tätä vaihetta ei voi pysäyttää: muutama sekunti."
 
-#: launcher/setup.cpp:2172
+#: launcher/setup.cpp:2305
 #, fuzzy
 msgid "Follow"
 msgstr "Seuraa"
 
-#: launcher/setup.cpp:2260 launcher/setup.cpp:2332 launcher/setup.cpp:2372
+#: launcher/setup.cpp:2393 launcher/setup.cpp:2465 launcher/setup.cpp:2505
 msgid "Still busy: wait a moment."
 msgstr ""
 
-#: launcher/setup.cpp:2265
+#: launcher/setup.cpp:2398
 msgid "Still checking: wait a moment."
 msgstr ""
 
-#: launcher/setup.cpp:2296
+#: launcher/setup.cpp:2429
 msgid "Adding {0} (Windows asks for permission)"
 msgstr ""
 
-#: launcher/setup.cpp:2306
+#: launcher/setup.cpp:2439
 msgid "Installing {0} (winget)"
 msgstr ""
 
-#: launcher/setup.cpp:2337
+#: launcher/setup.cpp:2470
 msgid "winget, Windows' own app installer, isn't there. Get \"App Installer\" from Microsoft ({0}; searching the Store for it can find fake apps), install it, then try again."
 msgstr ""
 
-#: launcher/setup.cpp:2346
+#: launcher/setup.cpp:2479
 msgid "Nothing here can be installed automatically."
 msgstr ""
 
-#: launcher/setup.cpp:2402
+#: launcher/setup.cpp:2535
 #, fuzzy
 msgid "Setup builds the game from its source code, so it works from the project's folder (a git clone). This copy is an installed one."
 msgstr "Asennus kääntää pelin sen lähdekoodista, joten se toimii projektin kansiosta (git-klooni). Tämä kopio on asennettu kopio."
 
-#: launcher/setup.cpp:2426
+#: launcher/setup.cpp:2559
 #, fuzzy
 msgid "Everything is set up: the game is ready to play."
 msgstr "Kaikki on asennettu: peli on valmis pelattavaksi."
 
-#: launcher/setup.cpp:2428
+#: launcher/setup.cpp:2561
 #, fuzzy
 msgid "Some steps are left."
 msgstr "Joitakin vaiheita on jäljellä."
 
-#: launcher/setup.cpp:2448
+#: launcher/setup.cpp:2581
 #, fuzzy
 msgid "Set up everything"
 msgstr "Asenna kaikki"
 
-#: launcher/setup.cpp:2453
+#: launcher/setup.cpp:2586
 #, fuzzy
 msgid "Install the missing build tools first (step 1)."
 msgstr "Asenna puuttuvat käännöstyökalut ensin (vaihe 1)."
 
-#: launcher/setup.cpp:2457
+#: launcher/setup.cpp:2590
 #, fuzzy
 msgid "The game is running: building waits until it's closed."
 msgstr "Peli on käynnissä: kääntäminen odottaa, kunnes se suljetaan."
 
-#: launcher/setup.cpp:2470
+#: launcher/setup.cpp:2603
 #, fuzzy
 msgid "Build tools"
 msgstr "Käännöstyökalut"
 
-#: launcher/setup.cpp:2471
+#: launcher/setup.cpp:2604
 #, fuzzy
 msgid "everything needed to build is installed"
 msgstr "kaikki kääntämiseen tarvittava on asennettu"
 
-#: launcher/setup.cpp:2478
+#: launcher/setup.cpp:2611
 #, fuzzy
 msgid "found"
 msgstr "löytyi"
 
-#: launcher/setup.cpp:2478
+#: launcher/setup.cpp:2611
 #, fuzzy
 msgid "missing"
 msgstr "puuttuu"
 
-#: launcher/setup.cpp:2483
+#: launcher/setup.cpp:2616
 #, fuzzy
 msgid "  -  package: "
 msgstr "  -  paketti: "
 
-#: launcher/setup.cpp:2490
+#: launcher/setup.cpp:2623
 #, fuzzy
 msgid "Install the missing ones with your package manager (the package names above are %s's), then press Check again."
 msgstr "Asenna puuttuvat paketinhallinnallasi (yllä olevat pakettinimet ovat %s:n), paina sitten Tarkista uudelleen."
 
-#: launcher/setup.cpp:2499 launcher/setup.cpp:2504
+#: launcher/setup.cpp:2632 launcher/setup.cpp:2637
 #, fuzzy
 msgid "Source parts"
 msgstr "Lähdekoodin osat"
 
-#: launcher/setup.cpp:2503
+#: launcher/setup.cpp:2636
 #, fuzzy
 msgid "Download them"
 msgstr "Lataa ne"
 
-#: launcher/setup.cpp:2511
+#: launcher/setup.cpp:2644
 #, fuzzy
 msgid "Your disc"
 msgstr "Levysi"
 
-#: launcher/setup.cpp:2515
+#: launcher/setup.cpp:2648
 #, fuzzy
 msgid "Disc image: %s"
 msgstr "Levykuva: %s"
 
-#: launcher/setup.cpp:2519
+#: launcher/setup.cpp:2652
 #, fuzzy
 msgid "Xbox 360 disc image"
 msgstr "Xbox 360 -levykuva"
 
-#: launcher/setup.cpp:2534
+#: launcher/setup.cpp:2667
 #, fuzzy
 msgid "Extract it"
 msgstr "Pura se"
 
-#: launcher/setup.cpp:2538
+#: launcher/setup.cpp:2671
 #, fuzzy
 msgid "Disc"
 msgstr "Levy"
 
-#: launcher/setup.cpp:2545
+#: launcher/setup.cpp:2678
 #, fuzzy
 msgid "Your own dump of the disc (a full one is 7.8 GB); the game's files (6 GB) go into game/."
 msgstr "Oma kopiosi levystä (täysi on 7,8 Gt); pelin tiedostot (6 Gt) menevät kansioon game/."
 
-#: launcher/setup.cpp:2551 launcher/setup.cpp:2560
+#: launcher/setup.cpp:2684 launcher/setup.cpp:2693
 #, fuzzy
 msgid "ReXGlue SDK"
 msgstr "ReXGlue SDK"
 
-#: launcher/setup.cpp:2556
+#: launcher/setup.cpp:2689
 #, fuzzy
 msgid "Rebuild the SDK"
 msgstr "Käännä SDK uudelleen"
 
-#: launcher/setup.cpp:2556
+#: launcher/setup.cpp:2689
 #, fuzzy
 msgid "Build the SDK"
 msgstr "Käännä SDK"
 
-#: launcher/setup.cpp:2566
+#: launcher/setup.cpp:2699
 #, fuzzy
 msgid "A few minutes."
 msgstr "Muutama minuutti."
 
-#: launcher/setup.cpp:2571 launcher/setup.cpp:2580
+#: launcher/setup.cpp:2704 launcher/setup.cpp:2713
 #, fuzzy
 msgid "The game"
 msgstr "Peli"
 
-#: launcher/setup.cpp:2576
+#: launcher/setup.cpp:2709
 #, fuzzy
 msgid "Build the game"
 msgstr "Käännä peli"
 
-#: launcher/setup.cpp:2577
+#: launcher/setup.cpp:2710
 #, fuzzy
 msgid "Rebuild (update)"
 msgstr "Käännä uudelleen (päivitys)"
 
-#: launcher/setup.cpp:2578
+#: launcher/setup.cpp:2711
 #, fuzzy
 msgid "Rebuild"
 msgstr "Käännä uudelleen"
 
-#: launcher/setup.cpp:2583
+#: launcher/setup.cpp:2716
 #, fuzzy
 msgid "%d compile jobs at a time (from the RAM free now: close big programs first for a faster build). The first build takes a while; later ones only redo what changed."
 msgstr "%d käännöstyötä kerrallaan (nyt vapaan muistin mukaan: sulje isot ohjelmat ensin nopeampaa käännöstä varten). Ensimmäinen käännös kestää hetken; myöhemmät tekevät vain muuttuneen uudelleen."
 
-#: launcher/update.cpp:329
+#: launcher/update.cpp:351
 #, fuzzy
 msgid "Preparing"
 msgstr "Valmistellaan"
 
-#: launcher/update.cpp:344
+#: launcher/update.cpp:366
 #, fuzzy
 msgid "Checking the download"
 msgstr "Tarkistetaan lataus"
 
-#: launcher/update.cpp:378
+#: launcher/update.cpp:400
 msgid "Putting the port's files in place"
 msgstr ""
 
-#: launcher/update.cpp:498 launcher/update.cpp:558
+#: launcher/update.cpp:520 launcher/update.cpp:580
 #, fuzzy
 msgid "Swapping in the new version"
 msgstr "Vaihdetaan uusi versio paikalleen"
 
-#: launcher/update.cpp:546
+#: launcher/update.cpp:568
 msgid "Copying the new version's files"
 msgstr ""
 
-#: launcher/update.cpp:587
+#: launcher/update.cpp:609
 msgid "Starting the new version's installer"
 msgstr ""
 
-#: launcher/update.cpp:648
+#: launcher/update.cpp:670
 msgid "Keeping the current game, in case the new one doesn't build"
 msgstr ""
 

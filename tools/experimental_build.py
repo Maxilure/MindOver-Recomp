@@ -39,16 +39,18 @@ REPO = "https://github.com/Maxilure/MindOver-Recomp"
 # Which changes reach whom. A path in none of these lists = the game itself,
 # both systems (so a forgotten path costs an update too many, never one too few).
 WINDOWS = ["launcher/installer.*", "launcher/install.*", "launcher/platform_win.cpp", "launcher/icon/*",
-           "tools/release/READ_ME_FIRST_windows.txt", "tools/release/BUILDTOOLS_LICENSES.txt",
+           "tools/release/READ_ME_FIRST_windows.txt",
            ".github/workflows/windows-parts.yml"]
 # (The Linux launcher's own window: Windows ships only the installer.)
-LINUX = ["launcher/main.cpp", "launcher/platform_posix.cpp", "launcher/desktop_entry.*", "launcher/game_process.*",
+LINUX = ["launcher/main.cpp", "launcher/folder_page.*", "launcher/platform_posix.cpp", "launcher/desktop_entry.*", "launcher/game_process.*",
          "launcher/report.*", "launcher/saves.*", "launcher/settings.*", "launcher/settings_page.*",
-         "tools/release/READ_ME_FIRST.txt"]
+         "tools/release/READ_ME_FIRST.txt", "tools/linux_kit.sh", "tools/make_appimage.sh", "tools/release/AppRun",
+         "tools/download.cmake",
+         "tools/release/appimage-*", ".github/workflows/linux-parts.yml"]
 NOBODY = ["docs/*", "*.md", ".github/ISSUE_TEMPLATE/*", ".gitignore", "tools/subtitle_editor/*",
           "tools/ghidra/*", ".github/workflows/release.yml"]
 # Both launchers, but not the game: an update for both that keeps the game build.
-LAUNCHERS = ["launcher/*", "tools/make_release.sh", "tools/experimental_build.py", ".github/*"]
+LAUNCHERS = ["launcher/*", "tools/make_release.sh", "tools/release/*", "tools/experimental_build.py", ".github/*"]
 
 
 def git(*args: str) -> str:
@@ -144,6 +146,12 @@ def notes(args) -> None:
     page = new
     if args.since:
         page += f"\n[Every changed line]({REPO}/compare/{args.since}...{git('rev-parse', 'HEAD')})\n"
+    page += ("\n### Which file\n\n"
+             "- **Windows:** the `.zip`. Unpack it and open **Mind over Recomp.exe**.\n"
+             "- **Linux:** the `.AppImage`. Allow it to run (Properties) and open it: it brings its own build tools. "
+             "(The `.tar.gz` holds the same files.)\n"
+             "- Not there? This build changed nothing for that system: take its newest one from the "
+             f"[experimental page]({REPO}/releases/tag/experimental).\n")
     page += (f"\n### What this is\n\n"
              f"An **experimental build**: the newest changes, made automatically and hardly tested. It installs next "
              f"to a normal version, in its own folder with its own saves, and updates itself. For something "

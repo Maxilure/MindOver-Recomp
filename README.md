@@ -127,7 +127,7 @@ It needs a **Vulkan** graphics card (only NVIDIA tested so far) and **16 GB RAM*
 
 **Updating (Windows):** open **Mind over Recomp** from the Start menu and press **Update now** when it shows a new version. Saves and settings stay; the version it replaces is kept and put back by itself if the update fails. On 0.2.0 to 0.2.2-alpha.4 it's the **Update to …** button there; it finishes by itself (it downloads the game a second time). The manual way also works: the new release's **Mind over Recomp.exe** → **Update an installed game**. Uninstall from **Mind over Recomp** or Windows' *Installed apps*.
 
-**Linux:** no ready-built release yet (it comes later). Build it from source: [Building](docs/01-building.md).
+**Linux:** no stable release yet. The experimental build below is an **AppImage**: open it, pick your `.iso`, and it builds the game with its own tools (nothing to install; systems from 2022 on). Or build from source: [Building](docs/01-building.md).
 
 **Experimental builds:** want every new change right away? The **[experimental build](https://github.com/Maxilure/MindOver-Recomp/releases/tag/experimental)** (Windows and Linux) updates itself and installs next to the normal version, with its own saves. It's hardly tested, and it builds the game on your PC: the first time takes a while.
 

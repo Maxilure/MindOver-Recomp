@@ -14,6 +14,7 @@
 #include <sstream>
 
 #include <dlfcn.h>
+#include <link.h>
 #include <fcntl.h>
 #include <poll.h>
 #include <sys/prctl.h>
@@ -91,6 +92,16 @@ bool LibraryAvailable(const char* linux_name, const char*) {
     return true;
   }
   return false;
+}
+
+fs::path LoadedLibraryPath(const char* name) {
+  void* lib = dlopen(name, RTLD_LAZY | RTLD_LOCAL);
+  if (!lib) return {};
+  link_map* map = nullptr;
+  fs::path path;
+  if (dlinfo(lib, RTLD_DI_LINKMAP, &map) == 0 && map) path = map->l_name;
+  dlclose(lib);
+  return path;
 }
 
 std::string GetEnv(const char* name) {

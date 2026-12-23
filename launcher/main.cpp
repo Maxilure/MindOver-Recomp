@@ -78,6 +78,7 @@
 #include <imgui_impl_sdlrenderer3.h>
 
 #include "desktop_entry.h"
+#include "folder_page.h"
 #include "folders.h"
 #include "ui_look.h"
 #include "platform.h"
@@ -1155,6 +1156,7 @@ int main(int argc, char** argv) {
   bool after_update = false;
   fs::path setup_iso;
   double screenshot_after = 0;
+  std::string choose_folder, folder_result, folder_was, check_folder;  // the AppImage's first window (folder_page.h)
   for (int i = 1; i < argc; ++i) {
     const std::string arg = argv[i];
     if (arg.starts_with("--game_folder=")) {
@@ -1165,6 +1167,14 @@ int main(int argc, char** argv) {
       setup_run = arg.substr(std::strlen("--setup_run="));
     } else if (arg.starts_with("--update_feed=")) {
       update_feed = arg.substr(std::strlen("--update_feed="));
+    } else if (arg.starts_with("--choose_folder=")) {
+      choose_folder = arg.substr(std::strlen("--choose_folder="));
+    } else if (arg.starts_with("--folder_result=")) {
+      folder_result = arg.substr(std::strlen("--folder_result="));
+    } else if (arg.starts_with("--folder_was=")) {
+      folder_was = arg.substr(std::strlen("--folder_was="));
+    } else if (arg.starts_with("--check_folder=")) {
+      check_folder = arg.substr(std::strlen("--check_folder="));
     } else if (arg == "--after_update") {
       after_update = true;
     } else if (arg.starts_with("--iso=")) {
@@ -1193,6 +1203,18 @@ int main(int argc, char** argv) {
                   "or above the launcher unless given.\n");
       return 0;
     }
+  }
+
+  // The AppImage's first start: only the folder window (folder_page.h).
+  if (!check_folder.empty()) {
+    const folder_page::Choice choice =
+        folder_page::Look(check_folder, fs::path(choose_folder).filename().string());
+    std::printf("%s\n%s\n", choice.folder.string().c_str(),
+                choice.installed ? "installed" : choice.problem.empty() ? "fine" : choice.problem.c_str());
+    return 0;
+  }
+  if (!choose_folder.empty()) {
+    return folder_page::Run(choose_folder, folder_result, folder_was, screenshot);
   }
 
   // --desktop_entry=add|remove: the applications-menu entry, without a window.

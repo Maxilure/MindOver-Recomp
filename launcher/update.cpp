@@ -6,6 +6,7 @@
 
 #include "sha256.h"
 #include "install.h"
+#include "platform.h"
 
 #include <algorithm>
 #include <cctype>
@@ -236,6 +237,27 @@ Updater::~Updater() {
   }
 }
 
+// Fetches `url` into `file`, or prints it when `file` is empty: with curl
+// (Windows has it), else, on a Linux desktop without it, with the build kit's
+// own CMake (tools/download.cmake).
+static std::vector<std::string> DownloadArgs(const std::string& url, const fs::path& file, int max_seconds) {
+#if !defined(_WIN32)
+  if (platform::FindProgram("curl").empty()) {
+    const fs::path source = platform::SelfPath().parent_path() / "source";
+    const fs::path cmake = source / "buildtools" / "cmake" / "bin" / "cmake";
+    std::error_code ec;
+    if (fs::is_regular_file(cmake, ec)) {
+      std::vector<std::string> args = {cmake.string(), "-DURL=" + url};
+      if (!file.empty()) args.push_back("-DFILE=" + file.string());
+      args.insert(args.end(), {"-P", (source / "tools" / "download.cmake").string()});
+      return args;
+    }
+  }
+#endif
+  if (file.empty()) return {"curl", "-fsSL", "--max-time", std::to_string(max_seconds), url};
+  return {"curl", "-fL", "--retry", "2", "-o", file.string(), url};
+}
+
 void Updater::Check() {
   if (checking_.exchange(true)) {
     return;
@@ -246,7 +268,7 @@ void Updater::Check() {
   thread_ = std::thread([this] {
     bool ok = false;
     const std::string text = task_runner::Capture(
-        {"curl", "-fsSL", "--max-time", "20", feed_}, &ok, {}, 25000);
+        DownloadArgs(feed_, {}, 20), &ok, {}, 25000);
     Release release;
     // One archive per system: "<system>_archive" / "<system>_sha256"
     // (tools/make_release.sh); plain "archive" / "sha256" = Linux, the
@@ -281,7 +303,7 @@ void Updater::Check() {
       }
       bool notes_ok = false;
       const std::string markdown = task_runner::Capture(
-          {"curl", "-fsSL", "--max-time", "15", notes_url}, &notes_ok, {}, 20000);
+          DownloadArgs(notes_url, {}, 15), &notes_ok, {}, 20000);
       if (notes_ok) {
         release.notes = IsExperimental(release.version) ? WhatsNewSince(markdown, installed_)
                                                         : WhatsNew(markdown, release.version);
@@ -337,7 +359,7 @@ static void AddDownload(const Release& release, const fs::path& root, const fs::
   commands->push_back(std::move(prepare));
 
   commands->push_back({"Downloading " + release.version,
-                       {"curl", "-fL", "--retry", "2", "-o", archive.string(), release.archive_url},
+                       DownloadArgs(release.archive_url, archive, 0),
                        root});
 
   Command verify;

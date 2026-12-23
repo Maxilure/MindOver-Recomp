@@ -1,0 +1,97 @@
+# =============================================================================
+# linux-parts.yml -- the two Linux parts of a build (experimental.yml)
+# =============================================================================
+#
+# The Linux counterpart of windows-parts.yml. Everything runs in Ubuntu 22.04
+# (a container): what is made on glibc 2.35 starts on any system from 2022 on.
+# The work itself is tools/linux_kit.sh, so it can be tried on any PC with
+# podman or docker. Leaves two artifacts in the calling run:
+#   linux-launcher   the launcher, with the build's number baked in
+#   linux-kit        kit.tar.zst = THE BUILD KIT (launcher/setup.cpp): the
+#                    ReXGlue SDK built with our patches, clang + lld with the
+#                    headers they build against, CMake, Ninja, glslc, Python.
+#                    Cached. (A .tar: artifacts lose symbolic links and the
+#                    "may run" flag.)
+# =============================================================================
+name: Linux parts
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  linux-launcher:
+    runs-on: ubuntu-24.04
+    container: ubuntu:22.04
+    steps:
+      # (The bare container has no git yet: without it the checkout can't
+      # fetch the submodules.)
+      - name: Git
+        run: apt-get update -q && apt-get install -y -q --no-install-recommends git ca-certificates
+      - name: "Check out (with the SDK submodule: SDL3 and ImGui come from it)"
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Build the launcher
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+          KIT: /kit
+        run: |
+          tools/linux_kit.sh packages > packages.log 2>&1 || { tail -50 packages.log; exit 1; }
+          tools/linux_kit.sh launcher
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-launcher
+          path: /kit/launcher
+
+  linux-kit:
+    runs-on: ubuntu-24.04
+    container: ubuntu:22.04
+    steps:
+      - name: Git
+        run: apt-get update -q && apt-get install -y -q --no-install-recommends git ca-certificates zstd
+      - name: Check out (with the SDK and all its libraries)
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      # The same SDK, patches and script = the very same kit, from GitHub's
+      # cache: an update then changes no tool and no header under a player's
+      # finished build, which would compile everything again.
+      - name: The kit's key (SDK commit)
+        id: sdk
+        shell: bash
+        run: |
+          git config --global --add safe.directory '*'
+          echo "commit=$(git -C thirdparty/rexglue-sdk rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: The kit from the cache
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: kit.tar.zst
+          key: linux-kit-${{ steps.sdk.outputs.commit }}-${{ hashFiles('patches/rexglue-sdk/*.patch', 'tools/linux_kit.sh', 'tools/release/BUILDTOOLS_LICENSES.txt') }}
+      - name: Make the kit
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: bash
+        env:
+          KIT: /kit
+        run: |
+          export SDK=$PWD/thirdparty/rexglue-sdk
+          (cd "$SDK" && git apply ../../patches/rexglue-sdk/*.patch)
+          tools/linux_kit.sh packages > packages.log 2>&1 || { tail -50 packages.log; exit 1; }
+          tools/linux_kit.sh tools
+          tools/linux_kit.sh sdk
+          tar -C /kit -cf - buildtools rexglue-install | zstd -T0 -10 -o kit.tar.zst
+          ls -la kit.tar.zst
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-kit
+          path: kit.tar.zst
+          compression-level: 0

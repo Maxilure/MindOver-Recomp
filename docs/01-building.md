@@ -410,11 +410,10 @@ holds the feed the launcher reads.
   update for that system only, docs are an update for nobody. After a stable
   release, raise `NEXT` in that script (`0.3.1-alpha`); nothing else.
 * **No disc files are involved.** GitHub can't build the game (that needs
-  `default.xex`), so a download holds the source and, for Windows, the build
-  kit below; the launcher builds the game on the player's PC and, on an
+  `default.xex`), so a download holds the source and the build kit below; the launcher builds the game on the player's PC and, on an
   update, compiles only what changed.
-* **Checked before it goes out**: every file of `src/` compiles on Windows,
-  against stand-in headers (`tools/compile_check.py`,
+* **Checked before it goes out**: every file of `src/` compiles on Windows and
+  Linux, with the kit a player gets, against stand-in headers (`tools/compile_check.py`,
   `-DCRASHMOM_COMPILE_CHECK=<folder>`). Not checked: linking,
   `crash_mom_manifest.toml`, playing. If a job fails, nothing is published.
 * **Installs side by side** with a normal version: own folder, own saves
@@ -456,10 +455,36 @@ the tools; `make_release.sh --kit <folder>` packs them into `source/`. With
 build, checks only LLVM, Visual Studio's C++ tools + Windows SDK, the Visual
 C++ runtime and the Vulkan loader, and runs every step in Visual Studio's
 environment over a CLEAN PATH (the kit, LLVM, Windows' own folders; outside
-build variables removed). The game's configure is always `--fresh`. The
+build variables removed). Every configure starts from zero (`ForgetConfigure`; not `cmake --fresh`, which
+deletes the compiled files too, so each update would build everything). The
 `windows-verify` job tests the `.zip` on a fresh Windows machine with
 broken look-alike tools first on PATH before a draft release is made. A
 developer clone (no kit) builds the SDK itself, as before.
+
+**The Linux build kit and the AppImage** (`tools/linux_kit.sh`,
+`linux-parts.yml`). The same idea, all the way: the kit also brings clang and
+lld (`source/buildtools/llvm`) and the C and C++ headers and libraries they
+build against (`buildtools/sysroot`, from Ubuntu 22.04), so the player
+installs nothing, also where they can't (Steam Deck). clang finds its own
+folder's `clang.cfg`, which points it at that sysroot: what the PC has
+installed plays no part. Made on glibc 2.35, it runs on systems from 2022 on.
+The PC's own C++ library is used if it's new enough for the game; otherwise
+the kit's goes into `program/` (`setup.cpp` `NewestCxxSymbols`).
+To make a kit by hand, with podman (SDK source = a copy with our patches
+applied, `.git` files of its libraries included):
+
+    podman run --rm -v $PWD:/repo:ro -v <sdk source>:/sdk -v <folder>:/kit \
+      --entrypoint /repo/tools/linux_kit.sh ubuntu:22.04 all
+    tools/make_release.sh --allow-dirty --launcher <folder>/launcher --kit <folder>
+    tools/make_appimage.sh out/release/<version>/MindOverRecomp-<version>-linux-x86_64.tar.gz
+
+(`linux_kit.sh launcher`, in the same container, makes the launcher.) The
+AppImage holds the same files as the `.tar.gz`. An AppImage is read-only, and
+this game is built in its folder and updates itself, so the first time it asks
+where to go (`launcher/folder_page.cpp`; it suggests `~/Games`, or start it with
+`--folder=<path>`), unpacks itself there once and starts the launcher in that
+folder (`tools/release/AppRun`). Later updates happen in that folder: the AppImage
+itself is never needed again.
 
 **Windows: the installer** ([`launcher/installer.cpp`](../launcher/installer.cpp),
 [`launcher/install.h`](../launcher/install.h)). It installs, updates and

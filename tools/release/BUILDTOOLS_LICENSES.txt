@@ -1,5 +1,5 @@
-Build tools that come with Mind over Recomp's Windows release
-=============================================================
+Build tools that come with Mind over Recomp
+===========================================
 
 The installer builds the game on your PC from your own disc. To make that
 work the same way on every PC, the release brings the tools the build runs
@@ -18,5 +18,21 @@ own licence:
             libraries, built with     each library its own
             Mind over Recomp's        licence (see its
             patches                   share/ folders)
+
+Linux only (the AppImage; Python there is the python-build-standalone build,
+https://github.com/astral-sh/python-build-standalone):
+
+  llvm/     clang + lld, LLVM         Apache 2.0 with      https://llvm.org
+            (apt.llvm.org), with the  LLVM exceptions      (built for Ubuntu by
+            libraries they load                            https://apt.llvm.org)
+  sysroot/  Headers and start files   LGPL 2.1 (glibc),    https://sourceware.org/glibc
+            to build against, from    GPL 3 with the       https://gcc.gnu.org
+            Ubuntu 22.04: glibc,      GCC Runtime Library  https://kernel.org
+            GCC 14's libstdc++ and    Exception (GCC),     Source packages:
+            libgcc, Linux             GPL 2 with syscall   https://packages.ubuntu.com
+                                      note (Linux)
+  runtime/  libstdc++, libgcc_s       GPL 3 with the       https://gcc.gnu.org
+            (used only on systems     GCC Runtime Library
+            whose own are older)      Exception
 
 Licence texts: cmake/doc/, python/LICENSE.txt, and on each project's site.

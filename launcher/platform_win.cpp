@@ -120,6 +120,8 @@ fs::path HomeDir() { return fs::path(EnvironmentVariable(L"USERPROFILE")); }
 
 std::string ExeName(const std::string& name) { return name + ".exe"; }
 
+fs::path LoadedLibraryPath(const char*) { return {}; }  // Linux only (platform.h)
+
 std::string GetEnv(const char* name) { return Narrow(EnvironmentVariable(Wide(name).c_str())); }
 
 namespace {

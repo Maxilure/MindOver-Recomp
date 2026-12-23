@@ -184,8 +184,14 @@ const std::vector<std::string> kSdkOptions = {};
 // Microsoft's licence doesn't allow shipping those). And every build step
 // runs with a CLEAN PATH (BuildEnvironment): our tools, LLVM, Visual Studio,
 // Windows' own folders, nothing else, so nothing else on the PC can be
-// picked instead. The game's configure is always --fresh (no state of an
+// picked instead. Every configure starts from zero (ForgetConfigure: no state of an
 // earlier failed try is reused).
+//
+// LINUX (2026-12-24, the AppImage): the same idea goes all the way there.
+// Every part of a Linux compiler may be shipped, so the kit (tools/
+// linux_kit.sh) also brings clang, the linker and the C/C++ headers and
+// libraries to build against (buildtools/llvm, sysroot): the player installs
+// nothing, which on a Steam Deck they couldn't anyway.
 //
 // A developer clone (no buildtools/kit.txt) works as before: SDK from the
 // submodule, tools from PATH.
@@ -203,6 +209,7 @@ struct Kit {
   bool present = false;           // buildtools/kit.txt is there
   bool prebuilt = false;          // buildtools/prebuilt.txt: program/ comes ready-built
   fs::path cmake, ninja, glslc, python;
+  fs::path clang;                 // Linux only (Windows: LLVM + Visual Studio from the PC)
   fs::path sdk_marker;            // the shipped SDK's own note (prebuilt.txt)
 };
 
@@ -214,7 +221,12 @@ Kit KitIn(const fs::path& source) {
   kit.cmake = tools / "cmake" / "bin" / platform::ExeName("cmake");
   kit.ninja = tools / "ninja" / platform::ExeName("ninja");
   kit.glslc = tools / "glslc" / platform::ExeName("glslc");
+#if defined(_WIN32)
   kit.python = tools / "python" / platform::ExeName("python");
+#else
+  kit.python = tools / "python" / "bin" / "python3";
+  kit.clang = tools / "llvm" / "bin" / "clang";
+#endif
   kit.sdk_marker = source / "thirdparty" / "rexglue-install" / "share" / "mindoverrecomp" / "prebuilt.txt";
   return kit;
 }
@@ -223,7 +235,9 @@ Kit KitIn(const fs::path& source) {
 // was damaged: an antivirus, a half-copied folder).
 std::vector<fs::path> KitFiles(const Kit& kit) {
   if (kit.prebuilt) return {kit.python};  // only the disc tools run
-  return {kit.cmake, kit.ninja, kit.glslc, kit.python, kit.sdk_marker};
+  std::vector<fs::path> files = {kit.cmake, kit.ninja, kit.glslc, kit.python, kit.sdk_marker};
+  if (!kit.clang.empty()) files.push_back(kit.clang);
+  return files;
 }
 
 // Git options for the SDK download: no line-ending conversion (Git for
@@ -843,6 +857,8 @@ void CheckTools(Status* s, const Kit& kit) {
   const fs::path vs_cmake_dir = vs_cpp.empty() ? fs::path()
       : vs_cpp / "Common7" / "IDE" / "CommonExtensions" / "Microsoft" / "CMake";
 
+  // 22: Visual Studio's C++ library (2026's, end of the year) refuses anything
+  // older ("STL1000: Unexpected compiler version, expected Clang 22 or newer").
   // clang: on PATH, or LLVM's default folder (its installer doesn't add it).
   // With the kit, LLVM's own folder FIRST (the clean PATH puts that folder
   // in): another clang on PATH (MSYS2's, devkitPro's) targets another system.
@@ -853,11 +869,11 @@ void CheckTools(Status* s, const Kit& kit) {
     extra_path += llvm_clang.parent_path().string() + ";";
   }
   if (clang.empty()) {
-    add("clang 20 or newer", "LLVM", false, trs("not found"), "LLVM.LLVM");
+    add("clang 22 or newer", "LLVM", false, trs("not found"), "LLVM.LLVM");
   } else {
     const int major = MajorVersion(platform::Capture({clang.string(), "--version"}, &ok), &version);
-    add("clang 20 or newer", "LLVM", major >= 20,
-        major >= 20 ? version : trf(trs("too old: {0} ({1} or newer needed)"), {version, "20"}),
+    add("clang 22 or newer", "LLVM", major >= 22,
+        major >= 22 ? version : trf(trs("too old: {0} ({1} or newer needed)"), {version, "22"}),
         "LLVM.LLVM");
   }
   if (kit.present) {
@@ -1008,13 +1024,58 @@ constexpr ToolSpec kTools[] = {
     {"Vulkan loader", {"vulkan-icd-loader", "libvulkan-dev", "vulkan-loader-devel", "vulkan-devel"}},
 };
 
-std::string PythonProgram() { return "python3"; }
+// (Written by the checks' thread, read when a step is made: hence the lock.)
+std::mutex g_python_mutex;
+std::string g_python = "python3";
 
-// Step 1 on Linux: each tool with its package on this distribution (no
-// kit: Linux releases build with the distribution's packages).
-void CheckTools(Status* s, const Kit&) {
+std::string PythonProgram() {
+  std::lock_guard lock(g_python_mutex);
+  return g_python;
+}
+
+// Step 1 on Linux: with the build kit (the AppImage, Kit) everything is
+// included; without it, each tool with its package on this distribution.
+void CheckTools(Status* s, const Kit& kit) {
   const Distro distro = DetectDistro();
   s->distro = distro.name;
+  if (kit.present) {
+    std::string missing;
+    for (const fs::path& file : KitFiles(kit)) {
+      if (!Exists(file)) missing += (missing.empty() ? "" : ", ") + file.filename().string();
+    }
+    Tool included;
+    included.label = trs("Build tools (included)");
+    included.found = missing.empty();
+    included.detail = missing.empty() ? std::string(trs("included in this release"))
+                                      : trf(trs("files are missing from the game's folder: {0}"), {missing});
+    s->tools.push_back(std::move(included));
+    // What the game itself needs from the PC: the graphics driver's Vulkan and
+    // the window system. Any desktop that runs games has them; a bare system
+    // doesn't, and the build then stops at a name nobody knows (the recompiler
+    // loads the same libraries). Packages: the libraries, no headers needed.
+    struct Library {
+      const char* label;
+      const char* file;
+      const char* packages[4];
+    };
+    constexpr Library kLibraries[] = {
+        {"Vulkan loader", "libvulkan.so.1", {"vulkan-icd-loader", "libvulkan1", "vulkan-loader", "libvulkan1"}},
+        {"X11 libraries", "libX11-xcb.so.1", {"libx11", "libx11-xcb1", "libX11-xcb", "libX11-xcb1"}},
+        {"Wayland library", "libwayland-client.so.0",
+         {"wayland", "libwayland-client0", "libwayland-client", "libwayland-client0"}},
+    };
+    for (const Library& library : kLibraries) {
+      Tool tool;
+      tool.label = library.label;
+      tool.package = distro.family == kUnknown ? "" : library.packages[distro.family];
+      tool.found = platform::LibraryAvailable(library.file, "");
+      tool.detail = tool.found ? library.file : trs("not found");
+      s->tools.push_back(std::move(tool));
+    }
+    std::lock_guard lock(g_python_mutex);
+    g_python = kit.python.string();
+    return;
+  }
   for (size_t i = 0; i < std::size(kTools); ++i) {
     Tool tool;
     tool.label = kTools[i].label;
@@ -1067,6 +1128,21 @@ void CheckTools(Status* s, const Kit&) {
 
 #endif
 
+#if !defined(_WIN32)
+// The N of the newest "GLIBCXX_3.4.N" a file names: in libstdc++.so.6 = what
+// it offers, in a program = what it needs. 0 = none / no such file.
+int NewestCxxSymbols(const fs::path& file) {
+  std::ifstream in(file, std::ios::binary);
+  const std::string bytes((std::istreambuf_iterator<char>(in)), {});
+  const std::string mark = "GLIBCXX_3.4.";
+  int newest = 0;
+  for (size_t at = bytes.find(mark); at != std::string::npos; at = bytes.find(mark, at + mark.size())) {
+    newest = std::max(newest, std::atoi(bytes.c_str() + at + mark.size()));
+  }
+  return newest;
+}
+#endif
+
 // NO FILE FROM THE FUTURE (2026-11-06, GitHub issue #7). Ninja rebuilds
 // whatever is older than its inputs, and re-writes its build plan
 // (build.ninja) whenever one of CMake's inputs is newer than it. A file
@@ -1081,6 +1157,31 @@ void CheckTools(Status* s, const Kit&) {
 // So before each build step, every file under `folder` dated later than now
 // is set to now. Only dates change, never contents; a file that's merely
 // "now" is still rebuilt as usual. Links / junctions aren't followed.
+Command NoFutureDates(const fs::path& folder);
+
+// A CONFIGURE FROM ZERO THAT KEEPS WHAT IS COMPILED. `cmake --fresh` looks
+// like the right thing and was used here first, but it deletes the whole
+// CMakeFiles/ folder, and that is where the finished object files are: every
+// update then compiled the entire game again (found 2026-12-24 by building
+// twice on a clean system). Only what CMake remembers goes: its cache, and
+// CMakeFiles/<version>/ = what it found out about the compiler.
+Command ForgetConfigure(const fs::path& build) {
+  Command command;
+  command.title = trs("Clearing the last configure");
+  command.function = [build](std::string*) {
+    std::error_code ec;
+    fs::remove(build / "CMakeCache.txt", ec);
+    std::vector<fs::path> found;
+    for (const auto& entry : fs::directory_iterator(build / "CMakeFiles", ec)) {
+      const std::string name = entry.path().filename().string();
+      if (!name.empty() && name[0] >= '0' && name[0] <= '9') found.push_back(entry.path());
+    }
+    for (const fs::path& folder : found) fs::remove_all(folder, ec);
+    return true;  // nothing there (the first build) is fine too
+  };
+  return command;
+}
+
 Command NoFutureDates(const fs::path& folder) {
   Command command;
   command.title = trs("Checking file dates");
@@ -1738,7 +1839,7 @@ std::vector<Command> Setup::GameJob() {
   // After the copy above (it keeps default.xex's date): nothing in the
   // source tree may be dated in the future (issue #7, NoFutureDates).
   commands.push_back(NoFutureDates(root));
-  // The build kit (Kit): the release's own CMake by full path, and a FRESH
+  // The build kit (Kit): the release's own CMake by full path, and a fresh
   // configure every time: nothing an earlier try cached (a compiler test
   // that failed, another CMake's choices, a tool found elsewhere) is reused.
   // Only build.ninja is written again; ninja then rebuilds only files whose
@@ -1760,8 +1861,19 @@ std::vector<Command> Setup::GameJob() {
   // GitHub issue #16): here glslc and Ninja matter.
   const std::vector<std::string> tools = FoundToolOptions();
   configure.argv.insert(configure.argv.end(), tools.begin(), tools.end());
+#else
+  if (kit.present) {
+    // The kit's own compiler (which finds its headers and linker by itself:
+    // buildtools/llvm/bin/clang.cfg) and tools, all by full path.
+    for (const auto& [name, file] : std::initializer_list<std::pair<const char*, fs::path>>{
+             {"CMAKE_CXX_COMPILER", kit.clang.parent_path() / "clang++"},
+             {"CMAKE_MAKE_PROGRAM", kit.ninja},
+             {"GLSLC_EXECUTABLE", kit.glslc}}) {
+      configure.argv.push_back(std::string("-D") + name + "=" + file.string());
+    }
+  }
 #endif
-  if (kit.present) configure.argv.push_back("--fresh");
+  if (kit.present) commands.push_back(ForgetConfigure(folders_.BuiltExe().parent_path()));
   commands.push_back(configure);
   // First time: recompile on its own, then configure again so the build picks
   // the generated files up (docs/01-building.md, step 4).
@@ -1786,7 +1898,8 @@ std::vector<Command> Setup::GameJob() {
     const std::string installed_name = folders::InstalledExeName();
     Command install;
     install.title = trs("Copying the game into program/");
-    install.function = [from, to, installed_name, version = update::InstalledVersion(folders_)](std::string* message) {
+    install.function = [from, to, installed_name, kit_runtime = kit.present ? root / "buildtools" / "runtime" : fs::path(),
+                        version = update::InstalledVersion(folders_)](std::string* message) {
       std::error_code ec;
       const fs::path fresh = to.string() + ".new";
       fs::remove_all(fresh, ec);
@@ -1826,6 +1939,26 @@ std::vector<Command> Setup::GameJob() {
         *message = "Couldn't copy the game: " + ec.message();
         return false;
       }
+#if !defined(_WIN32)
+      // The C++ library: this PC's own if it's new enough (the graphics
+      // driver may need a newer one than ours), else the kit's next to the
+      // game, which looks in its own folder first (Debian 12, Ubuntu 22.04).
+      if (!kit_runtime.empty()) {
+        const int needed = std::max(NewestCxxSymbols(fresh / installed_name),
+                                    NewestCxxSymbols(fresh / "librexruntimerd.so"));
+        const int here = NewestCxxSymbols(platform::LoadedLibraryPath("libstdc++.so.6"));
+        if (here < needed) {
+          // (Without "recursive", fs::copy with any other option skips a
+          // folder's files without a word.)
+          fs::copy(kit_runtime, fresh, fs::copy_options::overwrite_existing | fs::copy_options::recursive, ec);
+          *message += "This PC's C++ library is older than the game needs: the included one goes along.\n";
+          if (ec) {
+            *message += "Couldn't copy it: " + ec.message();
+            return false;
+          }
+        }
+      }
+#endif
       // Which version this game is (Check above, update::ProgramVersion).
       std::ofstream(fresh / "version.txt") << version << "\n";
       fs::remove_all(to, ec);
@@ -1834,7 +1967,7 @@ std::vector<Command> Setup::GameJob() {
         *message = "Couldn't put program/ in place: " + ec.message();
         return false;
       }
-      *message = std::to_string(files) + " files + assets/ in " + to.string();
+      *message += std::to_string(files) + " files + assets/ in " + to.string();
       return true;
     };
     commands.push_back(std::move(install));

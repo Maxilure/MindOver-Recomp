@@ -48,8 +48,8 @@
 #
 # The launcher is linked with libstdc++ / libgcc built in, but still needs a
 # glibc at least as new as the machine that built it: real releases are built
-# by GitHub Actions on Ubuntu 24.04 (.github/workflows/release.yml), the
-# oldest system that can build the game anyway (clang 20+). A local run makes
+# by GitHub Actions in Ubuntu 22.04 (.github/workflows/linux-parts.yml),
+# with the kit (--kit) that brings the compiler along. A local run makes
 # a launcher only for systems as new as this one (fine for tests).
 # =============================================================================
 set -euo pipefail
@@ -64,7 +64,7 @@ version_override=""  # --version: an experimental build's number, instead of VER
 game_build=0         # --game-build: the last experimental build that changed the game
 notes_file=""        # --notes: an experimental build's What's new, shown after the update
 python_dir=""   # --python: Python's embeddable package (with --program)
-kit_dir=""   # --kit: the Windows build kit (release workflow, job windows-sdk)
+kit_dir=""   # --kit: the build kit (windows-parts.yml / linux-parts.yml)
 while [ $# -gt 0 ]; do
   case "$1" in
     --allow-dirty) allow_dirty=1 ;;
@@ -121,12 +121,15 @@ if [ -z "$sdk_tag" ]; then
   sdk_tag=$(git ls-remote --tags "$sdk_url" | awk -v c="$sdk_commit" '$1 == c {print $2}' \
             | sed 's|refs/tags/||; s|\^{}||' | head -1)
 fi
-if [ -z "$sdk_tag" ]; then
+if [ -z "$sdk_tag" ] && [ -z "$kit_dir$program_dir" ]; then
+  # (The SDK's nightly tags get deleted after a while. With --kit or --program
+  # the SDK is in the release and Setup downloads nothing.)
   echo "The SDK commit $sdk_commit has no tag: Setup downloads by tag."
   exit 1
 fi
+sdk_name=${sdk_tag:-commit ${sdk_commit:0:12}}
 
-echo "== Release $version for $system (SDK $sdk_tag)"
+echo "== Release $version for $system (SDK $sdk_name)"
 # The other system's files of the same version stay (a release has both).
 rm -rf "$out/stage" "$out/$archive" "$out/feed-$system.toml"
 stage="$out/stage/$name"
@@ -177,14 +180,17 @@ EOF
 
 [ -n "$notes_file" ] && cp "$notes_file" "$stage/source/tools/release/RELEASE_NOTES.md"
 
-# 2b. THE BUILD KIT (Windows, launcher/setup.cpp "THE BUILD KIT"): the SDK
+# 2b. THE BUILD KIT (Windows: windows-parts.yml; Linux: tools/linux_kit.sh, which
+#     brings the compiler too; launcher/setup.cpp "THE BUILD KIT"): the SDK
 #     already built + patched by GitHub Actions (thirdparty/rexglue-install,
 #     with share/mindoverrecomp/prebuilt.txt and sdk-headers/) and our pinned
 #     tools (buildtools/cmake, ninja, glslc, python). The player's PC then
 #     builds only the game, with nothing taken from its own PATH.
 if [ -n "$kit_dir" ]; then
-  for need in rexglue-install/share/mindoverrecomp/prebuilt.txt buildtools/cmake/bin/cmake.exe \
-              buildtools/ninja/ninja.exe buildtools/glslc/glslc.exe buildtools/python/python.exe; do
+  python=python/python.exe
+  [ $system = linux ] && python="python/bin/python3 buildtools/llvm/bin/clang++ buildtools/sysroot/usr/include/stdio.h"
+  for need in rexglue-install/share/mindoverrecomp/prebuilt.txt buildtools/cmake/bin/cmake$exe \
+              buildtools/ninja/ninja$exe buildtools/glslc/glslc$exe buildtools/$python; do
     [ -f "$kit_dir/$need" ] || { echo "The kit has no $need"; exit 1; }
   done
   echo "== Adding the build kit ($(du -sh "$kit_dir" | cut -f1))"
@@ -192,7 +198,7 @@ if [ -n "$kit_dir" ]; then
   cp -a "$kit_dir/rexglue-install" "$stage/source/thirdparty/rexglue-install"
   cp -a "$kit_dir/buildtools" "$stage/source/buildtools"
   cat > "$stage/source/buildtools/kit.txt" <<EOF
-The build kit of Mind over Recomp $version: the SDK ($sdk_tag + our patches) is
+The build kit of Mind over Recomp $version: the SDK ($sdk_name + our patches) is
 ready-built in thirdparty/rexglue-install, and this folder holds the CMake,
 Ninja, glslc and Python every build step uses. Made by GitHub Actions.
 EOF
@@ -247,8 +253,8 @@ case "$version" in *-exp-*)
 THIS IS AN EXPERIMENTAL BUILD: the newest changes, hardly tested.
  - It installs next to a normal version, with its own folder and saves.
  - The game is BUILT ON YOUR PC: the first time takes a while (often 20-60
-   minutes) and needs about 15 GB and some free build tools (Windows: the
-   installer gets them). Updates build only what changed.
+   minutes) and needs about 15 GB. The build tools are included (Windows:
+   the installer gets the rest). Updates build only what changed.
  - It looks for updates when you open "Mind over Recomp".
 
 EOF

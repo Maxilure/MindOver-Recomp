@@ -1,0 +1,94 @@
+#!/bin/sh
+# =============================================================================
+# AppRun -- what the AppImage does when it's opened (tools/make_appimage.sh)
+# =============================================================================
+# An AppImage is a read-only program in one file, but this game is BUILT on the
+# player's PC, from their own disc, and updates itself: it needs a normal
+# folder. So the AppImage is the way in: the first time it unpacks itself
+# there (one folder, nothing outside it but a menu entry), and from then on it
+# just opens the launcher in that folder. Updates happen there too, so this
+# file never has to be downloaded again.
+#
+# WHERE: the player picks it in a window the first time (the launcher's own,
+# launcher/folder_page.h; it suggests ~/Games/<name>), and the choice is
+# remembered. Without the window, or to change it later:
+#   ./Mind-over-Recomp.AppImage --folder=/run/media/deck/SD/Crash
+# If the remembered folder has no game any more (the card is out, it was
+# moved), the window comes back and says so: nothing is ever unpacked a second
+# time without asking.
+# =============================================================================
+set -eu
+here=$(dirname "$(readlink -f "$0")")
+name=$(cat "$here/folder-name")          # "Crash Mind over Mutant (Experimental)"
+config=${XDG_CONFIG_HOME:-$HOME/.config}/mind-over-recomp
+remembered="$config/$name.folder"
+launcher="Mind over Recomp"
+
+say() {  # a message for people who double-clicked (no terminal to read)
+  echo "$1" >&2
+  if command -v kdialog >/dev/null 2>&1; then kdialog --title "$launcher" --error "$1" || true
+  elif command -v zenity >/dev/null 2>&1; then zenity --title "$launcher" --error --no-markup --text "$1" || true
+  elif command -v notify-send >/dev/null 2>&1; then notify-send "$launcher" "$1" || true
+  fi
+}
+
+folder=
+case "${1:-}" in
+  --folder=*) folder=${1#--folder=}; shift
+     case "$folder" in /*) ;; *) folder=$(pwd)/$folder ;; esac ;;
+esac
+has_game() { [ -f "$1/source/RELEASE.toml" ] && [ -x "$1/$launcher" ]; }
+
+if [ -z "$folder" ]; then
+  was=
+  folder=$HOME/Games/$name
+  if [ -f "$remembered" ]; then
+    was=$(cat "$remembered")
+    if has_game "$was"; then folder=$was; was=; fi
+    [ "$was" != "$folder" ] || was=
+  fi
+  if ! has_game "$folder"; then
+    answer=$(mktemp)
+    code=0
+    "$here/payload/$launcher" "--choose_folder=$folder" "--folder_result=$answer" "--folder_was=$was" || code=$?
+    [ $code -ne 0 ] || folder=$(cat "$answer")
+    rm -f "$answer"
+    [ $code -ne 1 ] || exit 0     # closed without choosing: nothing happens
+    # (Any other code = no window could open: the suggested folder.)
+  fi
+fi
+
+if ! has_game "$folder"; then
+  if ! mkdir -p "$folder" 2>/dev/null; then
+    say "Couldn't make the folder $folder. Start the AppImage with --folder=<another place>."
+    exit 1
+  fi
+  # 15 GB: the disc's files (6), the build (6), room for updates.
+  free=$(df -Pk "$folder" | awk 'NR == 2 {print $4}')
+  if [ "${free:-99999999}" -lt 15000000 ]; then
+    say "Not enough free space in $folder: about 15 GB are needed. Start the AppImage with --folder=<a place on another drive>."
+    exit 1
+  fi
+  # Unpacked aside and moved in, source/ last: a copy cut short is simply made
+  # again. (user/, game/ of an earlier install there are never touched.)
+  rm -rf "$folder/.unpacking"
+  mkdir "$folder/.unpacking"
+  if ! cp -a "$here/payload/." "$folder/.unpacking/"; then
+    rm -rf "$folder/.unpacking"
+    say "Couldn't unpack into $folder (drive full or read-only?)."
+    exit 1
+  fi
+  chmod -R u+w "$folder/.unpacking"   # updates replace these files
+  rm -rf "$folder/source"
+  mv "$folder/.unpacking/$launcher" "$folder/$launcher"
+  mv "$folder/.unpacking/READ ME FIRST.txt" "$folder/READ ME FIRST.txt"
+  mv "$folder/.unpacking/source" "$folder/source"
+  rmdir "$folder/.unpacking"
+fi
+mkdir -p "$config"
+printf '%s' "$folder" > "$remembered"
+
+# The launcher runs as itself, not as a part of the AppImage.
+unset APPDIR APPIMAGE ARGV0 OWD
+cd "$folder"
+exec "$folder/$launcher" "$@"

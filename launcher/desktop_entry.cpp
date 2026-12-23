@@ -18,6 +18,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <sstream>
+#include <string_view>
 
 
 namespace fs = std::filesystem;
@@ -27,7 +28,17 @@ namespace desktop_entry {
 
 namespace {
 
-constexpr const char* kFileName = "crash_mom_launcher.desktop";
+// An experimental build has its own entry: it's installed next to a normal
+// version, and one shared entry would make each take the other's away
+// (Windows: two shortcuts, launcher/install.cpp).
+#ifdef MOR_VERSION
+constexpr bool kExperimental = std::string_view(MOR_VERSION).find("-exp-") != std::string_view::npos;
+#else
+constexpr bool kExperimental = false;
+#endif
+constexpr const char* kFileName =
+    kExperimental ? "crash_mom_launcher_experimental.desktop" : "crash_mom_launcher.desktop";
+constexpr const char* kName = kExperimental ? "Mind over Recomp (Experimental)" : "Mind over Recomp";
 
 // A path as one Exec argument: in double quotes, with ", `, $ and \ escaped
 // by a backslash; and % doubled (the spec's field codes start with %).
@@ -116,7 +127,7 @@ bool Write(const fs::path& launcher, const fs::path& game_folder, std::string* e
   text << "[Desktop Entry]\n"
        << "Type=Application\n"
        << "Version=1.5\n"
-       << "Name=Mind over Recomp\n"
+       << "Name=" << kName << "\n"
        << "GenericName=Game\n"
        << "Comment=Unofficial PC port of Crash: Mind over Mutant (alpha)\n"
        << ExecLine(launcher) << "\n"
