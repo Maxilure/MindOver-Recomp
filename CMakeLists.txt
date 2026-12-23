@@ -111,6 +111,7 @@ set(CRASHMOM_SOURCES
     src/players/more_players_frontend.cpp  # players 3-4's combo meters, lock-on arrows, counter prompts, reticles
     src/players/reticle_idle.cpp  # a mask's aiming reticle shows only while its player aims
     src/players/more_players_loading.cpp  # players 3-4's paw prints on the loading screen (findings/26)
+    src/players/marker_names.cpp  # online: names over the players' heads (findings/72)
     src/players/more_players_markers.cpp  # players 3-4's own marker pictures (findings/26)
     src/gameplay/game_mods.cpp   # Options -> Gameplay: friendly fire, combos on a partner's hit, simple spinning
     src/gameplay/camera_shake.cpp  # Options -> Accessibility: how much the camera shakes (findings/66)

@@ -922,3 +922,56 @@ invite is refused with a card.
 Limit: with app id 480, an invite accepted while the friend's port is NOT
 running makes Steam launch Spacewar. The friend starts the port first (it
 signs in to Steam at boot), then accepts.
+
+## 21. Names over the heads instead of numbers
+
+Online, the marker over each player shows the lobby name where the original has
+its "1" / "2" banner; the coloured arrow under it is untouched
+(`src/players/marker_names.*`, setting `online_marker_names`, on by default).
+Offline co-op keeps the numbers.
+
+The marker's draw (`sub_8226D358`) is two quads through `sub_8225F108`: the arrow
+(texture `+20`), then the banner (texture `+12`, return address `0x8226D8F8`).
+Its set-up also looks up the *other* player's number into `+16`, which nothing
+draws. That spare, reference-counted field now holds a name texture:
+
+* a data patch adds four empty 512 x 64 textures to the in-game menu packages,
+  built from player 1's banner. Their fixed palette is 16 brightnesses x 16
+  opacities, so a new name only writes pixels;
+* the name is drawn there from the disc's `Titans_Small` font, white with a dark
+  edge, when it's first needed or changes;
+* the banner's quad gets that texture and the name's shape: 0.45 of the banner's
+  height, and at most 2.2 banner heights wide (long names come out smaller).
+
+A name near the side of the picture slides sideways to stay whole, while the
+arrow stays over the head. For a player off screen the original turns the
+marker toward them; the name stays level there, beside the arrow (canvas
+units, y up). A name with no letter in the game's font keeps the number. Names
+are at most 16 characters (`net::lobby::OwnName`).
+
+Checked on one machine: four copies (16 letters, accents, a name in another
+alphabet, players off screen, one copy killed), two copies through a level
+change, and offline co-op.
+
+### 21.1 "Waiting to join back" in a dead player's corner
+
+After a death the HUD corner says "Please Wait 5 .. 1", then "Join Game" and a
+button (findings/26 section 24). On the other players' screens that named
+nobody and offered a button nobody there could press. Online, the corner of a
+connected player who was in this level and is out now reads "<name>" over
+"Waiting to join back", where the portrait normally is
+(`marker_names::AfterCorner`, after the corner's update `sub_82269480`). The
+waiting player's own screen keeps the countdown and the button.
+
+The text is written the way the game's setter does it, into the drawn string
+(`+156`) each frame, borrowed: nothing to free. It ends when the player is back or
+leaves the session. `online_marker_names` turns it off together with the names.
+
+Checked with four copies: the host out and back, three guests dying at once,
+and one copy killed while waiting.
+
+**Open, not caused by this** (the same runs with the setting off): with player 1
+already a mask, the other three dying in the same moment can leave all four as
+masks, with nobody on foot. **Open, cause unknown:** in one run of six a guest
+stayed out for good, its automatic START refused on its own PC (co-op
+sub-state still 1, "dead"); it did not come back in repeats.

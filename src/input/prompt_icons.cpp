@@ -36,6 +36,7 @@
 #include "../guest_memory.h"
 #include "../pddi/intercept.h"
 #include "../net/state_sync.h"
+#include "../players/marker_names.h"
 #include "../players/more_players.h"
 #include "../ui/game_font.h"
 #include "../ui/scrooby.h"
@@ -3820,6 +3821,7 @@ extern "C" REX_FUNC(sub_82269480) {
       }
     }
   }
+  marker_names::AfterCorner(ctx, base, display);  // (online: "<name> / Waiting to join back")
 }
 
 // CRequirementTriggerVolume's check (sub_822A6188; r3 = the requirement):

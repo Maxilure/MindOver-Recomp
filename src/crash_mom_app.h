@@ -48,6 +48,7 @@
 #include "audio_trace.h"
 #include "subtitles/subtitles.h"
 #include "subtitles/voice_trace.h"
+#include "players/marker_names.h"
 #include "players/dummy_menu.h"
 #include "cheats/cheat_menu.h"
 #include "cheats/free_camera.h"
@@ -330,6 +331,7 @@ class CrashMomApp : public rex::ReXApp {
     more_players_hud::Register();
     // Players 3-4's own marker pictures, from <user data>/markers (players/more_players_markers.cpp).
     more_players_markers::Register();
+    marker_names::Register();  // online: names over the heads (players/marker_names.h)
     outfits::Register();  // coloured Crashes + every outfit's hair (players/outfits.h)
     outfit_picker::Register();  // the co-op outfit picker (players/outfit_picker.h)
     spin_colours::Register();  // their spin effects in their colour (players/spin_colours.h)
