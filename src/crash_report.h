@@ -19,6 +19,12 @@
 //     __imp__sub_82XXXXXX = the game's own address of that function, ours
 //     by name, with file:line where the symbols have them.
 // The crash then continues as before (the filter returns "continue search").
+// WITHOUT A PDB (2026-12-23): every frame also gets [module+0xOFFSET] (the
+// same every start, unlike the address) and, for recompiled code, the
+// nearest recompiled function below it (sub_X, a guess); the report adds the
+// build, where guest memory is (and the guest / physical address of the
+// data), the guest registers and the GAME's call stack (as on Linux).
+// debug_crash_test = true crashes on purpose ~300 frames in, to check it.
 //
 // LINUX (2026-10-09): there, a crash didn't even END the game: the SDK's
 // SIGSEGV handler declined the fault and returned, the instruction ran again,
