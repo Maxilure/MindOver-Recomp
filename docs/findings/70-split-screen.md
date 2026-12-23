@@ -401,6 +401,7 @@ focus player's zone (`sub_822E7A70`), so one started by a far player showed
 that player's area as stand-ins. With split screen on, a cutscene is drawn
 from the loaded zone holding its camera (`sub_822E6AA0`). Seen working on N.
 Gin's lab cutscene started by player 2 (player 1 ~45 units away).
+(This rule was wrong at zone edges and was replaced: section 31.)
 
 ## 12. Round 6: the solo camera for every player, the second sound gate, the stars
 
@@ -1499,6 +1500,44 @@ picture's height and the card (584..688 of a 720-high picture) covered a third
 of one. `hud_scale` `kMessageBarLift` now shrinks the bar's page to 75 % around
 the middle of its bottom edge in those layouts (side by side: unchanged). The
 voodoo doll and the scrolling texts follow the page's matrices (photos).
+
+## 31. A cutscene shot with no ground: the zone at the camera (2026-12-23)
+
+**Seen:** at the end of a jungle cutscene (a titan's button) the world
+vanished: sky everywhere, enemies and mojo floating in it. With one player
+too, as long as the split-screen setting was on.
+
+![Drawn from the camera's zone, and from the player's](../images/split-screen-cutscene-zone.jpg)
+
+**Cause: the port's own rule for cutscenes** (section 11): draw from the
+zone holding the camera. In the last shot the camera backs about half a unit
+out of the player's zone, still looking into it. The zone it enters does not
+list the player's zone as visible (+0x1B8), so that neighbour was drawn alone.
+The original always draws from the focus player's zone. (The rule's
+"which zone holds this point" starts with the first zone that fits, so the
+overlap of the two zones still gave the right one: the ground went exactly
+when the camera left the player's zone.)
+
+**How it was found.** Every zone's bytes logged per frame through the cutscene:
+the "drawn last frame" bit (+0x2A8, 0x40) moved from the player's zone to the
+neighbour in the first bad frame, while the game's own focus zone never
+changed. Only the port's rule can make those two differ. Misleading before
+that: runs "without split screen" that still had it on from the settings file.
+
+**Fix** (`CutsceneZone`, split_screen.cpp): always a PLAYER's zone.
+
+* One player in the game: the original's answer.
+* The camera in the focus player's zone, or in one drawn from it: that zone.
+* Else the player whose zone holds the camera or draws the zone that does,
+  else the nearest player.
+* Picked at the start and at each camera cut (over 8 units in a frame), held
+  while the camera moves.
+
+Checked at 30 fps, 4 s of captures around that shot, sky-only frames: 41 of
+121 before; 0 with split screen off; 0 with the fix alone, with player 1
+starting it and a second player along, and with player 4 (a simulated
+controller) starting it while player 1 stood one zone back (log: "drawn from
+zone ... (player 4's)"). Not repeated: N. Gin's lab cutscene.
 
 ## 27. Test kit (private)
 

@@ -834,6 +834,91 @@ bool CulledInThisView(uint32_t drawable) {
 }
 }  // namespace split_screen
 
+// WHICH ZONE A CUTSCENE IS DRAWN FROM, with split screen on (2026-12-23). The
+// original draws it from the FOCUS player's zone (sub_822E7A70), wherever the
+// camera goes. That is wrong only when another player, far away, started it.
+// The first rule here (2026-11-22) drew from the zone holding the CAMERA. In
+// a jungle cutscene the camera backs half a unit out of the player's zone
+// while still looking into it: the world was then drawn from the neighbour
+// zone alone, and the whole view became sky with the enemies floating in it
+// (the neighbour does not list the player's zone as visible, +0x1B8). It also
+// happened with one player, for whom the original is always right.
+//
+// Now the zone is always a PLAYER's, as in the original:
+//   * one player in the game: the original's answer, untouched;
+//   * the camera is in the focus player's zone or one drawn from it: theirs;
+//   * else the player whose zone holds the camera, or draws the zone that does;
+//   * else the nearest player.
+// Picked at the start and at every camera CUT, and held while the camera
+// moves: crossing a zone's edge inside a shot changes nothing.
+namespace split_screen {
+namespace {
+uint32_t g_cutscene_zone = 0;       // the running shot's pick (0 = pick again)
+Vec g_cutscene_camera{};            // the camera's position a frame ago
+constexpr float kCutsceneCut = 8.0f;  // units in one frame: a cut, not a move
+
+// `zone` is drawn when the world is drawn from `from` (the game's own test,
+// sub_822B1EA0: the zone itself or one in its visible list).
+bool DrawnFrom(uint32_t from, uint32_t zone) {
+  if (from == zone) return true;
+  const uint32_t begin = Read32(from + 0x1B8), end = Read32(from + 0x1BC);
+  if (begin < 0x40000000 || end < begin || end - begin > 0x400) return false;
+  for (uint32_t a = begin; a < end; a += 4) {
+    if (Read32(a) == zone) return true;
+  }
+  return false;
+}
+
+// `point` = guest address of the camera's position. 0 = the original's answer.
+uint32_t CutsceneZone(PPCContext& ctx, uint8_t* base, uint32_t point) {
+  const Vec eye = {ReadFloat(point), ReadFloat(point + 4), ReadFloat(point + 8)};
+  auto distance = [](const Vec& a, const Vec& b) {
+    return std::sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z));
+  };
+  const bool cut = !(distance(eye, g_cutscene_camera) < kCutsceneCut);
+  g_cutscene_camera = eye;
+  if (g_cutscene_zone && !cut && Read32(g_cutscene_zone + 0x254) == 2) return g_cutscene_zone;
+  const uint32_t focus = FocusZone(ctx, base);
+  g_cutscene_zone = 0;
+  if (focus < 0x40000000) return 0;
+  // The players in the game: their zone (their titan's while riding) if loaded.
+  struct Candidate {
+    int player;
+    uint32_t zone;
+    float away;
+  } found[4];
+  int count = 0;
+  for (int p = 0; p < 4; ++p) {
+    Vec at;
+    if (!menu_input::PlayerPlays(p) || !BodyOf(p, at)) continue;
+    const uint32_t titan = more_players::TitanOfPlayer(p);
+    const uint32_t body = titan ? titan : more_players::CharacterOfPlayer(p);
+    const uint32_t zone = body ? Read32(body + 0x28) : 0;  // actor +40 = its zone
+    if (zone < 0x40000000 || Read32(zone + 0x254) != 2) continue;
+    found[count++] = {p, zone, distance(at, eye)};
+  }
+  if (count < 2) return 0;
+  const uint32_t holds = ZoneAtPoint(ctx, base, point);
+  int pick = -1;
+  if (!holds || !DrawnFrom(focus, holds)) {
+    for (int i = 0; i < count; ++i) {  // a player whose zone shows the camera's
+      if (holds && DrawnFrom(found[i].zone, holds) && (pick < 0 || found[i].away < found[pick].away)) pick = i;
+    }
+    if (pick < 0) {
+      pick = 0;
+      for (int i = 1; i < count; ++i) {
+        if (found[i].away < found[pick].away) pick = i;
+      }
+    }
+  }
+  g_cutscene_zone = pick < 0 ? focus : found[pick].zone;
+  REXLOG_INFO("Split screen: cutscene shot (camera in zone {:08X}) drawn from zone {:08X} ({})", holds, g_cutscene_zone,
+              pick < 0 ? std::string("the focus player's") : fmt::format("player {}'s", found[pick].player + 1));
+  return g_cutscene_zone;
+}
+}  // namespace
+}  // namespace split_screen
+
 // CRenderManager::Render (r3 = the manager, f1 = the time step).
 extern "C" REX_FUNC(__imp__sub_822B37D0);
 extern "C" REX_FUNC(sub_822B37D0) {
@@ -881,13 +966,15 @@ extern "C" REX_FUNC(sub_822B37D0) {
     // player 1 and its area wasn't drawn). A cutscene is one full-screen view,
     // drawn as seen from the focus player's zone (sub_822E7A70, block above):
     // player 1's, while the cutscene camera shows player 2's area. With split
-    // screen on, a cutscene is drawn from the zone its CAMERA is in (the
-    // game's own "which zone holds this point", sub_822E6AA0; loaded zones
-    // only). Every player's area is kept loaded, so the cutscene's is too.
+    // screen on, a cutscene is drawn from the zone of the player it is ABOUT
+    // (CutsceneZone, above). Every player's area is kept loaded, so the
+    // cutscene's is too.
     if (REXCVAR_GET(split_screen) && camera && Read32(camera) == kVectorCameraVtable && more_players::InPlay() &&
         InCinematic()) {
-      g_view_zone = ZoneAtPoint(ctx, base, camera + kPosition);
+      g_view_zone = CutsceneZone(ctx, base, camera + kPosition);
       SwitchRenderZone(ctx, base, manager, g_view_zone);
+    } else {
+      g_cutscene_zone = 0;  // the next cutscene picks again
     }
     const bool own_zone = g_view_zone != 0;
     __imp__sub_822B37D0(ctx, base);
