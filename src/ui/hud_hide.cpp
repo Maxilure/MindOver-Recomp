@@ -18,6 +18,7 @@
 #include "../cheats/cheats.h"
 #include "../saves/save_screen_waits.h"
 #include "hud_scale.h"
+#include "../gameplay/talk_skip.h"
 #include "../input/prompt_icons.h"
 #include "../players/split_screen.h"
 #include "slide_fade.h"
@@ -118,7 +119,9 @@ extern "C" REX_FUNC(sub_82371270) {
   if (cheats::HudHidden() && hud_hide::IsHudPage(ctx.r3.u32)) return;
   // A save screen's message held back a moment (saves/save_screen_waits.h).
   if (save_screen_waits::HidingPage(page)) return;
-  const int where = page == 0                              ? hud_scale::kNone
+  const int skip_view = talk_skip::PromptView(page);  // a conversation's "Skip" in split screen
+  const int where = skip_view >= 0                         ? hud_scale::kSkipView + skip_view
+                    : page == 0                              ? hud_scale::kNone
                     : page == hud_hide::g_letterbox.load() ? hud_scale::kStretchWide
                     : page == hud_hide::g_message_bar.load() ? hud_scale::kMessageBarLift
                                                              : hud_hide::WhereOfPage(page);

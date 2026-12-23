@@ -808,6 +808,18 @@ void OnVoiceCut(uint64_t id) {
   }
 }
 
+void OnTalkSkipped() {
+  if (!g_on) return;
+  std::lock_guard<std::mutex> lock(g_mutex);
+  const Clock::time_point now = g_paused ? g_paused_at : Clock::now();
+  // Every line goes: a villager only speaks with everybody else silenced
+  // (the step that makes them speak fades all speech out first). Without this
+  // a SHORT line's subtitle stayed for its full length: a cut is only noticed
+  // from the decoder when the line wasn't fully decoded yet (> 4.5 s).
+  std::erase_if(g_lines, [&](const Line& l) { return l.start > now; });
+  for (Line& l : g_lines) l.end = std::min(l.end, now);
+}
+
 void OnMovie(const std::string& name, double seconds) {
   if (!g_on) return;
   std::lock_guard<std::mutex> lock(g_mutex);

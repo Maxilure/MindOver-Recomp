@@ -21,6 +21,7 @@
 // =============================================================================
 
 #include "split_screen.h"
+#include "../gameplay/talk_skip.h"
 #include "../guest_memory.h"
 
 #include <cmath>
@@ -3538,6 +3539,13 @@ extern "C" REX_FUNC(sub_82281F80) {
       // event is the one it started this frame from.)
       return;
     }
+  }
+  // ONLINE: a partner walking into the villagers' area (or stepping off a
+  // titan there) runs its "somebody came in" script, which restarts every
+  // villager's script: a conversation going on broke off (gameplay/talk_skip.h).
+  if (from == 0x82297D90u && ctx.r3.u32 != split_screen::g_restart_runner && talk_skip::KeepsRunning(ctx.r3.u32)) {
+    REXLOG_INFO("Co-op: objective {:08X} not restarted: a player is in its conversation", ctx.r3.u32);
+    return;
   }
   if (REXCVAR_GET(debug_objective_trace)) {
     using namespace split_screen;

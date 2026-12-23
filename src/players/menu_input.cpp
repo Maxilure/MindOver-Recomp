@@ -253,6 +253,8 @@ bool InteractedRecently(int p) {
   return p >= 0 && p == g_last_interactor.load() &&
          std::chrono::steady_clock::now() - g_interacted_at < std::chrono::milliseconds(1500);
 }
+int LastInteractor() { return g_last_interactor.load(); }
+std::chrono::steady_clock::time_point LastInteraction() { return g_interacted_at; }
 bool MenuOnScreen() {
   if (!more_players::InPlay()) {
     // The front end: menus, except the boot's cards and movies (states 3

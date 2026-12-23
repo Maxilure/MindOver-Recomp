@@ -82,6 +82,8 @@
 
 REXCVAR_DECLARE(bool, keyboard_mouse);
 
+struct PPCContext;
+
 namespace kbm {
 
 class KeyboardMouseDriver final : public rex::input::InputDriver,
@@ -365,5 +367,10 @@ class KeyboardMouseDriver final : public rex::input::InputDriver,
   std::vector<rex::ui::Window*> windows_;
   Input swallow_mouse_up_ = kNoInput;  // the button that ended a capture
 };
+
+// Has the game taken control away from this character (a player's Crash or the
+// titan they ride: cutscenes, a villager's story talk)? The game's own lock
+// (sub_82272D68). Main thread.
+bool CharacterLocked(PPCContext& ctx, uint8_t* base, uint32_t actor);
 
 }  // namespace kbm

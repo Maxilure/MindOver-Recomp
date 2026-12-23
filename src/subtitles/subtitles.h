@@ -95,6 +95,9 @@ void Start();
 // length.
 void OnVoiceStart(uint64_t id, const std::string& name, double seconds);
 void OnVoiceCut(uint64_t id);
+// The player skipped a villager's conversation (gameplay/talk_skip.cpp, main
+// thread): the lines on screen go now.
+void OnTalkSkipped();
 
 // From voice_trace.cpp's frame-end watcher (the main thread): the Bink movie
 // playing (its file name, d:\movies\Crash_02_51.bik) and its clock in seconds
