@@ -168,11 +168,12 @@ constexpr uint8_t kFlagHasHealth = 1u << 7;
 // The host compares all three and answers kMsgRefuse on any difference (an
 // old build's 1-byte Hello = "older version"). Two different builds of the
 // same version with the same protocol number play together (by design).
+// Version 9 adds "dying" to the mask announcement (findings/72 s.21.3).
 // Version 8 adds shared challenge choices, scripted spawn IDs and movie outcomes.
 // Version 7 adds area-scoped enemy state and native prop outcomes
 // (findings/72 s.15). Version 6 adds the owner's capture timestamp to motion snapshots
 // (findings/72 s.14). Version 5 introduced defender-authoritative partner hits.
-constexpr uint16_t kProtocolVersion = 8;
+constexpr uint16_t kProtocolVersion = 9;  // 9: kMsgMask state byte carries "dying"
 constexpr uint32_t kCodeStart = 0x820B0000, kCodeEnd = 0x824D0000;
 // kRefuseKicked: the host removed this player (net/lobby.h Kick); sent to a
 // guest who is IN the session too, and to its later Hellos (by client id).

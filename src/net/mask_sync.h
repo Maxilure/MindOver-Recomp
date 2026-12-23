@@ -45,6 +45,8 @@ namespace net::mask_sync {
 // (1 mask, 2 on foot, 3 entering a mask), [3] the player whose Crash carries the
 // mask (0xFF = not known yet: at "entering" the host isn't attached),
 // [4..7] u32 LE sequence (per owner).
+// The state byte's top bit (0x80) = "dying right now" (sub-state 7), since
+// protocol 9: a copy left DYING after a checkpoint restart is put right by it.
 constexpr uint8_t kMsgMask = 18;
 constexpr size_t kMaskSize = 8;
 

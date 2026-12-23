@@ -970,8 +970,41 @@ leaves the session. `online_marker_names` turns it off together with the names.
 Checked with four copies: the host out and back, three guests dying at once,
 and one copy killed while waiting.
 
-**Open, not caused by this** (the same runs with the setting off): with player 1
-already a mask, the other three dying in the same moment can leave all four as
-masks, with nobody on foot. **Open, cause unknown:** in one run of six a guest
-stayed out for good, its automatic START refused on its own PC (co-op
-sub-state still 1, "dead"); it did not come back in repeats.
+These tests also turned up two rejoin bugs, older than this text and both
+fixed: sections 21.2 and 21.3.
+
+### 21.2 Everyone a mask, nobody on foot
+
+**The symptom.** Player 1 a mask, players 2-4 on foot: all three die in the same
+moment, and a few seconds later all four players are masks.
+
+**Why.** The game never lets the last Crash on foot leave: that death restarts
+at the checkpoint. Online, each PC knows its own player's death first. Each of
+the three still saw the other two standing, so each dropped out the ordinary way
+and rejoined as a mask, on a copy whose owner was a mask too. The copies could
+not leave either ("last Crash on foot": refused), and that was asked only once.
+
+**The change** (`net/mask_sync.cpp`, `KeepSomeoneOnFoot`). When, by the players'
+own announcements, nobody connected has been on foot for 1.5 s, the
+lowest-numbered player who is a mask comes out of it (sub-state 4). Every PC
+picks the same player, and only that player's PC acts. A refused drop out of a
+copy is asked again every second, its masks moved to the player on foot first.
+
+### 21.3 A player who can't rejoin
+
+**The symptom.** START (pressed, or the automatic one) is accepted as a join
+again and again, and the player stays out for good.
+
+**Why.** The join's check `sub_822355B0` refuses while the partner's sub-state is
+7, dying (`0x822355FC`). A copy gets its owner's death replayed, which sets 7,
+but not the checkpoint restart that ends it: it ran around in full health,
+"dying" for ever, and nobody could join next to it.
+
+**The change.** The announcement's state byte carries "dying right now" (`0x80`;
+protocol version 9). A copy still at 7 one second after its owner isn't is set
+back to 9 (nothing going on).
+
+**Checked** with two and four copies: three dying at once, all four at once, one
+copy killed meanwhile, both of two players at once with the host waiting before
+START (stuck before the change, back after it), and the only player on foot
+dying (the checkpoint restart, as before). All PCs agreed on who was a mask.
