@@ -20,7 +20,8 @@
 //
 // CALLBACKS BY HAND ("manual dispatch"): Steam's usual callback route is a
 // C++ class (CCallback) we can't use from a flat C binding. Instead, when the
-// library has it, SteamAPI_ManualDispatch_Init (called BEFORE SteamAPI_Init)
+// library has it, SteamAPI_ManualDispatch_Init (called right AFTER SteamAPI_Init:
+// the library refuses it before)
 // turns callbacks into a queue Tick() drains: GetNextCallback gives a
 // CallbackMsg_t {int32 user, int32 callback id, uint8* param, int32 size}
 // (24 bytes), FreeLastCallback releases it. We read two kinds:
@@ -400,9 +401,6 @@ bool Init() {
   const std::string app = std::to_string(REXCVAR_GET(online_steam_app_id));
   SetEnv("SteamAppId", app);
   SetEnv("SteamGameId", app);
-  // Manual dispatch must be chosen before Steam starts.
-  g.manual = a.MD_Init && a.GetPipe && a.MD_RunFrame && a.MD_GetNext && a.MD_FreeLast;
-  if (g.manual) a.MD_Init();
   bool started = false;
   if (a.InitFlat) {
     char err[1024] = {};
@@ -418,7 +416,15 @@ bool Init() {
     return false;
   }
 
-  if (g.manual) g.pipe = a.GetPipe();
+  // Manual dispatch is switched on right AFTER Steam starts: the library
+  // refuses it before ("Cannot be used yet, must init library first", seen
+  // 2026-12-23 with the Steam client's current library), and then every
+  // callback, session requests included, would be lost.
+  g.manual = a.MD_Init && a.GetPipe && a.MD_RunFrame && a.MD_GetNext && a.MD_FreeLast;
+  if (g.manual) {
+    a.MD_Init();
+    g.pipe = a.GetPipe();
+  }
   g.user = a.User();
   g.friends = a.Friends();
   g.messages = a.Messages();

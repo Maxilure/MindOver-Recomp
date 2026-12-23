@@ -905,7 +905,8 @@ The accepted invite / clicked "Join Game" reaches a running game as callback
 337, `GameRichPresenceJoinRequested_t` (+0 the friend's Steam ID, +8 the
 256-byte connect text). Steam's usual callback route is a C++ class, so the
 port switches the library to MANUAL DISPATCH (`SteamAPI_ManualDispatch_Init`
-before `SteamAPI_Init`; each frame `ManualDispatch_RunFrame`, then
+right AFTER `SteamAPI_Init`: called before, the library answers "must init
+library first" and every callback is lost; each frame `ManualDispatch_RunFrame`, then
 `GetNextCallback` / `FreeLastCallback` over `CallbackMsg_t` {int32 user,
 int32 id, uint8* param, int32 size}). In that mode the networking session
 request (1251) is read from the same queue too; the config callback stays set,
