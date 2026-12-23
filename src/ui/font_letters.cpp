@@ -546,7 +546,11 @@ struct Letter {
 constexpr Letter kLetters[] = {
     {u'ã', u'a'}, {u'Ã', u'A'},            // ã Ã (Brazilian Portuguese)
     {u'Ё', u'Е'}, {u'ё', u'е'},  // Ё ё (Russian)
-    {u'"', 0}, {u'~', 0}, {u'^', 0}, {u'`', 0}, {u'_', 0}, {u'|', 0}, {u'†', 0},
+    // (Not †: the game's own texts use it as a NON-BREAKING SPACE, its empty
+    // picture + a space's advance: "No Crash:†Mind†Over†Mutant save data
+    // present." keeps the name on one line. Drawn as a dagger, it showed
+    // between the words: playtest 2026-12-05. Its case below stays unused.)
+    {u'"', 0}, {u'~', 0}, {u'^', 0}, {u'`', 0}, {u'_', 0}, {u'|', 0},
     {u'*', 0}, {u'<', 0}, {u'>', 0}, {u'{', 0}, {u'}', 0},
     {kLeftQuote, 0}, {kRightQuote, 0},               // « » (private codes: font_letters.h)
 };

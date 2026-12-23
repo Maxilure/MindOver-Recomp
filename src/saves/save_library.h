@@ -84,4 +84,8 @@ bool OnGameRenameFinished(uint8_t* base, bool done);
 // save library is off (slot 0 is then always "GameSlot 1").
 bool PickForQuickLoad(int number);
 
+// The save file of the game in progress (the last loaded, or saved to; a New
+// Game's own new save once it's written). 0 = none yet. Main thread.
+int GameInProgress();
+
 }  // namespace save_library

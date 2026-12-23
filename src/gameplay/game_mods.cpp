@@ -3,6 +3,10 @@
 // partner's hit, simple spinning (what each does and why: game_mods.h)
 // =============================================================================
 #include "game_mods.h"
+#include "../cheats/cheats.h"
+#include "../net/session_sync.h"
+#include "../net/state_sync.h"
+#include "../net/world_sync.h"
 #include "game_bugs/breakable_protection.h"
 
 #include <algorithm>
@@ -10,6 +14,7 @@
 #include <cmath>
 #include <cstring>
 #include <mutex>
+#include <optional>
 
 #include <rex/cvar.h>
 #include <rex/logging.h>
@@ -115,6 +120,13 @@ void Expect(uint32_t actor, int subtype, Clock::time_point now) {
   *slot = {actor, kMsgScore, subtype, now + std::chrono::milliseconds(250)};
 }
 
+void KeepComboOnPartnerHit(uint32_t actor) {
+  std::lock_guard lock(g_mutex);
+  // The victim gets a combo-break message. The original awards no combo
+  // point for hitting a partner (findings/40 s.3).
+  Expect(actor, 1, Clock::now());
+}
+
 // Drops one expected message: true = drop it.
 bool TakeExpected(uint32_t actor, int type, int subtype, Clock::time_point now) {
   for (Pending& p : g_pending) {
@@ -206,12 +218,14 @@ void TrackStick(Spin& s, const uint8_t* gamepad, Clock::time_point now) {
 
 void SpinStarted(int p) {
   if (p < 0 || p >= 4) return;
+  net::NoteLocalSpin(p);
   std::lock_guard<std::mutex> lock(g_mutex);
   g_spin[p].started = Clock::now();
 }
 
 bool TakeButtonSpin(int p) {
   if (p < 0 || p >= 4) return false;
+  if (net::TakeRemoteSpin(p)) return true;
   std::lock_guard<std::mutex> lock(g_mutex);
   Spin& s = g_spin[p];
   if (s.button_circle == Clock::time_point{} || Clock::now() - s.button_circle > kCircleLife) return false;
@@ -221,6 +235,7 @@ bool TakeButtonSpin(int p) {
 
 bool Holding(int p) {
   if (p < 0 || p >= 4) return false;
+  if (net::RemoteSpinHolding(p)) return true;
   std::lock_guard<std::mutex> lock(g_mutex);
   return g_spin[p].holding;
 }
@@ -228,6 +243,10 @@ bool Holding(int p) {
 void FilterPad(uint32_t user, uint8_t* gamepad, bool connected) {
   if (user >= 4 || !gamepad) return;
   const int p = int(user);
+  // Online state-sync co-op: never interpret a remote player's raw LB button
+  // using THIS PC's simple_spinning setting! Only the owner PC decides whether
+  // they spun, and replicates it explicitly via kFlagSpinPulse / kFlagSpinHold.
+  if (net::Active() && p != net::LocalSlot()) return;
   const auto now = Clock::now();
   // Outside the lock: the keyboard driver and the menu check take their own.
   kbm::KeyboardMouseDriver* driver = kbm::KeyboardMouseDriver::Get();
@@ -236,6 +255,7 @@ void FilterPad(uint32_t user, uint8_t* gamepad, bool connected) {
   // In a level, no menu: LB is Spin (on foot or riding a titan: titans have
   // spin moves too, e.g. the Spin Dismount). Keep spinning: on foot only.
   const bool playing = more_players::InPlay() && !more_players::Loading() && !menu_input::MenuOnScreen() &&
+                       !(net::Active() && net::session_sync::IsLocalMenuOpenCached()) &&
                        (more_players::CharacterOfPlayer(p) != 0 || more_players::TitanOfPlayer(p) != 0);
   const bool on_foot = playing && more_players::TitanOfPlayer(p) == 0;
 
@@ -275,6 +295,7 @@ void FilterPad(uint32_t user, uint8_t* gamepad, bool connected) {
   if (s.holding != was_holding && REXCVAR_GET(debug_coop_trace)) {
     REXLOG_INFO("Gameplay: keep spinning {} for player {}", s.holding ? "holds the spin" : "let go", p + 1);
   }
+  net::SetLocalSpinHolding(p, s.holding);
   // Nothing is pressed for the player: the spin state's own question is
   // answered instead (input/keyboard_mouse.cpp, sub_8221E1C8).
 }
@@ -294,12 +315,79 @@ extern "C" REX_FUNC(sub_82132FF8) {
   const bool friendly_fire = REXCVAR_GET(friendly_fire);
   const bool keep_combo = !REXCVAR_GET(friendly_hits_break_combo);
   const uint32_t victim = ctx.r4.u32, message = ctx.r5.u32;
-  if ((friendly_fire && !keep_combo) || !message) {
+  if (!message) {
     __imp__sub_82132FF8(ctx, base);
     return;
   }
   const int type = int32_t(Read32(base, message + kMsgType));
   const int subtype = int32_t(Read32(base, message + kMsgSubtype));
+  // Enemy damage still uses the existing host/guest hit scope below. A
+  // partner's contact has one authority, the player whose body was hit.
+  std::optional<net::OnlineHitScope> online_hit;
+  if (net::Active() && type == kMsgDamage &&
+      (subtype == kDamageHit || subtype == kDamageChange || subtype == kDamageBreakCombo)) {
+    // A breakable's native hit includes the strength and collision needed
+    // to select its stage. The host evaluates it for every player (findings/72 s.15).
+    const bool breakable = net::world_sync::IsBreakable(base, ctx.r3.u32);
+    if (breakable && !net::IsHost()) return;
+    const int hurt_online = PlayerOf(ctx, base, victim);
+    const uint32_t record = Read32(base, message + kMsgData);
+    const uint32_t hit_rec = record && guest_memory::Readable(record + 4, 4) ? Read32(base, record + 4) : 0;
+    const bool rec_ok = hit_rec && guest_memory::Readable(hit_rec + kHitScorer, 4);
+    const uint32_t from_actor = rec_ok ? Read32(base, hit_rec + kHitFrom) : 0;
+    int by = PlayerOf(ctx, base, from_actor);
+    if (by < 0 && rec_ok) by = PlayerOf(ctx, base, Read32(base, hit_rec + kHitScorer));
+    const int local = net::LocalSlot();
+    const bool pvp = hurt_online >= 0 && by >= 0 && by != hurt_online;
+    if (pvp && local >= 0) {
+      const bool trace = net::DebugTraceOn() && subtype != kDamageBreakCombo;
+      // Even with the same attack state, the two simulations can produce
+      // different contacts (findings/72 s.12). Do not run a second reaction or
+      // HP write on a copy. Its owner's fight-tree states and snapshots will
+      // play the reaction and update the displayed health, respectively.
+      const char* ignored = hurt_online != local ? "copy" :
+                            !friendly_fire ? "friendly fire off" :
+                            net::IsPlayerInMenu(local, base) ? "menu" : nullptr;
+      if (ignored) {
+        if (trace) {
+          REXLOG_INFO("OnlineTrace: partner contact P{} -> P{} subtype {} ignored ({})",
+                      by + 1, hurt_online + 1, subtype, ignored);
+        }
+        return;
+      }
+      // Run the original once on the defender. Its own guard, damage, combo
+      // and reaction rules are evaluated against the defender's real body.
+      online_hit.emplace(false, -1, false, by);
+      if (keep_combo && subtype == kDamageHit) KeepComboOnPartnerHit(victim);
+      float before = 0.0f, after = 0.0f, max_hp = 0.0f;
+      const bool trace_hp = trace && cheats::PlayerHealth(local, before, max_hp);
+      __imp__sub_82132FF8(ctx, base);
+      if (trace_hp && cheats::PlayerHealth(local, after, max_hp)) {
+        REXLOG_INFO("OnlineTrace: partner contact P{} -> P{} subtype {} owner HP {:.1f} -> {:.1f}",
+                    by + 1, hurt_online + 1, subtype, before, after);
+      }
+      return;
+    }
+    const bool remote_hitter_on_enemy = net::IsHost() && !breakable && hurt_online < 0 && by >= 0 && by != local;
+    const int remote_victim = hurt_online >= 0 && hurt_online != local ? hurt_online : -1;
+    // With online_guest_enemy_ai every PC's enemies attack that PC's own
+    // player there (a real hit), so the host forwards nothing (double).
+    const bool forward = net::IsHost() && remote_victim >= 0 && by < 0 &&
+                         !net::world_sync::GuestEnemiesAttack() &&
+                         net::world_sync::IsSyncedEnemy(from_actor);
+    // Every damage message online gets a scope (guests: who hit an enemy
+    // decides whether that hit goes to the host, world_sync).
+    online_hit.emplace(remote_hitter_on_enemy, remote_victim, forward, by);
+    // Test trace: when an enemy hits a player, on every PC (the puppets'
+    // attacks should land at about the same moment on every screen).
+    if (net::DebugTraceOn() && hurt_online >= 0 && by < 0 && subtype == kDamageHit) {
+      REXLOG_INFO("OnlineTrace: enemy {:08X} hit P{}", from_actor, hurt_online + 1);
+    }
+  }
+  if (friendly_fire && !keep_combo) {
+    __imp__sub_82132FF8(ctx, base);
+    return;
+  }
   if (type != kMsgDamage || (subtype != kDamageHit && subtype != kDamageChange)) {
     __imp__sub_82132FF8(ctx, base);
     return;
@@ -325,14 +413,7 @@ extern "C" REX_FUNC(sub_82132FF8) {
     return;
   }
   // Friendly fire on, combos kept: the hit lands; its combo messages don't.
-  if (subtype == kDamageHit) {
-    std::lock_guard<std::mutex> lock(g_mutex);
-    const auto now = Clock::now();
-    // Only the hit one's "you were hit": the game gives the hitter no combo
-    // point for a partner (measured: their meter stays at 0), so nothing to
-    // drop there, and a pending entry could eat a real point.
-    Expect(victim, 1, now);
-  }
+  if (subtype == kDamageHit) KeepComboOnPartnerHit(victim);
   if (REXCVAR_GET(debug_coop_trace)) {
     REXLOG_INFO("Gameplay: player {} hit player {}: combos kept", hitter + 1, hurt + 1);
   }

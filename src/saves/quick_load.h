@@ -55,4 +55,25 @@ namespace quick_load {
 // wrapper asks). Returns the exit to take instead, or -2 to keep it.
 int32_t OnReadingCard(int32_t exit);
 
+// FROM THE MAIN MENU (2026-12-05, online stage S2, net/session_start.h): load
+// save `number` the same way, starting at the main menu instead of the boot:
+// the next time the main menu's decision (node 68) is asked it takes "Load
+// Game" (87) and the rest of the route above follows (ReadingCard picks the
+// save, LoadComplete goes straight into the level). Any thread; the request
+// waits for the main menu. Pending() = asked and not yet at ReadingCard.
+void LoadFromMainMenu(int number);
+bool Pending();
+// Drops a request still waiting for the main menu (2026-12-18). A level that
+// finished loading any other way makes it stale, and so does an online session
+// that closes: a guest started with --load_save got the host's save while
+// already on its way in, and the leftover request loaded that copy ALONE the
+// next time its main menu came up (after being kicked).
+void ForgetMainMenuLoad(const char* why);
+// The save a quick load is on its way to (between "Load Game" and the pick at
+// ReadingCard), 0 = none: the save list lets a hidden save be scanned for it.
+int LoadingNumber();
+// The main menu's decision (options_menu.cpp's sub_8211B6C8 wrapper asks
+// first): the exit to take for a pending request, or -2 = none.
+int32_t MainMenuExit();
+
 }  // namespace quick_load

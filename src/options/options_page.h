@@ -94,18 +94,33 @@ bool Available();
 // Whether the main menu got its "Options" item and our page (as its third
 // item, the page in place of the unused PS2 Options page: options_page.cpp).
 bool MainMenuAvailable();
-// The main menu's items with it, in TWO SETS (2026-10-30, ui/main_menu_extras.h:
-// the list had grown to six). Shown first: New Game, Load Game, OPTIONS,
-// EXTRAS, QUIT GAME (ui/quit_game.h). Extras swaps the list for the second
-// set: PLAYERS, Credits (B goes back). One menu holds all seven (the hidden
-// set is hidden and not selectable). (Achievements: the pause menu only.)
-constexpr int kMainMenuOptionsItem = 2;
-constexpr int kMainMenuExtrasItem = 3;
-constexpr int kMainMenuQuitItem = 4;
-constexpr int kMainMenuPlayersItem = 5;
-constexpr int kMainMenuCreditsItem = 6;
-constexpr int kMainMenuTopItems = 5;    // items 0-4: the first set
-constexpr int kMainMenuItemCount = 7;   // + 5-6: the Extras set
+// The main menu's items with it, in THREE SETS (2026-10-30, ui/main_menu_extras.h:
+// the list had grown to six; 2026-12-05 the Online set, online stage S2). Shown
+// first: New Game, Load Game, PLAY ONLINE, OPTIONS, EXTRAS, QUIT GAME
+// (ui/quit_game.h). Extras swaps the list for the second set: PLAYERS,
+// Credits; Play Online for the third: HOST GAME, JOIN GAME and a third item
+// (net/online_menu.h: their words and how many show change with the session:
+// hosting = New Game / Load Game / Stop Hosting, a guest = Leave Session). B
+// goes back. One menu holds all twelve (a hidden set is hidden and not
+// selectable). (Achievements: the pause menu only.) Since 2026-12-20 the Online set has a
+// fourth item, Network (Steam / Direct IP): twelve items in all.
+constexpr int kMainMenuOnlineItem = 2;
+constexpr int kMainMenuOptionsItem = 3;
+constexpr int kMainMenuExtrasItem = 4;
+constexpr int kMainMenuQuitItem = 5;
+constexpr int kMainMenuPlayersItem = 6;
+constexpr int kMainMenuCreditsItem = 7;
+constexpr int kMainMenuHostItem = 8;
+constexpr int kMainMenuJoinItem = 9;
+constexpr int kMainMenuOnlineThirdItem = 10;  // Change Name (before a session)
+constexpr int kMainMenuOnlineFourthItem = 11; // Network: Steam / Direct IP (before a session; 2026-12-20)
+constexpr int kMainMenuTopItems = 6;    // items 0-5: the first set
+constexpr int kMainMenuItemCount = 12;  // + 6-7: the Extras set, 8-11: the Online set
+// Which set item `i` belongs to (0 first, 1 Extras, 2 Online), its first item
+// and its size.
+constexpr int kMainMenuSetFirst[3] = {0, kMainMenuPlayersItem, kMainMenuHostItem};
+constexpr int kMainMenuSetSize[3] = {kMainMenuTopItems, 2, 4};
+constexpr int MainMenuSetOf(int i) { return i >= kMainMenuHostItem ? 2 : i >= kMainMenuPlayersItem ? 1 : 0; }
 // Whether the pause pages got their "Players" and "Achievements" items
 // (right after Options, in that order; options_page.cpp AddPauseItems).
 bool PauseAchievementsAvailable();
@@ -177,5 +192,32 @@ constexpr int kPlyArrowSide = 28;    // the chooser's arrows, beside the picture
 constexpr int kPlyArrowInset = 26;   // from the card's left / right edge
 constexpr int kPlyPrompts = 4;       // the prompt row: up to four
 constexpr int kPlyPromptTop = 36;    // its boxes' top (the panel's bottom = 34)
+
+// THE ONLINE LOBBY (2026-12-05, net/online_menu.h; design "A" picked from
+// mockups): the whole width of the 16:9 picture (canvas x about -107..747),
+// the Options panel hidden. Page units, y up; options_menu.cpp fills them.
+//   LobGame / LobLine    the game picked (big, centred) and a small line under
+//                        it (the port / whose game)
+//   LobPanelP / LobPanelR  the two glass panels: players left, rules right
+//   LobPlayersHead / LobCount  "Players" / "3 of 4" over the rows
+//   LobRow<k>            player k's row glass; LobNum<k> its number (big, in
+//                        the player's colour), LobName<k> the name, LobSub<k>
+//                        "You" / the ping (small), LobTag<k> HOST / READY /
+//                        NOT READY (right)
+//   LobRulesHead / LobRulesNote  "Rules" / "host's choice"
+//   LobRule<i>           rule i's row glass, LobRuleName<i> / LobRuleValue<i>
+//   LobRing              the selection ring, moved onto the selected row
+// The prompt row is the Players screen's (PlyPrompt0-3).
+// COMPACT (2026-12-05 playtest of the first build: "stretches to the entire
+// screen, preferably compact"): both panels together 600 units wide, centred.
+constexpr int kLobPlayersX = 20, kLobPlayersW = 340;     // the players panel
+constexpr int kLobRulesX = 372, kLobRulesW = 248;        // the rules panel
+constexpr int kLobPanelTop = 389, kLobPanelBottom = 104;
+constexpr int kLobHeadTop = 380;                         // the panels' headings (box top)
+constexpr int kLobRowsTop = 346, kLobRowH = 50, kLobRowStep = 58;   // player rows
+constexpr int kLobRowInset = 10;                         // a row's glass inside its panel
+constexpr int kLobRuleRows = 5;
+constexpr int kLobRuleTop = 346, kLobRuleH = 34, kLobRuleStep = 42; // rule rows
+constexpr int kLobGameY = 420, kLobLineY = 448;          // the top lines' boxes (bottom)
 
 }  // namespace options_page

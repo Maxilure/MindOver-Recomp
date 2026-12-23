@@ -23,6 +23,9 @@
 #include "prompt_icons.h"
 #include "../players/more_players.h"
 #include "../players/reticle_idle.h"
+#include "../net/session_sync.h"
+#include "../net/state_sync.h"
+#include "../net/aim_sync.h"
 #include "../ui/wii_cursor.h"
 
 // DEFAULT 2 = Crosshair (2026-11-06, the port's out-of-the-box setting).
@@ -107,13 +110,45 @@ void FollowPointer(PPCContext& ctx, uint8_t* base, uint32_t reticle) {
   const uint32_t game = Read32(base, kGameGlobal);
   if (!game || (*GuestPtr(base, game + kPausedByte) & kPaused)) return;
   if (menu_input::MenuOnScreen()) return;
-  const kbm::PlayerAssignment* players = kbm::PlayerAssignment::Get();
-  if (!players || !players->KeyboardAnswersFor(player)) return;
+  // Online state-sync co-op: mouse aiming ONLY drives this PC's own local slot
+  // (never Player 1 on a client's screen!). Remote players' reticles are driven
+  // by their owner's networked aim coordinates below so their mask rotates and
+  // shoots where they aim without showing their crosshair here.
+  if (net::Active()) {
+    const int local_slot = net::LocalSlot();
+    if (local_slot < 0) return;
+    if (int(player) != local_slot) {
+      float rx = 0.0f, ry = 0.0f;
+      if (net::GetRemoteReticle(int(player), rx, ry)) {
+        static uint32_t net_pair = 0;
+        if (!net_pair) net_pair = rex::system::kernel_memory()->SystemHeapAlloc(8);
+        if (net_pair) {
+          WriteFloat(base, net_pair, rx);
+          WriteFloat(base, net_pair + 4, ry);
+          CallGame(sub_82255360, ctx, base, reticle, net_pair);  // ours: the whole picture, like the local aim
+          CallGame(__imp__sub_822EAA18, ctx, base, reticle + kSmoother, net_pair);
+        }
+      }
+      return;
+    }
+  } else {
+    const kbm::PlayerAssignment* players = kbm::PlayerAssignment::Get();
+    if (!players || !players->KeyboardAnswersFor(player)) return;
+  }
   kbm::KeyboardMouseDriver* driver = kbm::KeyboardMouseDriver::Get();
   float px = 0, py = 0;
   uint32_t moves = 0;
   if (!driver || !driver->Pointer(&px, &py, &moves)) return;
-  if (prompt_icons::PadActivity(int(player)) > g_mouse_used) return;  // the stick aims (WHO AIMS)
+  // WHO AIMS: the stick when a controller was used more recently than the
+  // mouse; a mouse that never moved never aims. Online, the local player plays
+  // on this PC's FIRST controller (state_sync copies it into their slot), so
+  // that one's activity counts too (2026-11-27 playtest: the guest's player 2
+  // could not aim with a controller: socket 2 never showed activity, and the
+  // unmoved pointer, canvas (0, 0), took the crosshair every frame).
+  if (g_mouse_used == 0) return;
+  int64_t pad = prompt_icons::PadActivity(int(player));
+  if (net::Active()) pad = std::max(pad, prompt_icons::PadActivity(0));
+  if (pad > g_mouse_used) return;
   // The pointer (0..1 over the game's screen) on the 640 x 480 canvas
   // (widescreen::CanvasX: 16:9 or the game's own 4:3; the same mapping as
   // the menu mouse, mouse_menus.h).
@@ -162,7 +197,17 @@ extern "C" REX_FUNC(sub_82255160) {
   // (players/reticle_idle.h hides a plain mask's reticle while they don't).
   const float x0 = mouse_reticle::ReadFloat(base, reticle + 0x14);
   const float y0 = mouse_reticle::ReadFloat(base, reticle + 0x28);
+  // ONLINE, THIS PC'S MENU OPEN (2026-12-05 playtest): menus don't pause an
+  // online game, so a mask's reticle kept following the mouse / stick under
+  // the pause menu. Its update is skipped meanwhile: it stays where it was
+  // (the other PCs' copies follow their owner's aim as before).
+  if (net::Active() && int32_t(mouse_reticle::Read32(base, reticle + 44)) == net::LocalSlot() &&
+      net::session_sync::IsLocalMenuOpenCached()) {
+    return;
+  }
   __imp__sub_82255160(ctx, base);
+  const float xg = mouse_reticle::ReadFloat(base, reticle + 0x14);
+  const float yg = mouse_reticle::ReadFloat(base, reticle + 0x28);
   mouse_reticle::FollowPointer(ctx, base, reticle);
   // SPLIT SCREEN (players/split_screen.cpp, "THE MASK'S RETICLE AND AIM PER
   // VIEW"): in halves only the middle half of each picture shows (its width
@@ -189,11 +234,35 @@ extern "C" REX_FUNC(sub_82255160) {
       }
     }
   }
-  const float dx = mouse_reticle::ReadFloat(base, reticle + 0x14) - x0;
-  const float dy = mouse_reticle::ReadFloat(base, reticle + 0x28) - y0;
+  // The spot after the stick, the mouse and the split-screen clamp: online,
+  // this PC's own aim goes to the other PCs (net/aim_sync.h).
+  const float x1 = mouse_reticle::ReadFloat(base, reticle + 0x14);
+  const float y1 = mouse_reticle::ReadFloat(base, reticle + 0x28);
+  const int32_t reticle_player = int32_t(mouse_reticle::Read32(base, reticle + 44));
+  if (net::Active() && net::DebugTraceOn()) {  // online aim test trace (2026-11-27)
+    static uint32_t n[8] = {};
+    const bool on = (*GuestPtr(base, reticle + 48) & 0x80) != 0;
+    if (on && (n[reticle_player & 7]++ % 30) == 0) {
+      REXLOG_INFO("OnlineTrace: reticle {:08X} P{} on: game {:.1f},{:.1f} -> after ours {:.1f},{:.1f} (local slot P{})",
+                  reticle, reticle_player + 1, xg, yg, x1, y1, net::LocalSlot() + 1);
+    }
+  }
+  if (net::Active() && reticle_player == net::LocalSlot()) {
+    net::SetLocalReticle(reticle_player, x1, y1);
+  }
+  const float dx = x1 - x0;
+  const float dy = y1 - y0;
   const bool on = (*GuestPtr(base, reticle + 48) & 0x80) != 0;
-  reticle_idle::NoteReticleUpdate(ctx, base, int32_t(mouse_reticle::Read32(base, reticle + 44)), on,
-                                  dx * dx + dy * dy > 0.25f * 0.25f);
+  bool moved = dx * dx + dy * dy > 0.25f * 0.25f;
+  // Online: another PC's player "aims" while their own PC runs their aim (it
+  // sends its aim line then, net/aim_sync.h): their crosshair here showed only
+  // while it MOVED and hid 2 s after they held still on a target, and a hidden
+  // crosshair runs no aim = the copy stopped turning and shooting there
+  // (2026-11-27 playtest: the guest's mask aim didn't show on the host).
+  if (net::Active() && reticle_player != net::LocalSlot() && reticle_player >= 0) {
+    moved = net::aim_sync::RemoteAimFresh(reticle_player);
+  }
+  reticle_idle::NoteReticleUpdate(ctx, base, reticle_player, on, moved);
 }
 
 // THE GAME'S CLAMP OF A RETICLE SPOT (sub_82255360: r3 the reticle, r4 &x,y;
@@ -214,6 +283,6 @@ extern "C" REX_FUNC(sub_82255360) {
   const uint32_t pair = ctx.r4.u32;
   const float x_min = widescreen::PictureCanvasX(0.0f), x_max = widescreen::PictureCanvasX(1.0f);
   const float x = mouse_reticle::ReadFloat(base, pair), y = mouse_reticle::ReadFloat(base, pair + 4);
-    mouse_reticle::WriteFloat(base, pair, std::clamp(x, x_min, x_max));
+  mouse_reticle::WriteFloat(base, pair, std::clamp(x, x_min, x_max));
   mouse_reticle::WriteFloat(base, pair + 4, std::clamp(y, 0.0f, 480.0f));
 }

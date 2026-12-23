@@ -240,8 +240,15 @@ extern "C" REX_FUNC(sub_8229E3C8) {
   // player 2 parked 100 units away appeared under the ground beside player 1
   // the moment he dug in ("Victory scenes: the players are moved" in the log
   // at the same millisecond as node 827), and took his dig attack's hit.
-  if (more_players::SplitDigRules() && first && Scratch()) {
+  // ONLINE likewise (every PC has its own camera), and only for this PC's own
+  // player: another PC's copy is moved by its owner's position, never here.
+  if (more_players::DigAloneRules() && first && Scratch()) {
     const int digger = more_players::RecentDigPlayer();
+    if (digger >= 0 && digger < kMaxPlayers && !more_players::DigSpotForThisPc(digger)) {
+      REXLOG_INFO("Victory scenes: a dig spot for player {} skipped (another PC's player: its owner moves it)",
+                  digger + 1);
+      return;
+    }
     if (digger >= 0 && digger < kMaxPlayers) {
       const uint32_t body = BodyOf(ctx, base, digger);
       if (body) {

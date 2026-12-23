@@ -32,8 +32,7 @@
 //     (text "Skip" + the A picture, InGame.prj) on screen while +296 bit
 //     0x20 is set (sub_822C49F0 reads it).
 //
-// OURS: the Update is wrapped only to WATCH it (it runs unchanged): after each
-// call it notes whether a movie is playing in play with the prompt hidden.
+// After each Update, the hook notes whether a story movie has its prompt hidden.
 // While it is, the filter in input/title_any_button.cpp (run on every
 // XInputGetState the game makes) turns a NEW press of anything into a short
 // START press and hides the other buttons; buttons still held when the prompt
@@ -43,11 +42,15 @@
 // =============================================================================
 #pragma once
 
+#include <cstdint>
+
 namespace movie_skip {
 
 // True while a movie plays in a level with its Skip prompt hidden (seen by the
 // movie's Update within the last quarter second). Any thread.
 bool WaitsForAnyButton();
+// Movie identity observed by the last in-world update, consumed at its exit.
+uint32_t TakeStoryMovieKey();
 
 // SKIP PROMPT ON SCREEN (2026-12-13, for the subtitles: a line stood over the
 // prompt): a movie's Skip prompt (page InGame_MovieSkip: text "Skip" + A at

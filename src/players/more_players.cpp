@@ -3,6 +3,9 @@
 // =============================================================================
 #include "more_players.h"
 #include "../guest_memory.h"
+#include "../net/state_sync.h"
+#include "../net/action_sync.h"
+#include "../net/mask_sync.h"
 #include "split_screen.h"
 #include "outfit_picker.h"
 #include "../input/players.h"
@@ -496,6 +499,12 @@ bool MorePlayersMessageToNobody(PPCRegister& actor, PPCRegister& message) {
 // player 1 either).
 bool MorePlayersJoinPick(PPCRegister& controller, PPCRegister& player) {
   const int c = int(int32_t(controller.u32));
+  // Online co-op: strictly 1 player per client PC! Only slots corresponding to
+  // connected online peers in ConnectedMask() may join -- local split-screen
+  // joins on P2-P4 of the same PC are never allowed while online.
+  if (net::Active() && (c < 0 || c >= 4 || (net::ConnectedMask() & (1u << c)) == 0)) {
+    return false;
+  }
   bool someone_else = false;
   for (int p = 0; p < LocalPlayers(); ++p) {
     someone_else = someone_else || (p != c && Read32(kState + 4 * p) != 0);
@@ -891,6 +900,11 @@ HeldSpawn g_held_spawn[kMaxPlayers];
 bool WantsCharacter(int p) {
   if (p < 2 || REXCVAR_GET(coop_spawn_players_without_controller)) return true;
   if (Read32(g_block + kBlockStartState + 4 * p) != 0 || Read32(kState + 4 * p) != 0) return true;
+  // ONLINE (merge of main into multiplayer, 2026-12-17): players 3-4 of an
+  // online session play on OTHER PCs, so no controller here is theirs; a
+  // slot connected in the session counts as one (net::ConnectedMask: bit p,
+  // the host is bit 0). Else their Crash would never spawn on this PC.
+  if (net::Active() && ((net::ConnectedMask() >> p) & 1u)) return true;
   const kbm::PlayerAssignment* assignment = kbm::PlayerAssignment::Get();
   return !assignment || assignment->HasDeviceFor(p);
 }
@@ -1063,7 +1077,13 @@ extern "C" REX_FUNC(sub_82235B10) {
   float me[3];
   uint32_t best = 0;
   float best_distance = 0;
-  if (auto it = g_host_of.find(mine); LocalPlayers() > 2 && it != g_host_of.end()) {
+  // Online: another player's copy turning into a mask rides the Crash its
+  // OWNER's mask rides (net/mask_sync.h), when that one is on foot here.
+  const int wanted_host = net::mask_sync::WantedHost(PlayerOf(mine));
+  if (wanted_host >= 0 && CharacterOf(wanted_host) && CharacterOf(wanted_host) != mine &&
+      Read32(kState + 4 * wanted_host) == 2) {
+    best = CharacterOf(wanted_host);
+  } else if (auto it = g_host_of.find(mine); LocalPlayers() > 2 && it != g_host_of.end()) {
     best = Read32(it->second + kHolderOwner);  // my host
   } else if (LocalPlayers() > 2 && PositionOf(mine, me)) {
     for (int p = 0; p < LocalPlayers(); ++p) {
@@ -1734,7 +1754,7 @@ extern "C" REX_FUNC(sub_82235978) {
     ctx.r3.u64 = 0;
     return;
   }
-  if (BelongsToAMenu(player)) {
+  if (BelongsToAMenu(player) || net::BlockRemoteMaskEntry(player)) {
     ctx.r3.u64 = 0;
     return;
   }
@@ -1750,7 +1770,11 @@ extern "C" REX_FUNC(sub_82235CB8) {
   const bool anywhere = REXCVAR_GET(coop_mask_from_anywhere);
   // The B that opened a menu / the outfit picker: no (see BelongsToAMenu).
   // (Split screen: masks as in the original, by choice with B; 2026-11-22.)
-  if (BelongsToAMenu(PlayerOf(Read32(ctx.r3.u32 + 32)))) {
+  // Online co-op: also refuse turning a remote player into a mask unless their
+  // own PC confirmed coop_state == 1 (mask) or 3 (entering mask), so pressing B
+  // near a totem/NPC on their PC never accidentally masks them on ours.
+  const int req_player = PlayerOf(Read32(ctx.r3.u32 + 32));
+  if (BelongsToAMenu(req_player) || net::BlockRemoteMaskEntry(req_player)) {
     ctx.r3.u64 = 0;
     return;
   }
@@ -2006,6 +2030,9 @@ void MorePlayersBarrierNearest(PPCRegister& f0, PPCRegister& r11) {
 // players: when I'm in game and not 5 / 6, EVERY other player in game who isn't
 // 5 / 6 gets 5 (three masks fit on one Crash).
 extern "C" REX_FUNC(sub_82235B70) {
+  // Online co-op: interacting with an NPC, chest, or totem must NEVER force
+  // other connected players into masks on your shoulders!
+  if (net::Active()) return;
   if (LocalPlayers() <= 2) {
     __imp__sub_82235B70(ctx, base);
     return;
@@ -2150,8 +2177,52 @@ extern "C" REX_FUNC(sub_822A3178) {
 
 // CRequirementActorIsDead check (WAIT_PlayerIsDead; r3 = it, its +20 = the
 // player, -1 = an actor by name): for player 2, any of players 2-4 in game.
+// ONLINE: ANOTHER PC'S PLAYER IS NEVER DEAD HERE (2026-12-23 playtest, 200+
+// ms). Their copy's alive byte can drop here on its own (the copy trapped
+// under the ground after a dig: "player 2 is dead: the scripts' player-2 death
+// rule takes it" on the host while the guest played on), and this rule then
+// dropped them out on THIS PC: a mask on the host's back, "shooting", while
+// on their own PC they ran around on foot, for up to 2 minutes. Their real
+// death is their own PC's call and arrives as its message (net/mask_sync:
+// state 0 -> lost_controller::DropOut). So during the check every other PC's
+// player in game reads alive WHILE THEIR PC SAYS THEY'RE ON FOOT; the bytes
+// come back after. Once their PC says "out" (or a mask), the rule runs as
+// before and finishes the copy's death (tested: a guest killed on their own
+// PC, the host's copy followed into the mask).
+namespace more_players {
+namespace {
+struct RemoteAliveForCheck {
+  uint8_t saved[kMaxPlayers] = {};
+  bool touched[kMaxPlayers] = {};
+  RemoteAliveForCheck() {
+    if (!net::Active()) return;
+    for (int p = 0; p < kMaxPlayers; ++p) {
+      if (p == net::LocalSlot() || Read32(kState + 4 * p) != 2) continue;
+      // Their PC agrees they're gone (said "out" / a mask): the game's own
+      // death rule finishes the copy's death here, as before (mask_sync leaves
+      // a copy that is dying to it).
+      if (!net::mask_sync::OwnerSaysOnFoot(p)) continue;
+      uint8_t* alive = Guest(kGameObject + kGameObjectAlive + p);
+      if (*alive != 0) continue;
+      saved[p] = *alive;
+      touched[p] = true;
+      *alive = 1;
+      static int told = 0;
+      if (told++ < 10) REXLOG_INFO("Online: player {} reads dead here: not this PC's call, their PC decides", p + 1);
+    }
+  }
+  ~RemoteAliveForCheck() {
+    for (int p = 0; p < kMaxPlayers; ++p) {
+      if (touched[p]) *Guest(kGameObject + kGameObjectAlive + p) = saved[p];
+    }
+  }
+};
+}  // namespace
+}  // namespace more_players
+
 extern "C" REX_FUNC(__imp__sub_822A01E8);
 extern "C" REX_FUNC(sub_822A01E8) {
+  const RemoteAliveForCheck remote_alive;  // ONLINE (above)
   if (int32_t(Read32(ctx.r3.u32 + 20)) != 1 || LocalPlayers() <= 2) {
     __imp__sub_822A01E8(ctx, base);
     return;
@@ -2336,18 +2407,23 @@ void MorePlayersTriggerFocus(PPCRegister& r31, PPCRegister& r26) {
   if (focus >= 2 && focus < LocalPlayers()) r31.u64 = uint32_t(focus);
 }
 
+// ONLINE: ALWAYS (2026-12-18, user: "it's online, of course they can"; it was
+// a lobby rule). Every PC's player plays their own part of the level: one
+// who can't start a story scene near them is stuck there.
+static bool AnyPlayerTriggers() { return REXCVAR_GET(coop_any_player_triggers) || net::Active(); }
+
 // ANY PLAYER COUNTS (coop_any_player_triggers, see the flag): sub_822A6188 at
 // 0x822A61C8 (cmpwi r25,-4; r25 = the trigger's "who") turns -4 ("the camera's
 // player") into -2, the original's own "any player in game" loop.
 void MorePlayersTriggerAnyone(PPCRegister& r25) {
-  if (REXCVAR_GET(coop_any_player_triggers) && int32_t(r25.u32) == -4) r25.u64 = uint32_t(-2);
+  if (AnyPlayerTriggers() && int32_t(r25.u32) == -4) r25.u64 = uint32_t(-2);
 }
 
 // Same for CRequirementInteraction sub_822A2460 at 0x822A24D0 (cmpwi r11,-4;
 // r11 = "who"): any other value falls to the default range, players 0..last
 // (r10 = 0 and r29 = last are already set).
 void MorePlayersInteractionAnyone(PPCRegister& r11) {
-  if (REXCVAR_GET(coop_any_player_triggers) && int32_t(r11.u32) == -4) r11.u64 = 0x7FFFFFFF;
+  if (AnyPlayerTriggers() && int32_t(r11.u32) == -4) r11.u64 = 0x7FFFFFFF;
 }
 
 // sub_822A2460 at 0x822A24C0: the default loop's last player (r29 = 1, set
@@ -2523,6 +2599,9 @@ extern "C" REX_FUNC(sub_82263620) {
 extern "C" REX_FUNC(__imp__sub_82234F40);
 extern "C" REX_FUNC(__imp__sub_82234E60);
 extern "C" REX_FUNC(sub_82234F40) {
+  // Online co-op: each player explores independently with their own camera/zones;
+  // unloading a far zone on this PC must never pull a remote player into a mask!
+  if (net::Active()) return;
   if (LocalPlayers() <= 2) {
     __imp__sub_82234F40(ctx, base);
     return;
@@ -2570,6 +2649,40 @@ void MorePlayersOffScreenGate(PPCRegister& r11) {
     in_game += state == 2 || state == 3;
   }
   r11.u64 = in_game >= 2 ? 1 : 0;
+}
+
+// Online helpers (net/mask_sync.h): whose Crash carries p's mask; move one mask.
+int more_players::MaskHostOf(int p) {
+  if (p < 0 || p >= kMaxPlayers) return -1;
+  // The holder record first (exact: set at every attach / detach), else the
+  // by-number memory (kept across levels).
+  if (const uint32_t crash = CharacterOf(p)) {
+    if (auto it = g_host_of.find(crash); it != g_host_of.end()) {
+      const int host = PlayerOf(Read32(it->second + kHolderOwner));
+      if (host >= 0) return host;
+    }
+  }
+  return g_host_player[p];
+}
+
+bool more_players::MoveMaskTo(PPCContext& ctx, uint8_t* base, int rider, int to) {
+  const int from = MaskHostOf(rider);
+  if (from < 0 || from == to || rider == to) return false;
+  const uint32_t old_host = CharacterOf(from), new_host = CharacterOf(to), crash = CharacterOf(rider);
+  if (!old_host || !new_host || !crash || !HolderOf(new_host)) return false;
+  static uint32_t scratch = 0;  // one message (80 B), guest memory
+  if (!scratch) scratch = rex::system::kernel_memory()->SystemHeapAlloc(128);
+  if (!scratch) return false;
+  std::memset(Guest(scratch), 0, 128);
+  CallGame(__imp__sub_820B44D0, ctx, base, scratch, 5, old_host, crash);  // old holder lets go
+  CallGame(__imp__sub_820B0B70, ctx, base, old_host, scratch);
+  CallGame(__imp__sub_820B45C8, ctx, base, scratch);
+  std::memset(Guest(scratch), 0, 128);
+  CallGame(__imp__sub_820B44D0, ctx, base, scratch, 4, new_host, crash);  // onto the new one
+  CallGame(__imp__sub_820B0B70, ctx, base, crash, scratch);
+  CallGame(__imp__sub_820B0B70, ctx, base, new_host, scratch);
+  CallGame(__imp__sub_820B45C8, ctx, base, scratch);
+  return g_host_of.count(crash) && Read32(g_host_of[crash] + kHolderOwner) == new_host;
 }
 
 // MASKS CHANGE HOSTS (2026-11-05, findings/26 s.60): the disconnect box's
@@ -2671,6 +2784,8 @@ int g_snap_to_host[kMaxPlayers] = {-1, -1, -1, -1};  // a mask let go under grou
 }  // namespace
 
 bool SplitDigRules() { return split_screen::On(); }
+bool DigAloneRules() { return SplitDigRules() || net::Active(); }
+bool DigSpotForThisPc(int player) { return !net::Active() || player == net::LocalSlot(); }
 
 bool TakingTitanOut() {
   return g_titan_out_at != std::chrono::steady_clock::time_point{} &&
@@ -2709,7 +2824,8 @@ extern "C" REX_FUNC(sub_820C1578) {
       // dig out turns them back into a mask; in split screen everyone digs out
       // alone (DIG SPOTS FOR ANY NUMBER OF DIGGERS), so they go onto the
       // host's spot, next frame (DigWhenSplitEnds), where the exit is.
-      if (number == 829 && g_tree_node[p] != 829 && Read32(kState + 4 * p) == 1 && SplitDigRules()) {
+      if (number == 829 && g_tree_node[p] != 829 && Read32(kState + 4 * p) == 1 && DigAloneRules() &&
+          DigSpotForThisPc(p)) {
         for (int q = 0; q < LocalPlayers(); ++q) {
           if (q != p && Underground(q)) g_snap_to_host[p] = q;
         }
@@ -2728,6 +2844,7 @@ extern "C" REX_FUNC(sub_820C1578) {
         REXLOG_INFO("Co-op: player {} {} (node {})", p + 1, was ? "is no longer underground" : "is underground",
                     number);
       }
+      if ((number == kNodeDigSuccess || number == kNodeDigExit) && !DigSpotForThisPc(p)) net::NoteCopyDig(p);
       if (number == kNodeDigSuccess || number == kNodeDigExit) {
         g_dig_trigger = p;
         g_dig_trigger_at = std::chrono::steady_clock::now();
@@ -2736,13 +2853,30 @@ extern "C" REX_FUNC(sub_820C1578) {
       }
     }
   }
+  // Online: a copy driven by its owner's actions refuses its own state changes;
+  // our player's new state goes out (net/action_sync.h).
+  const uint32_t tree = ctx.r3.u32, exit = ctx.r5.u32;
+  if (net::action_sync::BlockStateChange(tree)) return;
+  if (net::action_sync::MissingRiderLink(tree, ctx.r4.u32, /*master_change=*/false)) return;
   __imp__sub_820C1578(ctx, base);
+  net::action_sync::OnStateEntered(tree, exit);
 }
 
 extern "C" REX_FUNC(__imp__sub_82295B08);
 extern "C" REX_FUNC(sub_82295B08) {
   const uint32_t event = ctx.r3.u32;
   const int32_t named = int32_t(Read32(event + 8));
+  // Online co-op: digging areas NEVER force other players into masks or
+  // teleport them -- every player stays independent and any player can hop into
+  // or out of digging patches freely (CUndergroundViewerBehaviour below already
+  // supports all 4 Crashes underground at once).
+  if (net::Active()) {
+    g_dig_trigger = -1;
+    Write32(event + 8, uint32_t(-1));
+    __imp__sub_82295B08(ctx, base);
+    Write32(event + 8, uint32_t(named));
+    return;
+  }
   int keeper = g_dig_trigger;
   // the trigger is the same frame as the event (same game thread moment)
   if (std::chrono::steady_clock::now() - g_dig_trigger_at > std::chrono::milliseconds(100)) keeper = -1;
@@ -2805,7 +2939,8 @@ extern "C" REX_FUNC(sub_82295B08) {
 //     0x80. A second digger was blocked going in (flag already 0x80), and one
 //     still under after the first came up was never brought up (flag back to
 //     0): stuck in the ground / under the map.
-// Ours, with split screen's dig rules on (SplitDigRules): the flag
+// Ours, with split screen's dig rules on (DigAloneRules: split screen, or
+// online, where also only this PC's own player counts): the flag
 // requirement of these objectives answers for THE PLAYER WHO JUST DUG (their
 // tree entered 827 Success = in, 832 DigExit = out in this frame: dig-in
 // objectives pass on an in, dig-out ones on an out), and step 4's message goes
@@ -2874,12 +3009,18 @@ extern "C" REX_FUNC(__imp__sub_822A0AD8);
 extern "C" REX_FUNC(sub_822A0AD8) {
   const uint32_t check = ctx.r3.u32;
   __imp__sub_822A0AD8(ctx, base);
-  if (!SplitDigRules() || !g_dig_flag_checks.count(check)) return;
+  if (!DigAloneRules() || !g_dig_flag_checks.count(check)) return;
   bool out = false;
   const int p = DigNow(out);
   if (p < 0) return;  // no dig this moment: the original's answer (no interaction either)
   const bool wants_under = (*Guest(check + 16) & 0x40) != 0;  // a dig-OUT objective
-  const bool met = wants_under == out;
+  // ONLINE: another PC's player = never here. Its copy's tree replays its
+  // owner's dig (net/action_sync.h) and its position comes from that PC; this
+  // spot's teleport + "you're underground" message are the owner PC's job.
+  // (2026-12-23 playtest, 200+ ms: the guest's dig pulled the host under on
+  // the guest's PC, and the host's PC teleported the guest's copy under the
+  // ground, where the host's PC then judged it dead -> the guest died.)
+  const bool met = wants_under == out && DigSpotForThisPc(p);
   if (REXCVAR_GET(debug_coop_trace) && bool(ctx.r3.u32 & 0xFF) != met) {
     REXLOG_INFO("Co-op: dig spot flag for player {}'s dig {}: {} (the level flag said {})", p + 1,
                 out ? "out" : "in", met ? "yes" : "no", (ctx.r3.u32 & 0xFF) ? "yes" : "no");
@@ -2895,7 +3036,7 @@ extern "C" REX_FUNC(sub_82299540) {
   bool out = false;
   const int p = DigNow(out);
   const uint32_t game = 0x825B0008;  // sub_82270608's singleton (its +16 / +20 = players 1-2's Crashes)
-  if (!SplitDigRules() || !g_dig_messages.count(ctx.r3.u32) || p < 0) {
+  if (!DigAloneRules() || !g_dig_messages.count(ctx.r3.u32) || p < 0) {
     __imp__sub_82299540(ctx, base);
     return;
   }
@@ -2944,7 +3085,7 @@ void more_players::DigWhenSplitEnds(PPCContext& ctx, uint8_t* base) {
   g_split_was_on = on;
   // Only the SETTING being switched off: On() is also false for a moment in
   // cutscenes and loading screens, which must not force anyone.
-  if (!was || on || REXCVAR_GET(split_screen) || !InPlay() || Loading()) return;
+  if (!was || on || split_screen::Wanted() || !InPlay() || Loading()) return;
   int digger = -1;
   for (int p = 0; p < LocalPlayers(); ++p) {
     if (Underground(p)) {

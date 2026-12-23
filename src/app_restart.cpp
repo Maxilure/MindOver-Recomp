@@ -2,6 +2,7 @@
 // app_restart.cpp -- close the game and start it again (see app_restart.h)
 // =============================================================================
 #include "app_restart.h"
+#include "net/state_sync.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -29,9 +30,29 @@
 namespace app_restart {
 namespace {
 
-// "--load_save=3" or "--load_save 3": the quick load of the first start.
-bool IsLoadSave(const std::string& arg) {
-  return arg == "--load_save" || arg.rfind("--load_save=", 0) == 0;
+// An argument of the first start the new one must NOT get, and whether the
+// NEXT argument is its value ("--load_save 3", "--online_join 1.2.3.4"):
+//   --load_save   the quick load of the first start;
+//   --online_host / --online_join (2026-12-20): the restart LEAVES the online
+//     session (net::Shutdown below). Kept, they made the new run host again
+//     on the same port (the guests' links carried on as if nothing happened)
+//     or join again, and it opened the lobby; a restart lands in the main
+//     menu, never in a lobby.
+bool Dropped(const std::string& arg, const std::string* next, bool* takes_next) {
+  *takes_next = false;
+  for (const char* name : {"--load_save", "--online_host", "--online_join"}) {
+    const std::string n = name;
+    if (arg.rfind(n + "=", 0) == 0) return true;
+    if (arg != n) continue;
+    // "--online_host" alone is a switch; its value may follow it.
+    if (n == "--online_host") {
+      *takes_next = next && (*next == "true" || *next == "false" || *next == "1" || *next == "0");
+    } else {
+      *takes_next = next != nullptr;
+    }
+    return true;
+  }
+  return false;
 }
 
 void FlushLog() {
@@ -55,8 +76,11 @@ void RestartNow() {
   for (int i = 0; i < argc; ++i) {
     std::wstring a = argv[i];
     const std::string narrow(a.begin(), a.end());
-    if (i > 0 && IsLoadSave(narrow)) {
-      if (narrow == "--load_save") ++i;  // its value too
+    const std::wstring wnext = i + 1 < argc ? std::wstring(argv[i + 1]) : std::wstring();
+    const std::string next(wnext.begin(), wnext.end());
+    bool takes_next = false;
+    if (i > 0 && Dropped(narrow, i + 1 < argc ? &next : nullptr, &takes_next)) {
+      if (takes_next) ++i;  // its value too
       continue;
     }
     if (!line.empty()) line += L' ';
@@ -88,6 +112,7 @@ void RestartNow() {
   }
   CloseHandle(pi.hThread);
   CloseHandle(pi.hProcess);
+  net::Shutdown();  // online: say goodbye first (crash_mom_app.h OnWindowCloseRequested)
   std::_Exit(0);  // as closing the window does (ReXApp::OnClosing)
 }
 
@@ -110,8 +135,9 @@ void RestartNow() {
   }
   std::vector<std::string> kept{args[0]};
   for (size_t i = 1; i < args.size(); ++i) {
-    if (IsLoadSave(args[i])) {
-      if (args[i] == "--load_save") ++i;  // its value too
+    bool takes_next = false;
+    if (Dropped(args[i], i + 1 < args.size() ? &args[i + 1] : nullptr, &takes_next)) {
+      if (takes_next) ++i;  // its value too
       continue;
     }
     kept.push_back(args[i]);
@@ -120,6 +146,12 @@ void RestartNow() {
   for (std::string& a : kept) argv.push_back(a.data());
   argv.push_back(nullptr);
   REXLOG_INFO("Restart: starting the game again ({} arguments)", kept.size() - 1);
+  // ONLINE (2026-12-20): say goodbye first, as closing the window does
+  // (crash_mom_app.h OnWindowCloseRequested; the Windows path above does it
+  // too). A host's goodbye ends the session on every guest at once (their
+  // "the host left" box), a guest's frees its place on the host. Without it
+  // the socket just closed and nobody heard a thing.
+  net::Shutdown();
   FlushLog();
   // Everything but stdin / stdout / stderr closes in the new program: the
   // debug console's socket, the log file (opened again by the new run), the

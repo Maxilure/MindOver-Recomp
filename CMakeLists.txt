@@ -44,6 +44,7 @@ set(CRASHMOM_SOURCES
     src/debug/slow_load_sampler.cpp  # a crawling title load: sample the main thread, log where it is
     src/debug/write_watchpoints.cpp  # debug console `who`: which code writes a memory range
     src/debug/xbox_calls.cpp     # the Xbox calls meter: which Xbox services the game calls (Linux)
+    src/debug/tree_probe.cpp     # research: force a fight tree state (console `tree`)
     src/debug/memory_survey.cpp  # console `memory` + "Memory:" log: the game's heaps, guest physical memory
     src/system/game_memory.cpp   # the game's main heap in virtual memory (native) + refused allocations named
     src/system/guest_pool.cpp    # the port's own memory pool in guest virtual memory (full heaps grow into it)
@@ -111,6 +112,7 @@ set(CRASHMOM_SOURCES
     src/players/more_players_frontend.cpp  # players 3-4's combo meters, lock-on arrows, counter prompts, reticles
     src/players/reticle_idle.cpp  # a mask's aiming reticle shows only while its player aims
     src/players/more_players_loading.cpp  # players 3-4's paw prints on the loading screen (findings/26)
+    src/players/marker_names.cpp  # online: names over the players' heads (findings/72)
     src/players/more_players_markers.cpp  # players 3-4's own marker pictures (findings/26)
     src/gameplay/game_mods.cpp   # Options -> Gameplay: friendly fire, combos on a partner's hit, simple spinning
     src/gameplay/talk_skip.cpp   # "Skip" for conversations with villagers (findings/74)
@@ -130,6 +132,25 @@ set(CRASHMOM_SOURCES
     src/players/coop_camera.cpp  # the co-op camera: frames every player (camera rework)
     src/players/split_screen.cpp  # split screen (prototype): the world drawn once per player
     src/players/menu_input.cpp  # which player's controller a menu listens to (findings/26)
+    src/net/udp_transport.cpp   # online co-op: pluggable IPv4 UDP transport with reliable ACKs
+    src/net/steam_api.cpp       # online co-op: Steam loaded at run time (friends, messages; no SDK in the repo)
+    src/net/steam_transport.cpp # online co-op: Steam transport + the host's UDP-and-Steam transport
+    src/net/state_sync.cpp      # online co-op: host-authoritative state synchronization (Phase 1)
+    src/net/lobby.cpp           # online S2: the lobby's facts (names, Ready, ping, kicks)
+    src/net/online_menu.cpp     # online S2: main menu Play Online (Host / Join / Start), status line
+    src/net/session_start.cpp   # online S2: the host starts the game, its save goes to every guest
+    src/net/leave_session.cpp   # online: a guest whose host is gone goes back to the main menu (S1)
+    src/net/action_sync.cpp   # online players by actions (fight-tree states), not buttons
+    src/net/aim_sync.cpp      # online mask aiming: the owner's world aim segment
+    src/net/mask_sync.cpp     # online masks: the owner announces mask / on foot, copies follow
+    src/net/talk_sync.cpp # online: a villager talk holds only the talker (talk_sync.h)
+    src/net/cutscene_sync.cpp # online: a cutscene / movie skips once every player voted (cutscene_sync.h)
+    src/net/achievement_sync.cpp # online: an earned achievement is shared, each record stays local (achievement_sync.h)
+    src/net/titan_sync.cpp    # online titans: the owner announces ridden + pocketed, copies follow
+    src/net/world_sync.cpp      # online co-op: host-authoritative enemies, titans & combat (Phase 2)
+    src/net/wave_sync.cpp        # native objective enemy spawn outcomes
+    src/net/enemy_input.cpp     # online co-op: guests' enemies driven by the host's AI inputs (puppets)
+    src/net/session_sync.cpp    # online co-op: non-pausing menus, pickups, saves, areas & pocketed titans
     src/players/outfits.cpp     # every player picks an outfit at the chest (findings/46)
     src/players/players_setup.cpp  # the Players screen's rules: who plays with which device
     src/players/outfit_picker.cpp  # the co-op outfit picker: everyone at once, a panel each
@@ -412,6 +433,13 @@ target_include_directories(crash_mom PRIVATE ${CRASHMOM_SDK_HEADERS}/stb)
 # librexruntime is not exported), headers from the SDK's FFmpeg source tree.
 target_include_directories(crash_mom PRIVATE ${CRASHMOM_SDK_HEADERS}/FFmpeg)
 target_link_libraries(crash_mom PRIVATE rex::libavcodec rex::libavutil)
+if(WIN32)
+  # Online co-op's UDP transport (src/net/udp_transport.cpp): Winsock.
+  target_link_libraries(crash_mom PRIVATE ws2_32)
+else()
+  # Online co-op's Steam (src/net/steam_api.cpp) opens libsteam_api.so with dlopen.
+  target_link_libraries(crash_mom PRIVATE ${CMAKE_DL_LIBS})
+endif()
 
 # THE CRASH WINDOW (src/ui/crash_window.h): ImGui's SDL3 window and SDL GPU
 # backends, compiled from the SDK's ImGui source (the SDK's own ImGui lives in

@@ -61,6 +61,7 @@
 
 #include "data/data_patcher.h"
 #include "game_folder.h"
+#include "marker_names.h"
 #include "data/pure3d.h"
 
 // stb_image (from the SDK's source tree), private to this file.
@@ -280,6 +281,7 @@ extern "C" REX_FUNC(sub_8226CF10) {
     g_use_ours[player - 2] = found;
   }
   __imp__sub_8226CF10(ctx, base);
+  marker_names::AfterSetUp(ctx, base, marker);  // (online: the name's texture)
 }
 
 // The set-up's banner lookup (0x8226CF3C: r11 = player * 8, r3 = the name

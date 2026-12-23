@@ -394,6 +394,69 @@ void AddPlayersCards(const Parts& p, std::vector<Node>& elements) {
   }
 }
 
+// THE ONLINE LOBBY's elements (options_page.h THE ONLINE LOBBY).
+constexpr uint32_t kLobPanelColour = 0x8CFFFFFF;  // the panels' glass (55 %)
+constexpr uint32_t kLobRowColour = 0xB4FFFFFF;    // a row's glass over it (70 %)
+void AddLobby(const Parts& p, std::vector<Node>& elements) {
+  if (p.ply_pics.empty()) return;  // (the Players screen's pictures: the ring comes from them)
+  auto picture = [&](std::string name, const std::vector<std::string>& sprites, int x, int y, int w, int h,
+                     uint32_t colour) {
+    Node n = p.arrow;
+    pure3d::SetNodeName(n, name);
+    if (!(sprites.size() == 1 ? SetPictureSprite(n, sprites[0]) : SetPictureSprites(n, sprites))) return;
+    SetBox(n, x, y, w, h);
+    pure3d::SetNodeLe32(n, pure3d::NameEnd(n) + 29, colour);
+    pure3d::SetNodeLe32(n, pure3d::NameEnd(n) + 20, kStretchToBox);
+    elements.push_back(std::move(n));
+  };
+  // Rows: the save list's wide glass (4:1, about their shape). Panels: the
+  // SQUARE glass (about theirs): the wide one stretched over a near-square
+  // panel looked blurry (playtest, 2026-12-05).
+  const std::string glass(kCardSprites[0]);
+  const std::string panel_glass(kCardSprites[2]);
+  const int panel_h = kLobPanelTop - kLobPanelBottom;
+  picture("LobPanelP", {panel_glass}, kLobPlayersX, kLobPanelBottom, kLobPlayersW, panel_h, kLobPanelColour);
+  picture("LobPanelR", {panel_glass}, kLobRulesX, kLobPanelBottom, kLobRulesW, panel_h, kLobPanelColour);
+  auto text = [&](std::string name, int x, int y, int w, uint32_t justify, uint32_t colour) {
+    elements.push_back(MakeText(p.label, p.empty, std::move(name), x, y, w, kLineHeight, justify, colour));
+  };
+  // Connection card on the same page. Welcome swaps it for the lobby
+  // without another menu wipe. The glass uses its authored size (findings/31 s.14).
+  picture("JoinGlass", {glass}, 60, 158, 520, 164, kLobRowColour);
+  text("JoinTitle", 100, 262, 440, kCentre, kYellow);
+  text("JoinHost", 20, 222, 600, kCentre, kCyan);
+  text("JoinDetail", -80, 182, 800, kCentre, kYellow);
+  text("LobGame", 320 - 400, kLobGameY - kLineHeight, 800, kCentre, kYellow);
+  text("LobLine", 320 - 400, kLobLineY - kLineHeight, 800, kCentre, kCyan);
+  const int px = kLobPlayersX + kLobRowInset, pw = kLobPlayersW - 2 * kLobRowInset;
+  text("LobPlayersHead", px, kLobHeadTop - kLineHeight, 200, kLeft, kCyan);
+  text("LobCount", px + pw - 200, kLobHeadTop - kLineHeight, 200, kRight, kCyan);
+  for (int k = 0; k < 4; ++k) {
+    const int top = kLobRowsTop - kLobRowStep * k, bottom = top - kLobRowH;
+    picture(fmt::format("LobRow{}", k), {glass}, px, bottom, pw, kLobRowH, kLobRowColour);
+    text(fmt::format("LobNum{}", k), px + 4, bottom + (kLobRowH - kLineHeight) / 2, 40, kCentre, kGreen);
+    text(fmt::format("LobName{}", k), px + 52, top - 32, pw - 200, kLeft, kYellow);
+    text(fmt::format("LobSub{}", k), px + 52, bottom - 4, pw - 200, kLeft, kCyan);
+    text(fmt::format("LobTag{}", k), px + pw - 160, bottom + (kLobRowH - kLineHeight) / 2, 148, kRight, kGreen);
+  }
+  const int rx = kLobRulesX + kLobRowInset, rw = kLobRulesW - 2 * kLobRowInset;
+  text("LobRulesHead", rx, kLobHeadTop - kLineHeight, 120, kLeft, kCyan);
+  text("LobRulesNote", rx + rw - 140, kLobHeadTop - kLineHeight, 140, kRight, kCyan);
+  for (int i = 0; i < kLobRuleRows; ++i) {
+    const int top = kLobRuleTop - kLobRuleStep * i, bottom = top - kLobRuleH;
+    picture(fmt::format("LobRule{}", i), {glass}, rx, bottom, rw, kLobRuleH, kLobRowColour);
+    text(fmt::format("LobRuleName{}", i), rx + 8, bottom, rw - 60, kLeft, kCyan);
+    text(fmt::format("LobRuleValue{}", i), rx + rw - 58, bottom, 50, kRight, kYellow);
+  }
+  // The selection rings, one per row shape (options_menu.cpp moves the one in
+  // use onto the selected row: a picture keeps the size it was made with,
+  // only its place changes at run time).
+  picture("LobRing", players_setup::RingFrames(), px - kPlyRingMargin, kLobRowsTop - kLobRowH - kPlyRingMargin,
+          pw + 2 * kPlyRingMargin, kLobRowH + 2 * kPlyRingMargin, 0xFFFFFFFF);
+  picture("LobRuleRing", players_setup::RingFrames(), rx - kPlyRingMargin, kLobRuleTop - kLobRuleH - kPlyRingMargin,
+          rw + 2 * kPlyRingMargin, kLobRuleH + 2 * kPlyRingMargin, 0xFFFFFFFF);
+}
+
 // The in-game Options page's parts (`page` = InGame_Options_XENON.pag,
 // `map` = InGame_Map.pag of the same project).
 bool CutInGameParts(Node& page, const Node& map, Parts* parts, std::string* error) {
@@ -504,6 +567,8 @@ std::vector<Node> BuildElements(const Parts& p) {
   }
   // The Players screen's cards (hidden unless the screen is in that mode).
   AddPlayersCards(p, elements);
+  // The online lobby (hidden unless the Players screen is in that mode).
+  AddLobby(p, elements);
   // The menu: kRows rows, each a copy of the Dialogue row.
   Node menu = p.menu;
   for (int r = 0; r < kRows; ++r) {
@@ -1331,8 +1396,10 @@ constexpr std::string_view kInGamePackage = "package\\7a8185b0.p3d";  // any in-
 // achievements are earned in play.)
 // Six items since "Players" (2026-10-29), 40 apart; since EXTRAS (2026-10-30,
 // ui/main_menu_extras.h) two sets of at most five, shown one at a time: 45
-// apart again, each set from the top.
-constexpr int kMainItemTopY = 295, kMainItemStep = 45;
+// apart again, each set from the top. Six in the first set since PLAY ONLINE
+// (2026-12-05): 40 apart, the set centred where the five were.
+constexpr int kMainItemStep = 40;
+constexpr int kMainItemMiddleY = 205;  // every set centred on it (the five's middle)
 constexpr std::string_view kCalibrationItem = "CalibrationItem";
 
 std::atomic<bool> g_main_menu_patched{false};
@@ -1420,42 +1487,56 @@ bool PatchMainMenu(const Bytes& original, Bytes* patched) {
           });
           if (calibration == items.end()) return false;
           items.erase(calibration);
-          items.insert(items.begin() + kMainMenuOptionsItem, ps2_item);
-          // The order (options_page.h): New Game, Load Game, Options, EXTRAS,
-          // QUIT GAME | PLAYERS, Credits. The new items are copies of
-          // Options' (Extras, Players) or Credits' (Quit) item, renamed
-          // (siblings keep unique names); their words go in at run time
-          // (achievements_screen.cpp, quit_game.cpp, main_menu_extras.cpp:
-          // the menus' text bank has none of these strings).
+          items.insert(items.begin() + 2, ps2_item);  // New, Load, Options, Credits (Online goes in below)
+          // The order (options_page.h): New Game, Load Game, PLAY ONLINE,
+          // Options, EXTRAS, QUIT GAME | PLAYERS, Credits | HOST GAME, JOIN
+          // GAME, (third online item). The new items are copies of Options' (Play Online, Extras,
+          // Players, Host, Join) or Credits' (Quit) item, renamed (siblings
+          // keep unique names); their words go in at run time
+          // (achievements_screen.cpp, quit_game.cpp, main_menu_extras.cpp,
+          // net/online_menu.cpp: the menus' text bank has none of these).
           if (items.size() != 4) return false;  // New, Load, Options, Credits
           const Node credits = items[3];
           items.pop_back();
-          auto copy = [&](const Node& from, const char* item_name, const char* text_name) {
-            Node n = from;
-            pure3d::SetNodeName(n, item_name);
-            if (n.children.empty() || n.children[0].children.empty()) return false;
-            pure3d::SetNodeName(n.children[0].children[0], text_name);
-            items.push_back(std::move(n));
+          auto make = [&](const Node& from, const char* item_name, const char* text_name, Node* out) {
+            *out = from;
+            pure3d::SetNodeName(*out, item_name);
+            if (out->children.empty() || out->children[0].children.empty()) return false;
+            pure3d::SetNodeName(out->children[0].children[0], text_name);
             return true;
           };
-          if (!copy(ps2_item, "ExtrasItem", "ExtrasItemText") || !copy(credits, "QuitItem", "QuitItemText") ||
-              !copy(ps2_item, "PlayersItem", "PlayersItemText")) {
+          Node online, extras, quit, players, host, join, third, fourth;
+          if (!make(ps2_item, "OnlineItem", "OnlineItemText", &online) ||
+              !make(ps2_item, "ExtrasItem", "ExtrasItemText", &extras) ||
+              !make(credits, "QuitItem", "QuitItemText", &quit) ||
+              !make(ps2_item, "PlayersItem", "PlayersItemText", &players) ||
+              !make(ps2_item, "HostItem", "HostItemText", &host) ||
+              !make(ps2_item, "JoinItem", "JoinItemText", &join) ||
+              !make(ps2_item, "OnlineThirdItem", "OnlineThirdItemText", &third) ||
+              !make(ps2_item, "OnlineFourthItem", "OnlineFourthItemText", &fourth)) {
             return false;
           }
+          items.insert(items.begin() + kMainMenuOnlineItem, online);  // New, Load, Online, Options
+          items.push_back(extras);
+          items.push_back(quit);
+          items.push_back(players);
           items.push_back(credits);
+          items.push_back(host);
+          items.push_back(join);
+          items.push_back(third);
+          items.push_back(fourth);  // Network: Steam / Direct IP (net/online_menu.h)
           if (int(items.size()) != kMainMenuItemCount) return false;
           // Evenly apart (each item's text: look -> text), each set CENTRED on
-          // the same middle (the first set's: its third item, y 205).
+          // the same middle (y 205).
           for (size_t i = 0; i < menu->children.size(); ++i) {
             Node& item = menu->children[i];
             if (item.children.empty() || item.children[0].children.empty()) return false;
             Node& text = item.children[0].children[0];
             const size_t e = pure3d::NameEnd(text);
-            const bool top = int(i) < kMainMenuTopItems;
-            const int row = top ? int(i) : int(i) - kMainMenuTopItems;
-            const int count = top ? kMainMenuTopItems : kMainMenuItemCount - kMainMenuTopItems;
-            const int middle = kMainItemTopY - kMainItemStep * (kMainMenuTopItems - 1) / 2;
-            const int y = middle + kMainItemStep * (count - 1) / 2 - kMainItemStep * row;
+            const int set = MainMenuSetOf(int(i));
+            const int row = int(i) - kMainMenuSetFirst[set];
+            const int count = kMainMenuSetSize[set];
+            const int y = kMainItemMiddleY + kMainItemStep * (count - 1) / 2 - kMainItemStep * row;
             SetBox(text, int(pure3d::NodeLe32(text, e + 4)), y,
                    int(pure3d::NodeLe32(text, e + 12)), int(pure3d::NodeLe32(text, e + 16)));
           }

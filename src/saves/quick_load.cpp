@@ -5,6 +5,7 @@
 #include "../guest_memory.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <chrono>
 #include <cstring>
@@ -188,6 +189,38 @@ bool Chosen() {
 
 }  // namespace
 
+namespace {
+std::atomic<int> g_from_menu{0};  // a save asked for by LoadFromMainMenu, 0 = none
+}  // namespace
+
+void LoadFromMainMenu(int number) {
+  g_from_menu = number;
+  REXLOG_INFO("Quick load: save {} asked for: Load Game at the main menu", number);
+}
+
+bool Pending() { return g_from_menu.load() != 0; }
+
+void ForgetMainMenuLoad(const char* why) {
+  const int number = g_from_menu.exchange(0);
+  if (number) REXLOG_INFO("Quick load: save {}'s main-menu request dropped ({})", number, why);
+}
+
+int LoadingNumber() { return g_step == Step::kToList ? g_number : 0; }
+
+int32_t MainMenuExit() {
+  const int number = g_from_menu.exchange(0);
+  if (!number) return -2;
+  if (!REXCVAR_GET(save_library)) {
+    REXLOG_WARN("Quick load: save {} from the main menu needs the save library", number);
+    return -2;
+  }
+  g_number = number;
+  g_step = Step::kToList;
+  REXLOG_INFO("Quick load: {:.1f} s: main menu -> Load Game for save {} '{}'", Seconds(), number,
+              NameOf(number));
+  return kExitLoadGame;
+}
+
 int32_t OnReadingCard(int32_t exit) {
   if (g_step != Step::kToList) {
     return -2;
@@ -289,6 +322,8 @@ extern "C" REX_FUNC(sub_8211B5A8) {
 extern "C" REX_FUNC(sub_8211CE30) {
   using namespace quick_load;
   __imp__sub_8211CE30(ctx, base);
+  // A save just loaded: a main-menu request still waiting is stale.
+  ForgetMainMenuLoad("a save finished loading");
   if (g_step == Step::kLoading) {
     g_step = Step::kOff;
     REXLOG_INFO("Quick load: {:.1f} s: save loaded, starting the level", Seconds());

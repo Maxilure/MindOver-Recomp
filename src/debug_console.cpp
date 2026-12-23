@@ -57,6 +57,7 @@
 #include "system/game_memory.h"
 #include "fixed_step.h"
 #include "data/fight_tree.h"
+namespace tree_probe { std::string Command(const std::vector<std::string_view>& w); }
 #include "pddi/intercept.h"
 #include "debug_input_script.h"
 #include "input_record.h"
@@ -65,6 +66,10 @@
 #include "native/gpu_frame_listing.h"
 #include "native/gpu_profiler.h"
 #include "players/more_players.h"
+#include "net/session_start.h"
+#include "saves/save_files.h"
+#include "net/state_sync.h"
+#include "net/steam_api.h"  // console `steam`
 
 REXCVAR_DEFINE_STRING(debug_console, "", "CrashMoM",
                       "Debug: a Unix socket at this path answers questions about the running game "
@@ -1167,6 +1172,7 @@ std::string Run(std::string_view line) {
     if (w.size() >= 2 && w[1] == "physical") return game_memory::PhysicalReport();  // --debug_physical_callers
     return memory_survey::Report();
   }  // the game's heaps + guest memory (debug/memory_survey.h)
+  if (verb == "tree") return tree_probe::Command(w);  // debug/tree_probe.cpp (research)
   if (verb == "gpu") {
     // `gpu` = GPU time per kind of draw (native/gpu_profiler.h); `gpu reset`
     // starts the sums again (measure one spot: reset, wait, gpu).
@@ -1183,6 +1189,44 @@ std::string Run(std::string_view line) {
     return gp->Report();
   }
   if (verb == "xbox") return xbox_calls::Report();  // the Xbox calls meter (debug/xbox_calls.h)
+  if (verb == "steam") {
+    // `steam` = status + friends hosting; `steam selftest` = a packet to our
+    // own Steam ID and back (net/steam_api.h).
+    if (w.size() >= 2 && w[1] == "selftest") return net::steam::StartSelfTest();
+    return net::steam::DebugStatus();
+  }
+  if (verb == "online") {
+    if (w.size() >= 2 && w[1] == "host") {
+      const uint16_t port = w.size() >= 3 ? uint16_t(Number(w[2], "port"))
+                                          : uint16_t(REXCVAR_GET(online_port));
+      return net::StartHost(port) ? fmt::format("hosting on UDP {}\n", port) : "host failed\n";
+    }
+    if (w.size() >= 3 && w[1] == "join") {
+      const uint16_t port = w.size() >= 4 ? uint16_t(Number(w[3], "port"))
+                                          : uint16_t(REXCVAR_GET(online_port));
+      return net::StartJoin(w[2], port) ? fmt::format("joining {}:{}\n", w[2], port) : "join failed\n";
+    }
+    if (w.size() >= 3 && w[1] == "start") {
+      // `online start <n|last>` (host): start the game in that save; every PC
+      // loads it from the main menu (net/session_start.h).
+      int number = 0;
+      if (w[2] == "last") {
+        const auto saves = save_files::ListSaves();
+        number = saves.empty() ? 0 : saves.front().number;
+      } else {
+        number = int(Number(w[2], "save number"));
+      }
+      std::string why;
+      return net::session_start::HostStart(number, &why) ? fmt::format("starting in save {}\n", number)
+                                                         : "start refused: " + why + "\n";
+    }
+    if (w.size() >= 2 && w[1] == "leave") {
+      net::Leave();
+      return "left online session\n";
+    }
+    auto* mem = rex::system::kernel_memory();
+    return net::DebugStatus(mem ? mem->virtual_membase() : nullptr) + net::session_start::DebugStatus();
+  }
   if (verb == "profile") {
     // `profile <seconds> [file] [thread name...]`: where the main thread's (or
     // the named thread's, e.g. GPU Commands) time goes (debug/slow_load_sampler.h).

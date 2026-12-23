@@ -280,6 +280,17 @@ int PadIconsSetting(int p);
 // Update ran; some may have gone away: check before reading). For the debug
 // console's `interactables` (where are the things a player can use?).
 std::vector<uint32_t> KnownInteractables();
+// The interactable (CInteractableBehaviour) on a world object, 0 = none known.
+uint32_t InteractableOf(uint8_t* base, uint32_t object);
+
+// The titan player p's B would jack right now (0 = none): the game's own pick
+// (its jack scripts' checks, nearest first). Online: net/session_sync.cpp lets
+// that titan's copy decide for itself during a local jack.
+uint32_t JackTarget(uint8_t* base, int p);
+
+// Online: zero a shown floating button's matrix when this PC's player isn't
+// the one near it (its glow too); call right after the icon's update.
+void HideOthersButton(uint8_t* base, uint32_t icon);
 
 // SPLIT SCREEN (2026-12-15): the side prompt beside the HUD (the
 // announcement page) in EACH VIEW, for that view's player only (when they're
@@ -295,6 +306,11 @@ struct SideViews {
   float progress[4] = {-1.0f, -1.0f, -1.0f, -1.0f};  // each view's slide (0..1; < 0 = the game's)
 };
 bool SidePromptViews(SideViews& out);
+// Online: the side prompt belongs to another PC's player (this PC's player
+// isn't in its spot): not drawn on this screen (ui/hud_hide.cpp).
+bool SidePromptHiddenHere(uint8_t* base);
+// Online: an announcement about to show for another PC's player (muted).
+bool OnlineMuteSideShow(uint8_t* base);
 // One view's slide of the side prompt's page (its progress; -1 = the game's
 // own look, put back after the last view). Game main thread.
 void SideViewLook(PPCContext& ctx, uint8_t* base, float progress);

@@ -2,6 +2,8 @@
 // input/background_input.cpp -- see background_input.h
 // =============================================================================
 #include "background_input.h"
+#include "../net/leave_session.h"
+#include "../net/state_sync.h"
 
 #include <atomic>
 #include <cstring>
@@ -122,6 +124,27 @@ bool Focused() {
 extern "C" REX_FUNC(sub_8211E850) {
   using namespace background_input;
   __imp__sub_8211E850(ctx, base);
+  // ONLINE: a guest going back to the main menu (net/leave_session.h) opens
+  // the pause screen first, the game's own way out.
+  if (net::leave_session::Wanted()) {
+    ctx.r3.u64 = uint32_t(net::leave_session::GameRunningExit(int32_t(ctx.r3.u32)));
+    return;
+  }
+  // ONLINE: ONLY THIS PC'S PLAYER PAUSES (2026-12-18, 4-PC desert test).
+  // START from another PC's player reaches this game only as the automatic
+  // re-join pulse (net/state_sync.cpp); a pause it opened belonged to that
+  // remote player, whose START / B never come here, and the game stayed
+  // paused for good. "Who last pressed START" = front end +8540.
+  if (int32_t(ctx.r3.u32) == kPauseExit && net::Active()) {
+    const uint32_t fe = Read32(base, Read32(base, kGameGlobal) + kFrontEnd);
+    const int32_t who = fe ? int32_t(Read32(base, fe + 8540)) : -1;
+    if (who != net::LocalSlot() || net::JoinPulsing(who)) {
+      REXLOG_WARN("Online: a pause by player {} refused on this PC ({})", who + 1,
+                  who != net::LocalSlot() ? "only this PC's own player pauses here" : "it was the automatic join's START");
+      ctx.r3.u64 = uint32_t(kStay);
+      return;
+    }
+  }
   // LEVEL-UPS AS A CARD (ui/level_up_screen.h): the level-up screen's exit
   // becomes a card at the bottom and play stays on.
   if (int32_t(ctx.r3.u32) == level_up_screen::kExitUpgrade && level_up_screen::TakeInstead(ctx, base)) {

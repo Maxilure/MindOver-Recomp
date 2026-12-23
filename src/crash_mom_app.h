@@ -48,6 +48,7 @@
 #include "audio_trace.h"
 #include "subtitles/subtitles.h"
 #include "subtitles/voice_trace.h"
+#include "players/marker_names.h"
 #include "players/dummy_menu.h"
 #include "cheats/cheat_menu.h"
 #include "cheats/free_camera.h"
@@ -99,6 +100,7 @@
 #include "saves/save_screen_waits.h"
 #include "native/native_window.h"
 #include "native/widescreen.h"
+#include "net/state_sync.h"
 #include "decomp/matrices.h"
 #include "players/lost_controller.h"
 #include "players/more_players.h"
@@ -334,6 +336,7 @@ class CrashMomApp : public rex::ReXApp {
     more_players_hud::Register();
     // Players 3-4's own marker pictures, from <user data>/markers (players/more_players_markers.cpp).
     more_players_markers::Register();
+    marker_names::Register();  // online: names over the heads (players/marker_names.h)
     outfits::Register();  // coloured Crashes + every outfit's hair (players/outfits.h)
     outfit_picker::Register();  // the co-op outfit picker (players/outfit_picker.h)
     spin_colours::Register();  // their spin effects in their colour (players/spin_colours.h)
@@ -385,6 +388,14 @@ class CrashMomApp : public rex::ReXApp {
     // Room for four players in the game's co-op tables (players/more_players.h):
     // the tables move before any game code runs.
     more_players::Install();
+    // Online state-sync co-op (net/state_sync.h): starts hosting or joining
+    // if --online_host or --online_join was passed; off by default.
+    net::Install();
+    if (window() && net::Active()) {
+      const std::string base_title(window()->GetTitle());
+      const std::string suffix = net::IsHost() ? " [P1 - HOST]" : " [P2 - CLIENT]";
+      app_context().CallInUIThread([w = window(), title = base_title + suffix] { w->SetTitle(title); });
+    }
     // Debug fake controller, only with --debug_input_script and/or
     // --debug_input_fifo (see debug_input_script.h). Created here so its
     // timeline starts at launch. ReXApp's own code casts input_system() the
@@ -451,6 +462,16 @@ class CrashMomApp : public rex::ReXApp {
     native_renderer_.reset();
     native_window_.reset();
     frame_capture_.Stop();
+  }
+
+  // The window is about to close (the X, Alt+F4, SIGTERM via SDL's quit
+  // event). ReXApp's OnClosing then hard-exits (_Exit: no OnShutdown), so an
+  // online session says GOODBYE here: the other PCs hear "the host ended the
+  // session" / "Player 2 left the game" at once instead of 15 s of silence
+  // (net/state_sync.h HOST LINK, notes/online-coop.md s.16.6).
+  bool OnWindowCloseRequested() override {
+    if (net::Active()) net::Shutdown();
+    return true;
   }
 
   // Letters beyond Latin-1 for the translated tool windows + the frame-rate

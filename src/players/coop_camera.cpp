@@ -74,6 +74,7 @@
 #include <rex/system/xmemory.h>
 
 #include "more_players.h"
+#include "../net/state_sync.h"
 #include "split_screen.h"
 
 REXCVAR_DEFINE_BOOL(coop_camera, true, "CrashMoM",
@@ -874,6 +875,15 @@ void OnGameCameraRebuilt(uint32_t camera) {
   UpdateUrgency();
 }
 
+bool GetForwardXZ(float& out_x, float& out_z) {
+  if (!Finite(g_view.direction)) return false;
+  const float len = std::hypot(g_view.direction.x, g_view.direction.z);
+  if (len < 1e-4f) return false;
+  out_x = g_view.direction.x / len;
+  out_z = g_view.direction.z / len;
+  return true;
+}
+
 }  // namespace coop_camera
 
 extern "C" REX_FUNC(sub_82107490);
@@ -1131,9 +1141,38 @@ extern "C" REX_FUNC(sub_82105538) {
         g_players[p].point_frame = g_frame;
       }
       if (g_aim_frame != g_frame) UpdateAim(ctx, base);  // once per camera frame
-      WriteFloat(g_answer, g_aim.x);
-      WriteFloat(g_answer + 4, g_aim.y);
-      WriteFloat(g_answer + 8, g_aim.z);
+      // Online state-sync co-op: each PC's camera follows its own local player
+      // (single-player view) instead of stretching between distant online players.
+      // OUR PLAYER IS A MASK (2026-11-27 playtest: player 3's camera wandered off
+      // as a mask with players 1 and 2 on foot): a mask gets no camera point of
+      // its own, so after 5 frames this fell back to g_aim = the centre of ALL
+      // players, drifting between them. Now a mask's camera follows the player
+      // CARRYING it (the "who rides whom" record, more_players::MaskHostOf),
+      // like the camera of the one it rides. Entering a mask (3) keeps its own
+      // point while it still has one.
+      const int local_slot = net::LocalSlot();
+      int follow = local_slot;
+      if (local_slot >= 0 && local_slot < 4) {
+        const uint32_t state = Read32(kPlayerStates + 4 * uint32_t(local_slot));
+        const bool own_fresh = g_players[local_slot].point_frame + 5 >= g_frame;
+        const int host = more_players::MaskHostOf(local_slot);
+        if ((state == 1 || (state == 3 && !own_fresh)) && host >= 0 && host < 4 && host != local_slot) {
+          follow = host;
+        }
+      }
+      const Vec cam_target = (follow >= 0 && follow < 4 && g_players[follow].point_frame + 5 >= g_frame)
+                                 ? g_players[follow].point
+                                 : g_aim;
+      if (net::DebugTraceOn() && follow != local_slot) {
+        static int traced = -1;
+        if (traced != follow) {
+          traced = follow;
+          REXLOG_INFO("OnlineTrace: our mask's camera follows P{}", follow + 1);
+        }
+      }
+      WriteFloat(g_answer, cam_target.x);
+      WriteFloat(g_answer + 4, cam_target.y);
+      WriteFloat(g_answer + 8, cam_target.z);
       ctx.r3.u64 = g_answer;
       return;
     }
@@ -1253,7 +1292,9 @@ void CoopCameraDistance(PPCRegister& f1, PPCRegister& r31) {
   using namespace coop_camera;
   g_game_zoom = float(f1.f64);
   g_our_zoom = g_game_zoom;
-  if (!g_active || !std::isfinite(g_game_zoom) || g_game_zoom <= 0.0f) return;
+  // Online state-sync co-op: each PC has its own single-player camera following
+  // only its local player (sub_82105538 above), so never zoom out for remote players.
+  if (!g_active || net::Active() || !std::isfinite(g_game_zoom) || g_game_zoom <= 0.0f) return;
   // Just after a level change / teleport: the game's own distance until its
   // camera has glided in (kJumpUnits).
   if (g_hold_for_still) return;

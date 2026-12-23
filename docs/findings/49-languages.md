@@ -289,6 +289,12 @@ differ). Page format: 0x19000 > 0x19001 > 0x19002 = u32 size + TGA
 (colour-mapped, 256 x BGRA palette, 8 bit, top-left origin); glyph v runs
 bottom-up (pixel row = (1 - v) x page height).
 
+**`†` stays empty (2026-12-05).** The font lists `†` with an empty picture and a
+space's advance on purpose: the game's own texts use it as a NON-BREAKING SPACE
+("No Crash:†Mind†Over†Mutant save data present." keeps the game's name on one
+line). A later round of the composing patch drew a dagger into it, which then
+showed between those words; `†` is no longer composed.
+
 ### 8.4 Checked
 
 Main menu, Load Game list (difficulty names Leve / Complicado / Maluco!),

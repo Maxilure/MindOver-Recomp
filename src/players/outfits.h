@@ -197,6 +197,10 @@ void AfterLightWrite();
 // build).
 void NoteMojoCollector(int player);
 
+// Online co-op outfit replication: streams `outfit`'s package if needed and
+// applies `outfit` to remote player `p` (returns true once applied, false while
+// waiting for the inventory manager to finish streaming the package).
+bool ApplyRemoteOutfit(PPCContext& ctx, uint8_t* base, int p, int outfit);
 // THE LEVEL-UP SCREEN CLOSED (its Exit, sub_820E5F20 in menu_input.cpp): the
 // screen, its model's render behaviour and the character it copied are
 // forgotten at once. Before (2026-12-22) they stayed remembered until the

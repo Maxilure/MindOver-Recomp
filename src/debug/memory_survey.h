@@ -65,6 +65,10 @@ std::string Report(bool fresh = true);
 int NoteRefused(bool physical);
 std::string CallerName(uint32_t lr);
 std::string PhysicalFreeText();
+// Free bytes of the console's 512 MB of physical (graphics) memory, and the
+// largest free run in it. Walks the SDK's region list: call it only now and
+// then (split_screen's zone guard caches it for half a second).
+void PhysicalFree(uint64_t& free, uint64_t& largest);
 
 // DEBUG: zone `zone`'s neighbour list = every zone (the whole-level test).
 std::string NeighboursAll(uint32_t zone);

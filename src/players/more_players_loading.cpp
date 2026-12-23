@@ -50,6 +50,7 @@
 //     drawn while players 3-4 have trails of their own.
 //   * The shadow is reset with the real one.
 // =============================================================================
+#include "marker_names.h"
 #include "more_players.h"
 
 #include <algorithm>
@@ -262,5 +263,6 @@ extern "C" REX_FUNC(sub_8225F108) {
     const uint32_t rgb = PlayersWithTrails(ctx, base) == 1 ? kWhite : Read32(kTwoPlayerColours + 4 * t) & 0x00FFFFFF;
     ctx.r6.u64 = (ctx.r6.u32 & 0xFF000000) | rgb;
   }
+  marker_names::BeforeQuad(ctx, base);  // (online: a marker's number -> the player's name)
   __imp__sub_8225F108(ctx, base);
 }

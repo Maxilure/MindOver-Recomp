@@ -41,6 +41,7 @@
 #include "../ui/font_letters.h"
 #include "../language/game_text_banks.h"
 #include "../language/texts.h"
+#include "../net/achievement_sync.h"
 
 
 extern "C" REX_FUNC(__imp__sub_8226C5E8);  // the game's message bar: add a message (the game's)
@@ -414,7 +415,12 @@ struct Notice {
   uint32_t picture = 0;    // an achievement whose picture the card shows (0 = none: test cards)
   bool game_look = false;  // the bar's OWN wide look (glass, title, message, counter) instead of our card
   std::u16string counter;  // the counter's text ("2/5"), empty = hidden (game look; our card too since 2026-12-11)
-  std::string cue;         // sounds of its own (FE_SFX cues, comma-separated), played even with achievement_sound off
+  // Sounds of its own (FE_SFX cues, comma-separated), played even with
+  // achievement_sound off; "" = the achievement jingle (g_cue). Plain notices
+  // (exit on hold, cheats on, HUD hidden...) use the game's own message-bar
+  // sound "back": the jingle was a reward sound and annoying on a card that
+  // only says "wait" (2026-11-28 playtest: keep it for achievements).
+  std::string cue;
   bool level_up = false;   // a level-up card (ShowLevelUp): a newer one replaces it while it waits
   int frame = -1;          // the card picture's FRAME itself (Crash's portrait on a level-up), -1 = by `picture`
   int portrait = -1;       // a mutant's portrait: frame of AchBarPortrait (options_page.h), -1 = none
@@ -423,6 +429,9 @@ struct Notice {
   float model_height = 0;  // its height in world units
   uint64_t arrival = 0;    // its place in the line (NextArrival)
 };
+// FE_SFX "back" = what the game's bar plays itself when one of ITS messages
+// arrives (add sub_8226C5E8, findings/51): the plain notices sound the same.
+constexpr const char* kNoticeCue = "back";
 std::deque<Notice> g_notices;  // asked for, not yet in the bar's queue
 // THE GAME'S MESSAGES WAIT FOR OURS (2026-12-13, a playtest: a level-up card
 // turned into a game message and back, its sound played twice). The game's
@@ -615,6 +624,7 @@ int PictureFrame(uint32_t id) {
 void ShowNotice(std::u16string heading, std::u16string line) {
   Notice n;
   n.heading = std::move(heading), n.line = std::move(line);
+  n.cue = kNoticeCue;
   QueueNotice(std::move(n));
 }
 
@@ -990,7 +1000,7 @@ void FrontEndFrame(PPCContext& ctx, uint8_t* base) {
         std::string cue;
         {
           std::lock_guard lock(g_mutex);
-          cue = g_cue;
+          cue = id == kNoticeId && !g_notice_up.cue.empty() ? g_notice_up.cue : g_cue;
         }
         scrooby::PlayCue(ctx, base, cue);
       }
@@ -1182,6 +1192,14 @@ bool DebugCommand(std::string_view command) {
     return true;
   }
   if (command.substr(0, 7) == "unlock ") return Unlock(number(command.substr(7)), "console");
+  // "earn <id>": as if the GAME earned it (the writer's path: record +
+  // online announcement, net/achievement_sync.h). Tests the shared moment.
+  if (command.substr(0, 5) == "earn ") {
+    const uint32_t id = number(command.substr(5));
+    const bool known = Unlock(id, "console, as the game");
+    if (known) net::achievement_sync::Announce(id);
+    return known;
+  }
   // "test card|long|message": the Tools menu's test buttons.
   if (command == "test card") return ShowTestCard(false), true;
   if (command == "test long") return ShowTestCard(true), true;
@@ -1301,6 +1319,9 @@ extern "C" REX_FUNC(sub_82292938) {
     return;
   }
   achievements::Unlock(id, "the game");
+  // Online (net/achievement_sync.h): the moment is shared, even when this
+  // player had it already: whoever hasn't earns it on their own PC.
+  net::achievement_sync::Announce(id);
 }
 
 // The bar's by-key text setter (sub_82371C58: a text's string from the

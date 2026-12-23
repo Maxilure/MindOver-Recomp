@@ -41,6 +41,9 @@
 #include "../input/keyboard_mouse.h"
 #include "../input/players.h"
 #include "../input/title_any_button.h"
+#include "../net/session_sync.h"
+#include "../net/state_sync.h"
+#include "../net/steam_api.h"
 #include "../input/name_typing.h"
 #include "../overlay_banner.h"
 #include "../gameplay/game_mods.h"
@@ -51,6 +54,8 @@
 #include "../cheats/cheats.h"
 #include "../players/outfits.h"
 #include "quick_load.h"
+#include "../net/online_menu.h"
+#include "../net/session_start.h"
 #include "rename_screen.h"
 #include "save_files.h"
 #include "../language/texts.h"
@@ -460,6 +465,13 @@ void BuildList(bool save_mode, bool keep_top) {
   g.items.clear();
   if (save_mode) {
     g.items.push_back(kCreateNew);
+  }
+  // An online guest loading the host's game (net/session_start.h): its session
+  // save is in no list (save_files.h kOnlineSessionNumber), but the scan must
+  // see it to be loaded: first in the list for that load only.
+  if (!save_mode && quick_load::LoadingNumber() == save_files::kOnlineSessionNumber &&
+      save_files::Exists(save_files::kOnlineSessionNumber)) {
+    g.items.push_back(save_files::kOnlineSessionNumber);
   }
   for (const save_files::SaveInfo& save : save_files::ListSaves()) {
     g.items.push_back(save.number);
@@ -1321,6 +1333,8 @@ bool OnGameRenameFinished(uint8_t* base, bool done) {
 // --load_save (saves/quick_load.h): save `number` stands picked in slot 0,
 // as if chosen on the list, so the LoadGame(0) that comes next reads it
 // (the LoadGame hook below takes a pick whose slot matches).
+int GameInProgress() { return g.game_number; }
+
 bool PickForQuickLoad(int number) {
   if (!REXCVAR_GET(save_library)) {
     return false;
@@ -1371,6 +1385,9 @@ extern "C" REX_FUNC(sub_82259858) {
     g.op_number = g.picked && g.picked_slot == slot ? g.picked_number : PanelFile(slot);
     g.game_number = g.op_number;
     g.picked = false;
+    // An online host's load in the menus: its guests get this save first
+    // (net/session_start.h: everyone plays the same game).
+    net::session_start::OnLoadGame(g.op_number);
     save_files::MarkPlayed(g.op_number);
     outfits::OnSaveLoaded(g.op_number);  // before the spawn asks who wears what
     // Cheats: a load clears the session's cheats; a save made with cheats
@@ -1415,6 +1432,9 @@ extern "C" REX_FUNC(sub_822598D8) {
     }
     g.picked = false;
     REXLOG_INFO("Saves: saving to save {}{}", g.op_number, g.in_autosave ? " (AutoSaveGame)" : "");
+  }
+  if (net::Active() && !net::IsHost()) {
+    net::session_sync::RequestHostSaveSnapshot();
   }
   __imp__sub_822598D8(ctx, base);
 }
@@ -1464,6 +1484,9 @@ extern "C" REX_FUNC(sub_820CC188) {
     g.prompts_shown = -1;
     g_screen_showing = true;
     g_key_request = kKeyNone;
+    if (net::Active() && !net::IsHost()) {
+      net::session_sync::RequestHostSaveSnapshot();
+    }
   }
   const uint32_t manager = visit ? Manager(base) : 0;
   const Preview preview = manager ? FillPreview(ctx, base, manager) : Preview{};
@@ -1701,6 +1724,20 @@ extern "C" REX_FUNC(sub_8211BF88) {
   if (exit == 235 || exit == 236) {
     ctx.r3.u64 = uint32_t(-1);
   }
+  // Online (net/online_menu.h): a host PICKING the save to host. The list's
+  // load exits (slot 1-3's ExitSlotNotEmpty: 187 / 208 / 229, -> 278 the
+  // load) become "back to the main menu" (233), the pick kept: the session
+  // and its lobby open there, the save loads at Start.
+  if (net::online_menu::HostPickingSave() && (exit == 187 || exit == 208 || exit == 229)) {
+    const int slot = (exit - 187) / 21;
+    const int number = g.picked && g.picked_slot == slot ? g.picked_number : PanelFile(slot);
+    g.picked = false;
+    if (number > 0) {
+      net::online_menu::OnHostPickedSave(number);
+      ctx.r3.u64 = 233u;
+      return;
+    }
+  }
   TakeGameRenameJump(ctx, base, false);
   TakeCreateJump(ctx, base, false);
   TakeDeleteJump(ctx, kExitIntoQuestion);
@@ -1738,6 +1775,10 @@ extern "C" REX_FUNC(sub_822596D8) {
 extern "C" REX_FUNC(sub_8211B8E8) {
   using namespace save_library;
   __imp__sub_8211B8E8(ctx, base);
+  // Online (net/online_menu.h): a host PICKING a New Game to host goes back
+  // to the main menu here with its choice; a started one takes the picked
+  // difficulty at once.
+  ctx.r3.u64 = uint32_t(net::online_menu::OnDifficulty(base, int32_t(ctx.r3.u32)));
   const int32_t exit = int32_t(ctx.r3.u32);
   if (exit >= kDifficultyFirst && exit <= kDifficultyLast) {
     g.new_game = true;
@@ -1811,11 +1852,13 @@ extern "C" REX_FUNC(sub_824742F0) {
   if (state && ctx.r3.u32 == 0) {
     auto* kbm_driver = kbm::KeyboardMouseDriver::Get();
     auto* assignment = kbm::PlayerAssignment::Get();
-    if (kbm_driver && assignment && assignment->KeyboardAnswersFor(user)) {
+    // (The device's own socket: online the network then moves this state onto
+    // the guest's player, input/players.h KeyboardOnSocket.)
+    if (kbm_driver && assignment && assignment->KeyboardOnSocket(user)) {
       std::memcpy(kb_before, GuestPtr(base, state + 4), 12);
       kbm_driver->MergeInto(GuestPtr(base, state + 4));
       std::memcpy(kb_after, GuestPtr(base, state + 4), 12);
-      kb_merged = key_events::Active();
+      kb_merged = key_events::Active() && !net::Active();
     }
   }
   // A replay of recorded presses replaces what the device said (input_record.h).
@@ -1827,7 +1870,11 @@ extern "C" REX_FUNC(sub_824742F0) {
   if (g_block_game_input.load(std::memory_order_relaxed) && user == 0 && state) {
     std::memset(GuestPtr(base, state + 4), 0, 12);
   }
-  if (state) lost_controller::FilterPad(int(user), GuestPtr(base, state + 4), ctx.r3.u32 == 0);
+  // (Online: after the network's filter below, which is what puts THIS PC's
+  // controller on its player's socket: the host box's "press any button".)
+  if (state && !net::Active()) {
+    lost_controller::FilterPad(int(user), GuestPtr(base, state + 4), ctx.r3.u32 == 0);
+  }
   // The co-op outfit picker reads every controller itself (players/outfit_picker.h).
   if (state) outfit_picker::FilterPad(user, GuestPtr(base, state + 4));
   // The title screen starts on any button (input/title_any_button.h).
@@ -1842,6 +1889,34 @@ extern "C" REX_FUNC(sub_824742F0) {
   // The Options screen waits for a key: the controllers are quiet (its B =
   // cancel was seen by SeePad above), and stay so until let go.
   if (state) options_menu::FilterPad(user, GuestPtr(base, state + 4));
+  // Online state-sync co-op (net/state_sync.h): poll/send snapshots on user 0,
+  // route local input exclusively to local_slot (so a client never drives P1),
+  // and feed remote players' replicated controls BEFORE game_mods::FilterPad
+  // so simple spinning / keep spinning runs on the right player slot.
+  // Steam's callbacks once a frame, in an online session or not: friends'
+  // "hosting" for Join Game, session requests, the console's self-test
+  // (net/steam_api.h; nothing when Steam isn't running).
+  if (user == 0) net::steam::Tick();
+  if (state && net::Active()) {
+    uint32_t res = ctx.r3.u32;
+    net::FilterControllerState(user, GuestPtr(base, state + 4), res, base);
+    ctx.r3.u64 = res;
+  }
+  if (state && net::Active() && int(user) == net::LocalSlot()) {
+    lost_controller::FilterPad(int(user), GuestPtr(base, state + 4), ctx.r3.u32 == 0);
+    // ONLINE GUESTS (2026-12-18, 4-PC menu test: LB / RB did nothing in a
+    // guest's Options): the readers above saw this socket BEFORE the network
+    // put this PC's controller on it (a guest's player is socket 1-3, its
+    // pad arrives on socket 0): Options' tabs, the chest picker's "quiet until
+    // let go", the button pictures and the key-capture mute all read an empty
+    // pad for the guest's own player. Again here, with what it really holds.
+    if (int(user) != 0) {
+      outfit_picker::FilterPad(user, GuestPtr(base, state + 4));
+      if (ctx.r3.u32 == 0) options_menu::SeePad(user, GuestPtr(base, state + 4));
+      if (ctx.r3.u32 == 0) prompt_icons::SeePad(user, GuestPtr(base, state + 4), 0);
+      options_menu::FilterPad(user, GuestPtr(base, state + 4));
+    }
+  }
   // LAST: simple spinning takes LB, keep spinning adds Light attack presses
   // (gameplay/game_mods.h). After the prompts' SeePad (LB still counts as
   // using the controller; our presses don't make a keyboard player's prompts

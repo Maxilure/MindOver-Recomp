@@ -17,6 +17,7 @@
 #include "../data/data_patcher.h"
 #include "../data/fight_tree.h"
 #include "../data/pure3d.h"
+#include "../net/online_menu.h"
 #include "save_library.h"
 
 namespace rename_screen {
@@ -63,6 +64,16 @@ struct Route {
 };
 Route g_menu;
 Route g_game;
+// THE ADDRESS SCREEN (2026-12-05, net/online_menu.h): Play Online -> Join Game
+// asks for the host's address on the same keyboard. Four more nodes:
+//   1005 ExitEnterAddress -> 1006 (taken by the main menu, state 68)
+//   1006 AddressScreen: the name entry state's actions (frame + background:
+//        a menu state like 93)
+//   1007 ExitDone, 1008 ExitBack -> 68: copies of the name screen's own
+//        ExitBack 95 (NameEntryScreen -> MainMenuScreen)
+constexpr int kNameEntryBackToMenu = 95;  // NameEntryScreen's ExitBack -> 68
+constexpr int kMainMenuState = 68;
+Route g_address;
 std::atomic<bool> g_tree_patched{false};
 std::atomic<bool> g_page_added{false};
 
@@ -97,6 +108,57 @@ int32_t Decide(uint8_t* base, const Route& route) {
     return route.back;
   }
   return -1;
+}
+
+// The address screen's decision: Done / Cancel -> the online menu reads the
+// typed address (and connects), then back to the main menu.
+int32_t DecideAddress(uint8_t* base) {
+  const uint32_t game = Read32(base, kGameGlobal);
+  const uint32_t front_end = game ? Read32(base, game + kFrontEndOffset) : 0;
+  if (!front_end) return -1;
+  const uint8_t flags = (*GuestPtr(base, front_end + kFrontEndResultFlags));
+  if (flags & (kFlagDone | kFlagCancel)) {
+    const bool done = (flags & kFlagDone) != 0;
+    net::online_menu::OnAddressEntered(base, done);
+    return done ? g_address.done : g_address.back;
+  }
+  return -1;
+}
+
+// Appends the address route (4 nodes, see g_address).
+void AppendAddressRoute(fight_tree::Tree& tree, Route* route) {
+  using fight_tree::Tree;
+  const int first = tree.Count() + 1;
+  route->exit_in = first;
+  route->state = first + 1;
+  route->done = first + 2;
+  route->back = first + 3;
+  route->save = 0;
+
+  Bytes exit_in = tree.Record(kDifficultyBack);  // as the rename route's way in
+  Tree::SetName(exit_in, "ExitEnterAddress");
+  Tree::SetParent(exit_in, uint32_t(kEndOfTree));
+  Tree::SetChildCount(exit_in, 1);
+  Tree::SetTarget(exit_in, uint32_t(route->state));
+
+  Bytes state = tree.Record(kNameEntryState);
+  Tree::SetName(state, "AddressScreen");
+  Tree::SetParent(state, uint32_t(route->exit_in));
+  Tree::SetChildCount(state, 2);
+
+  Bytes done = tree.Record(kNameEntryBackToMenu);
+  Tree::SetName(done, "ExitDone");
+  Tree::SetParent(done, uint32_t(route->state));
+  Tree::SetChildCount(done, 0);
+  Tree::SetTarget(done, uint32_t(kMainMenuState));
+  Bytes back = done;
+  Tree::SetName(back, "ExitBack");
+
+  tree.AddChild(kEndOfTree);
+  tree.Append(exit_in);
+  tree.Append(state);
+  tree.Append(done);
+  tree.Append(back);
 }
 
 // Appends one route (5 nodes) back to the list state `slots`; `in_game`
@@ -164,7 +226,8 @@ bool PatchTree(const Bytes& original, Bytes* patched) {
       tree.NameOf(kGameSlots) != "GameSlotScreen" || tree.TargetOf(kGameSlotsEntry) != kGameSlots ||
       tree.NameOf(kEndOfTree) != "EndOfTree" || tree.ParentOf(kEndOfTree) != 1 ||
       tree.NameOf(kMenuSaveExit) != "ExitAvailableSlot" || tree.TargetOf(kMenuSaveExit) != kMenuSaveState ||
-      tree.NameOf(kGameSaveExit) != "ExitAvailableSlot" || tree.TargetOf(kGameSaveExit) != kGameSaveState) {
+      tree.NameOf(kGameSaveExit) != "ExitAvailableSlot" || tree.TargetOf(kGameSaveExit) != kGameSaveState ||
+      tree.NameOf(kNameEntryBackToMenu) != "ExitBack" || tree.TargetOf(kNameEntryBackToMenu) != kMainMenuState) {
     REXLOG_WARN("Rename screen: Frontend.bfig isn't the tree it was made for ({} nodes): not changed",
                 tree.Count());
     return false;
@@ -175,6 +238,8 @@ bool PatchTree(const Bytes& original, Bytes* patched) {
     REXLOG_WARN("Rename screen: the name entry state isn't as expected: Frontend.bfig not changed");
     return false;
   }
+  Route address;
+  AppendAddressRoute(tree, &address);
   *patched = tree.Save();
   // Numbers start at 1: the loader's array needs one slot more than nodes.
   fight_tree::SetNodeCount(kTreePath, tree.Count() + 1);
@@ -186,9 +251,14 @@ bool PatchTree(const Bytes& original, Bytes* patched) {
   fight_tree::SetFrontEndDecision(game.state, [](PPCContext&, uint8_t* base) {
     return Decide(base, g_game);
   });
+  g_address = address;
+  fight_tree::SetFrontEndDecision(address.state, [](PPCContext&, uint8_t* base) {
+    return DecideAddress(base);
+  });
   g_tree_patched = true;
-  REXLOG_INFO("Rename screen: nodes {}-{} (menu) and {}-{} (in game) added to the front end's tree",
-              menu.exit_in, menu.save, game.exit_in, game.save);
+  REXLOG_INFO("Rename screen: nodes {}-{} (menu), {}-{} (in game) and {}-{} (online address) added to "
+              "the front end's tree",
+              menu.exit_in, menu.save, game.exit_in, game.save, address.exit_in, address.back);
   return true;
 }
 
@@ -325,6 +395,9 @@ bool Available(bool in_game) {
 }
 
 int32_t EntryExit(bool in_game) { return in_game ? g_game.exit_in : g_menu.exit_in; }
+
+bool AddressAvailable() { return Available(false) && g_address.exit_in > 0; }
+int32_t AddressExit() { return g_address.exit_in; }
 
 }  // namespace rename_screen
 

@@ -228,6 +228,43 @@ free. Steps, smallest first:
    Headroom today without step 3 (main heap moved): the whole of Wumpa Island
    leaves 130 MB of the 512 MB free.
 
+## 4b. Every zone of a level at once: it fits (2026-12-18)
+
+Players far apart (split screen, and online, where it is always on) keep
+every player's zone and its neighbours loaded, so the most they can ever ask
+for is THE WHOLE LEVEL. Measured per level, one save each, with
+`memory neighbours-all [p1+40]` (every zone made a neighbour of player 1's)
+and split screen on = all zones wanted; native renderer, main heap in
+virtual memory (step 1). Physical free = what is left of the 512 MB:
+
+| Level (save's level number) | Zones | Physical free, normal play | Whole level loaded |
+|---|---|---|---|
+| Wumpa Island (1) | 26 | 268 MB | **120 MB** (the tightest) |
+| Ratcicle Kingdom (2) | 16 | 276 MB | 202 MB |
+| Ice Prison (3) | 11 | 301 MB | 251 MB |
+| Desert (4) | 17 | 293 MB | 248 MB |
+| (name TBD) (5) | 4 | 288 MB | 272 MB |
+| Desert, later part (6) | 7 | 288 MB | 245 MB |
+| Mount Grimly (7) | 15 | 305 MB | 276 MB |
+| (name TBD) (8) | 7 | 310 MB | 271 MB |
+
+No allocation refused, no crash, in any of them. Kit:
+`notes/scratch-tools/online-far/wholelevel.sh <saves...>` (private).
+
+**The safety net anyway** (`split_screen.cpp` MergeEveryPlayersZones): the
+port only ADDS a zone that is not in memory yet while there is room for it:
+below 96 MB free, players' neighbour zones stay out (their own zone still
+comes in); below 40 MB, no new zone at all, and a far player waits at the
+border (held back by `CrashMomSplitFarStep`) instead of the texture loader
+crashing on a refused allocation. Zones already in memory and the game's
+own set around the camera's player are never refused. Log: "Zones: N
+zone(s) near far players NOT loaded: graphics memory low". Test without
+running out: `--debug_zone_guard_pretend_free_mb=60` (4 online PCs in the
+desert: the far zones were refused on every PC, play went on).
+
+Step 3 (graphics memory past 512 MB) stays the way to lift the ceiling
+itself, if a future case (more players' titans, mods) ever needs it.
+
 ## 5. Why not 64-bit pointers (yet)
 
 The program is already a 64-bit x86-64 program. What stays 32-bit is the

@@ -24,6 +24,7 @@
 #include "language/texts.h"
 #include "frame_rate.h"
 #include "pddi/intercept.h"
+#include "ui/game_font.h"
 #include "ui/imgui_fonts.h"
 
 REXCVAR_DEFINE_INT32(fps_overlay_position, 0, "CrashMoM",
@@ -204,15 +205,36 @@ std::string Utf8(const std::u16string& s) {
   return out;
 }
 
+constexpr ImU32 kOutlineColour = IM_COL32(0, 0, 0, 210);
+// The status line (SetStatusLine): in the GAME'S font
+// (a menu text, unlike the counter), white, its middle
+// at kStatusY of the game's 720p picture (between the main menu's list and
+// its prompt bar).
+constexpr float kStatusCapHeight = 18.0f;
+constexpr ImU32 kStatusColour = IM_COL32(0xFF, 0xFF, 0xFF, 0xFF);
+
+std::mutex g_status_mutex;
+std::u16string g_status;
+float g_status_y = kStatusBottom;
+
 class CounterDialog : public rex::ui::ImGuiDialog {
  public:
-  explicit CounterDialog(rex::ui::ImGuiDrawer* drawer) : ImGuiDialog(drawer) {}
+  CounterDialog(rex::ui::ImGuiDrawer* drawer, rex::ui::ImmediateDrawer* immediate)
+      : ImGuiDialog(drawer), immediate_(immediate) {}
 
   // The window repaints with every game frame anyway; no extra repaints.
   bool WantsContinuousRepaint() const override { return false; }
 
  protected:
   void OnDraw(ImGuiIO& io) override {
+    std::u16string status;
+    float status_y;
+    {
+      std::lock_guard lock(g_status_mutex);
+      status = g_status;
+      status_y = g_status_y;
+    }
+    if (!status.empty() && FontReady()) DrawStatus(io, status, status_y);
     const int style = REXCVAR_GET(fps_overlay);
     if (style <= 0) return;
     // New numbers 4 times a second (every frame would be unreadable).
@@ -266,6 +288,82 @@ class CounterDialog : public rex::ui::ImGuiDialog {
   }
 
  private:
+  // One line in the game's font at (x, y) (top left), `scale` x the font's
+  // pixels: the outline layer first (dark), then the letters, each at whole
+  // pixels so it stays sharp.
+  void DrawText(const std::u16string& text, float x, float y, float scale, ImU32 colour) {
+    ImDrawList* list = ImGui::GetForegroundDrawList();
+    for (int layer = 0; layer < 2; ++layer) {
+      float pen = std::round(x);
+      for (char16_t c : text) {
+        const game_font::Glyph* g = font_.Find(c);
+        if (!g) continue;
+        if (g->width > 0) {
+          if (rex::ui::ImmediateTexture* texture = Texture(g->page, layer == 1)) {
+            const ImVec2 a(std::round(pen + g->left * scale), std::round(y + g->top * scale));
+            const ImVec2 b(a.x + g->width * scale, a.y + g->height * scale);
+            list->AddImage(ImTextureID(reinterpret_cast<uintptr_t>(texture)), a, b,
+                           ImVec2(g->u0, g->v0), ImVec2(g->u1, g->v1),
+                           layer == 0 ? kOutlineColour : colour);
+          }
+        }
+        pen += g->advance * scale;
+      }
+    }
+  }
+
+  // The status line(s), each centred in the game's 16:9 picture, the first
+  // one's middle at `centre_y` (720p pixels), the next ones below it.
+  void DrawStatus(ImGuiIO& io, const std::u16string& text, float centre_y) {
+    const float window_w = io.DisplaySize.x, window_h = io.DisplaySize.y;
+    if (window_w <= 0 || window_h <= 0) return;
+    const widescreen::Rect pic = widescreen::Game(window_w, window_h);
+    const float unit = pic.h / 720.0f;
+    const float scale = kStatusCapHeight * unit / font_.cap_height();
+    const float height = font_.cell_height() * scale;
+    float y = pic.y + centre_y * unit - height * 0.5f;
+    size_t start = 0;
+    while (start <= text.size()) {
+      const size_t end = std::min(text.find(u'\n', start), text.size());
+      const std::u16string line = text.substr(start, end - start);
+      const float width = font_.Measure(line) * scale;
+      DrawText(line, pic.x + (pic.w - width) * 0.5f, y, scale, kStatusColour);
+      y += kStatusCapHeight * 1.6f * unit;
+      start = end + 1;
+    }
+  }
+
+  // The font, read once the first time a status line shows (from the game's
+  // archive: the runtime must exist). A failure is final (logged once).
+  bool FontReady() {
+    if (font_.loaded()) return true;
+    if (font_failed_ || !rex::Runtime::instance()) return false;
+    font_failed_ = !font_.Load("Titans_Small");
+    if (!font_failed_) {
+      textures_.resize(font_.page_count());
+    }
+    return !font_failed_;
+  }
+
+  // A page's layer as a texture, made on first use (UI thread).
+  rex::ui::ImmediateTexture* Texture(uint32_t page, bool fill) {
+    if (!immediate_ || page >= textures_.size()) return nullptr;
+    std::unique_ptr<rex::ui::ImmediateTexture>& slot = fill ? textures_[page].fill : textures_[page].outline;
+    if (!slot) {
+      const game_font::PageLayers& l = font_.Layers(page);
+      slot = immediate_->CreateTexture(l.width, l.height, rex::ui::ImmediateTextureFilter::kLinear,
+                                       false, fill ? l.fill.data() : l.outline.data());
+    }
+    return slot.get();
+  }
+
+  struct PageTextures {
+    std::unique_ptr<rex::ui::ImmediateTexture> fill, outline;
+  };
+  rex::ui::ImmediateDrawer* immediate_;
+  game_font::Font font_;
+  bool font_failed_ = false;
+  std::vector<PageTextures> textures_;
   Clock::time_point next_update_;
   int shown_style_ = -1;
   std::string line_;
@@ -280,10 +378,15 @@ CounterDialog* g_dialog = nullptr;
 
 void Install() { pddi::AddFrameEndListener(&OnFrameEnd, nullptr); }
 
+void SetStatusLine(std::u16string text, float centre_y) {
+  std::lock_guard lock(g_status_mutex);
+  if (g_status != text) g_status = std::move(text);
+  g_status_y = centre_y;
+}
+
 void Create(rex::ui::ImGuiDrawer* drawer, rex::ui::ImmediateDrawer* immediate) {
   if (drawer && !g_dialog) {
-    (void)immediate;
-    g_dialog = new CounterDialog(drawer);  // registers itself with the drawer
+    g_dialog = new CounterDialog(drawer, immediate);  // registers itself with the drawer
   }
 }
 

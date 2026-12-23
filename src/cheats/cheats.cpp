@@ -31,6 +31,10 @@
 #include "../data/fight_tree.h"
 #include "../gameplay/reduce_motion.h"
 #include "../players/more_players.h"
+#include "../net/state_sync.h"
+#include "../net/world_sync.h"
+#include "../net/session_sync.h"
+#include "../net/enemy_input.h"
 #include "../players/split_screen.h"
 #include "../ui/hud_scale.h"
 #include "cheat_menu.h"
@@ -248,6 +252,9 @@ std::atomic<bool> g_hud_hidden{false};
 std::atomic<bool> g_cheated{false};
 std::atomic<bool> g_save_marked{false};
 void MarkCheated() {
+  // ONLINE (S1, notes/online-coop.md s.16.7): the host hears it and tells
+  // everyone: no achievements on ANY PC of the session after that.
+  net::NoteCheatsUsed();
   if (!g_cheated.exchange(true)) {
     REXLOG_INFO("Cheats: ENABLED: achievements are off until a save is loaded; a save made now "
                 "is marked as made with cheats");
@@ -833,6 +840,35 @@ void RequestKillEnemies(float range) {
   std::lock_guard<std::mutex> lock(g_mutex);
   g_requests.kill_enemies = range > 0.0f ? range : 60.0f;
 }
+bool PlayerHealth(int player, float& hitpoints, float& max_hitpoints) {
+  if (player < 0 || player >= kPlayers) return false;
+  const uint32_t body = BodyOf(player, nullptr);
+  const uint32_t dmg = body ? DamageableOf(body) : 0;
+  if (!dmg) return false;
+  const uint32_t hp = Read32(dmg + kDmgHitpoints), max = Read32(dmg + kDmgMaxHitpoints);
+  if (!Readable(hp, 4) || !Readable(max, 4)) return false;
+  hitpoints = ReadFloat(hp);
+  max_hitpoints = ReadFloat(max);
+  return std::isfinite(hitpoints) && std::isfinite(max_hitpoints);
+}
+
+void SetPlayerHealthFromNetwork(PPCContext& ctx, uint8_t* base, int player, float hitpoints) {
+  float now = 0.0f, max = 0.0f;
+  if (!PlayerHealth(player, now, max)) return;
+  const float target = std::clamp(hitpoints, 0.0f, max);
+  const float delta = target - now;
+  if (std::fabs(delta) < 0.05f) return;
+  const uint32_t dmg = DamageableOf(BodyOf(player, nullptr));
+  // The original routine, NOT our sub_821349E0 wrapper: the wrapper drops
+  // every loss of a remote player online (their own PC decides their health;
+  // this IS that decision arriving).
+  const PPCContext saved = ctx;
+  ctx.r3.u64 = dmg;
+  ctx.f1.f64 = double(delta);
+  __imp__sub_821349E0(ctx, base);
+  ctx = saved;
+}
+
 void RequestRefillHealth(int player) {
   MarkCheated();
   std::lock_guard<std::mutex> lock(g_mutex);
@@ -843,8 +879,9 @@ void SetHudHidden(bool hidden) {
   REXLOG_INFO("Cheats: HUD {}", hidden ? "hidden" : "shown");
 }
 bool HudHidden() { return g_hud_hidden.load(); }
-bool AchievementsBlocked() { return g_cheated.load() || g_save_marked.load(); }
+bool AchievementsBlocked() { return g_cheated.load() || g_save_marked.load() || net::SessionCheatsUsed(); }
 const char* BlockReason() {
+  if (net::SessionCheatsUsed()) return "a player in this online session used a cheat";
   if (g_save_marked.load()) return "this game was saved with cheats on";
   if (g_cheated.load()) return "cheats were used (until a save is loaded)";
   return "";
@@ -923,6 +960,11 @@ bool Frozen() { return g_frozen.load(); }
 
 bool DebugCommand(std::string_view command) {
   const std::string_view original = command;
+  // ONLINE: cheats only where the HOST allows them (setting online_allow_cheats).
+  if (!net::CheatsAllowed() && command.substr(0, 4) != "info") {
+    REXLOG_WARN("Cheats: refused \"{}\": the host of this online session doesn't allow cheats", original);
+    return true;  // (known command, refused: no "unknown" line)
+  }
   // Words: verb, then up to two arguments.
   std::string_view words[3];
   int count = 0;
@@ -1079,6 +1121,23 @@ bool DebugCommand(std::string_view command) {
 extern "C" REX_FUNC(__imp__sub_820B8688);
 extern "C" REX_FUNC(sub_820B8688) {
   if (cheats::g_no_ai.load()) return;
+  // Online Phase 2: host runs all enemy/titan AI authoritatively; clients
+  // suppress local AI decisions and receive synced enemy transforms & HP.
+  // (online_guest_enemy_ai, default on: guests run it too; world_sync.)
+  // Enemy states (default): ONE AI, the host's. Guests' enemies only copy its
+  // states and positions (net/action_sync.h, world_sync.cpp).
+  if (net::Active() && !net::IsHost() && net::world_sync::EnemyStates()) return;
+  if (net::Active() && !net::IsHost() && net::world_sync::EnemyPuppets()) {
+    // Enemy puppets (net/enemy_input.h): our AI still runs (it keeps each
+    // copy in the right state: in combat, near its target, so its move
+    // system asks "attack?"), but every move it presses on a copy is dropped
+    // (enemy_input's sub_82273E48 wrapper); right after it, the HOST's
+    // presses go in, at the same point of the frame as on the host.
+    __imp__sub_820B8688(ctx, base);
+    net::enemy_input::ApplyGuest(ctx, base);
+    return;
+  }
+  if (net::Active() && !net::IsHost() && !net::world_sync::GuestEnemyAi()) return;
   __imp__sub_820B8688(ctx, base);
 }
 
@@ -1207,6 +1266,7 @@ extern "C" REX_FUNC(sub_822FFA40) {
   const double scale = reduce_motion::GameTimeScale(base, manager, ctx.f1.f64);
   if (frame_function) {
     cheats::Tick(ctx, base);
+    if (net::Active()) net::session_sync::TickFrame(ctx, base);
   }
   ctx.f1.f64 = scale * double(cheats::g_speed.load());
 }
@@ -1223,6 +1283,7 @@ extern "C" REX_FUNC(sub_82132F88) {
     if (g_god.load() && !g_killed.count(self)) RefillDamageable(ctx, base, self);
   } else {
     g_player_damageables.erase(self);
+    if (net::Active()) net::world_sync::OnDamageableUpdate(ctx, base, self, actor);
   }
 }
 
@@ -1233,19 +1294,56 @@ extern "C" REX_FUNC(sub_821349E0) {
   if (g_god.load() && ctx.f1.f64 < 0.0 && g_player_damageables.count(ctx.r3.u32)) {
     return;
   }
+  // Online co-op: remote players are owner-authoritative for their own health
+  // and deaths. (A player in a menu used to be invulnerable here to EVERYTHING;
+  // since 2026-11-27 only other players' hits are kept off them, in
+  // game_mods.cpp's sub_82132FF8: enemies still hurt a paused player.)
+  if (net::Active() && ctx.f1.f64 < 0.0 && g_player_damageables.count(ctx.r3.u32)) {
+    for (const auto& [actor, dmg] : g_damageable_of) {
+      if (dmg != ctx.r3.u32) continue;
+      if (net::session_sync::IsRemotePlayerActor(actor)) {
+        // Partner hits on copies are already filtered by the message hook.
+        // Remaining damage here (such as an enemy's hit) can never kill
+        // the copy. Its owner reports the actual health and death.
+        net::NoteRemotePlayerDamage(float(ctx.f1.f64));
+        const uint32_t hp = Read32(ctx.r3.u32 + kDmgHitpoints);
+        const float now_hp = Readable(hp, 4) ? ReadFloat(hp) : 0.0f;
+        const double room = double(now_hp) - 1.0;
+        if (!(room > 0.0)) return;
+        ctx.f1.f64 = std::max(ctx.f1.f64, -room);
+      }
+      break;
+    }
+  }
+  // Online, host: an enemy hit by another PC's player's copy here. That PC
+  // sent the same hit (kMsgDamageReq), applied below by world_sync: this
+  // copy's damage would be the second one (double damage; playtest).
+  if (net::Active() && ctx.f1.f64 < 0.0 && !g_player_damageables.count(ctx.r3.u32) &&
+      net::HitByRemotePlayerOnEnemy()) {
+    return;
+  }
+  // Online Phase 2: on a client, hits on non-player enemies/titans are
+  // forwarded as reliable kMsgDamageReq RPCs to the host instead of mutating
+  // local HP directly.
+  if (net::Active() && net::world_sync::InterceptHitpointsChange(base, ctx.r3.u32, float(ctx.f1.f64))) {
+    return;
+  }
   // One-hit kills: an enemy's damage becomes more than any health.
   if (g_one_hit.load() && ctx.f1.f64 < 0.0 && !g_player_damageables.count(ctx.r3.u32)) {
     ctx.f1.f64 = -1.0e6;
   }
+  const uint32_t changed = ctx.r3.u32;
   if (damage_trace::On()) {  // --debug_damage_trace: who changed whose hitpoints
-    const uint32_t self = ctx.r3.u32, caller = uint32_t(ctx.lr);
+    const uint32_t caller = uint32_t(ctx.lr);
     const double change = ctx.f1.f64;
-    const float before = damage_trace::Health(self);
+    const float before = damage_trace::Health(changed);
     __imp__sub_821349E0(ctx, base);
-    damage_trace::NoteHealthChange(self, change, caller, before);
-    return;
+    damage_trace::NoteHealthChange(changed, change, caller, before);
+  } else {
+    __imp__sub_821349E0(ctx, base);
   }
-  __imp__sub_821349E0(ctx, base);
+  // Online host: a synced entity that just reached 0 tells the clients at once.
+  if (net::Active()) net::world_sync::AfterHitpointsChange(base, changed);
 }
 
 // The achievement writer (sub_82292938) lives in achievements/achievements.cpp

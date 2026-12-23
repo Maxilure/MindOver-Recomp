@@ -94,6 +94,10 @@ struct Row {
   // A question asked first in the game's Yes / No box ("Restart now?"):
   // x_action runs only on Yes. Empty text = none (x_action at once).
   std::function<std::u16string(Env&)> x_confirm;
+  // A second question after Yes to x_confirm (or the only one when x_confirm
+  // has none): the online session's "everyone is disconnected" before a
+  // restart. Empty text = none.
+  std::function<std::u16string(Env&)> x_confirm2;
 };
 
 struct Tab {

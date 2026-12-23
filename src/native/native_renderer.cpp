@@ -2053,7 +2053,11 @@ void DumpDrawListEveryFrame(const native::Frame& frame, const native::TextureCac
   const std::time_t t = std::chrono::system_clock::to_time_t(now);
   const int ms = int(std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count() % 1000);
   std::tm tm{};
+#ifdef _WIN32
+  localtime_s(&tm, &t);  // Windows: same job, arguments the other way round
+#else
   localtime_r(&t, &tm);
+#endif
   char file[64];
   std::snprintf(file, sizeof(file), "draws_%02d-%02d-%02d-%03d.txt", tm.tm_hour, tm.tm_min, tm.tm_sec, ms);
   std::error_code ec;

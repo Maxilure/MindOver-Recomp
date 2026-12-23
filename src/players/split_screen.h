@@ -119,6 +119,9 @@ bool Active();
 // cutscene, the port's renderer drawing), even with fewer than 2 views right
 // now (a player who just died has none). Game main thread.
 bool On();
+// The split_screen setting is on and this isn't an online session (online:
+// one player per PC, nothing to split). Use this, not the setting itself.
+bool Wanted();
 // While the world is drawn for one player's view (split screen): that player
 // (0-3), else -1. Game main thread. (Floating buttons: input/prompt_icons.cpp.)
 int DrawingPlayer();
@@ -215,5 +218,7 @@ void EndActorUpdate();
 
 // (debug) The objective being run (more_players.cpp's runner wrapper); returns the one before.
 uint32_t SetRunningObjective(uint32_t objective);
+// The objective being run right now (0 = none). Game main thread.
+uint32_t RunningObjective();
 
 }  // namespace split_screen

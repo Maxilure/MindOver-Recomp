@@ -45,6 +45,7 @@
 #include "../input/players.h"
 #include "../pddi/intercept.h"
 #include "../players/more_players.h"
+#include "../net/aim_sync.h"
 
 // THE BUBBLE SLEEPS (2026-11-08, playtest: it sat in every menu and cutscene
 // for a player on a controller). It wakes when the MOUSE MOVES and goes away
@@ -906,6 +907,8 @@ void KeepSpotSane(uint8_t* base, uint32_t result) {
 }
 
 extern "C" REX_FUNC(sub_8224C6C0) {
+  // Online: a mask's aim cast goes through the owner's WORLD segment (net/aim_sync.h).
+  if (net::aim_sync::HandleAimRay(ctx, base)) return;
   const bool cursor = uint32_t(ctx.lr) == 0x82140124;
   const uint32_t query = ctx.r5.u32, cursor_result = ctx.r6.u32;
   {

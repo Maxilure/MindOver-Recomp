@@ -65,4 +65,10 @@ bool Available(bool in_game);
 // The exit into the rename screen, from the menu's / in-game save list.
 int32_t EntryExit(bool in_game);
 
+// The online address screen (net/online_menu.h: Play Online -> Join Game):
+// the same keyboard on its own route from the main menu (nodes 1005-1008,
+// rename_screen.cpp g_address). AddressExit = the main menu's exit into it.
+bool AddressAvailable();
+int32_t AddressExit();
+
 }  // namespace rename_screen

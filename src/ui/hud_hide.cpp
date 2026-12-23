@@ -128,6 +128,7 @@ extern "C" REX_FUNC(sub_82371270) {
   // SPLIT SCREEN: the side prompt once per view, for the players in its
   // spot, each in their own pictures (input/prompt_icons.h SideViews).
   if (where == hud_scale::kAnnouncement) {
+    if (prompt_icons::SidePromptHiddenHere(base)) return;  // online: another PC's player's prompt
     prompt_icons::SideViews views;
     if (prompt_icons::SidePromptViews(views)) {
       const PPCContext saved = ctx;

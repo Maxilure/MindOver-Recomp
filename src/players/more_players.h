@@ -114,6 +114,12 @@ int RecentDigPlayer();
 // Split screen's dig rules apply now (everyone digs alone, any number of
 // diggers): split screen is on. Game main thread.
 bool SplitDigRules();
+// Everyone digs alone (the per-digger rules below the original's one shared
+// "someone is underground" flag): split screen on, OR an online session (every
+// PC has its own camera). Online, a dig spot only runs for THIS PC's player
+// (DigSpotForThisPc): a partner's copy follows its owner's own dig.
+bool DigAloneRules();
+bool DigSpotForThisPc(int player);
 // The underground renderer's viewers (dig spots): its slot's position written
 // (who digs there), and per split-screen view: hide every other player's dig
 // from this view's draw, then put it back. Game main thread.
@@ -137,6 +143,15 @@ void DigWhenSplitEnds(PPCContext& ctx, uint8_t* base);
 // own mask messages (the disconnect box's stepping in, lost_controller.cpp;
 // findings/26 s.60). Returns how many moved. Game main thread.
 int MoveMasks(PPCContext& ctx, uint8_t* base, int from, int to);
+
+// The player whose Crash carries player p's mask, -1 = none / not known
+// (the "who rides whom" record, kept by player number; online mask_sync).
+int MaskHostOf(int p);
+
+// Moves ONE mask (player `rider`) from the Crash carrying it onto player `to`'s
+// (on foot), the same detach + attach messages as MoveMasks. Online: a copy's
+// mask rode another Crash than its owner's (mask_sync). True = attached there.
+bool MoveMaskTo(PPCContext& ctx, uint8_t* base, int rider, int to);
 
 // Is a level being played (game state 5, its pause and menus included)?
 // Safe from any thread.
@@ -195,6 +210,15 @@ namespace more_players_frontend {
 void SetUpInGame(PPCContext& ctx, uint8_t* base);
 // One hit on player p's (0-3) combo meter, like a landed hit (debug FIFO).
 void AddComboHit(PPCContext& ctx, uint8_t* base, int player);
+// ONLINE COMBOS (2026-11-28): each player's combo is counted on THEIR OWN PC
+// only. ComboOf = player p's meter here (hits in a row, 0 once the combo has
+// broken; level = the multiplier step, meter +3136); false = no meter.
+// SetComboFromOwner = another PC's player: their meter here follows the
+// count their PC sent (the game's own add-hit / break, so it animates the
+// same); hits landed by their copy HERE no longer count (the meter's two
+// functions are wrapped). Game thread.
+bool ComboOf(int player, int& hits, int& level);
+void SetComboFromOwner(PPCContext& ctx, uint8_t* base, int player, int hits);
 // Shows player p's (0-3) "counter now" prompt, as a titan's heavy attack does (debug FIFO).
 void ShowCounterPrompt(PPCContext& ctx, uint8_t* base, int player);
 }  // namespace more_players_frontend

@@ -35,6 +35,8 @@
 #include "../data/pure3d.h"
 #include "../guest_memory.h"
 #include "../pddi/intercept.h"
+#include "../net/state_sync.h"
+#include "../players/marker_names.h"
 #include "../players/more_players.h"
 #include "../ui/game_font.h"
 #include "../ui/scrooby.h"
@@ -2625,6 +2627,23 @@ unsigned PlayersInVolume(uint8_t* base, uint32_t volume) {
   return mask;
 }
 
+// ONLINE (2026-12-18 test at the Wumpa dig spot): each PC shows the side
+// prompt for ITS OWN player only, the way it shows only its own player's
+// floating buttons (IconsNear above). The game's display is started by
+// trigger volumes that follow player 1 on BOTH PCs (the camera's focus), so
+// before this the guest's screen showed "P1: ..." while its own player stood
+// far away, and showed nothing when its own player stood in the spot alone.
+// Here "the players in the spot" = this PC's player or nobody; the
+// per-player "Pn:" lines stay off (one player per screen: the one-player
+// text, in this PC's player's pictures); the display isn't drawn and its
+// slide-in sound is muted while this PC's player isn't in its spot
+// (SidePromptHiddenHere, OnlineMuteSideShow).
+bool OnlineSide() { return net::Active() && net::LocalSlot() >= 0 && net::LocalSlot() < 4; }
+unsigned SidePlayersInVolume(uint8_t* base, uint32_t volume) {
+  const unsigned mask = PlayersInVolume(base, volume);
+  return OnlineSide() ? mask & (1u << net::LocalSlot()) : mask;
+}
+
 bool HasButton(const std::u16string& text) {
   for (const char16_t c : text) {
     if (SlotGlyph(c) || (c >= 0x00A5 && c <= 0x00BE)) return true;
@@ -2645,7 +2664,7 @@ bool KeepSidePrompt(uint8_t* base, uint32_t event, const char* what) {
   if (!display || !g_side_spot || PlayersPlaying() < 2) return false;
   if (!(WordFloat(Load32(base, display + kDisplayTime)) > 0.0f)) return false;  // nothing shows
   if (event && Load32(base, display + kDisplayOwner) != event) return false;   // not the owner: no clear anyway
-  const unsigned inside = PlayersInVolume(base, g_side_spot);
+  const unsigned inside = SidePlayersInVolume(base, g_side_spot);
   if (!inside) return false;
   Store32(base, display + kDisplayOwner, 0);  // ours now (a kill too: its event may never end)
   if (!g_side_orphaned || std::strcmp(what, "kill") == 0) {
@@ -2665,7 +2684,7 @@ void KeepSidePromptTick(PPCContext& ctx, uint8_t* base) {
     g_side_orphaned = false;  // gone: the game's again (a new show resets it too: NoteShownPrompt)
     return;
   }
-  if (g_side_spot && PlayersInVolume(base, g_side_spot) && PlayersPlaying() >= 2) return;
+  if (g_side_spot && SidePlayersInVolume(base, g_side_spot) && PlayersPlaying() >= 2) return;
   g_side_orphaned = false;
   REXLOG_INFO("Prompts: side prompt's spot is empty: cleared");
   scrooby::Call(__imp__sub_8225B928, ctx, base, display, 0);
@@ -2702,13 +2721,38 @@ bool QuietSidePromptShow(uint8_t* base, uint32_t event) {
   g_side_waiters.erase(it);
   if (!waited || PlayersPlaying() < 2 || !g_side_spot) return false;
   if (Load32(base, event + kEventTextKey) != g_side_key) return false;  // another prompt
-  if (PlayersInVolume(base, g_side_spot)) return false;                  // someone's there: a real show
+  if (SidePlayersInVolume(base, g_side_spot)) return false;                  // someone's there: a real show
   REXLOG_INFO("Prompts: a leftover side prompt event shows without its sound (its spot is empty)");
   return true;
 }
 void NoteShownText(uint8_t* base) {
   if (const uint32_t display = AnnouncementDisplay(base)) g_side_key = Load32(base, display + kDisplayTextKey);
 }
+
+}  // namespace (the two below are public: prompt_icons.h)
+
+// Online: the side prompt shows, its spot is known, and this PC's player
+// isn't in it = not drawn on this screen (see OnlineSide).
+bool SidePromptHiddenHere(uint8_t* base) {
+  if (!OnlineSide() || !g_side_spot) return false;
+  const uint32_t display = AnnouncementDisplay(base);
+  if (!display || !(WordFloat(Load32(base, display + kDisplayTime)) > 0.0f)) return false;
+  return SidePlayersInVolume(base, g_side_spot) == 0;
+}
+
+// Online, an announcement event about to SHOW: true = its spot (decided as
+// NoteShownPrompt does) doesn't hold this PC's player, so the slide-in sound
+// is for another PC's player: shown muted (and not drawn here).
+bool OnlineMuteSideShow(uint8_t* base) {
+  if (!OnlineSide()) return false;
+  const int64_t now_ms = SteadyMs();
+  const bool own = g_last_player_trigger.volume && g_last_player_trigger.ms >= g_last_trigger.ms - 50;
+  const TriggerSeen& seen = own ? g_last_player_trigger : g_last_trigger;
+  if (!seen.volume || now_ms - seen.ms > kTriggerWindowMs) return false;  // no spot known: as the game does
+  return SidePlayersInVolume(base, seen.volume) == 0;
+}
+
+namespace {
 
 // The side prompt with a line per player (see above); false = not the time
 // for it (the caller keeps the one-text way).
@@ -2724,7 +2768,7 @@ bool SidePromptPerPlayer(PPCContext& ctx, uint8_t* base, uint32_t text) {
   // The same text set again while someone is still in its spot (another
   // player's event re-setting it: THE PROMPT HAS ONE OWNER above) = the same
   // prompt: keep its spot, lines and slides.
-  const bool same_spot = !ours && side.text == original && side.volume && PlayersInVolume(base, side.volume);
+  const bool same_spot = !ours && side.text == original && side.volume && SidePlayersInVolume(base, side.volume);
   if ((!ours || side.text != original) && !same_spot) {
     const int64_t now_ms = SteadyMs();
     const TriggerSeen& seen = now_ms - g_shown_trigger.ms <= kTriggerWindowMs ? g_shown_trigger : g_last_trigger;
@@ -2742,7 +2786,7 @@ bool SidePromptPerPlayer(PPCContext& ctx, uint8_t* base, uint32_t text) {
   g_side_spot = side.volume;
   KeepSidePromptTick(ctx, base);
   const int playing = PlayersPlaying();
-  if (playing < 2 || !g_player_slots.load(std::memory_order_relaxed) || !HasButton(original)) {
+  if (playing < 2 || OnlineSide() || !g_player_slots.load(std::memory_order_relaxed) || !HasButton(original)) {
     g_side_views = {};
     marquee::TintLabels(text, {});
     marquee::TintLetters(text, 0);
@@ -2761,7 +2805,7 @@ bool SidePromptPerPlayer(PPCContext& ctx, uint8_t* base, uint32_t text) {
   const bool split = split_screen::Active() && split_screen::ViewCount() >= 2;
   unsigned mask = 0;
   if (side.volume) {
-    mask = PlayersInVolume(base, side.volume);
+    mask = SidePlayersInVolume(base, side.volume);
     if (!mask) mask = side.last_mask;  // (they stepped out: the lines stay while the game shows it)
   }
   if (!mask) {
@@ -2889,7 +2933,7 @@ void SpinRows(PPCContext& ctx, uint8_t* base, int owner) {
   // dig spot: "¹¼", shown; the co-op pages' Button text never held a spin).
   if (const uint32_t page = scrooby::FindPage(ctx, base, "InGame_Announcement")) {
     const uint32_t text = scrooby::FindTextElement(ctx, base, page, "AnnouncementText");
-    if (!SidePromptPerPlayer(ctx, base, text)) SpinRow(ctx, base, text);
+    if (!SidePromptPerPlayer(ctx, base, text)) SpinRow(ctx, base, text, OnlineSide() ? net::LocalSlot() : 0);
   }
 }
 
@@ -3517,7 +3561,11 @@ bool WorldButtonSwap(uint8_t* base, uint32_t shader, uint32_t xn_context, uint32
     float body[3];
     // (not "near": Windows' headers define near and far as empty macros)
     bool can_use = false;
-    if (view_player >= 0 && p != view_player) {
+    if (net::Active() && p != net::LocalSlot()) {
+      // ONLINE (2026-11-27): each PC shows the buttons of ITS OWN player only.
+      // Another player walking up to a titan, a totem, a chest or an NPC is
+      // that player's business: no B on this screen for it.
+    } else if (view_player >= 0 && p != view_player) {
     } else if (!menu_input::PlayerPlays(p)) {
     } else if (interactable) {
       can_use = InInteractableList(base, interactable, p);
@@ -3559,6 +3607,12 @@ bool WorldButtonSwap(uint8_t* base, uint32_t shader, uint32_t xn_context, uint32
       // Split screen, this view's player can't use it: no coin in their view
       // (drawn at size 0 by the native renderer, recorder.cpp CommitCoins).
       g_coins.xn[count++] = copy[owner];
+      g_coins.scale = 0.0f;
+    }
+    else if (net::Active()) {
+      // Online, nobody on THIS PC may use it (another PC's player stands there):
+      // the coin is drawn at scale 0 = nothing (native renderer).
+      g_coins.xn[count++] = original->xn;
       g_coins.scale = 0.0f;
     }
     else if (copy[owner]) g_coins.xn[count++] = copy[owner];
@@ -3638,6 +3692,27 @@ bool IconShownFor(uint8_t* base, uint32_t icon, int p) {
   }
   const float r = range > 0 ? range * 1.15f : kCoinRange;
   return d2 <= r * r;
+}
+
+// ONLINE: THE BUTTON IS PERSONAL, THE REACTION IS SHARED (design rule,
+// 2026-11-28). Every player counts as "near" on every PC, so a totem wakes up
+// (paw stone, glowing eyes) and a villager notices whoever walks up, on every
+// screen. The floating button over it is only for the player who is near:
+// WorldButtonSwap already draws no coin for other PCs' players, but the
+// button's GLOW (a green star drawn with the same icon matrix) still showed.
+// Called right after the icon's update (CIconBehaviour slot 4 sub_82178ED8,
+// reduce_motion.cpp): an icon shown here but not for THIS PC's player gets
+// its matrix's 3x3 (+32, rows 16 bytes) zeroed, so the coin and everything
+// drawn with it shrink to nothing this frame. Its next update rebuilds it.
+// Position (+80) untouched: the coin matching above still finds it.
+void HideOthersButton(uint8_t* base, uint32_t icon) {
+  if (!net::Active() || !icon || Load32(base, icon) != kIconVtable) return;
+  if (!*GuestPtr(base, icon + kIconShown)) return;
+  const int local = net::LocalSlot();
+  if (local < 0 || IconShownFor(base, icon, local)) return;
+  for (uint32_t row = 0; row < 3; ++row) {
+    for (uint32_t col = 0; col < 3; ++col) Store32(base, icon + 32 + 16 * row + 4 * col, 0);
+  }
 }
 
 bool KeysLookFor(int p) { return p >= 0 && p < 4 && LookOf(uint32_t(p)).keys; }
@@ -3746,6 +3821,7 @@ extern "C" REX_FUNC(sub_82269480) {
       }
     }
   }
+  marker_names::AfterCorner(ctx, base, display);  // (online: "<name> / Waiting to join back")
 }
 
 // CRequirementTriggerVolume's check (sub_822A6188; r3 = the requirement):
@@ -3827,6 +3903,17 @@ extern "C" REX_FUNC(sub_822947D0) {
 // (the objective's own "player in the volume" check; see SpotOfShownPrompt).
 extern "C" REX_FUNC(__imp__sub_82294810);
 extern "C" REX_FUNC(sub_82294810) {
+  if (prompt_icons::OnlineMuteSideShow(base)) {
+    prompt_icons::NoteShownPrompt();  // its spot is still noted (SidePromptHiddenHere reads it)
+    const bool muted = scrooby::SoundsMuted();
+    scrooby::SetSoundsMuted(true);
+    __imp__sub_82294810(ctx, base);
+    scrooby::SetSoundsMuted(muted);
+    prompt_icons::NoteShownText(base);
+    static int told = 0;
+    if (told++ < 10) REXLOG_INFO("Prompts: side prompt for another PC's player: not shown on this screen");
+    return;
+  }
   if (prompt_icons::QuietSidePromptShow(base, ctx.r3.u32)) {
     const bool muted = scrooby::SoundsMuted();
     scrooby::SetSoundsMuted(true);

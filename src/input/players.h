@@ -133,6 +133,14 @@ class PlayerAssignment final : public rex::input::DeviceAssignment {
   // goes into the game by our XInputGetState wrapper (keyboard_mouse.h
   // MergeInto), not through the SDK. Any thread.
   bool KeyboardAnswersFor(uint32_t user) const;
+  // ONLINE (2026-12-05 playtest: keys + mouse dead in a guest's menus): in a
+  // level, a GUEST's own player is 2-4 (socket 0 = the host's copy there; the
+  // network puts this PC's controller on its player: net/state_sync.h), so
+  // KeyboardAnswersFor answers for THAT player instead of player 1 (menus it
+  // owns, its button pictures, its reticle, its Spin key...). The one place
+  // that mixes the keys into the RAW controller state asks KeyboardOnSocket:
+  // the device's own socket (the network moves that state onto the player).
+  bool KeyboardOnSocket(uint32_t user) const;
   // The device key ("pad:<guid>[:n]") of the first controller answering on
   // socket `user` (DevicesForUser's rule: outside play, any controller on
   // socket 1), "" if none. For the prompt pictures' Automatic style
@@ -142,6 +150,10 @@ class PlayerAssignment final : public rex::input::DeviceAssignment {
   // Is the device with this key ("pad:<guid>[:n]", "debug-pad-N",
   // "keyboard") connected now? Any thread.
   bool IsConnected(const std::string& key) const;
+  // Tells the game when the set of players with a device changed (a "sign-in
+  // changed" notification; also called on online host/join/leave so device
+  // routing immediately switches between 1-player online and 4-player local).
+  void AnnounceIfChanged();
 
  private:
   struct Known {
@@ -155,9 +167,6 @@ class PlayerAssignment final : public rex::input::DeviceAssignment {
   // Bit N = a real device (keyboard or pad) plays as player N (mutex held).
   uint32_t PresentMask() const;
   void UpdateDevices(const std::vector<rex::input::DeviceInfo>& devices);
-  // Tells the game when the set of players with a device changed (a
-  // "sign-in changed" notification). Without the lock held.
-  void AnnounceIfChanged();
 
   const rex::input::DeviceId keyboard_id_;
   mutable std::mutex mutex_;

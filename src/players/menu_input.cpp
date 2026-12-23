@@ -61,6 +61,9 @@
 #include "../gameplay/reduce_motion.h"  // Reduce Motion: the level-up screen's character
 #include "outfits.h"  // LevelUpScreenClosed
 #include "more_players.h"
+#include "../net/cutscene_sync.h"
+#include "../net/session_sync.h"
+#include "../net/state_sync.h"
 #include "outfit_picker.h"
 #include "../data/fight_tree.h"
 
@@ -165,6 +168,25 @@ bool Plays(int p) {
 int MenuOwner(PPCContext& ctx, uint8_t* base, uint32_t fe, const char** why) {
   *why = "nobody";
   if (!more_players::InPlay() || (*Guest(fe + kFrontEndFlags2) & kInMainMenus)) return -1;
+  if (net::Active()) {
+    const bool confirm_showing = (*Guest(fe + kConfirmBox) & kConfirmShowing) != 0;
+    const uint8_t menus = *Guest(fe + kMenuFlags);
+    const int32_t fe_state = fight_tree::CurrentFrontEnd().state;
+    // Any FrontEnd state other than plain gameplay (489/486), FMV movie (492),
+    // or 3D cutscene (543) while InPlay() is an active menu flow (including
+    // Save Slot List 386, Overwrite 412, Saving 326/329, Rename Screen, etc.).
+    const bool in_fe_menu = fe_state > 0 && fe_state != 489 && fe_state != 486 &&
+                            fe_state != 492 && fe_state != 543;
+    const bool menu_up = confirm_showing || (*Guest(fe + kFrontEndFlags2) & kMenuOnScreen) ||
+                         (menus & 0x2Fu) != 0 || g_upgrade_screen.load() ||
+                         outfit_picker::IsOpen() || int32_t(Read32(fe + kOwner)) >= 0 ||
+                         in_fe_menu;
+    if (menu_up) {
+      *why = "online local player";
+      return std::max(0, net::LocalSlot());
+    }
+    return -1;
+  }
   int owner = -1;
   if (owner < 0) {
     owner = int(int32_t(Read32(fe + kOwner)));
@@ -276,6 +298,16 @@ bool MenuOnScreen() {
   // a Crash <-> Coco pick respawns the players with the picker still open,
   // and the respawn clears +8594 0x80 (players/outfit_picker.h IsOpen).
   if (outfit_picker::IsOpen()) return true;
+  // ONLINE (2026-12-18, keyboard guest test): the online pause doesn't stop the
+  // world, so the game never sets +8594 0x80 for it. The keyboard then kept
+  // its PLAY jobs in a guest's pause: Down moved (arrows are both) but Enter /
+  // a mouse click (menu-only A) did nothing. Same rule as the session's own
+  // "my menu is open" (net/session_sync.cpp IsLocalMenuOpen): any front-end
+  // state but play 489 / 486, a level movie 492 or a 3D cutscene 517-729.
+  if (net::Active()) {
+    const int32_t s = fight_tree::CurrentFrontEnd().state;
+    if (s > 0 && s != 489 && s != 486 && s != 492 && !(s >= 517 && s <= 729)) return true;
+  }
   return (*Guest(fe + kFrontEndFlags2) & (kMenuOnScreen | kInMainMenus)) != 0 ||
          (*Guest(fe + kConfirmBox) & kConfirmShowing) != 0 || g_upgrade_screen.load();
 }
@@ -329,6 +361,16 @@ bool CanAskAs(PPCContext& ctx, uint8_t* base, uint32_t fe, int p) {
 
 extern "C" REX_FUNC(sub_822652B0) {
   const uint32_t fe = ctx.r3.u32, button = ctx.r4.u32, lr = uint32_t(ctx.lr);
+  // Online: another PC skipped (or finished) the cutscene we're in; ours skips
+  // through its own prompt (net/session_sync.h AnswerRemoteSceneSkip).
+  // The cutscene's two questions online = the skip VOTE (net/cutscene_sync.h):
+  // the game's own answer (this PC's buttons: other PCs' are muted in
+  // cutscenes) is this player's vote; the skip waits for everyone.
+  if (net::cutscene_sync::Asks(lr, button)) {
+    __imp__sub_822652B0(ctx, base);
+    ctx.r3.u64 = net::cutscene_sync::Answer(ctx, base, lr, button, (ctx.r3.u32 & 0xFF) != 0) ? 1 : 0;
+    return;
+  }
   if (more_players::InPlay()) KeepOwnerInGame(ctx, base, fe);
   const int32_t asked = int32_t(ctx.r6.u32);
   const char* why = "";
@@ -357,6 +399,7 @@ extern "C" REX_FUNC(sub_822652B0) {
     const uint32_t game_owner = Read32(fe + kOwner);
     bool heard = false;
     for (int p = 0; p < more_players::LocalPlayerCount() && !heard; ++p) {
+      if (net::Active() && p != net::LocalSlot()) continue;
       if (!Plays(p)) continue;
       ctx = saved;
       if (!CanAskAs(ctx, base, fe, p)) {
@@ -432,10 +475,33 @@ extern "C" REX_FUNC(sub_82266120) {
 extern "C" REX_FUNC(sub_8214A9A8) {
   const uint32_t self = ctx.r3.u32;
   const uint32_t actor = Read32(self + 28), target = Read32(self + 32);
+  const uint32_t interactor_flag = Read32(self + 36);
+  const int pre_player = (net::Active() && target) ? PlayerOfActor(ctx, base, actor) : -1;
+  // ONLINE: ANOTHER PC'S PLAYER NEVER USES THINGS HERE (2026-11-28 playtest).
+  // Every player counts as "near" on every PC (session_sync sub_82149C60: the
+  // reactions are shared), so the other player's COPY, put into its owner's
+  // "use" state by action_sync, sent this message here too: the host using the
+  // save totem opened "Save your game?" on the guest's screen as well, and the
+  // host opening the chest ran the house's fade on the guest's screen. Their
+  // own PC does the use; what other PCs must see of it comes as the owner's
+  // kMsgWorldInteract replay (TickOutfitsAndRemoteInteracts sends the message
+  // itself, not through here), and screens/menus are never sent at all.
+  if (pre_player >= 0 && pre_player != net::LocalSlot()) {
+    return;
+  }
+  if (net::Active() && target) {
+    net::session_sync::BeginPlayerInteract(pre_player);
+  }
   __imp__sub_8214A9A8(ctx, base);
+  if (net::Active() && target) {
+    net::session_sync::EndPlayerInteract(ctx, base, pre_player, actor, target, interactor_flag);
+  }
   if (!target) return;
-  const int player = PlayerOfActor(ctx, base, actor);
+  const int player = pre_player >= 0 ? pre_player : PlayerOfActor(ctx, base, actor);
   if (player < 0) return;
+  // Online co-op: only record g_last_interactor for our local player so remote
+  // players never claim local menu/confirm-box ownership on this PC.
+  if (net::Active() && player != net::LocalSlot()) return;
   g_interacted_at = std::chrono::steady_clock::now();
   if (player != g_last_interactor.exchange(player) && Tracing()) {
     REXLOG_INFO("Menu input: player {} interacted with {:08X}", player + 1, target);
@@ -501,6 +567,12 @@ constexpr uint32_t kTitleChars = 63;                    // our copy's room (+ th
 void PauseTitleForOwner(PPCContext& ctx, uint8_t* base, uint32_t action) {
   const uint32_t front_end = Read32(Read32(kGameGlobal) + 52);
   const int owner = int32_t(Read32(front_end + kOwner));
+  // ONLINE (2026-12-05 playtest): every PC's menus are its own player's, and
+  // the numbers mean little there: plain "Paused" (the game's own text).
+  if (net::Active()) {
+    if (const uint32_t title = Read32(action + kPauseTitle)) CallGame(__imp__sub_82371CE0, ctx, base, title, kKeyPaused);
+    return;
+  }
   if (owner < 2 || owner > 3) return;  // players 1-2: the game's own; 3-4 here
   const uint32_t title = Read32(action + kPauseTitle);
   if (!title) return;
