@@ -1097,7 +1097,7 @@ extern "C" REX_FUNC(sub_820B8688) {
 // Now, while No AI is on, the controller update itself is skipped for enemy
 // characters = they FREEZE (pose, place, animation; damage still counts):
 // CScriptBehaviourController's update sub_82103680 (this = the controller,
-// embedded in the actor at +0x40; f1 dt, r6 phase; runs vtable slots 20/21
+// r4 = the actor; Crash's is embedded at +0x40, a titan's is its own object at actor +0x1C; f1 dt, r6 phase; runs vtable slots 20/21
 // then 22 between heap switches), skipped when the vtable is one of the
 // NPCBase family below. Not frozen: a titan a player rides (its controller
 // takes the rider's input) and a knocked-out titan with a jack opportunity
@@ -1118,7 +1118,6 @@ constexpr uint32_t kNpcControllerVtables[] = {
     0x82034EDC,  // CortexBoss
     0x820353AC,  // CrunchBoss
 };
-constexpr uint32_t kControllerInActor = 0x40;
 // The open jack opportunities (prompt_icons.cpp "JACK REACH" has the layout):
 // a tree at 0x825A5418 keyed by name hash (h*31+c), node +0x10 key, +0x14
 // list; entry +0 next, +8 opportunity, opportunity +0xC = the offering actor.
@@ -1154,14 +1153,19 @@ bool OffersJack(uint32_t actor) {
   return false;
 }
 
-bool FrozenByNoAi(uint32_t controller) {
-  if (!Mapped(controller)) return false;
+// `actor` = the update's r4. NOT controller - 0x40: Crash's controller sits
+// inside his actor at +0x40, but a TITAN's is a separate object (actor +0x1C
+// points at it; its +0x40 holds 4, no vtable). Working the actor out from the
+// controller missed every titan, so No AI froze the titan a player rode and
+// the jack check never saw a knocked-out one (found 2026-12-23: the ridden
+// Ratcicle stood still under W with No AI on, walked with it off).
+bool FrozenByNoAi(uint32_t controller, uint32_t actor) {
+  if (!Mapped(controller) || !Mapped(actor)) return false;
   const uint32_t vtable = Read32(controller);
   if (std::find(std::begin(kNpcControllerVtables), std::end(kNpcControllerVtables), vtable) ==
       std::end(kNpcControllerVtables)) {
     return false;
   }
-  const uint32_t actor = controller - kControllerInActor;
   for (int p = 0; p < kPlayers; ++p) {
     if (more_players::TitanOfPlayer(p) == actor) return false;  // ridden
   }
@@ -1182,7 +1186,7 @@ bool FrozenByNoAi(uint32_t controller) {
 
 extern "C" REX_FUNC(__imp__sub_82103680);
 extern "C" REX_FUNC(sub_82103680) {
-  if (cheats::g_no_ai.load(std::memory_order_relaxed) && cheats::FrozenByNoAi(ctx.r3.u32)) return;
+  if (cheats::g_no_ai.load(std::memory_order_relaxed) && cheats::FrozenByNoAi(ctx.r3.u32, ctx.r4.u32)) return;
   // Split screen: a player's own actor updates with their own view in the
   // game camera (players/split_screen.cpp "EACH PLAYER'S OWN CAMERA FOR
   // THEIR OWN UPDATE").

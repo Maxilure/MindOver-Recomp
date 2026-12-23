@@ -207,6 +207,10 @@ REXCVAR_DEFINE_BOOL(ground_touch_keeps_contact, true, "CrashMoM",
                     "Above 30 fps: a ground contact the collision sweep has just touched is kept even when "
                     "the reach check calls it out of reach, so Crash doesn't 'fall' riding over a step's edge "
                     "on stairs (findings/22 s.12; src/ground_physics.cpp)");
+REXCVAR_DEFINE_BOOL(placed_body_settles, true, "CrashMoM",
+                    "Above 30 fps: a character or titan just put somewhere new (an area's start, a cutscene) "
+                    "gets one 1/30 s physics step, so it finds the floor under it as at 30 fps; a ridden titan "
+                    "stayed in its falling pose through an area's intro cutscene (src/ground_physics.cpp)");
 REXCVAR_DEFINE_STRING(debug_ground_trace, "", "CrashMoM",
                       "Debug: write ground contact changes, physics updates of moving "
                       "characters and the 'not on ground' answers the game logic gets to this CSV file "
@@ -413,11 +417,62 @@ extern "C" REX_FUNC(sub_82182B18) {
   }
 }
 
+// A BODY JUST PUT SOMEWHERE NEW SETTLES LIKE AT 30 FPS (found 2026-12-23,
+// a ridden Ratcicle floating in its falling pose through an area's intro
+// cutscene, only above 30 fps). After an area change the body is placed
+// (here 0.0036 units INSIDE the floor, with no ground contact), its physics
+// runs once or twice, then the cutscene stops updating it. At 30 fps that one
+// update is 1/30 s long: gravity carries the body far enough for the sweep to
+// meet the floor (contact found, body lifted to its resting height). Above 30
+// it is a few ms: it moves ~0.001, the sweep meets nothing, and the titan's
+// tree asks "on the ground?" (sub_82182A88 from 0x821F09C8) all through the
+// cutscene and hears "no" = the fall. Measured with --debug_ground_trace
+// (uncapped: no contact after the first update; switched to 30 fps at the
+// exit: contact in it) and fixed by giving the FIRST update after a jump of
+// more than kPlacedJump units (no physics moves that far in one update: speed
+// x the game's 0.1 s step clamp stays well under it) a step of at least 1/30 s.
+// Our console `goto` counts as a placement too (it settles the same way).
+namespace ground_physics {
+namespace {
+constexpr float kPlacedJump = 5.0f;
+std::mutex g_placed_mutex;
+std::unordered_map<uint32_t, std::array<float, 3>> g_last_position;  // physics -> after its last update
+
+// The step to run this update with: at least 1/30 s when the body was moved
+// more than kPlacedJump since its last update (and dt is shorter).
+double PlacedStep(const uint8_t* base, uint32_t self, double dt) {
+  std::array<float, 3> now;
+  for (int i = 0; i < 3; ++i) now[i] = BeFloat(base, self + kPosition + 4 * i);
+  std::lock_guard lock(g_placed_mutex);
+  const auto [it, first] = g_last_position.try_emplace(self, now);
+  if (first) return dt;
+  const float dx = now[0] - it->second[0], dy = now[1] - it->second[1], dz = now[2] - it->second[2];
+  const bool placed = dx * dx + dy * dy + dz * dz > kPlacedJump * kPlacedJump;
+  return placed && dt > 0.0 && dt < 1.0 / 30.0 ? 1.0 / 30.0 : dt;
+}
+void NoteAfterUpdate(const uint8_t* base, uint32_t self) {
+  std::array<float, 3> now;
+  for (int i = 0; i < 3; ++i) now[i] = BeFloat(base, self + kPosition + 4 * i);
+  std::lock_guard lock(g_placed_mutex);
+  g_last_position[self] = now;
+}
+}  // namespace
+}  // namespace ground_physics
+
 // CPhysicsBehaviour::Update (vtable slot 4): r3 = this, f1 = time step.
-// Wrapped only for the trace.
+// Wrapped for the settle above and the trace.
 extern "C" REX_FUNC(__imp__sub_8217D0A0);
 extern "C" REX_FUNC(sub_8217D0A0) {
   using namespace ground_physics;
+  const uint32_t physics = ctx.r3.u32;
+  if (REXCVAR_GET(placed_body_settles)) {
+    ctx.f1.f64 = PlacedStep(base, physics, ctx.f1.f64);
+  }
+  struct After {
+    const uint8_t* base;
+    uint32_t physics;
+    ~After() { NoteAfterUpdate(base, physics); }
+  } after{base, physics};
   if (!TraceOn()) {
     __imp__sub_8217D0A0(ctx, base);
     return;

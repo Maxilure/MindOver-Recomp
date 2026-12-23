@@ -643,11 +643,24 @@ uint32_t BodyMatrix(std::string_view player_word) { return ReadBE(Body(player_wo
 // the actor followed, +308 -> vtable 0x82032FC4, whose +88 points back.
 constexpr uint32_t kActorPhysics = 308, kPhysicsVtable = 0x82032FC4;
 constexpr uint32_t kPhysicsActor = 88, kPhysicsVelocity = 104, kPhysicsPosition = 140;
+// A TITAN keeps it elsewhere (a Ratcicle: actor +900, found 2026-12-23 by
+// following every pointer in the actor): when +308 isn't it, the actor's
+// first 1 KB is searched for a pointer to a CPhysicsBehaviour pointing back.
 uint32_t PhysicsOf(uint32_t body) {
+  const auto is_physics = [body](uint32_t physics) {
+    try {
+      return physics >= 0x40000000u && ReadBE(physics, 4) == kPhysicsVtable &&
+             ReadBE(physics + kPhysicsActor, 4) == body;
+    } catch (const Error&) {
+      return false;
+    }
+  };
   try {
-    const uint32_t physics = ReadBE(body + kActorPhysics, 4);
-    if (ReadBE(physics, 4) == kPhysicsVtable && ReadBE(physics + kPhysicsActor, 4) == body) {
-      return physics;
+    const uint32_t at_308 = ReadBE(body + kActorPhysics, 4);
+    if (is_physics(at_308)) return at_308;
+    for (uint32_t off = 0; off < 1024; off += 4) {
+      const uint32_t candidate = ReadBE(body + off, 4);
+      if (is_physics(candidate)) return candidate;
     }
   } catch (const Error&) {
   }

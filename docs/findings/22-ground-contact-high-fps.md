@@ -511,3 +511,44 @@ wrapped to note its frame time; a mid-function hook at `0x82116438` scales
 the 0.01 by (frame time x 30) below 1/30 s, the same 0.3 units/s dead zone at
 any frame rate. f13 is read only by that compare (overwritten at
 `0x82116454`).
+
+## 14. A body just put somewhere new: one 1/30 s step
+
+**Seen:** above 30 fps, a ridden Ratcicle arriving in a new area plays the
+area's intro cutscene in its **falling pose**, legs dangling above the floor
+and the rider out of sight; at 30 fps it stands. Spot: the jungle area exit
+near (-182.4, 11.2, -238.7), arriving at (-256, -0.105, -73).
+
+**Not the game's design.** The titan fight tree (Strong.bfig) has one cutscene
+state, `NIS`, whose Ratcicle branch plays `PTRN_strong_idle` (leaves by
+`ExitNIS` once the script reports `NISFinished`). The falling pose comes from
+the tree's air check (root `EnterAir`) answering "not on the ground" all
+through the cutscene: `--debug_ground_trace` shows the titan's IsOnGround
+asked from 0x821F09C8 every frame, answer 0.
+
+**Why only above 30.** The area change places the body about 0.0036 units
+*inside* the floor, with no ground contact. Its physics then runs once or
+twice before the cutscene stops updating it (console `who` on the velocity:
+4 writes in 3 s, all zero). At 30 fps that update is 1/30 s long: gravity
+moves the body far enough for the collision sweep to meet the floor (contact
+found, body lifted to its resting height -0.1027). Uncapped it is ~4 ms: the
+body moves ~0.001, the sweep meets nothing, and the contact never comes until
+the cutscene ends. Switching to 30 fps live just before the exit was enough;
+switching back 1 s later (before the cutscene took over) was not.
+
+**Fix** (`placed_body_settles`, default on, `src/ground_physics.cpp`): the
+physics Update wrapper remembers each body's position after its update; when
+the next update finds it more than 5 units away (a placement: no physics move
+covers that in one update under the game's 0.1 s step clamp) and the step is
+shorter than 1/30 s, that one update runs with 1/30 s. Our console `goto`
+counts as a placement too.
+
+![Same frame of the intro cutscene uncapped, without and with the fix](../images/titan-intro-cutscene-settle.jpg)
+
+**Found along the way:** the console's physics lookup (`PhysicsOf`, used by
+`track` and `goto`) only looked at actor +308; a Ratcicle's physics is at
++900 (another Ratcicle instance had none in its first 4 KB), so the lookup
+now searches the actor's first 1 KB. And No AI froze the ridden titan:
+the freeze rule worked out the actor as controller - 0x40, which holds for
+Crash (controller inside the actor) but not for titans (controller is its own
+object at actor +0x1C); it now takes the actor the update passes in r4.
