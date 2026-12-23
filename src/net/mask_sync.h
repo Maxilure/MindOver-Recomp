@@ -61,6 +61,9 @@ int WantedHost(int p);
 // Fight-tree states of the mask round trip, played by the forced switch
 // on copies (never forced by action_sync).
 bool IsMaskTransitionNode(int node);
+// Player p's owner's newest word is "on foot" (co-op state 2). False when
+// nothing was heard yet, or they said out (0), a mask (1) or entering (3).
+bool OwnerSaysOnFoot(int p);
 // Player p's copy is a mask on this PC right now (co-op state 1).
 bool CopyIsMask(int p);
 // Player p's PC left: their announcement no longer holds (the copy is

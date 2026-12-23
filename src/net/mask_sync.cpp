@@ -69,7 +69,18 @@ struct Wanted {           // the newest co-op state an owner announced
   // announces the result. Enforcing forever fought those.
   bool done = false;
   bool drop_asked = false;  // state 0: the copy's drop out was asked once (Follow)
+  // Out of step AFTER done (OUT OF STEP FOR GOOD, Follow): since when.
+  Clock::time_point off_since{};
 };
+// OUT OF STEP FOR GOOD (2026-12-23 playtest, 200+ ms): the host's copy of the
+// guest became a mask on the host's back (a false local death: the copy was
+// trapped under the ground after a dig) while the guest ran around on foot,
+// for up to 2 minutes: the owner had nothing new to announce, and a DONE
+// announcement was never looked at again. Now a done one is checked every
+// frame; out of step for kRepairAfter (longer than a real change takes to be
+// announced: the owner's PC sees the same game move and says so) it is
+// followed again.
+constexpr auto kRepairAfter = std::chrono::seconds(3);
 
 std::mutex g_mutex;
 std::array<Wanted, kPlayers> g_wanted{};
@@ -120,8 +131,28 @@ void SendOurChanges(int local) {
 
 // COPY: make player p's copy follow its owner's announced state.
 void Follow(PPCContext& ctx, uint8_t* base, int p, Wanted& w) {
-  if (w.done) return;
   const uint32_t here = CoOp(p), sub = Sub(p);
+  if (w.done) {
+    // OUT OF STEP FOR GOOD (above): masks and on foot only (an owner who is
+    // out decides their own rejoin).
+    const bool in_step = w.state == 0 || here == 0 ||
+                         (IsMaskState(w.state) ? (here == 1 || here == 3) : here == 2);
+    if (in_step) {
+      w.off_since = {};
+      return;
+    }
+    const auto now = Clock::now();
+    if (w.off_since == Clock::time_point{}) w.off_since = now;
+    if (now - w.off_since < kRepairAfter) return;
+    REXLOG_WARN("Online: P{}'s copy is {} here but {} on their PC for {} s: made to follow again", p + 1,
+                here == 1 ? "a mask" : here == 3 ? "entering a mask" : "on foot",
+                IsMaskState(w.state) ? "a mask" : "on foot",
+                std::chrono::duration_cast<std::chrono::seconds>(kRepairAfter).count());
+    w.done = false;
+    w.since = now;
+    w.slow_noted = false;
+    w.off_since = {};
+  }
   // OUT ON THEIR PC (died or dropped out): the copy drops out the game's own
   // way (lost_controller::DropOut = the pause menu's Drop Out, what the death
   // rule does too), once. Refused (the last Crash on foot can't leave) = the
@@ -227,6 +258,8 @@ void Tick(PPCContext& ctx, uint8_t* base) {
       g_wanted[p].slow_noted = wanted[p].slow_noted;
       g_wanted[p].since = wanted[p].since;
       g_wanted[p].done = wanted[p].done;
+      g_wanted[p].off_since = wanted[p].off_since;
+      g_wanted[p].drop_asked = wanted[p].drop_asked;
     }
   }
 }
@@ -251,6 +284,7 @@ void OnReceive(const uint8_t* data, size_t size) {
   w.slow_noted = false;
   w.done = false;
   w.drop_asked = false;
+  w.off_since = {};
   if (Trace()) {
     REXLOG_INFO("OnlineTrace: P{} says co-op state {} (host {}) (#{})", p + 1, w.state,
                 w.host != kNoHost ? int(w.host) + 1 : 0, seq);
@@ -268,6 +302,12 @@ int WantedHost(int p) {
   std::lock_guard lock(g_mutex);
   const Wanted& w = g_wanted[p];
   return w.valid && IsMaskState(w.state) && w.host != kNoHost ? int(w.host) : -1;
+}
+
+bool OwnerSaysOnFoot(int p) {
+  if (p < 0 || p >= kPlayers || !On()) return false;
+  std::lock_guard lock(g_mutex);
+  return g_wanted[p].valid && g_wanted[p].state == 2;
 }
 
 bool CopyIsMask(int p) {

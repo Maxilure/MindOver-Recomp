@@ -2157,8 +2157,52 @@ extern "C" REX_FUNC(sub_822A3178) {
 
 // CRequirementActorIsDead check (WAIT_PlayerIsDead; r3 = it, its +20 = the
 // player, -1 = an actor by name): for player 2, any of players 2-4 in game.
+// ONLINE: ANOTHER PC'S PLAYER IS NEVER DEAD HERE (2026-12-23 playtest, 200+
+// ms). Their copy's alive byte can drop here on its own (the copy trapped
+// under the ground after a dig: "player 2 is dead: the scripts' player-2 death
+// rule takes it" on the host while the guest played on), and this rule then
+// dropped them out on THIS PC: a mask on the host's back, "shooting", while
+// on their own PC they ran around on foot, for up to 2 minutes. Their real
+// death is their own PC's call and arrives as its message (net/mask_sync:
+// state 0 -> lost_controller::DropOut). So during the check every other PC's
+// player in game reads alive WHILE THEIR PC SAYS THEY'RE ON FOOT; the bytes
+// come back after. Once their PC says "out" (or a mask), the rule runs as
+// before and finishes the copy's death (tested: a guest killed on their own
+// PC, the host's copy followed into the mask).
+namespace more_players {
+namespace {
+struct RemoteAliveForCheck {
+  uint8_t saved[kMaxPlayers] = {};
+  bool touched[kMaxPlayers] = {};
+  RemoteAliveForCheck() {
+    if (!net::Active()) return;
+    for (int p = 0; p < kMaxPlayers; ++p) {
+      if (p == net::LocalSlot() || Read32(kState + 4 * p) != 2) continue;
+      // Their PC agrees they're gone (said "out" / a mask): the game's own
+      // death rule finishes the copy's death here, as before (mask_sync leaves
+      // a copy that is dying to it).
+      if (!net::mask_sync::OwnerSaysOnFoot(p)) continue;
+      uint8_t* alive = Guest(kGameObject + kGameObjectAlive + p);
+      if (*alive != 0) continue;
+      saved[p] = *alive;
+      touched[p] = true;
+      *alive = 1;
+      static int told = 0;
+      if (told++ < 10) REXLOG_INFO("Online: player {} reads dead here: not this PC's call, their PC decides", p + 1);
+    }
+  }
+  ~RemoteAliveForCheck() {
+    for (int p = 0; p < kMaxPlayers; ++p) {
+      if (touched[p]) *Guest(kGameObject + kGameObjectAlive + p) = saved[p];
+    }
+  }
+};
+}  // namespace
+}  // namespace more_players
+
 extern "C" REX_FUNC(__imp__sub_822A01E8);
 extern "C" REX_FUNC(sub_822A01E8) {
+  const RemoteAliveForCheck remote_alive;  // ONLINE (above)
   if (int32_t(Read32(ctx.r3.u32 + 20)) != 1 || LocalPlayers() <= 2) {
     __imp__sub_822A01E8(ctx, base);
     return;
@@ -2720,6 +2764,8 @@ int g_snap_to_host[kMaxPlayers] = {-1, -1, -1, -1};  // a mask let go under grou
 }  // namespace
 
 bool SplitDigRules() { return split_screen::On(); }
+bool DigAloneRules() { return SplitDigRules() || net::Active(); }
+bool DigSpotForThisPc(int player) { return !net::Active() || player == net::LocalSlot(); }
 
 bool TakingTitanOut() {
   return g_titan_out_at != std::chrono::steady_clock::time_point{} &&
@@ -2758,7 +2804,8 @@ extern "C" REX_FUNC(sub_820C1578) {
       // dig out turns them back into a mask; in split screen everyone digs out
       // alone (DIG SPOTS FOR ANY NUMBER OF DIGGERS), so they go onto the
       // host's spot, next frame (DigWhenSplitEnds), where the exit is.
-      if (number == 829 && g_tree_node[p] != 829 && Read32(kState + 4 * p) == 1 && SplitDigRules()) {
+      if (number == 829 && g_tree_node[p] != 829 && Read32(kState + 4 * p) == 1 && DigAloneRules() &&
+          DigSpotForThisPc(p)) {
         for (int q = 0; q < LocalPlayers(); ++q) {
           if (q != p && Underground(q)) g_snap_to_host[p] = q;
         }
@@ -2777,6 +2824,7 @@ extern "C" REX_FUNC(sub_820C1578) {
         REXLOG_INFO("Co-op: player {} {} (node {})", p + 1, was ? "is no longer underground" : "is underground",
                     number);
       }
+      if ((number == kNodeDigSuccess || number == kNodeDigExit) && !DigSpotForThisPc(p)) net::NoteCopyDig(p);
       if (number == kNodeDigSuccess || number == kNodeDigExit) {
         g_dig_trigger = p;
         g_dig_trigger_at = std::chrono::steady_clock::now();
@@ -2871,7 +2919,8 @@ extern "C" REX_FUNC(sub_82295B08) {
 //     0x80. A second digger was blocked going in (flag already 0x80), and one
 //     still under after the first came up was never brought up (flag back to
 //     0): stuck in the ground / under the map.
-// Ours, with split screen's dig rules on (SplitDigRules): the flag
+// Ours, with split screen's dig rules on (DigAloneRules: split screen, or
+// online, where also only this PC's own player counts): the flag
 // requirement of these objectives answers for THE PLAYER WHO JUST DUG (their
 // tree entered 827 Success = in, 832 DigExit = out in this frame: dig-in
 // objectives pass on an in, dig-out ones on an out), and step 4's message goes
@@ -2940,12 +2989,18 @@ extern "C" REX_FUNC(__imp__sub_822A0AD8);
 extern "C" REX_FUNC(sub_822A0AD8) {
   const uint32_t check = ctx.r3.u32;
   __imp__sub_822A0AD8(ctx, base);
-  if (!SplitDigRules() || !g_dig_flag_checks.count(check)) return;
+  if (!DigAloneRules() || !g_dig_flag_checks.count(check)) return;
   bool out = false;
   const int p = DigNow(out);
   if (p < 0) return;  // no dig this moment: the original's answer (no interaction either)
   const bool wants_under = (*Guest(check + 16) & 0x40) != 0;  // a dig-OUT objective
-  const bool met = wants_under == out;
+  // ONLINE: another PC's player = never here. Its copy's tree replays its
+  // owner's dig (net/action_sync.h) and its position comes from that PC; this
+  // spot's teleport + "you're underground" message are the owner PC's job.
+  // (2026-12-23 playtest, 200+ ms: the guest's dig pulled the host under on
+  // the guest's PC, and the host's PC teleported the guest's copy under the
+  // ground, where the host's PC then judged it dead -> the guest died.)
+  const bool met = wants_under == out && DigSpotForThisPc(p);
   if (REXCVAR_GET(debug_coop_trace) && bool(ctx.r3.u32 & 0xFF) != met) {
     REXLOG_INFO("Co-op: dig spot flag for player {}'s dig {}: {} (the level flag said {})", p + 1,
                 out ? "out" : "in", met ? "yes" : "no", (ctx.r3.u32 & 0xFF) ? "yes" : "no");
@@ -2961,7 +3016,7 @@ extern "C" REX_FUNC(sub_82299540) {
   bool out = false;
   const int p = DigNow(out);
   const uint32_t game = 0x825B0008;  // sub_82270608's singleton (its +16 / +20 = players 1-2's Crashes)
-  if (!SplitDigRules() || !g_dig_messages.count(ctx.r3.u32) || p < 0) {
+  if (!DigAloneRules() || !g_dig_messages.count(ctx.r3.u32) || p < 0) {
     __imp__sub_82299540(ctx, base);
     return;
   }

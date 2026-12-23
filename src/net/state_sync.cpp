@@ -192,6 +192,8 @@ constexpr int64_t kMaxExtraMotionDelayUs = 24000;
 constexpr auto kPhysicsSnapshotFallback = std::chrono::milliseconds(100);
 constexpr float kCoastSec = 0.025f;             // keep velocity for a short frame or packet gap
 constexpr float kMaxExtrapSec = 0.085f;          // fade velocity to zero by the prediction limit
+// NoteCopyDig (state_sync.h): until when a copy jumps instead of walking.
+std::array<std::chrono::steady_clock::time_point, 4> g_dig_jump_until{};
 constexpr float kSnapDistanceSq = 28.0f * 28.0f; // > 28 units: real teleport only (never snaps during titan sprints)
 constexpr float kBlendRate = 32.0f;              // follow the target more closely between physics ticks
 
@@ -1113,6 +1115,7 @@ void TraceMovementBody(uint8_t* base, const char* role, int player, uint32_t seq
 struct DriftWatch {
   Clock::time_point since{};
   bool warned = false;
+  bool jump_asked = false;  // "stuck: it jumps" logged once per drift
 };
 std::array<DriftWatch, kMaxPlayers> g_drift{};
 Clock::time_point g_last_sync_line{};
@@ -1168,6 +1171,20 @@ void SyncCheckLocked(uint8_t* base, Clock::time_point now) {
                   "({:.1f}, {:.1f}, {:.1f}) state {} = {:.1f} units apart (menu {}, ground {})",
                   p + 1, here[0], here[1], here[2], here_state, last.pos[0], last.pos[1], last.pos[2],
                   last.coop_state, off, (last.flags & kFlagInMenu) ? 1 : 0, (last.flags & kFlagOnGround) ? 1 : 0);
+    }
+    // STUCK BEHIND SOLID GROUND OR A WALL: a copy on foot that has stayed
+    // more than 3 units off its owner (who stands on the ground) for a whole
+    // second isn't catching up by walking; it jumps there (the next physics
+    // update's jump path, NoteCopyDig's window). Seen 2026-12-23: after a
+    // dig out the copy stayed 6.7 units under the ground for good, where the
+    // underground's "dead?" checks found it.
+    // (asked every frame while it lasts: the copy's physics may be off, as
+    // underground, and the jump comes at its next update)
+    if (now - w.since >= std::chrono::seconds(1) && here_state == 2 && last.coop_state == 2 &&
+        (last.flags & kFlagOnGround)) {
+      NoteCopyDig(p);
+      if (!w.jump_asked) REXLOG_INFO("Online: P{}'s copy is stuck: it jumps to its owner's spot", p + 1);
+      w.jump_asked = true;
     }
   }
   if (line_due) {
@@ -1434,6 +1451,11 @@ void Install() {
 }
 
 void Shutdown() { Leave(); }
+
+void NoteCopyDig(int slot) {
+  if (slot < 0 || slot >= 4) return;
+  g_dig_jump_until[size_t(slot)] = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+}
 
 bool StartHost(uint16_t port) {
   {
@@ -1993,7 +2015,15 @@ void PrepareRemotePhysics(uint8_t* base, uint32_t physics_behaviour, float dt) {
     const float dy = desired_y - cur_pos[1];
     const float dz = target_pos[2] - cur_pos[2];
     const float dist_sq = dx * dx + dy * dy + dz * dz;
-    if (dist_sq < kSnapDistanceSq) {
+    // Just dug in / out (NoteCopyDig): any real gap is a jump through the ground.
+    // Or still underground HERE while its owner is above: dug out (the copy's
+    // tree never passes the dig-out node 832: copies are put straight into
+    // their owner's state, 316 here, seconds later).
+    const bool dug_out = more_players::Underground(remote_slot) && dy > 1.5f;
+    const bool dig_jump = dug_out || (remote_slot >= 0 && remote_slot < 4 &&
+                                      std::chrono::steady_clock::now() < g_dig_jump_until[size_t(remote_slot)] &&
+                                      dist_sq > 1.5f * 1.5f);
+    if (dist_sq < kSnapDistanceSq && !dig_jump) {
       const float clamped_dt = std::clamp(dt, 0.001f, 0.1f);
       // Correct the remaining error without stepping past the target. Larger
       // errors from packet gaps recover faster, under the snap threshold.

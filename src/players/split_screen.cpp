@@ -1477,6 +1477,82 @@ void DropBlankRecords(uint32_t self) {
 
 extern "C" REX_FUNC(sub_82109EE0);  // volume camera: wanted size class from its records
 extern "C" REX_FUNC(__imp__sub_82106C38);
+// =============================================================================
+// ONLINE: THE ONE-PLAYER CAMERA, ALWAYS (2026-12-23 playtest, 200+ ms: the
+// camera shifted suddenly and jittered when a player died). Online,
+// every PC's camera aims at its own player (coop_camera.cpp), but the volume
+// camera's step still walked EVERY player's interest record: with two it took
+// its MULTI-PLAYER path (see ONE PRIMARY RECORD below: +0x1C0, +0x1C4 1.85,
+// the players' spread +0x1E8), and when a partner died (their record leaves
+// the list: "camera focus list after ... left") it switched to its
+// one-player path in one frame. The same trick as a split-screen view's run:
+// for the camera update the list holds only the record of the player this
+// PC's camera follows (ours, or our carrier while we're a mask), the size
+// class worked out for it alone (sub_82109EE0); every other record comes back
+// after, the run's changes to ours kept. A partner joining, dying or leaving
+// can't change this camera's rules any more.
+// =============================================================================
+namespace split_screen {
+namespace {
+void RunOnlineCamera(PPCContext& ctx, uint8_t* base, uint32_t self) {
+  int follow = net::LocalSlot();
+  if (follow < 0 || follow >= 4) {
+    __imp__sub_82106C38(ctx, base);
+    return;
+  }
+  if (Read32(kCoopState + 4 * uint32_t(follow)) == 1) {
+    const int host = more_players::MaskHostOf(follow);
+    if (host >= 0 && host < 4) follow = host;
+  }
+  const uint32_t titan = more_players::TitanOfPlayer(follow);
+  const uint32_t body = titan ? titan : more_players::CharacterOfPlayer(follow);
+  const uint32_t rb = Read32(self + kRecordsBegin), re = Read32(self + kRecordsEnd);
+  const uint32_t own = body ? OwnRecord(self, body) : 0;
+  // One record (or none of ours): nothing to hide, the original as it is.
+  if (!own || re <= rb || re - rb >= 0x1000 || re - rb <= kRecordSize) {
+    __imp__sub_82106C38(ctx, base);
+    return;
+  }
+  const std::vector<uint8_t> all(Guest(rb), Guest(rb) + (re - rb));
+  const size_t own_at = own - rb;
+  if (own != rb) std::memcpy(Guest(rb), all.data() + own_at, kRecordSize);
+  Write32(self + kRecordsEnd, rb + kRecordSize);
+  {
+    const PPCContext before = ctx;
+    ctx.r3.u64 = self;
+    sub_82109EE0(ctx, base);  // the size class for this one player
+    ctx = before;
+  }
+  __imp__sub_82106C38(ctx, base);
+  // The list back (as after a split-screen run): the others as they were, our
+  // record as the run left it (if it's still there), records the run added.
+  const uint32_t now_end = Read32(self + kRecordsEnd);
+  const uint32_t room = Read32(self + kRecordsRoom);
+  const uint32_t left = now_end >= rb && now_end - rb < 0x1000 ? (now_end - rb) / kRecordSize : 0;
+  const std::vector<uint8_t> run(Guest(rb), Guest(rb) + left * kRecordSize);
+  std::vector<uint8_t> list;
+  for (size_t k = 0; k + kRecordSize <= all.size(); k += kRecordSize) {
+    if (k == own_at) {
+      if (left >= 1) list.insert(list.end(), run.begin(), run.begin() + kRecordSize);
+      continue;
+    }
+    list.insert(list.end(), all.begin() + k, all.begin() + k + kRecordSize);
+  }
+  for (uint32_t k = 1; k < left; ++k) list.insert(list.end(), run.begin() + k * kRecordSize, run.begin() + (k + 1) * kRecordSize);
+  if (room >= rb && rb + list.size() <= room) {
+    std::memcpy(Guest(rb), list.data(), list.size());
+    Write32(self + kRecordsEnd, rb + uint32_t(list.size()));
+  }
+  static int told_follow = -2;
+  if (told_follow != follow) {
+    told_follow = follow;
+    REXLOG_INFO("Online camera: the one-player camera follows player {} (other players' records hidden from it)",
+                follow + 1);
+  }
+}
+}  // namespace
+}  // namespace split_screen
+
 extern "C" REX_FUNC(sub_82106C38) {
   using namespace split_screen;
   const uint32_t self = ctx.r3.u32;
@@ -1486,7 +1562,11 @@ extern "C" REX_FUNC(sub_82106C38) {
   if (count < 2) {
     for (CameraOf& c : g_cameras) c.valid = false;  // start again from the shared camera
     NoteFacing(ctx, base, false, -1, nullptr);
-    __imp__sub_82106C38(ctx, base);
+    if (net::Active() && Read32(self) == kVolumeVtable) {
+      RunOnlineCamera(ctx, base, self);  // ONLINE: THE ONE-PLAYER CAMERA, ALWAYS (above)
+    } else {
+      __imp__sub_82106C38(ctx, base);
+    }
     if (REXCVAR_GET(debug_split_camera_trace) && Read32(self) == kVolumeVtable) {
       // PARITY TRACE (2026-12-16): the same "Cam" line as the split runs'
       // below, for the ONE shared camera (one player, or split screen off),
@@ -3601,6 +3681,7 @@ uint32_t SetRunningObjective(uint32_t objective) {
   g_running_objective = objective;
   return before;
 }
+uint32_t RunningObjective() { return g_running_objective; }
 }  // namespace split_screen
 // =============================================================================
 // AN AREA IN USE IS NOT CLEARED (2026-12-16, the "statue fades out and in"

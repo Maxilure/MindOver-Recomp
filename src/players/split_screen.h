@@ -218,5 +218,7 @@ void EndActorUpdate();
 
 // (debug) The objective being run (more_players.cpp's runner wrapper); returns the one before.
 uint32_t SetRunningObjective(uint32_t objective);
+// The objective being run right now (0 = none). Game main thread.
+uint32_t RunningObjective();
 
 }  // namespace split_screen

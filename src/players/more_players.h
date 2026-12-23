@@ -113,6 +113,12 @@ int RecentDigPlayer();
 // Split screen's dig rules apply now (everyone digs alone, any number of
 // diggers): split screen is on. Game main thread.
 bool SplitDigRules();
+// Everyone digs alone (the per-digger rules below the original's one shared
+// "someone is underground" flag): split screen on, OR an online session (every
+// PC has its own camera). Online, a dig spot only runs for THIS PC's player
+// (DigSpotForThisPc): a partner's copy follows its owner's own dig.
+bool DigAloneRules();
+bool DigSpotForThisPc(int player);
 // The underground renderer's viewers (dig spots): its slot's position written
 // (who digs there), and per split-screen view: hide every other player's dig
 // from this view's draw, then put it back. Game main thread.

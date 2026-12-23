@@ -388,6 +388,24 @@ void ForgetHostGame() {
   g_start = Start::kIdle;
 }
 
+// A host's session that CLOSED for any reason (the host quit its level, the
+// session dropped, Leave) forgets the picked game too. Without this the next
+// main-menu visit saw "a game picked, no session" and hosted it again: a quit
+// to the title came back to a lobby by itself (2026-12-23 playtest:
+// "this player quit ... the session closes", then 3 s later "hosting on UDP").
+bool g_was_hosting = false;
+void ForgetIfHostSessionEnded() {
+  if (Active() && IsHost()) {
+    g_was_hosting = true;
+    return;
+  }
+  if (!g_was_hosting || Active()) return;
+  g_was_hosting = false;
+  if (g_game.kind == Pick::kNone && !g_choosing) return;
+  REXLOG_INFO("Online menu: the hosted session ended: the picked game is forgotten (no new lobby)");
+  ForgetHostGame();
+}
+
 }  // namespace
 
 std::u16string ItemWords(int index) {
@@ -525,6 +543,7 @@ int32_t MainMenuExit(PPCContext& ctx, uint8_t* base, int index) {
 
 int32_t MainMenuDecision(PPCContext& ctx, uint8_t* base) {
   (void)ctx;
+  ForgetIfHostSessionEnded();
   // Back from a pick route without a pick (the list's / name screen's Back).
   if (g_picking != Pick::kNone && g_game.kind == Pick::kNone) {
     g_picking = Pick::kNone;
@@ -682,6 +701,7 @@ void TakeSteamInvite(bool shown) {
 }
 
 void FrontEndFrame(bool shown) {
+  ForgetIfHostSessionEnded();
   TakeSteamInvite(shown);
   WatchSession();
   if (!Active() && g_start != Start::kIdle && !more_players::InPlay()) g_start = Start::kIdle;

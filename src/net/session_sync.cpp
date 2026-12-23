@@ -60,6 +60,7 @@
 #include "../language/texts.h"
 #include "../input/prompt_icons.h"
 #include "../players/more_players.h"
+#include "../players/split_screen.h"
 #include "../players/outfit_picker.h"
 #include "../players/outfits.h"
 #include "../saves/save_files.h"
@@ -203,6 +204,29 @@ struct PendingCollectableHide {
   float pos[3] = {};
   Clock::time_point expires;
 };
+
+// LIVE COLLECTABLES (2026-12-23 playtest: a voodoo doll counted twice). A
+// partner's "taken" message only put the item on the hidden list, which hides
+// it the next time it switches state; an item already lying there (a voodoo
+// doll waits for good) stayed on this screen, so this PC's player picked the
+// same doll up again and the shared count rose twice. Every collectable that
+// switches to an active state (Collectable::SetState, sub_821991B0) is noted
+// here with its actor and vtable; a "taken" message switches the matching one
+// off AT ONCE (HideTakenCollectables). Game main thread only; cleared out of
+// play (zones and their objects go away with a level).
+struct LiveCollectable {
+  uint32_t actor = 0;
+  uint32_t vtable = 0;
+};
+std::unordered_map<uint32_t, LiveCollectable> g_live_collectables;
+// Where a collectable sat when it started flying to its collector (state 4):
+// the "taken" message carries THIS spot. At state 0 it has flown to the
+// collector, units away from where it still sits on the other PCs, and the
+// 3-unit match there failed (2026-12-23: the guest's doll stayed on the host).
+struct ReachSpot {
+  float pos[3] = {};
+};
+std::unordered_map<uint32_t, ReachSpot> g_reach_spot;
 
 struct PendingPickup {
   uint8_t slot = 0;
@@ -641,6 +665,52 @@ void ServiceHostSaveRequests(PPCContext& ctx, uint8_t* base) {
   }
   REXLOG_INFO("Online: streamed authoritative Host save ({} bytes, seq {}) to {} client(s)",
               kSaveBlockBytes, seq, peers.size());
+}
+
+// LIVE COLLECTABLES (above): every partner pickup on the hidden list switches
+// the matching live item here off (same name hash, within 3 units), once.
+void HideTakenCollectables(PPCContext& ctx, uint8_t* base) {
+  if (!more_players::InPlay() || more_players::Loading()) {
+    g_live_collectables.clear();
+    g_reach_spot.clear();
+    return;
+  }
+  std::vector<PendingCollectableHide> hides;
+  {
+    std::lock_guard lock(g_ss.mutex);
+    hides = g_ss.hidden_collectables;
+  }
+  if (hides.empty() || g_live_collectables.empty()) return;
+  for (auto it = g_live_collectables.begin(); it != g_live_collectables.end();) {
+    const uint32_t c = it->first, actor = it->second.actor;
+    // Still the same object, still active? (memory reused = forget it)
+    if (!guest_memory::Readable(c, 204) || ReadU32(base, c) != it->second.vtable ||
+        ReadU32(base, c + 200) == 0 || !guest_memory::Readable(actor + kActorMatrix, 4)) {
+      it = g_live_collectables.erase(it);
+      continue;
+    }
+    const uint32_t mat = ReadU32(base, actor + kActorMatrix);
+    if (!mat || !guest_memory::Readable(mat + 48, 12)) {
+      ++it;
+      continue;
+    }
+    const uint32_t hash = ReadU32(base, actor + kActorNameHash);
+    const float px = ReadF32(base, mat + 48), py = ReadF32(base, mat + 52), pz = ReadF32(base, mat + 56);
+    bool taken = false;
+    for (const PendingCollectableHide& h : hides) {
+      const float dx = h.pos[0] - px, dy = h.pos[1] - py, dz = h.pos[2] - pz;
+      if (h.hash == hash && dx * dx + dy * dy + dz * dz < 9.0f) taken = true;
+    }
+    if (!taken) {
+      ++it;
+      continue;
+    }
+    CallGame(__imp__sub_820B0C58, ctx, base, actor, 0);
+    WriteU32(base, c + 200, 0);
+    REXLOG_INFO("Online: a partner took collectable {:08X} (hash {:08X}) at ({:.1f}, {:.1f}, {:.1f}): gone here too",
+                c, hash, px, py, pz);
+    it = g_live_collectables.erase(it);
+  }
 }
 
 void TickStatsAndPickups(PPCContext& ctx, uint8_t* base, const Clock::time_point& now) {
@@ -1531,6 +1601,9 @@ void TickFrame(PPCContext& ctx, uint8_t* base) {
     ServiceHostSaveRequests(ctx, base);
   }
 
+  // A partner's pickups: the item off this screen now (LIVE COLLECTABLES).
+  HideTakenCollectables(ctx, base);
+
   // Prune expired collectable-hide entries.
   {
     std::lock_guard lock(g_ss.mutex);
@@ -2195,6 +2268,28 @@ extern "C" REX_FUNC(sub_8227C950) {
   __imp__sub_8227C950(ctx, base);
 }
 
+// 1b. THE MENU'S SOUND HOLD (sub_82261600, r3 = the menu's sound object, r4 =
+//     1 from its "open" step sub_822615E8, called by CMenuAction's update
+//     sub_820D2A00): sub_822D7330(sound manager *(uber + 0x58), 1, 1, 300, 0)
+//     fades out and holds every playing sound but the music, and +0x14 = 1
+//     (done). Offline the pause stops the whole game, so nothing new plays
+//     until it closes. ONLINE the world keeps running under this PC's pause
+//     menu (SetPaused above is skipped): every sound the others made piled up
+//     held and came out at once, very loud, on closing (2026-12-23
+//     playtest). In a level,
+//     online: only the "done" byte, no hold.
+extern "C" REX_FUNC(__imp__sub_82261600);
+extern "C" REX_FUNC(sub_82261600) {
+  if (net::Active() && more_players::InPlay() && guest_memory::Readable(ctx.r3.u32 + 0x14, 1)) {
+    *GuestPtr(base, ctx.r3.u32 + 0x14) = 1;
+    static bool told = false;
+    if (!told) REXLOG_INFO("Online: the menu's sound hold skipped (the game keeps running online)");
+    told = true;
+    return;
+  }
+  __imp__sub_82261600(ctx, base);
+}
+
 // 2. CConfirmBox::Update (sub_8225DE68):
 //    In a level (game state 5), 0x8225DEC8 auto-closes the Save Totem confirm
 //    box unless uber +168 bit 0x20 is set. Present 0x20 ONLY during this UI
@@ -2411,7 +2506,58 @@ extern "C" REX_FUNC(sub_8214A060) {
 //     feature); here an ANSWER listener (may say "nobody inside") and a WATCH
 //     listener (the trace, on the final answer).
 namespace {
+// TUTORIALS ARE THIS PC'S PLAYER'S (2026-12-23 playtest: a partner set off
+// tutorial sounds and button prompts on the other screen).
+// Online every player's Crash starts the story (any-player triggers), so a
+// partner walking into a tutorial's spot popped the tutorial up, with its
+// sound and Aku Aku's hint, on THIS screen too. A trigger volume checked while
+// an objective whose steps hold a CActionTutorialMessage (vtable 0x82040618)
+// runs now counts only this PC's player (their Crash or titan in the volume's
+// list of actors inside, +32 .. *(+48)). Each PC shows its own player's
+// tutorials; the partner's comes up on the partner's PC.
+constexpr uint32_t kTutorialMessageVtable = 0x82040618;
+constexpr uint32_t kObjectiveSteps = 20, kStepNext = 4;
+bool ObjectiveTeaches(uint8_t* base, uint32_t objective) {
+  static std::unordered_map<uint32_t, bool> known;  // objective -> has a tutorial step
+  if (known.size() > 4096) known.clear();           // (levels come and go)
+  const auto it = known.find(objective);
+  if (it != known.end()) return it->second;
+  bool teaches = false;
+  uint32_t step = net::session_sync::ReadU32(base, objective + kObjectiveSteps);
+  for (int n = 0; n < 32 && step >= 0x40000000 && guest_memory::Readable(step, 8); ++n) {
+    if (net::session_sync::ReadU32(base, step) == kTutorialMessageVtable) teaches = true;
+    step = net::session_sync::ReadU32(base, step + kStepNext);
+  }
+  known[objective] = teaches;
+  return teaches;
+}
+bool OwnPlayerInVolume(uint8_t* base, uint32_t volume) {
+  const int me = net::LocalSlot();
+  if (me < 0 || !volume || !guest_memory::Readable(volume + 32, 20)) return false;
+  const uint32_t crash = more_players::CharacterOfPlayer(me), titan = more_players::TitanOfPlayer(me);
+  const uint32_t end = net::session_sync::ReadU32(base, volume + 48);
+  if (end < volume + 32 || end - (volume + 32) > 4 * 256) return false;
+  for (uint32_t a = volume + 32; a < end; a += 4) {
+    const uint32_t actor = net::session_sync::ReadU32(base, a);
+    if (actor && (actor == crash || actor == titan)) return true;
+  }
+  return false;
+}
+
 void AnswerTriggerVolume(PPCContext& ctx, uint8_t* base, uint32_t req) {
+  if (req && (ctx.r3.u32 & 0xFF) != 0 && net::Active() && more_players::InPlay()) {
+    const uint32_t objective = split_screen::RunningObjective();
+    if (objective >= 0x40000000 && ObjectiveTeaches(base, objective) &&
+        !OwnPlayerInVolume(base, net::session_sync::ReadU32(base, req + 8))) {
+      static int told = 0;
+      if (told++ < 20) {
+        REXLOG_INFO("Online: tutorial spot {:08X} entered by another PC's player: not shown here",
+                    net::session_sync::ReadU32(base, req + 8));
+      }
+      ctx.r3.u64 = 0;
+      return;
+    }
+  }
   if (req && (ctx.r3.u32 & 0xFF) == 0) net::session_sync::NoteTriggerEmpty(req);
   if (req && (ctx.r3.u32 & 0xFF) != 0 && net::session_sync::RefuseExitTrigger(ctx, base, req)) {
     ctx.r3.u64 = 0;  // an exit while someone is in a menu: "nobody inside"
@@ -2493,18 +2639,79 @@ extern "C" REX_FUNC(sub_821991B0) {
   const uint32_t new_state = ctx.r5.u32;
   const uint32_t old_state = collectable ? net::session_sync::ReadU32(base, collectable + 200) : 0;
 
+  // A PARTNER'S COPY COLLECTS NOTHING HERE (2026-12-23 test: one voodoo doll
+  // counted twice). The guest took the doll on their PC; on the host the
+  // guest's copy walked into the same doll and the host collected it too
+  // (both PCs: state 3 -> 4 -> 0 at the same moment, "1/13"), then the guest's
+  // +1 reached the host on top of its own: "2/13" on both for one doll. A
+  // collectable starts flying to its collector at state 4 (state 3 = in reach);
+  // online, when the nearest player then is another PC's copy (and this PC's
+  // own player isn't about as close), the switch is refused here: the
+  // owner's PC collects it, and its "taken" message switches it off here
+  // (HideTakenCollectables). Mojo orbs alike.
+  if (net::Active() && more_players::InPlay() && new_state == 4 && old_state != 4 && actor) {
+    const uint32_t mat = net::session_sync::ReadU32(base, actor + net::session_sync::kActorMatrix);
+    if (mat && guest_memory::Readable(mat + 48, 12)) {
+      const float at[3] = {net::session_sync::ReadF32(base, mat + 48), net::session_sync::ReadF32(base, mat + 52),
+                           net::session_sync::ReadF32(base, mat + 56)};
+      const int me = net::LocalSlot();
+      float mine = 1e30f, nearest = 1e30f;
+      int who = -1;
+      for (int p = 0; p < 4; ++p) {
+        const uint32_t t = more_players::TitanOfPlayer(p);
+        const uint32_t body = t ? t : more_players::CharacterOfPlayer(p);
+        if (!body || net::session_sync::ReadU32(base, 0x8259B11C + 4 * uint32_t(p)) != 2) continue;
+        const uint32_t bm = net::session_sync::ReadU32(base, body + net::session_sync::kActorMatrix);
+        if (!bm || !guest_memory::Readable(bm + 48, 12)) continue;
+        float d2 = 0;
+        for (int i = 0; i < 3; ++i) {
+          const float d = net::session_sync::ReadF32(base, bm + 48 + 4 * uint32_t(i)) - at[i];
+          d2 += d * d;
+        }
+        if (p == me) mine = d2;
+        if (d2 < nearest) nearest = d2, who = p;
+      }
+      if (who >= 0 && who != me && std::sqrt(mine) > std::sqrt(nearest) + 0.75f) {
+        static int told = 0;
+        if (told++ < 30 && net::DebugTraceOn()) {
+          REXLOG_INFO("OnlineTrace: collectable {:08X} reached by P{}'s copy: theirs to collect, not here",
+                      collectable, who + 1);
+        }
+        return;
+      }
+    }
+  }
+
+  if (net::Active() && new_state == 4 && old_state != 4 && actor) {
+    const uint32_t mat = net::session_sync::ReadU32(base, actor + net::session_sync::kActorMatrix);
+    if (mat && guest_memory::Readable(mat + 48, 12)) {
+      auto& spot = net::session_sync::g_reach_spot[collectable];
+      for (int i = 0; i < 3; ++i) spot.pos[i] = net::session_sync::ReadF32(base, mat + 48 + 4 * uint32_t(i));
+    }
+  }
+
   __imp__sub_821991B0(ctx, base);
 
   if (!net::Active() || !more_players::InPlay() || more_players::Loading() || !actor) return;
+  if (net::DebugTraceOn()) {
+    REXLOG_INFO("OnlineTrace: collectable {:08X} (actor {:08X}, hash {:08X}) state {} -> {}", collectable, actor,
+                net::session_sync::ReadU32(base, actor + net::session_sync::kActorNameHash), old_state, new_state);
+  }
 
+  if (new_state == 0) net::session_sync::g_live_collectables.erase(collectable);
   // Transition from flying-to-player (4) or active (1/2) -> collected/disabled (0):
   if (new_state == 0 && old_state != 0) {
     const uint32_t mat = net::session_sync::ReadU32(base, actor + net::session_sync::kActorMatrix);
     if (!mat || !guest_memory::Readable(mat + 48, 12)) return;
     const uint32_t hash = net::session_sync::ReadU32(base, actor + net::session_sync::kActorNameHash);
-    const float px = net::session_sync::ReadF32(base, mat + 48);
-    const float py = net::session_sync::ReadF32(base, mat + 52);
-    const float pz = net::session_sync::ReadF32(base, mat + 56);
+    float px = net::session_sync::ReadF32(base, mat + 48);
+    float py = net::session_sync::ReadF32(base, mat + 52);
+    float pz = net::session_sync::ReadF32(base, mat + 56);
+    // Where it sat when it was reached (ReachSpot above), if known.
+    if (const auto r = net::session_sync::g_reach_spot.find(collectable); r != net::session_sync::g_reach_spot.end()) {
+      px = r->second.pos[0], py = r->second.pos[1], pz = r->second.pos[2];
+      net::session_sync::g_reach_spot.erase(r);
+    }
 
     // Check if this was suppressed by a remote peer's pickup event (avoid echo).
     {
@@ -2524,6 +2731,7 @@ extern "C" REX_FUNC(sub_821991B0) {
     ev.pos[2] = pz;
     net::session_sync::SendPickupToHostOrBroadcast(ev);
   } else if (new_state != 0) {
+    net::session_sync::g_live_collectables[collectable] = {actor, net::session_sync::ReadU32(base, collectable)};
     // Active collectable: if a remote player already picked up this exact item, hide it!
     const uint32_t mat = net::session_sync::ReadU32(base, actor + net::session_sync::kActorMatrix);
     if (!mat || !guest_memory::Readable(mat + 48, 12)) return;

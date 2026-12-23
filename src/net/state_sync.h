@@ -52,6 +52,12 @@ void Shutdown();
 // Start / stop sessions at run time (from debug console or F1 Tools menu).
 bool StartHost(uint16_t port);
 bool StartJoin(std::string_view address, uint16_t port);
+// Another PC's player dug in or out (its copy's tree entered the dig's
+// 827 / 832 here): for the next 2 s its copy JUMPS to the owner's spot instead
+// of walking there. A dig moves the body through the ground (the dig spot's
+// teleport on the owner's PC), which the blend can't follow: the copy stayed
+// under the ground after the owner came up (2026-12-23 test). Game main thread.
+void NoteCopyDig(int slot);
 void Leave();
 
 // True while an online session is open (hosting or joining/connected).
