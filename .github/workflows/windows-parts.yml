@@ -1,0 +1,188 @@
+# =============================================================================
+# windows-parts.yml -- the two Windows parts every release needs
+# =============================================================================
+#
+# Called by release.yml (version releases) and experimental.yml (a build per
+# change), so both use exactly the same steps. Leaves two artifacts in the
+# calling run:
+#   windows-launcher   the installer, "Mind over Recomp.exe". `version` = an
+#                      experimental build's number, baked in ("" = the one in
+#                      VERSION.txt): it also makes it the EXPERIMENTAL
+#                      installer (launcher/install.h)
+#   windows-kit        THE BUILD KIT (launcher/setup.cpp): the ReXGlue SDK
+#                      built with our patches + pinned CMake, Ninja, glslc and
+#                      Python. Cached.
+# =============================================================================
+name: Windows parts
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  windows-launcher:
+    runs-on: windows-2025
+    steps:
+      # Before the checkout: long paths (the SDK's third-party folders are
+      # deep) and no CRLF conversion (only SDL3 / ImGui are compiled here,
+      # but keep the files exactly as committed).
+      - name: Git settings for Windows
+        run: |
+          git config --global core.longpaths true
+          git config --global core.autocrlf false
+
+      - name: "Check out (with the SDK submodule: SDL3 and ImGui come from it)"
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Visual Studio's x64 environment (clang needs its libraries)
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      # Windows gets the INSTALLER (launcher/installer.cpp): it installs,
+      # updates and uninstalls the game; the game starts from its own
+      # Start menu entry.
+      - name: Build the installer
+        shell: cmd
+        run: |
+          clang --version
+          cmake -S launcher -B out/build/launcher-release -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ "-DMOR_VERSION_OVERRIDE=${{ inputs.version }}" || exit /b 1
+          cmake --build out/build/launcher-release --target mind_over_recomp || exit /b 1
+
+      - name: Keep the installer for the release job
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-launcher
+          path: out/build/launcher-release/mind_over_recomp.exe
+
+  windows-sdk:
+    runs-on: windows-2025
+    env:
+      # Pinned tool versions of the kit (bump on purpose, never "latest").
+      CMAKE_VERSION: "4.4.5"
+      NINJA_VERSION: "1.13.2"
+      PYTHON_VERSION: "3.12.10"
+      VULKAN_SDK_VERSION: "1.4.363.0"
+    steps:
+      - name: Git settings for Windows
+        run: |
+          git config --global core.longpaths true
+          git config --global core.autocrlf false
+
+      - name: Check out (with the SDK and all its libraries)
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      # The kit depends only on the SDK's commit, our patches and this file:
+      # the same three = the very same kit, taken from GitHub's cache
+      # (seconds instead of ~half an hour; and the same BYTES, so a player's
+      # update rebuilds nothing because of it).
+      - name: The kit's key (SDK commit)
+        id: sdk
+        shell: pwsh
+        run: |
+          "commit=$(git -C thirdparty/rexglue-sdk rev-parse HEAD)" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
+
+      - name: The kit from the cache
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: kit
+          key: windows-kit-${{ steps.sdk.outputs.commit }}-${{ hashFiles('patches/rexglue-sdk/*.patch', '.github/workflows/windows-parts.yml', 'tools/release/BUILDTOOLS_LICENSES.txt') }}
+
+      - name: Visual Studio's x64 environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      # The newest LLVM, like winget gives players (clang 20+ needed).
+      - name: LLVM
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          choco upgrade llvm -y --no-progress
+          & "C:\Program Files\LLVM\bin\clang.exe" --version
+
+      # glslc (the SDK's and the game's shaders) comes with LunarG's SDK.
+      - name: Vulkan SDK (for glslc)
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $v = $env:VULKAN_SDK_VERSION
+          curl.exe -sSL -o vulkan_sdk.exe "https://sdk.lunarg.com/sdk/download/$v/windows/vulkan_sdk.exe"
+          Start-Process -Wait -FilePath .\vulkan_sdk.exe -ArgumentList "--root","C:\VulkanSDK\$v","--accept-licenses","--default-answer","--confirm-command","install"
+          if (!(Test-Path "C:\VulkanSDK\$v\Bin\glslc.exe")) { throw "no glslc after the Vulkan SDK install" }
+
+      - name: Apply our SDK patches
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        working-directory: thirdparty/rexglue-sdk
+        run: |
+          $patches = Get-ChildItem ..\..\patches\rexglue-sdk\*.patch | Sort-Object Name | ForEach-Object FullName
+          git apply @patches
+          if ($LASTEXITCODE -ne 0) { throw "a patch didn't apply" }
+
+      # The same options the installer used (launcher/setup.cpp kSdkOptions,
+      # SdkJob): Vulkan on, D3D12 off, Tracy off, one RelWithDebInfo build
+      # (SDK patch 0019: the recompiler is in it).
+      - name: Build the SDK
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: cmd
+        working-directory: thirdparty/rexglue-sdk
+        run: |
+          set "PATH=C:\Program Files\LLVM\bin;%PATH%"
+          cmake --preset win-amd64 "-DCMAKE_INSTALL_PREFIX=%GITHUB_WORKSPACE%\kit\rexglue-install" -DREXGLUE_USE_VULKAN=ON -DREXGLUE_USE_D3D12=OFF -DREXGLUE_ENABLE_TRACY=OFF -DCMAKE_EXPORT_PACKAGE_REGISTRY=OFF "-DGLSLC_EXECUTABLE=C:/VulkanSDK/%VULKAN_SDK_VERSION%/Bin/glslc.exe" || exit /b 1
+          cmake --build out/build/win-amd64 --config RelWithDebInfo --target install || exit /b 1
+
+      - name: Pack the kit
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $kit = "$env:GITHUB_WORKSPACE\kit"
+          $sdk = "$env:GITHUB_WORKSPACE\thirdparty\rexglue-sdk"
+          # The header folders the game reads from SDK sources (CMakeLists.txt
+          # CRASHMOM_SDK_HEADERS); FFmpeg: its headers only.
+          $h = "$kit\rexglue-install\share\mindoverrecomp\sdk-headers"
+          robocopy "$sdk\thirdparty\renderdoc" "$h\renderdoc" /S /NFL /NDL /NJH /NJS | Out-Null
+          robocopy "$sdk\thirdparty\stb" "$h\stb" /S /NFL /NDL /NJH /NJS | Out-Null
+          # ImGui's SDL3 backends: the crash window (src/ui/crash_window.h).
+          robocopy "$sdk\thirdparty\imgui\backends" "$h\imgui\backends" imgui_impl_sdl3.* imgui_impl_sdlgpu3* /NFL /NDL /NJH /NJS | Out-Null
+          robocopy "$sdk\thirdparty\FFmpeg" "$h\FFmpeg" *.h /S /NFL /NDL /NJH /NJS | Out-Null
+          if ($LASTEXITCODE -ge 8) { throw "robocopy failed" }
+          $commit = git -C $sdk rev-parse HEAD
+          $patches = (Get-ChildItem patches\rexglue-sdk\*.patch | Sort-Object Name | ForEach-Object Name) -join "`n  "
+          "ReXGlue SDK $commit, built by GitHub Actions ($env:GITHUB_REPOSITORY run $env:GITHUB_RUN_ID) with:`n  $patches" |
+            Set-Content -Encoding utf8 "$kit\rexglue-install\share\mindoverrecomp\prebuilt.txt"
+          # The tools.
+          $t = "$kit\buildtools"
+          New-Item -ItemType Directory -Force "$t\ninja", "$t\glslc", "$t\python" | Out-Null
+          curl.exe -sSL -o cmake.zip "https://github.com/Kitware/CMake/releases/download/v$env:CMAKE_VERSION/cmake-$env:CMAKE_VERSION-windows-x86_64.zip"
+          Expand-Archive cmake.zip -DestinationPath cmake-unzip
+          Move-Item "cmake-unzip\cmake-$env:CMAKE_VERSION-windows-x86_64" "$t\cmake"
+          Remove-Item -Recurse "$t\cmake\man", "$t\cmake\doc\cmake-*\html" -ErrorAction SilentlyContinue
+          curl.exe -sSL -o ninja.zip "https://github.com/ninja-build/ninja/releases/download/v$env:NINJA_VERSION/ninja-win.zip"
+          Expand-Archive ninja.zip -DestinationPath "$t\ninja"
+          Copy-Item "C:\VulkanSDK\$env:VULKAN_SDK_VERSION\Bin\glslc.exe" "$t\glslc\"
+          curl.exe -sSL -o python.zip "https://www.python.org/ftp/python/$env:PYTHON_VERSION/python-$env:PYTHON_VERSION-embed-amd64.zip"
+          Expand-Archive python.zip -DestinationPath "$t\python"
+          Copy-Item tools\release\BUILDTOOLS_LICENSES.txt "$t\LICENSES.txt"
+          foreach ($exe in "cmake\bin\cmake.exe", "ninja\ninja.exe", "glslc\glslc.exe", "python\python.exe") {
+            & "$t\$exe" --version
+            if ($LASTEXITCODE -ne 0) { throw "$exe doesn't run" }
+          }
+          "{0:N0} MB" -f ((Get-ChildItem -Recurse $kit | Measure-Object Length -Sum).Sum / 1MB)
+
+      - name: Keep the kit for the release job
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-kit
+          path: kit/

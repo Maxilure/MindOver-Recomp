@@ -129,6 +129,8 @@ It needs a **Vulkan** graphics card (only NVIDIA tested so far) and **16 GB RAM*
 
 **Linux:** no ready-built release yet (it comes later). Build it from source: [Building](docs/01-building.md).
 
+**Experimental builds:** want every new change right away? The **[experimental build](https://github.com/Maxilure/MindOver-Recomp/releases/tag/experimental)** (Windows and Linux) updates itself and installs next to the normal version, with its own saves. It's hardly tested, and it builds the game on your PC: the first time takes a while.
+
 > [!TIP]
 > Problems? See **[Troubleshooting](docs/06-troubleshooting.md)** and the [known issues](docs/06-troubleshooting.md#known-issues). Found a bug? Fill in the [bug form](https://github.com/Maxilure/MindOver-Recomp/issues/new/choose) and attach the `user/logs` folder from the game's folder.
 

@@ -10,6 +10,7 @@
 //   3. THE WINDOW (RunIfAsked): SDL window + SDL's GPU API (Vulkan) + ImGui.
 // =============================================================================
 #include "ui/crash_window.h"
+#include "../build_version.h"
 
 #if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
@@ -925,11 +926,8 @@ int RunWindow() {
       if (ImGui::Button("Show in folder")) ShowInFolder(saved);
       ImGui::SameLine();
       if (ImGui::Button("Report on GitHub")) {
-        SDL_OpenURL("https://github.com/Maxilure/MindOver-Recomp/issues/new?template=bug_report.yml&version="
-#if defined(CRASHMOM_VERSION)
-                    CRASHMOM_VERSION
-#endif
-        );
+        SDL_OpenURL((std::string("https://github.com/Maxilure/MindOver-Recomp/issues/new?template=bug_report.yml"
+                                 "&version=") + build_version::Version()).c_str());
       }
       ImGui::SameLine();
       ImGui::TextColored(kMuted, "then drag the .zip into the form");

@@ -18,6 +18,7 @@
 // so Windows' 4 KB shift on 0xE0000000+ works identically to Linux.
 // =============================================================================
 #include "state_sync.h"
+#include "../build_version.h"
 
 #include <algorithm>
 #include <array>
@@ -1595,11 +1596,7 @@ const char* PortVersion() {
   // (A test of the version check: two copies of one build, one pretending.)
   static const std::string fake = REXCVAR_GET(debug_online_version);
   if (!fake.empty()) return fake.c_str();
-#ifdef CRASHMOM_VERSION
-  return CRASHMOM_VERSION;
-#else
-  return "(unknown version)";
-#endif
+  return build_version::OnlineVersion();
 }
 
 HostLink GetHostLink(int* seconds_left) {

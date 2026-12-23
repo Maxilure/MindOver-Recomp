@@ -48,6 +48,8 @@ set(CRASHMOM_SOURCES
     src/debug/memory_survey.cpp  # console `memory` + "Memory:" log: the game's heaps, guest physical memory
     src/system/game_memory.cpp   # the game's main heap in virtual memory (native) + refused allocations named
     src/system/guest_pool.cpp    # the port's own memory pool in guest virtual memory (full heaps grow into it)
+    src/build_version.cpp        # which build this is: version, commit (cmake/build_version.cmake)
+    src/version_overlay.cpp      # the version and the PC in the bottom right corner
     src/session_log.cpp          # every log: version/system header, event logs on, old logs cleaned
     src/frame_rate.cpp           # --fps_cap=60: lifts the game's 30 fps pacing; --debug_log_fps lows
     src/fixed_step.cpp           # --fixed_step=N / console `clock`: every frame exactly 1/N s (exact replays)
@@ -233,7 +235,9 @@ rexglue_setup_target(crash_mom)
 # add one --wrap per name. Configure re-runs when the table changes (a new
 # codegen). Windows' linker has no --wrap: no meter there.
 set(_xbox_table ${CMAKE_CURRENT_SOURCE_DIR}/generated/default/crash_mom_init.cpp)
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND EXISTS ${_xbox_table})
+# (Not for the compile check, below: "configure depends on a generated file"
+# would make its build run the recompiler, and touch the real build's files.)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND EXISTS ${_xbox_table} AND NOT CRASHMOM_COMPILE_CHECK)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_xbox_table})
     file(STRINGS ${_xbox_table} _xbox_lines REGEX "__imp__[A-Za-z0-9_]+ }")
     set(_xbox_names)
@@ -339,12 +343,19 @@ if(TARGET crash_mom AND DEFINED REXGLUE_SHARE_DIR)
         PROPERTIES COMPILE_OPTIONS "$<$<NOT:$<CONFIG:Release>>:-DREXGLUE_ENABLE_PERF_COUNTERS>")
 endif()
 
-# The port's version (VERSION.txt, e.g. 0.1.0-alpha) for the first line of
-# every log (session_log.cpp). Re-read at the next build when the file changes.
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS VERSION.txt)
-file(READ VERSION.txt CRASHMOM_VERSION)
-string(STRIP "${CRASHMOM_VERSION}" CRASHMOM_VERSION)
-target_compile_definitions(crash_mom PRIVATE CRASHMOM_VERSION="${CRASHMOM_VERSION}")
+# The port's version and commit (src/build_version.h): looked up at every
+# build, written to a header that ONE source file includes, so a new version
+# number doesn't recompile the game (cmake/build_version.cmake has the why).
+set(CRASHMOM_VERSION_DIR ${CMAKE_CURRENT_BINARY_DIR}/version)
+add_custom_target(crash_mom_build_version
+    COMMAND ${CMAKE_COMMAND} -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}
+            -DOUT=${CRASHMOM_VERSION_DIR}/build_version_values.h
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/build_version.cmake
+    BYPRODUCTS ${CRASHMOM_VERSION_DIR}/build_version_values.h
+    COMMENT "Checking the build version" VERBATIM)
+add_dependencies(crash_mom crash_mom_build_version)
+set_source_files_properties(src/build_version.cpp PROPERTIES
+    INCLUDE_DIRECTORIES ${CRASHMOM_VERSION_DIR} SKIP_PRECOMPILE_HEADERS ON)
 
 # -----------------------------------------------------------------------------
 # Shaders of the native renderer (src/native/shaders/*.vert / *.frag)
@@ -501,6 +512,31 @@ add_custom_target(crash_mom_stage_assets ALL
         ${CMAKE_CURRENT_SOURCE_DIR}/subtitles $<TARGET_FILE_DIR:crash_mom>/subtitles
     VERBATIM)
 add_dependencies(crash_mom_stage_assets crash_mom)  # the exe's folder exists by then
+
+# THE COMPILE CHECK (tools/compile_check.py): our own source files compiled
+# against stand-in headers, on a machine without the disc (GitHub's, for every
+# experimental build). An object library with crash_mom's own files and
+# settings, minus everything that needs the recompiled code.
+set(CRASHMOM_COMPILE_CHECK "" CACHE PATH "Folder with compile_check.py's stand-in headers")
+if(CRASHMOM_COMPILE_CHECK)
+    get_target_property(_sources crash_mom SOURCES)
+    list(FILTER _sources EXCLUDE REGEX "xbox_calls_wraps|TARGET_OBJECTS|generated/default")
+    add_library(crash_mom_compile_check OBJECT EXCLUDE_FROM_ALL ${_sources})
+    # The stand-ins first, so they win over a real generated/default/.
+    target_include_directories(crash_mom_compile_check PRIVATE ${CRASHMOM_COMPILE_CHECK})
+    foreach(_property INCLUDE_DIRECTORIES COMPILE_DEFINITIONS COMPILE_OPTIONS COMPILE_FEATURES LINK_LIBRARIES)
+        get_target_property(_values crash_mom ${_property})
+        if(_values)
+            list(REMOVE_ITEM _values crash_mom_recomp)
+            set_property(TARGET crash_mom_compile_check APPEND PROPERTY ${_property} ${_values})
+        endif()
+    endforeach()
+    get_target_property(_standard crash_mom CXX_STANDARD)
+    if(_standard)
+        set_target_properties(crash_mom_compile_check PROPERTIES CXX_STANDARD ${_standard})
+    endif()
+    add_dependencies(crash_mom_compile_check crash_mom_build_version)
+endif()
 
 # -----------------------------------------------------------------------------
 # Developer tools (not part of the game)

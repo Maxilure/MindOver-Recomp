@@ -48,14 +48,27 @@
 #include <filesystem>
 #include <functional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace install {
 
+// AN EXPERIMENTAL INSTALLER (update.h THE EXPERIMENTAL CHANNEL) installs a
+// SECOND game next to a normal one, never over it: its own folder, Apps list
+// entry and shortcuts, all with "(Experimental)" in the name, and its own
+// user\ folder, so a bad build can't touch the normal game's saves.
+#ifdef MOR_VERSION
+constexpr bool kExperimental = std::string_view(MOR_VERSION).find("-exp-") != std::string_view::npos;
+#else
+constexpr bool kExperimental = false;  // (the Linux launcher installs nothing)
+#endif
+
 // Names (see the header).
-constexpr const char* kFolderName = "Crash Mind over Mutant";   // made inside the picked folder
+constexpr const char* kFolderName =     // made inside the picked folder
+    kExperimental ? "Crash Mind over Mutant (Experimental)" : "Crash Mind over Mutant";
 constexpr const char* kInstallerName = "Mind over Recomp.exe";  // the installer, inside it
-constexpr const char* kAppsKey = "MindOverRecomp";              // the Apps list's key
+constexpr const char* kStableAppsKey = "MindOverRecomp";        // the Apps list's key
+constexpr const char* kAppsKey = kExperimental ? "MindOverRecompExperimental" : kStableAppsKey;
 constexpr const char* kMarkerName = "install.txt";              // "this folder is an install"
 
 // Where the folder picker starts: %USERPROFILE%\Games (made if missing).
@@ -72,7 +85,10 @@ std::string WhyNotHere(const std::filesystem::path& root, double needed_gb, bool
 // A game folder with a build in it at `picked` or `picked`\Crash Mind over
 // Mutant (an earlier install, or a 0.1.0 launcher's folder: a release layout,
 // source\ with the built game, or program\ with it): its root, else empty.
+// Only a game of this installer's own kind (normal / experimental).
 std::filesystem::path ExistingGameAt(const std::filesystem::path& picked);
+// Is there a game of the OTHER kind at `picked` (why an update is refused)?
+bool OtherKindAt(const std::filesystem::path& picked);
 
 // --- the Apps list -----------------------------------------------------------
 
@@ -85,8 +101,9 @@ struct Entry {
 // Writes (or rewrites) the entry; the size is measured here (seconds).
 bool Register(const Entry& entry, std::string* error);
 void Unregister();
-// The folder the entry points at ("" if none).
-std::filesystem::path RegisteredRoot();
+// The folder the entry points at ("" if none). `key` = kStableAppsKey: the
+// normal install, asked by an experimental installer (its saves to copy).
+std::filesystem::path RegisteredRoot(const char* key = kAppsKey);
 
 // --- shortcuts ----------------------------------------------------------------
 

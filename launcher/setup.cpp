@@ -1402,6 +1402,15 @@ Status Setup::RunChecks() {
       s.game_state = StepState::kDone;
       s.game_detail = trf(trs("ready-built: {0}"), {folders::Pretty(folders_.exe)});
     }
+  } else if (const std::string plays = update::ProgramVersion(folders_.root);
+             folders_.release && !plays.empty() && Exists(folders_.exe)) {
+    // A release built on this PC notes in program/version.txt which version
+    // it built (GameJob): exact, where file dates only guess (an update that
+    // changes no source file, or the previous version put back).
+    const bool current = plays == update::InstalledVersion(folders_);
+    s.game_state = current ? StepState::kDone : StepState::kOutdated;
+    s.game_detail = current ? trf(trs("built: {0}"), {folders::Pretty(folders_.exe)})
+                            : trs("the sources changed since the last build: rebuild it");
   } else if (!Exists(built)) {
     s.game_state = StepState::kMissing;
     s.game_detail = trs("not built yet");
@@ -1777,7 +1786,7 @@ std::vector<Command> Setup::GameJob() {
     const std::string installed_name = folders::InstalledExeName();
     Command install;
     install.title = trs("Copying the game into program/");
-    install.function = [from, to, installed_name](std::string* message) {
+    install.function = [from, to, installed_name, version = update::InstalledVersion(folders_)](std::string* message) {
       std::error_code ec;
       const fs::path fresh = to.string() + ".new";
       fs::remove_all(fresh, ec);
@@ -1817,6 +1826,8 @@ std::vector<Command> Setup::GameJob() {
         *message = "Couldn't copy the game: " + ec.message();
         return false;
       }
+      // Which version this game is (Check above, update::ProgramVersion).
+      std::ofstream(fresh / "version.txt") << version << "\n";
       fs::remove_all(to, ec);
       fs::rename(fresh, to, ec);
       if (ec) {
@@ -2194,6 +2205,25 @@ void Setup::DrawJob() {
 }
 
 void Setup::Tick(bool game_running) {
+  if (updater_ && !game_running && !checking_ && !runner_.Running()) {
+    if (restart_when_applied_ && update_applied_) {
+      restart_when_applied_ = false;  // (reached again only if the restart failed: the button stays)
+      platform::Restart(launcher_, {"--after_update"});
+      message_ = trs("Couldn't restart: start the launcher again by hand.");
+    }
+    update::Release latest;
+    bool available = false;
+    std::string error;
+    if (auto_update_ && !continue_setup_ && !update_applied_ && !updater_->checking() &&
+        updater_->Latest(&latest, &available, &error)) {
+      auto_update_ = false;
+      const std::string installed = update::InstalledVersion(folders_);
+      if (available && update::IsExperimental(installed) && latest.updater <= update::kUpdaterVersion &&
+          !update::IsSkipped(folders_.root, latest.version)) {
+        restart_when_applied_ = StartUpdate(latest, &message_);
+      }
+    }
+  }
   if (!folders_.from_source || !continue_setup_ || game_running) {
     return;
   }

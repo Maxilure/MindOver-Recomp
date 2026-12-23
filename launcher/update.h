@@ -58,6 +58,19 @@ namespace update {
 
 constexpr const char* kDefaultFeed =
     "https://github.com/Maxilure/MindOver-Recomp/releases/latest/download/release.toml";
+// THE EXPERIMENTAL CHANNEL (.github/workflows/experimental.yml): builds of the
+// `experimental` branch, one per push, each its own GitHub pre-release (tag =
+// its version, "0.3.0-alpha-exp-12"; the downloads and its list of commits).
+// One more, tagged "experimental", never moves: the feed + the notes of all
+// builds. A pre-release is never GitHub's "latest", so the feed above
+// (everyone else's) doesn't see them. Which feed a copy reads follows from its
+// OWN version ("0.3.0-alpha-exp-12" -> this one), never from a setting:
+// a normal install can't slip into experimental builds or the other way round.
+constexpr const char* kExperimentalFeed =
+    "https://github.com/Maxilure/MindOver-Recomp/releases/download/experimental/release.toml";
+constexpr const char* kExperimentalPage =
+    "https://github.com/Maxilure/MindOver-Recomp/releases/tag/experimental";
+bool IsExperimental(const std::string& version);
 // A release's notes at its tag (+ "v<version>/tools/release/RELEASE_NOTES.md")
 // and its page (+ "v<version>"): update.h's WHAT'S NEW.
 constexpr const char* kNotesAtTag = "https://raw.githubusercontent.com/Maxilure/MindOver-Recomp/";
@@ -87,6 +100,9 @@ struct Release {
 // The section as plain text (**bold**, `code` and [links](...) unwrapped);
 // "" if the notes have no section for `version`.
 std::string WhatsNew(const std::string& markdown, const std::string& version);
+// Experimental builds: the sections of EVERY build after `installed`, newest
+// first (a player who skipped a few sees all their changes).
+std::string WhatsNewSince(const std::string& markdown, const std::string& installed);
 // The installed version's notes (source/tools/release/RELEASE_NOTES.md).
 std::string InstalledWhatsNew(const folders::Folders& folders);
 // The release's page on GitHub.
@@ -130,6 +146,15 @@ constexpr const char* kPreviousFolder = "previous";
 // Starts a fresh <root>/previous (the old one removed) with the installer
 // and version.txt; program/ and source/ are moved in by the update's steps.
 bool StartBackup(const std::filesystem::path& root, const std::string& version, std::string* message);
+// A release that is BUILT on this PC (the build kit, experimental builds):
+// program/ is only replaced at the end of the build, so the backup is a COPY
+// of it, and the game stays playable while the new one builds.
+task_runner::Command KeepProgramCommand(const std::filesystem::path& root);
+// SKIPPED VERSIONS (experimental builds update by themselves): a version that
+// failed to install, or that the player went back from, isn't installed by
+// itself again; the button still offers it, and the next build is new again.
+void SkipVersion(const std::filesystem::path& root, const std::string& version);
+bool IsSkipped(const std::filesystem::path& root, const std::string& version);
 // The version kept in <root>/previous ("" = none kept, or incomplete).
 std::string PreviousVersion(const std::filesystem::path& root);
 // Puts <root>/previous back in place of program/, source/ and the installer.

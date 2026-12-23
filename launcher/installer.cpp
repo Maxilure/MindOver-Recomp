@@ -474,6 +474,8 @@ struct App {
   std::string parent = install::DefaultParent().string();
   bool desktop = true;
   bool import_saves = false;
+  bool stable_checked = false;    // experimental: looked for the normal install's saves
+  bool auto_started = false;      // experimental: this start's own update was begun
   std::string old_version;     // an older install's folder (its user\ is copied)
   std::string choose_error;
   // winget (App Installer) wasn't found: the tools page offers Microsoft's
@@ -635,6 +637,24 @@ void App::DrawStart() {
       update_folder = at.string();
     }
   }
+  // EXPERIMENTAL: what that means, and the normal install's saves offered
+  // for the copy (DrawChoose; read from there, never moved or changed).
+  if (install::kExperimental) {
+    if (!stable_checked) {
+      stable_checked = true;
+      const fs::path stable = install::RegisteredRoot(install::kStableAppsKey);
+      std::error_code ec;
+      if (!stable.empty() && fs::is_directory(stable / "user", ec)) {
+        import_saves = true;
+        old_version = stable.string();
+      }
+    }
+    ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
+    ImGui::TextWrapped("%s", trs("This is an EXPERIMENTAL build: the newest changes, hardly tested. It goes next to a "
+                                 "normal install, in its own folder with its own saves, and updates itself."));
+    ImGui::PopStyleColor();
+    ImGui::Spacing();
+  }
   ImGui::PushFont(fonts.bold, 0.0f);
   ImGui::TextUnformatted(trs("What do you want to do?"));
   ImGui::PopFont();
@@ -714,6 +734,14 @@ void App::CheckUpdateFolder() {
   const fs::path at = install::ExistingGameAt(fs::path(update_folder));
   const folders::Folders found = at.empty() ? folders::Folders{} : folders::Find(at);
   if (at.empty() || !found.release) {
+    if (install::OtherKindAt(fs::path(update_folder))) {
+      update_problem = install::kExperimental
+                           ? trs("That's the normal version of the game. An experimental build is installed next to "
+                                 "it, never over it: go back and choose \"Install the game\".")
+                           : trs("That's an experimental build: it updates itself (\"Mind over Recomp "
+                                 "(Experimental)\" in the Start menu).");
+      return;
+    }
     update_problem = trs("No installed game in that folder: pick the folder with \"Mind over Recomp.exe\", "
                          "source and user in it (or the one above it).");
     return;
@@ -1092,7 +1120,12 @@ void App::StartFiles() {
     // UPDATE: the new source\ swapped in, the build kept (update.h), from
     // the files next to this exe.
     RenameOldGameExe(root);
-    commands = update::LocalUpdateJob(SourceNextToMe(), root);
+    // (A release built on this PC has no program\ to swap in: the current
+    // game is copied aside, and stays playable until the new one is built.)
+    if (!ReadyBuilt()) commands.push_back(update::KeepProgramCommand(root));
+    // APPENDED, not assigned: assigning dropped the backup step above, so
+    // updates made in the window kept no previous version.
+    for (Command& command : update::LocalUpdateJob(SourceNextToMe(), root)) commands.push_back(std::move(command));
   } else if (existing) {
     // Nothing: its source\ (and build) stay as they are; only an old
     // launcher's exe name is brought up to date.
@@ -1241,6 +1274,7 @@ void App::UpdateInstalling() {
     // game plays as before; "Try again" then starts the update over.
     if (backed_up && (!setup || (!setup->SettingUp() && setup->JobSnapshot().state != State::kRunning))) {
       backed_up = false;
+      update::SkipVersion(root, kVersion);  // experimental builds: not again by itself
       const std::string version = update::PreviousVersion(root);
       std::string message;
       if (!version.empty() && update::Rollback(root, &message)) {
@@ -1493,7 +1527,8 @@ int Finish(const folders::Folders& folders, bool desktop);  // (below, without a
 // The Manage page's updates: a new version (Update now), the manual way when
 // that isn't possible, and the previous version kept by the last update.
 void App::DrawManageUpdates(bool busy) {
-  const char* kReleases = "https://github.com/Maxilure/MindOver-Recomp/releases/latest";
+  const char* kReleases = install::kExperimental ? update::kExperimentalPage
+                                                 : "https://github.com/Maxilure/MindOver-Recomp/releases/latest";
   auto manual = [&] {
     MutedText(trs("The manual way: download the .zip from GitHub, unpack it, start Mind over Recomp.exe "
                   "from it and choose \"Update an installed game\". Saves and settings are kept."));
@@ -1520,6 +1555,16 @@ void App::DrawManageUpdates(bool busy) {
   };
   if (can_finish && finish_on_start && self_update_job.state == State::kIdle && !busy && !GameRunning()) {
     finish_on_start = false;
+    start_download();
+    self_update_runner.Copy(self_update_job);
+  }
+  // EXPERIMENTAL BUILDS UPDATE BY THEMSELVES when this window opens: once per
+  // start, never while the game runs, and never to a version that failed or
+  // that the player went back from (update::IsSkipped).
+  if (install::kExperimental && known && available && !unfinished && !auto_started && !busy && !GameRunning() &&
+      self_update_job.state == State::kIdle && latest.updater <= update::kUpdaterVersion &&
+      !update::IsSkipped(folders.root, latest.version)) {
+    auto_started = true;
     start_download();
     self_update_runner.Copy(self_update_job);
   }
@@ -1625,7 +1670,9 @@ void App::DrawManageUpdates(bool busy) {
       if (AccentButton(trf(trs("Yes, go back to {0}"), {previous}).c_str())) {
         confirm_go_back = false;
         std::string message;
+        const std::string left = update::InstalledVersion(folders);
         if (update::Rollback(folders.root, &message)) {
+          update::SkipVersion(folders.root, left);  // experimental: not installed by itself again
           // The Apps list's version, then the old Mind over Recomp starts.
           Finish(folders::Find(folders.root), false);
           platform::Restart(folders.root / install::kInstallerName, {});
@@ -2015,12 +2062,21 @@ int main(int argc, char** argv) {
       if (keeps) {
         std::string message;
         update::Rollback(found.root, &message);
+        update::SkipVersion(found.root, kVersion);  // not again by itself
         std::printf("== rollback: %s\n", message.c_str());
       }
       std::fflush(stdout);
       std::_Exit(1);
     };
-    if (keeps && !RunPrinted("backup", {BackupCommand(found.root)}, log)) std::_Exit(1);
+    if (keeps) {
+      std::vector<Command> backup = {BackupCommand(found.root)};
+      if (!ReadyBuilt()) backup.push_back(update::KeepProgramCommand(found.root));
+      if (!RunPrinted("backup", std::move(backup), log)) std::_Exit(1);
+    }
+    if (!from.empty() && update::IsExperimental(from) != install::kExperimental) {
+      std::printf("refused: a normal and an experimental game are separate installs\n");
+      std::_Exit(1);
+    }
     if (from != kVersion) {
       RenameOldGameExe(found.root);
       const fs::path here = SourceNextToMe();

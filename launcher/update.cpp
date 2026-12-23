@@ -9,7 +9,9 @@
 
 #include <algorithm>
 #include <cctype>
+#include <climits>
 #include <cstdlib>
+#include <cstring>
 #include <chrono>
 #include <fstream>
 #include <sstream>
@@ -64,6 +66,26 @@ int PreRank(const std::string& pre) {
   return 0;
 }
 
+// Two pre-release names of the same kind, by their numbers ("10" comes after
+// "9"; as text, "1" would come before "9"): "alpha.10" after "alpha.9", then
+// "alpha-exp-10" after "alpha-exp-9". Experimental builds lead up to their
+// release, so the finished "alpha" comes after every "alpha-exp-<n>".
+int CompareNumbered(const std::string& a, const std::string& b) {
+  const auto number_after = [](const std::string& s, const char* mark, std::string* before, long none) {
+    const size_t at = s.rfind(mark);
+    *before = s.substr(0, at);
+    return at == std::string::npos ? none : std::strtol(s.c_str() + at + std::strlen(mark), nullptr, 10);
+  };
+  std::string release_a, release_b, name_a, name_b;
+  const long exp_a = number_after(a, "-exp-", &release_a, LONG_MAX);
+  const long exp_b = number_after(b, "-exp-", &release_b, LONG_MAX);
+  const long dot_a = number_after(release_a, ".", &name_a, 0);
+  const long dot_b = number_after(release_b, ".", &name_b, 0);
+  if (const int names = name_a.compare(name_b); names != 0) return names;
+  if (dot_a != dot_b) return dot_a < dot_b ? -1 : 1;
+  return exp_a < exp_b ? -1 : exp_a > exp_b ? 1 : 0;
+}
+
 // Same size and bytes?
 bool SameContent(const fs::path& a, const fs::path& b) {
   std::error_code ec;
@@ -105,7 +127,11 @@ bool Newer(const std::string& a, const std::string& b) {
   if (PreRank(pa) != PreRank(pb)) {
     return PreRank(pa) > PreRank(pb);
   }
-  return pa > pb;  // "alpha.2" after "alpha.1"
+  return CompareNumbered(pa, pb) > 0;  // "alpha.10" after "alpha.9" after "alpha"
+}
+
+bool IsExperimental(const std::string& version) {
+  return version.find("-exp-") != std::string::npos;
 }
 
 std::string WhatsNew(const std::string& markdown, const std::string& version) {
@@ -117,7 +143,7 @@ std::string WhatsNew(const std::string& markdown, const std::string& version) {
     if (!line.empty() && line.back() == '\r') line.pop_back();
     if (line.starts_with("#")) {
       if (inside) break;              // the next section
-      inside = line.starts_with(heading);
+      inside = line == heading;  // exactly: "exp-1" isn't "exp-10"
       continue;
     }
     if (!inside) continue;
@@ -155,6 +181,25 @@ std::string WhatsNew(const std::string& markdown, const std::string& version) {
   return out.substr(first, last - first + 1);
 }
 
+std::string WhatsNewSince(const std::string& markdown, const std::string& installed) {
+  std::istringstream in(markdown);
+  const std::string heading = "### What's new in ";
+  std::vector<std::string> versions;
+  std::string line, out;
+  while (std::getline(in, line)) {
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    if (line.starts_with(heading) && Newer(line.substr(heading.size()), installed)) {
+      versions.push_back(line.substr(heading.size()));
+    }
+  }
+  for (const std::string& version : versions) {
+    if (!out.empty()) out += "\n\n";
+    if (versions.size() > 1) out += version + "\n";
+    out += WhatsNew(markdown, version);
+  }
+  return out;
+}
+
 std::string InstalledWhatsNew(const folders::Folders& folders) {
   if (folders.source.empty()) return {};
   return WhatsNew(ReadFile(folders.source / "tools" / "release" / "RELEASE_NOTES.md"),
@@ -162,6 +207,7 @@ std::string InstalledWhatsNew(const folders::Folders& folders) {
 }
 
 std::string ReleasePage(const std::string& version) {
+  if (IsExperimental(version)) return kReleasePages + version;  // (its tag has no "v")
   return std::string(kReleasePages) + "v" + version;
 }
 
@@ -179,8 +225,10 @@ std::string InstalledVersion(const folders::Folders& folders) {
 
 Updater::Updater(folders::Folders folders, std::string feed)
     : folders_(std::move(folders)),
-      feed_(feed.empty() ? kDefaultFeed : std::move(feed)),
-      installed_(InstalledVersion(folders_)) {}
+      feed_(std::move(feed)),
+      installed_(InstalledVersion(folders_)) {
+  if (feed_.empty()) feed_ = IsExperimental(installed_) ? kExperimentalFeed : kDefaultFeed;
+}
 
 Updater::~Updater() {
   if (thread_.joinable()) {
@@ -208,7 +256,10 @@ void Updater::Check() {
 #else
     const std::string system = "linux";
 #endif
-    release.version = Value(text, "version");
+    // An experimental feed names a version PER SYSTEM: a change to one
+    // system's launcher only is an update there and nothing on the other.
+    release.version = Value(text, system + "_version");
+    if (release.version.empty()) release.version = Value(text, "version");
     release.archive = Value(text, system + "_archive");
     release.sha256 = Value(text, system + "_sha256");
 #if !defined(_WIN32)
@@ -232,11 +283,14 @@ void Updater::Check() {
       const std::string markdown = task_runner::Capture(
           {"curl", "-fsSL", "--max-time", "15", notes_url}, &notes_ok, {}, 20000);
       if (notes_ok) {
-        release.notes = WhatsNew(markdown, release.version);
+        release.notes = IsExperimental(release.version) ? WhatsNewSince(markdown, installed_)
+                                                        : WhatsNew(markdown, release.version);
       }
     }
     if (release.archive.find("://") != std::string::npos) {
+      // Experimental builds: each has its own release, so its full address.
       release.archive_url = release.archive;
+      release.archive = release.archive.substr(release.archive.rfind('/') + 1);
     } else {
       release.archive_url = feed_.substr(0, feed_.rfind('/') + 1) + release.archive;
     }
@@ -342,6 +396,37 @@ std::vector<Command> FreshInstallJob(const Release& release, const fs::path& roo
   return commands;
 }
 
+// Gives every file of `incoming` the date the build needs: byte-identical to
+// the one in `current` = that one's date, changed or new = now. The build
+// compares dates, so it then redoes exactly what differs. Build output
+// (out/, generated/, the SDK's download) isn't compared. Returns a line for
+// the log.
+static std::string RedateChanged(const fs::path& incoming, const fs::path& current) {
+  std::error_code ec;
+  const auto now = fs::file_time_type::clock::now();
+  int changed = 0, same = 0;
+  for (auto it = fs::recursive_directory_iterator(incoming, ec);
+       !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+    const fs::path relative = it->path().lexically_relative(incoming);
+    if (relative == "out" || relative == "generated/default" || relative == "thirdparty/rexglue-sdk" ||
+        relative == "game") {
+      it.disable_recursion_pending();
+      continue;
+    }
+    if (!it->is_regular_file(ec)) continue;
+    const fs::path other = current / relative;
+    std::error_code file_ec;
+    if (fs::is_regular_file(other, file_ec) && SameContent(it->path(), other)) {
+      fs::last_write_time(it->path(), fs::last_write_time(other, file_ec), file_ec);
+      ++same;
+    } else {
+      fs::last_write_time(it->path(), now, file_ec);
+      ++changed;
+    }
+  }
+  return std::to_string(changed) + " files changed or new, " + std::to_string(same) + " unchanged.\n";
+}
+
 // THE SWAP (see the header, step 3), shared by the launcher's download and
 // the installer's update (LocalUpdateJob): `new_src` (a complete new source/)
 // takes the place of <root>/source, keeping the build state; the old one is
@@ -352,26 +437,7 @@ static bool SwapSource(const fs::path& root, const fs::path& work, const fs::pat
     const fs::path old_src = root / "source";
 
     // Dates: unchanged files keep the old date, changed / new ones get now.
-    const auto now = fs::file_time_type::clock::now();
-    int changed = 0, same = 0;
-    for (auto it = fs::recursive_directory_iterator(new_src, ec);
-         !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
-      if (!it->is_regular_file(ec)) {
-        continue;
-      }
-      const fs::path relative = fs::relative(it->path(), new_src, ec);
-      const fs::path old = old_src / relative;
-      std::error_code old_ec;
-      if (fs::is_regular_file(old, old_ec) && SameContent(it->path(), old)) {
-        fs::last_write_time(it->path(), fs::last_write_time(old, old_ec), old_ec);
-        ++same;
-      } else {
-        fs::last_write_time(it->path(), now, old_ec);
-        ++changed;
-      }
-    }
-    *message = std::to_string(changed) + " files changed or new, " + std::to_string(same) +
-               " unchanged.\n";
+    *message = RedateChanged(new_src, old_src);
 
     // The build state moves into the new source tree. A new version WITH the
     // build kit (buildtools/kit.txt: the SDK ships ready-built, launcher/
@@ -560,7 +626,9 @@ bool StartBackup(const fs::path& root, const std::string& version, std::string* 
   fs::remove_all(previous, ec);
   ec.clear();
   fs::create_directories(previous, ec);
-  if (!ec && fs::is_regular_file(root / install::kInstallerName, ec)) {
+  // (Its own error code: "no such file" there isn't a failed backup.)
+  std::error_code exe_ec;
+  if (!ec && fs::is_regular_file(root / install::kInstallerName, exe_ec)) {
     fs::copy_file(root / install::kInstallerName, previous / install::kInstallerName,
                   fs::copy_options::overwrite_existing, ec);
   }
@@ -573,6 +641,33 @@ bool StartBackup(const fs::path& root, const std::string& version, std::string* 
   std::ofstream(previous / "version.txt") << version << "\n";
   *message = "version " + version + " kept in " + previous.string();
   return true;
+}
+
+Command KeepProgramCommand(const fs::path& root) {
+  Command keep;
+  keep.title = trs("Keeping the current game, in case the new one doesn't build");
+  keep.function = [root](std::string* message) {
+    const fs::path from = root / "program", to = root / kPreviousFolder / "program";
+    std::error_code ec;
+    if (!fs::is_directory(from, ec)) return true;  // no game yet: nothing to go back to
+    fs::copy(from, to, fs::copy_options::recursive, ec);
+    *message = ec ? "couldn't copy " + from.string() + ": " + ec.message() : "program copied.";
+    return !ec;
+  };
+  return keep;
+}
+
+// <root>/user/skipped-update.txt: the one version not to install by itself.
+static fs::path SkipFile(const fs::path& root) { return root / "user" / "skipped-update.txt"; }
+
+void SkipVersion(const fs::path& root, const std::string& version) {
+  std::ofstream(SkipFile(root)) << version << "\n";
+}
+
+bool IsSkipped(const fs::path& root, const std::string& version) {
+  std::string skipped;
+  std::ifstream(SkipFile(root)) >> skipped;
+  return !skipped.empty() && skipped == version;
 }
 
 std::string PreviousVersion(const fs::path& root) {
@@ -624,6 +719,17 @@ bool Rollback(const fs::path& root, std::string* message) {
       fs::rename(root / (part + ".bad"), root / part, undo);
     }
     return false;
+  }
+  // A build made on this PC (experimental builds): the build state goes back
+  // under the old source too, or the next update would compile everything.
+  // It was made from the NEWER source: the files that differ between the two
+  // get a new date first, so the next build redoes exactly those.
+  const fs::path bad_source = root / "source.bad";
+  if (fs::is_directory(bad_source / "out", ec) && !fs::exists(root / "source" / "out", ec)) {
+    RedateChanged(root / "source", bad_source);
+    for (const char* part : {"out", "generated/default"}) {
+      MoveIfThere(bad_source / part, root / "source" / part, message);
+    }
   }
   // The installer: Windows can't overwrite a running exe but can rename it
   // (this may be the running one): the current one goes to <name>.old

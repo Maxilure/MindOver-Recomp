@@ -149,6 +149,12 @@ class Setup {
   // checks after an update left the game unbuilt (0.1.0 -> 0.1.1 test).
   void Tick(bool game_running);
 
+  // EXPERIMENTAL BUILDS UPDATE BY THEMSELVES (update.h; what the Windows
+  // installer's Manage page does too): from now on Tick() downloads a newer
+  // build, swaps it in, restarts the launcher and builds what changed. Once
+  // per start, never while the game runs. Normal versions keep the button.
+  void UpdateByItself() { auto_update_ = true; }
+
   // The game is built but older than its sources (e.g. right after an
   // update) or a build is running: the Play page says so.
   bool GameNeedsBuild();
@@ -225,6 +231,8 @@ class Setup {
   std::atomic<bool> continue_setup_{false};  // run "Set up everything" again when idle
   std::unique_ptr<update::Updater> updater_;  // release layout only
   std::filesystem::path launcher_;
+  bool auto_update_ = false;                  // UpdateByItself(), until it has started once
+  bool restart_when_applied_ = false;         // ...then restart without a press
   bool update_applied_ = false;               // restart to finish
   update::Release pending_;                   // the update being applied
 };

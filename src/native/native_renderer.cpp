@@ -3,6 +3,7 @@
 // =============================================================================
 
 #include "native_renderer.h"
+#include "../version_overlay.h"
 #include "d3d_draw_skip.h"
 #include "widescreen.h"
 #include "../players/split_screen.h"
@@ -615,7 +616,9 @@ std::unique_ptr<NativeRenderer> NativeRenderer::Create(rex::ui::Presenter* prese
 
 NativeRenderer::NativeRenderer(VulkanPresenter* presenter,
                                const rex::graphics::CommandProcessor* gpu)
-    : presenter_(presenter), gpu_(gpu), device_(presenter->vulkan_device()) {}
+    : presenter_(presenter), gpu_(gpu), device_(presenter->vulkan_device()) {
+  version_overlay::SetGraphicsCard(device_->properties().deviceName);  // the corner overlay's PC line
+}
 
 NativeRenderer::~NativeRenderer() {
   // Order matters: first make sure the game's main thread can't call us

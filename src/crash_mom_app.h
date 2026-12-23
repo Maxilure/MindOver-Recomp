@@ -83,6 +83,7 @@
 #include "achievements/achievements.h"
 #include "achievements/achievements_screen.h"
 #include "fps_overlay.h"
+#include "version_overlay.h"
 #include "ui/wii_cursor.h"
 #include "players/dummy_players.h"
 #include "input/prompt_icons.h"
@@ -487,6 +488,8 @@ class CrashMomApp : public rex::ReXApp {
     overlay_banner::Create(drawer);
     // The frame-rate counter over the picture, in a plain system font (fps_overlay.h).
     fps_overlay::Create(drawer, immediate_drawer());
+    // The version (and the PC) in the bottom right corner (version_overlay.h).
+    version_overlay::Create(drawer);
     subtitles::Create(drawer, immediate_drawer());  // subtitles over the picture (findings/63)
     // The Wii-style gameplay cursor on the mouse pointer (ui/wii_cursor.h).
     wii_cursor::Create(drawer, immediate_drawer());

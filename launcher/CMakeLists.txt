@@ -135,6 +135,12 @@ target_include_directories(mind_over_recomp PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/../VERSION.txt)
 file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/../VERSION.txt MOR_VERSION LIMIT_COUNT 1)
 string(STRIP "${MOR_VERSION}" MOR_VERSION)
+# An experimental build's number (.github/workflows/experimental.yml passes
+# -DMOR_VERSION_OVERRIDE=0.3.0-alpha-exp-12): it also makes this the
+# EXPERIMENTAL installer, with its own folder and names (install.h).
+if(MOR_VERSION_OVERRIDE)
+    set(MOR_VERSION "${MOR_VERSION_OVERRIDE}")
+endif()
 target_compile_definitions(mind_over_recomp PRIVATE MOR_VERSION="${MOR_VERSION}")
 target_link_libraries(mind_over_recomp PRIVATE launcher_imgui)
 if(WIN32)

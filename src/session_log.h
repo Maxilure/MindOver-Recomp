@@ -48,6 +48,7 @@
 #pragma once
 
 #include <filesystem>
+#include <string>
 
 namespace session_log {
 
@@ -58,5 +59,13 @@ void Start(const std::filesystem::path& logs);
 // "settings changed from the defaults: ...". Call at the end of OnPreSetup
 // (every flag registered and loaded by then).
 void LogSettings();
+
+// This PC, as the log's header names it (the corner overlay shows it too:
+// version_overlay.h).
+struct Pc {
+  std::string cpu, system;  // system: "Windows 11 build 26200", "CachyOS"
+  double ram_gb = 0;
+};
+Pc ThisPc();
 
 }  // namespace session_log

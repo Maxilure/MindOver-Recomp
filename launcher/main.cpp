@@ -1095,7 +1095,7 @@ void Launcher::Draw() {
   }
   game->CopyLog(log);
   if (setup) {
-    setup->Tick(state == game_process::State::kRunning);  // an update's rebuild goes on on any tab
+    setup->Tick(state == game_process::State::kRunning || other_game_running);  // an update's rebuild goes on on any tab
   }
   if (folders.root.empty()) {
     DrawProblems();  // no game folder at all: nothing else can work
@@ -1308,6 +1308,9 @@ int main(int argc, char** argv) {
   if (!launcher.folders.root.empty() && launcher.folders.from_source) {
     launcher.setup = std::make_unique<setup::Setup>(launcher.folders, update_feed,
                                                     launcher.launcher_path, after_update);
+    if (screenshot.empty() && play.empty()) {
+      launcher.setup->UpdateByItself();  // experimental builds only (setup.h); not in test runs
+    }
     if (after_update) {
       // Play: what's new + "Building the game for this version..." (the
       // rebuild itself runs on any tab: Setup::Tick).

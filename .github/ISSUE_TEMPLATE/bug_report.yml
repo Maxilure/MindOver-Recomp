@@ -50,7 +50,7 @@ body:
     id: version
     attributes:
       label: Port version
-      description: Shown at the top of the launcher, for example 0.1.0-alpha.
+      description: Shown at the top of the launcher (experimental builds also show it in the corner of the game), for example 0.1.0-alpha or 0.3.0-alpha-exp-12.
     validations:
       required: true
   - type: input

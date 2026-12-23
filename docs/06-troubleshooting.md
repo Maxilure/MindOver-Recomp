@@ -56,7 +56,7 @@ controls, photos and logs.
 **Saves and updates**
 * [Where are my saves?](#where-are-my-saves) · [I deleted a save](#i-deleted-a-save-by-mistake) · [I saved over the wrong save](#i-saved-over-the-wrong-save)
 * [Old save folders like `B13EBABEBABEBABE`](#my-saves-are-in-folders-like-b13ebabebabebabe)
-* [Updating](#updating) · [The update failed](#the-update-failed) · [Wrong-looking shaders after an update](#shaders-or-game-data-look-wrong-after-an-update)
+* [Updating](#updating) · [The update failed](#the-update-failed) · [An experimental build stopped working](#an-experimental-build-stopped-working) · [Wrong-looking shaders after an update](#shaders-or-game-data-look-wrong-after-an-update)
 
 **[Known issues](#known-issues)** · **[Logs and bug reports](#logs-and-bug-reports)**
 
@@ -590,6 +590,14 @@ were, as a backup. Delete the old folders once you're happy with the new ones.
   needed when the `game` folder is gone; given anyway, the game's files are
   checked against it and only missing or damaged ones are copied again.
 * **Linux:** the launcher's **Setup** tab does the same.
+
+### An experimental build stopped working
+
+Experimental builds are the newest changes, hardly tested. Open **Mind over
+Recomp (Experimental)** from the Start menu and press **Go back to ...**: it
+puts the previous build back and won't try the broken one again. The next
+build comes by itself. Please [report it](#reporting-a-bug) with the version
+from the corner of the game (Options > Display > Version).
 
 ### The update failed
 

@@ -38,6 +38,9 @@
 #   tools/make_release.sh --allow-dirty   pack the working tree as it is (tests:
 #                                         uncommitted and new untracked files too)
 #   tools/make_release.sh --out <dir>     instead of out/release
+#   tools/make_release.sh --version 0.3.0-alpha-exp-12 --game-build 10
+#                                         an experimental build
+#                                         (.github/workflows/experimental.yml)
 #   tools/make_release.sh --system windows --launcher <crash_mom_launcher.exe>
 #                                         package the OTHER system's release here,
 #                                         with a launcher built there (tests:
@@ -57,6 +60,9 @@ out_base=out/release
 system_override=""
 launcher_file=""
 program_dir=""  # --program: a Windows game build folder (READY-BUILT release, below)
+version_override=""  # --version: an experimental build's number, instead of VERSION.txt's
+game_build=0         # --game-build: the last experimental build that changed the game
+notes_file=""        # --notes: an experimental build's What's new, shown after the update
 python_dir=""   # --python: Python's embeddable package (with --program)
 kit_dir=""   # --kit: the Windows build kit (release workflow, job windows-sdk)
 while [ $# -gt 0 ]; do
@@ -68,12 +74,15 @@ while [ $# -gt 0 ]; do
     --kit) kit_dir=$2; shift ;;
     --program) program_dir=$2; shift ;;
     --python) python_dir=$2; shift ;;
+    --version) version_override=$2; shift ;;
+    --game-build) game_build=$2; shift ;;
+    --notes) notes_file=$2; shift ;;
     *) echo "unknown option $1"; exit 1 ;;
   esac
   shift
 done
 
-version=$(tr -d '[:space:]' < VERSION.txt)
+version=${version_override:-$(tr -d '[:space:]' < VERSION.txt)}
 # The PROJECT's name, not the game's: the port isn't an official product
 # (0.1.0-alpha's first build used the game's name; the launcher's updater
 # finds the new folder and launcher by their contents, not their names).
@@ -159,10 +168,14 @@ cat > "$stage/source/RELEASE.toml" <<EOF
 # This release's version and the exact ReXGlue SDK it builds with
 # (written by tools/make_release.sh; read by the launcher's Setup and Update).
 version = "$version"
+commit = "$(git rev-parse HEAD)"
+game_build = "$game_build"
 sdk_url = "$sdk_url"
 sdk_tag = "$sdk_tag"
 sdk_commit = "$sdk_commit"
 EOF
+
+[ -n "$notes_file" ] && cp "$notes_file" "$stage/source/tools/release/RELEASE_NOTES.md"
 
 # 2b. THE BUILD KIT (Windows, launcher/setup.cpp "THE BUILD KIT"): the SDK
 #     already built + patched by GitHub Actions (thirdparty/rexglue-install,
@@ -227,6 +240,24 @@ fi
 readme=tools/release/READ_ME_FIRST.txt
 [ $system = windows ] && readme=tools/release/READ_ME_FIRST_windows.txt
 sed "s/@VERSION@/$version/" "$readme" > "$stage/READ ME FIRST.txt"
+# An experimental build says so first, and what differs from the text below.
+case "$version" in *-exp-*)
+  {
+    cat <<EOF
+THIS IS AN EXPERIMENTAL BUILD: the newest changes, hardly tested.
+ - It installs next to a normal version, with its own folder and saves.
+ - The game is BUILT ON YOUR PC: the first time takes a while (often 20-60
+   minutes) and needs about 15 GB and some free build tools (Windows: the
+   installer gets them). Updates build only what changed.
+ - It looks for updates when you open "Mind over Recomp".
+
+EOF
+    sed '1s/^\xEF\xBB\xBF//' "$stage/READ ME FIRST.txt"
+  } > "$stage/readme.new"
+  # (A UTF-8 mark first, as the Windows text has: Notepad then reads it right.)
+  { printf '\357\273\277'; cat "$stage/readme.new"; } > "$stage/READ ME FIRST.txt"
+  rm "$stage/readme.new" ;;
+esac
 
 # 4. The archive and the update feed.
 echo "== Packing"
@@ -260,6 +291,8 @@ else
 fi
 sha=$(sha256sum "$out/$archive" | awk '{print $1}')
 cat > "$out/feed-$system.toml" <<EOF
+${system}_version = "$version"
+${system}_commit = "$(git rev-parse HEAD)"
 ${system}_archive = "$archive"
 ${system}_sha256 = "$sha"
 EOF

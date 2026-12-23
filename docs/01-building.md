@@ -391,6 +391,46 @@ out/release/<version>/
   release.toml                    the update feed: version, archive, SHA-256
 ```
 
+### Experimental builds
+
+Work happens on the `experimental` branch; `main` gets it once it has proven
+stable, and stable releases are made from there. Every push to
+`experimental` that changes something for players makes a new
+**experimental build** on GitHub
+([`experimental.yml`](../.github/workflows/experimental.yml)): its
+own pre-release with the downloads and the commits since the build before it.
+The page tagged `experimental` stays put: it links to the newest build and
+holds the feed the launcher reads.
+
+* **Version**: `0.3.0-alpha-exp-1`, `-exp-2`, ...: the next release's name and
+  the how-manieth experimental build of it this is (published ones only: a
+  failed run uses up no number). Once 0.3.0 is officially out as stable, the
+  builds become `0.3.1-alpha-exp-1` and count from 1 again.
+  `tools/experimental_build.py` works it out, together with who gets the update: a change to one system's launcher is an
+  update for that system only, docs are an update for nobody. After a stable
+  release, raise `NEXT` in that script (`0.3.1-alpha`); nothing else.
+* **No disc files are involved.** GitHub can't build the game (that needs
+  `default.xex`), so a download holds the source and, for Windows, the build
+  kit below; the launcher builds the game on the player's PC and, on an
+  update, compiles only what changed.
+* **Checked before it goes out**: every file of `src/` compiles on Windows,
+  against stand-in headers (`tools/compile_check.py`,
+  `-DCRASHMOM_COMPILE_CHECK=<folder>`). Not checked: linking,
+  `crash_mom_manifest.toml`, playing. If a job fails, nothing is published.
+* **Installs side by side** with a normal version: own folder, own saves
+  (the installer offers to copy the others in), own Start menu entries. The
+  two never update into each other (`launcher/install.h`,
+  `launcher/update.h` "THE EXPERIMENTAL CHANNEL").
+* **Updates itself** when Mind over Recomp opens. On Windows the replaced
+  version is kept: a failed update puts it back and that build isn't tried
+  again (the next one is).
+* **In the game** the build number is in the bottom right corner
+  (`src/version_overlay.*`, Options > Display > Version). Online co-op
+  compares the last build that changed the *game*, so Windows and Linux
+  players still match when only one of them got an update.
+
+### Ready-built and kit releases
+
 **Ready-built Windows releases** (since 0.2.2-alpha.5; `launcher/setup.cpp`
 "READY-BUILT"; what Unleashed Recompiled and Zelda 64: Recompiled do). The
 `.zip` holds `program/` with the game already built, next to the installer,
@@ -410,7 +450,7 @@ with `gh release create`: the workflow can't make this `.zip` (no disc on
 GitHub's machines).
 
 **The Windows build kit** (since 0.3.0, for building from source; `launcher/setup.cpp` "THE BUILD
-KIT"). The release workflow's `windows-sdk` job builds the SDK and collects
+KIT"). The `windows-sdk` job (`windows-parts.yml`, shared by both workflows) builds the SDK and collects
 the tools; `make_release.sh --kit <folder>` packs them into `source/`. With
 `buildtools/kit.txt` there, the setup skips the source download and the SDK
 build, checks only LLVM, Visual Studio's C++ tools + Windows SDK, the Visual

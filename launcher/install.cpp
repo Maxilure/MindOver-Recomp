@@ -6,6 +6,7 @@
 #include "folders.h"
 #include "platform.h"
 #include "texts.h"
+#include "update.h"
 
 #include <fstream>
 #include <system_error>
@@ -76,8 +77,10 @@ fs::path KnownFolder(REFKNOWNFOLDERID id) {
 fs::path StartMenu() { return KnownFolder(FOLDERID_Programs); }
 fs::path Desktop() { return KnownFolder(FOLDERID_Desktop); }
 
-constexpr const wchar_t* kGameShortcut = L"Crash Mind over Mutant.lnk";
-constexpr const wchar_t* kInstallerShortcut = L"Mind over Recomp.lnk";
+constexpr const wchar_t* kGameShortcut =
+    kExperimental ? L"Crash Mind over Mutant (Experimental).lnk" : L"Crash Mind over Mutant.lnk";
+constexpr const wchar_t* kInstallerShortcut =
+    kExperimental ? L"Mind over Recomp (Experimental).lnk" : L"Mind over Recomp.lnk";
 // 0.1.0-alpha's launcher wrote this one (--play=last); the installer has no
 // such option, so a leftover pointing into the folder is removed.
 constexpr const wchar_t* kOldContinueShortcut = L"Mind over Recomp (continue last save).lnk";
@@ -295,7 +298,8 @@ bool Register(const Entry& entry, std::string* error) {
   }
   const std::wstring installer = entry.installer.wstring();
   // The name the Apps list shows: the project's, with what it is.
-  SetString(key, L"DisplayName", L"Mind over Recomp (Crash Mind over Mutant)");
+  SetString(key, L"DisplayName", kExperimental ? L"Mind over Recomp, Experimental (Crash Mind over Mutant)"
+                                               : L"Mind over Recomp (Crash Mind over Mutant)");
   SetString(key, L"DisplayVersion", Wide(entry.version));
   SetString(key, L"Publisher", L"Mind over Recomp project");
   SetString(key, L"Comments",
@@ -323,8 +327,8 @@ void Unregister() {
   RegDeleteTreeW(HKEY_CURRENT_USER, path.c_str());
 }
 
-fs::path RegisteredRoot() {
-  const std::wstring path = std::wstring(kUninstallRoot) + Wide(kAppsKey);
+fs::path RegisteredRoot(const char* key_name) {
+  const std::wstring path = std::wstring(kUninstallRoot) + Wide(key_name);
   wchar_t value[4096] = {};
   DWORD bytes = sizeof(value);
   if (RegGetValueW(HKEY_CURRENT_USER, path.c_str(), L"InstallLocation", RRF_RT_REG_SZ, nullptr,
@@ -513,7 +517,7 @@ std::string WhyNotHere(const fs::path& root, double, bool) {
 }
 bool Register(const Entry&, std::string*) { return true; }
 void Unregister() {}
-fs::path RegisteredRoot() { return {}; }
+fs::path RegisteredRoot(const char*) { return {}; }
 bool WriteShortcuts(const Entry&, bool, std::string*) { return true; }
 void RemoveShortcuts(const fs::path&) {}
 bool LooksInstalled(const fs::path& root) {
@@ -559,9 +563,19 @@ std::filesystem::path ExistingGameAt(const std::filesystem::path& picked) {
     if (!std::filesystem::is_directory(dir, ec)) continue;
     const folders::Folders found = folders::Find(dir);
     if (found.root.empty() || !found.release) continue;
+    // An experimental installer never takes over a normal game, nor the
+    // other way round (install.h): that one isn't "existing" for it.
+    if (update::IsExperimental(update::InstalledVersion(found)) != kExperimental) continue;
     if (std::filesystem::is_regular_file(found.BuiltExe(), ec) || found.ExeExists()) return found.root;
   }
   return {};
+}
+
+bool OtherKindAt(const std::filesystem::path& picked) {
+  if (picked.empty()) return false;
+  const folders::Folders found = folders::Find(picked);
+  return !found.root.empty() && found.release &&
+         update::IsExperimental(update::InstalledVersion(found)) != kExperimental;
 }
 
 }  // namespace install

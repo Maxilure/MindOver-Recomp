@@ -22,6 +22,7 @@
 #include <rex/logging.h>
 #include <rex/ppc/func.h>
 
+#include "../version_overlay.h"
 #include "../app_restart.h"
 #include "../audio/sound_out.h"
 #include "../frame_rate.h"
@@ -376,6 +377,27 @@ Row FpsCounterRow() {
       case 1: return tr(u"Frames per second.");
       case 2: return tr(u"Also the average and the slowest 1 %.");
       default: return tr(u"Also how long a frame takes, and where the time goes.");
+    }
+  };
+  return r;
+}
+
+// VERSION (version_overlay.h): the port's version, or also the PC, in the
+// bottom right corner. The flag's default (-1) is "only in experimental
+// builds": the row shows what that means here.
+Row VersionOverlayRow() {
+  Row r;
+  r.label = tr(u"Version");
+  r.values = [](Env&) {
+    return std::vector<std::u16string>{tr(u"Off"), tr(u"On"), tr(u"With PC Details")};
+  };
+  r.get = [](Env&) { return std::clamp(version_overlay::Shown(), 0, 2); };
+  r.set = [](Env&, int i) { SetFlag("version_overlay", std::to_string(i)); };
+  r.describe = [](Env&, int i) -> std::u16string {
+    switch (i) {
+      case 0: return std::u16string();
+      case 1: return tr(u"Shows the port's version in the corner. Handy in screenshots of a problem.");
+      default: return tr(u"Also shows your graphics card, processor, memory and system.");
     }
   };
   return r;
@@ -1873,6 +1895,7 @@ std::vector<Tab> Build() {
   tabs.push_back({tr(u"Display"),
                   {WindowModeRow(), MonitorRow(), AspectRatioRow(), BrightnessRow(),
                    Heading(tr(u"Frame Rate")), FrameRateRow(), VsyncRow(), FpsCounterRow(), FpsPositionRow(),
+                   VersionOverlayRow(),
                    Heading(tr(u"Movies")), MovieSidesRow()}});
   // Renderer first: it decides which rows under it are greyed out.
   tabs.push_back({tr(u"Graphics"),

@@ -54,7 +54,7 @@ msgstr "AFFICHAGE {0}"
 msgid "Achievement Unlocked"
 msgstr "Succès débloqué"
 
-#: src/achievements/achievements_screen.cpp:34 src/options/options_menu.cpp:1158 src/options/options_menu.cpp:3088 src/options/options_settings.cpp:1887
+#: src/achievements/achievements_screen.cpp:34 src/options/options_menu.cpp:1158 src/options/options_menu.cpp:3088 src/options/options_settings.cpp:1910
 #, fuzzy
 msgid "Achievements"
 msgstr "Succès"
@@ -194,7 +194,7 @@ msgid "Saving..."
 msgstr "Sauvegarde..."
 
 #. Online lobby, a session rule: players' attacks hurt each other.
-#: src/net/lobby.cpp:426 src/options/options_settings.cpp:1287
+#: src/net/lobby.cpp:426 src/options/options_settings.cpp:1309
 #, fuzzy
 msgid "Friendly Fire"
 msgstr "Tir ami"
@@ -391,41 +391,41 @@ msgstr ""
 msgid "Couldn't reach the host. Check the address."
 msgstr ""
 
-#: src/net/state_sync.cpp:486 src/players/marker_names.cpp:524
+#: src/net/state_sync.cpp:487 src/players/marker_names.cpp:524
 msgid "Player {0}"
 msgstr ""
 
-#: src/net/state_sync.cpp:493 src/cheats/cheats.cpp:263
+#: src/net/state_sync.cpp:494 src/cheats/cheats.cpp:263
 #, fuzzy
 msgid "Cheats Enabled"
 msgstr "Triches activées"
 
-#: src/net/state_sync.cpp:493
+#: src/net/state_sync.cpp:494
 msgid "A player used a cheat: no achievements this session"
 msgstr ""
 
-#: src/net/state_sync.cpp:545
+#: src/net/state_sync.cpp:546
 msgid "The session is full."
 msgstr ""
 
-#: src/net/state_sync.cpp:547
+#: src/net/state_sync.cpp:548
 msgid "The host plays version {0}, you have {1}. Both need the same version."
 msgstr ""
 
-#: src/net/state_sync.cpp:548
+#: src/net/state_sync.cpp:549
 msgid "The host's build talks differently. Update both games to the same build."
 msgstr ""
 
-#: src/net/state_sync.cpp:549
+#: src/net/state_sync.cpp:550
 msgid "The host's game disc is different from yours (another region or revision)."
 msgstr ""
 
 #. Online: the host removed this player from the session (lobby or game).
-#: src/net/state_sync.cpp:551
+#: src/net/state_sync.cpp:552
 msgid "The host removed you from the session."
 msgstr ""
 
-#: src/net/state_sync.cpp:553
+#: src/net/state_sync.cpp:554
 msgid "The host turned the connection down."
 msgstr ""
 
@@ -640,7 +640,7 @@ msgstr "Orange"
 msgid "Crash"
 msgstr "Crash"
 
-#: src/players/outfit_picker.cpp:1106 src/options/options_menu.cpp:1457 src/options/options_menu.cpp:1471 src/options/options_menu.cpp:2074 src/options/options_menu.cpp:2152 src/options/options_menu.cpp:3476 launcher/installer.cpp:806 launcher/installer.cpp:913 launcher/installer.cpp:977
+#: src/players/outfit_picker.cpp:1106 src/options/options_menu.cpp:1457 src/options/options_menu.cpp:1471 src/options/options_menu.cpp:2074 src/options/options_menu.cpp:2152 src/options/options_menu.cpp:3476 launcher/installer.cpp:834 launcher/installer.cpp:941 launcher/installer.cpp:1005
 #, fuzzy
 msgid "Back"
 msgstr "Retour"
@@ -796,7 +796,7 @@ msgstr "Échanger"
 msgid "Move Here"
 msgstr "Placer ici"
 
-#: src/options/options_menu.cpp:1462 src/options/options_menu.cpp:2152 launcher/installer.cpp:1681 launcher/setup.cpp:2145
+#: src/options/options_menu.cpp:1462 src/options/options_menu.cpp:2152 launcher/installer.cpp:1728 launcher/setup.cpp:2156
 #, fuzzy
 msgid "Cancel"
 msgstr "Annuler"
@@ -985,13 +985,13 @@ msgid "NOT READY"
 msgstr ""
 
 #. The online lobby: a rule's value.
-#: src/options/options_menu.cpp:2343 src/options/options_settings.cpp:349 src/options/options_settings.cpp:434 src/options/options_settings.cpp:728 src/options/options_settings.cpp:970 src/options/options_settings.cpp:1287 src/options/options_settings.cpp:1307 src/options/options_settings.cpp:1336 src/options/options_settings.cpp:1456 src/options/options_settings.cpp:1596 src/options/options_settings.cpp:1601 src/options/options_settings.cpp:1695 src/options/options_settings.cpp:1727 src/options/options_settings.cpp:1753 src/options/options_settings.cpp:1812 src/options/options_settings.cpp:1822
+#: src/options/options_menu.cpp:2343 src/options/options_settings.cpp:350 src/options/options_settings.cpp:392 src/options/options_settings.cpp:456 src/options/options_settings.cpp:750 src/options/options_settings.cpp:992 src/options/options_settings.cpp:1309 src/options/options_settings.cpp:1329 src/options/options_settings.cpp:1358 src/options/options_settings.cpp:1478 src/options/options_settings.cpp:1618 src/options/options_settings.cpp:1623 src/options/options_settings.cpp:1717 src/options/options_settings.cpp:1749 src/options/options_settings.cpp:1775 src/options/options_settings.cpp:1834 src/options/options_settings.cpp:1844
 #, fuzzy
 msgid "On"
 msgstr "Oui"
 
 #. The online lobby: a rule's value.
-#: src/options/options_menu.cpp:2343 src/options/options_settings.cpp:349 src/options/options_settings.cpp:369 src/options/options_settings.cpp:434 src/options/options_settings.cpp:707 src/options/options_settings.cpp:788 src/options/options_settings.cpp:970 src/options/options_settings.cpp:1150 src/options/options_settings.cpp:1177 src/options/options_settings.cpp:1287 src/options/options_settings.cpp:1307 src/options/options_settings.cpp:1336 src/options/options_settings.cpp:1456 src/options/options_settings.cpp:1596 src/options/options_settings.cpp:1601 src/options/options_settings.cpp:1647 src/options/options_settings.cpp:1695 src/options/options_settings.cpp:1712 src/options/options_settings.cpp:1727 src/options/options_settings.cpp:1753 src/options/options_settings.cpp:1812 src/options/options_settings.cpp:1822
+#: src/options/options_menu.cpp:2343 src/options/options_settings.cpp:350 src/options/options_settings.cpp:370 src/options/options_settings.cpp:392 src/options/options_settings.cpp:456 src/options/options_settings.cpp:729 src/options/options_settings.cpp:810 src/options/options_settings.cpp:992 src/options/options_settings.cpp:1172 src/options/options_settings.cpp:1199 src/options/options_settings.cpp:1309 src/options/options_settings.cpp:1329 src/options/options_settings.cpp:1358 src/options/options_settings.cpp:1478 src/options/options_settings.cpp:1618 src/options/options_settings.cpp:1623 src/options/options_settings.cpp:1669 src/options/options_settings.cpp:1717 src/options/options_settings.cpp:1734 src/options/options_settings.cpp:1749 src/options/options_settings.cpp:1775 src/options/options_settings.cpp:1834 src/options/options_settings.cpp:1844
 #, fuzzy
 msgid "Off"
 msgstr "Non"
@@ -1028,1887 +1028,1903 @@ msgstr "Aucune touche à retirer."
 msgid "{0} removed."
 msgstr "{0} retirée."
 
-#: src/options/options_settings.cpp:197
+#: src/options/options_settings.cpp:198
 #, fuzzy
 msgid "Frame-rate Cap"
 msgstr "Limite d'images/s"
 
-#: src/options/options_settings.cpp:201
+#: src/options/options_settings.cpp:202
 #, fuzzy
 msgid "30 (original)"
 msgstr "30 (original)"
 
-#: src/options/options_settings.cpp:201 launcher/settings_page.cpp:348 launcher/settings_page.cpp:356
+#: src/options/options_settings.cpp:202 launcher/settings_page.cpp:348 launcher/settings_page.cpp:356
 #, fuzzy
 msgid "Unlimited"
 msgstr "Illimitée"
 
-#: src/options/options_settings.cpp:214
+#: src/options/options_settings.cpp:215
 msgid "The original runs at 30."
 msgstr ""
 
-#: src/options/options_settings.cpp:219
+#: src/options/options_settings.cpp:220
 #, fuzzy
 msgid "Above 60, jumps and timings may feel different."
 msgstr "Au-dessus de 60, les sauts et les timings peuvent sembler différents."
 
-#: src/options/options_settings.cpp:232 launcher/settings_page.cpp:393
+#: src/options/options_settings.cpp:233 launcher/settings_page.cpp:393
 #, fuzzy
 msgid "Renderer"
 msgstr "Rendu"
 
-#: src/options/options_settings.cpp:241 src/options/options_settings.cpp:243
+#: src/options/options_settings.cpp:242 src/options/options_settings.cpp:244
 #, fuzzy
 msgid "Native Only"
 msgstr "Natif seul"
 
-#: src/options/options_settings.cpp:242 src/options/options_settings.cpp:243
+#: src/options/options_settings.cpp:243 src/options/options_settings.cpp:244
 #, fuzzy
 msgid "Emulated"
 msgstr "Émulé"
 
-#: src/options/options_settings.cpp:243
+#: src/options/options_settings.cpp:244
 #, fuzzy
 msgid "Emulated Only"
 msgstr "Émulé seul"
 
-#: src/options/options_settings.cpp:243
+#: src/options/options_settings.cpp:244
 #, fuzzy
 msgid "Native"
 msgstr "Natif"
 
-#: src/options/options_settings.cpp:263
+#: src/options/options_settings.cpp:264
 msgid "The port reads the game's graphics commands itself this session (a launch setting): only its own renderer can show the picture."
 msgstr ""
 
-#: src/options/options_settings.cpp:270
+#: src/options/options_settings.cpp:271
 msgid "Imitates the Xbox 360's graphics chip. The heaviest."
 msgstr ""
 
-#: src/options/options_settings.cpp:274
+#: src/options/options_settings.cpp:275
 #, fuzzy
 msgid "Only the imitated Xbox 360 graphics chip: the port's own renderer stays off, and the {0} Tools menu doesn't switch."
 msgstr "Seulement la puce graphique Xbox 360 imitée : le rendu du portage reste éteint, et le menu Outils {0} ne bascule pas."
 
-#: src/options/options_settings.cpp:278
+#: src/options/options_settings.cpp:279
 #, fuzzy
 msgid "The Xbox 360's graphics chip, imitated step by step: looks like the original. The {0} Tools menu switches to the port's renderer."
 msgstr "La puce graphique de la Xbox 360, imitée pas à pas : comme l'original. Le menu Outils {0} bascule vers le rendu du portage."
 
-#: src/options/options_settings.cpp:282
+#: src/options/options_settings.cpp:283
 #, fuzzy
 msgid "The port's own renderer, made for PC. The imitation keeps drawing behind it: the {0} Tools menu switches back at once."
 msgstr "Le rendu du portage, fait pour PC. L'imitation continue de dessiner derrière : le menu Outils {0} revient en arrière aussitôt."
 
-#: src/options/options_settings.cpp:284
+#: src/options/options_settings.cpp:285
 msgid "The port's own renderer. The lightest."
 msgstr ""
 
-#: src/options/options_settings.cpp:290
+#: src/options/options_settings.cpp:291
 #, fuzzy
 msgid "Still being finished: an effect may look wrong."
 msgstr "Pas encore terminé : un effet peut s'afficher mal."
 
-#: src/options/options_settings.cpp:301
+#: src/options/options_settings.cpp:302
 #, fuzzy
 msgid "Dual Mode"
 msgstr "Mode double"
 
-#: src/options/options_settings.cpp:323
+#: src/options/options_settings.cpp:324
 #, fuzzy
 msgid "Brightness"
 msgstr "Luminosité"
 
-#: src/options/options_settings.cpp:328
+#: src/options/options_settings.cpp:329
 #, fuzzy
 msgid "0 (original)"
 msgstr "0 (original)"
 
-#: src/options/options_settings.cpp:340
+#: src/options/options_settings.cpp:341
 msgid "Raise it until the darkest squares can just be told apart."
 msgstr ""
 
-#: src/options/options_settings.cpp:349
+#: src/options/options_settings.cpp:350
 #, fuzzy
 msgid "V-sync"
 msgstr "Synchro verticale"
 
-#: src/options/options_settings.cpp:350
+#: src/options/options_settings.cpp:351
 #, fuzzy
 msgid "Matches your monitor: whole pictures only, no tearing, and the game runs at most at its refresh rate."
 msgstr "Suit ton écran : images entières seulement, sans déchirement, et le jeu tourne au plus à sa fréquence."
 
-#: src/options/options_settings.cpp:352
+#: src/options/options_settings.cpp:353
 #, fuzzy
 msgid "Pictures show the moment they're ready: the least delay, but the picture can tear."
 msgstr "Les images s'affichent dès qu'elles sont prêtes : le moins de délai, mais l'image peut se déchirer."
 
-#: src/options/options_settings.cpp:367
+#: src/options/options_settings.cpp:368
 #, fuzzy
 msgid "FPS Counter"
 msgstr "Compteur d'images"
 
-#: src/options/options_settings.cpp:369
+#: src/options/options_settings.cpp:370
 #, fuzzy
 msgid "Simple"
 msgstr "Simple"
 
-#: src/options/options_settings.cpp:369
+#: src/options/options_settings.cpp:370
 #, fuzzy
 msgid "Average"
 msgstr "Moyenne"
 
-#: src/options/options_settings.cpp:369
+#: src/options/options_settings.cpp:370
 #, fuzzy
 msgid "Detailed"
 msgstr "Détaillé"
 
-#: src/options/options_settings.cpp:376
+#: src/options/options_settings.cpp:377
 msgid "Frames per second."
 msgstr ""
 
-#: src/options/options_settings.cpp:377
+#: src/options/options_settings.cpp:378
 msgid "Also the average and the slowest 1 %."
 msgstr ""
 
-#: src/options/options_settings.cpp:378
+#: src/options/options_settings.cpp:379
 msgid "Also how long a frame takes, and where the time goes."
 msgstr ""
 
-#: src/options/options_settings.cpp:386
+#: src/options/options_settings.cpp:390
+msgid "Version"
+msgstr ""
+
+#: src/options/options_settings.cpp:392
+msgid "With PC Details"
+msgstr ""
+
+#: src/options/options_settings.cpp:399
+msgid "Shows the port's version in the corner. Handy in screenshots of a problem."
+msgstr ""
+
+#: src/options/options_settings.cpp:400
+msgid "Also shows your graphics card, processor, memory and system."
+msgstr ""
+
+#: src/options/options_settings.cpp:408
 #, fuzzy
 msgid "FPS Position"
 msgstr "Position du compteur"
 
-#: src/options/options_settings.cpp:388
+#: src/options/options_settings.cpp:410
 #, fuzzy
 msgid "Top Left"
 msgstr "En haut à gauche"
 
-#: src/options/options_settings.cpp:388
+#: src/options/options_settings.cpp:410
 #, fuzzy
 msgid "Top Centre"
 msgstr "En haut au centre"
 
-#: src/options/options_settings.cpp:388
+#: src/options/options_settings.cpp:410
 #, fuzzy
 msgid "Top Right"
 msgstr "En haut à droite"
 
-#: src/options/options_settings.cpp:388
+#: src/options/options_settings.cpp:410
 #, fuzzy
 msgid "Bottom Left"
 msgstr "En bas à gauche"
 
-#: src/options/options_settings.cpp:389
+#: src/options/options_settings.cpp:411
 #, fuzzy
 msgid "Bottom Right"
 msgstr "En bas à droite"
 
-#: src/options/options_settings.cpp:407
+#: src/options/options_settings.cpp:429
 #, fuzzy
 msgid "HUD Size"
 msgstr "Taille de l'ATH"
 
-#: src/options/options_settings.cpp:428
+#: src/options/options_settings.cpp:450
 msgid "Each piece shrinks toward its own corner."
 msgstr ""
 
-#: src/options/options_settings.cpp:434
+#: src/options/options_settings.cpp:456
 #, fuzzy
 msgid "Smaller for 3-4 Players"
 msgstr "Plus petit à 3-4 joueurs"
 
-#: src/options/options_settings.cpp:435
+#: src/options/options_settings.cpp:457
 msgid "With 3-4 players the HUD is at most 80% so four corners fit."
 msgstr ""
 
-#: src/options/options_settings.cpp:436
+#: src/options/options_settings.cpp:458
 msgid "The HUD keeps its size with any number of players."
 msgstr ""
 
-#: src/options/options_settings.cpp:446
+#: src/options/options_settings.cpp:468
 #, fuzzy
 msgid "Window Mode"
 msgstr "Mode d'affichage"
 
-#: src/options/options_settings.cpp:448 launcher/settings_page.cpp:450
+#: src/options/options_settings.cpp:470 launcher/settings_page.cpp:450
 #, fuzzy
 msgid "Windowed"
 msgstr "Fenêtré"
 
-#: src/options/options_settings.cpp:448 launcher/settings_page.cpp:450
+#: src/options/options_settings.cpp:470 launcher/settings_page.cpp:450
 #, fuzzy
 msgid "Fullscreen"
 msgstr "Plein écran"
 
-#: src/options/options_settings.cpp:448
+#: src/options/options_settings.cpp:470
 msgid "Borderless Window"
 msgstr ""
 
-#: src/options/options_settings.cpp:460
+#: src/options/options_settings.cpp:482
 msgid "A window without a border that fills the monitor. Switching programs and overlays work as in a window."
 msgstr ""
 
-#: src/options/options_settings.cpp:474 src/options/options_settings.cpp:481 launcher/settings_page.cpp:466 launcher/settings_page.cpp:473
+#: src/options/options_settings.cpp:496 src/options/options_settings.cpp:503 launcher/settings_page.cpp:466 launcher/settings_page.cpp:473
 #, fuzzy
 msgid "Monitor"
 msgstr "Écran"
 
-#: src/options/options_settings.cpp:485 src/options/options_settings.cpp:934 src/options/options_settings.cpp:1105 launcher/settings_page.cpp:468
+#: src/options/options_settings.cpp:507 src/options/options_settings.cpp:956 src/options/options_settings.cpp:1127 launcher/settings_page.cpp:468
 #, fuzzy
 msgid "Automatic"
 msgstr "Automatique"
 
 #. {0} = the monitor's number.
-#: src/options/options_settings.cpp:493
+#: src/options/options_settings.cpp:515
 #, fuzzy
 msgid "{0}: Not Connected"
 msgstr "{0} : non branché"
 
-#: src/options/options_settings.cpp:505
+#: src/options/options_settings.cpp:527
 msgid "Not connected: the game stays on its current monitor."
 msgstr ""
 
-#: src/options/options_settings.cpp:537
+#: src/options/options_settings.cpp:559
 #, fuzzy
 msgid "Needs the port's renderer: set Renderer to Native on the Graphics tab."
 msgstr "Demande le rendu du portage : règle Rendu sur Natif dans l'onglet Graphismes."
 
-#: src/options/options_settings.cpp:549
+#: src/options/options_settings.cpp:571
 msgid "Needs Renderer: Native Only on the Graphics tab."
 msgstr ""
 
-#: src/options/options_settings.cpp:561
+#: src/options/options_settings.cpp:583
 msgid "Aspect Ratio"
 msgstr ""
 
-#: src/options/options_settings.cpp:562
+#: src/options/options_settings.cpp:584
 msgid "Match Window"
 msgstr ""
 
-#: src/options/options_settings.cpp:562
+#: src/options/options_settings.cpp:584
 msgid "4:3"
 msgstr ""
 
-#: src/options/options_settings.cpp:562
+#: src/options/options_settings.cpp:584
 msgid "16:9 (original)"
 msgstr ""
 
-#: src/options/options_settings.cpp:562
+#: src/options/options_settings.cpp:584
 msgid "21:9"
 msgstr ""
 
-#: src/options/options_settings.cpp:562
+#: src/options/options_settings.cpp:584
 msgid "32:9"
 msgstr ""
 
-#: src/options/options_settings.cpp:563
+#: src/options/options_settings.cpp:585
 msgid "A wider window shows more of the world. Nothing is stretched."
 msgstr ""
 
-#: src/options/options_settings.cpp:564
+#: src/options/options_settings.cpp:586
 msgid "The game's own mode for old 4:3 TVs."
 msgstr ""
 
-#: src/options/options_settings.cpp:565
+#: src/options/options_settings.cpp:587
 msgid "The original shape. Wider windows get black bars."
 msgstr ""
 
-#: src/options/options_settings.cpp:566
+#: src/options/options_settings.cpp:588
 msgid "More of the world at the sides. Nothing is stretched."
 msgstr ""
 
-#: src/options/options_settings.cpp:567
+#: src/options/options_settings.cpp:589
 msgid "Much more of the world at the sides."
 msgstr ""
 
-#: src/options/options_settings.cpp:581
+#: src/options/options_settings.cpp:603
 msgid "Widescreen HUD"
 msgstr ""
 
-#: src/options/options_settings.cpp:581
+#: src/options/options_settings.cpp:603
 msgid "In Place"
 msgstr ""
 
-#: src/options/options_settings.cpp:581
+#: src/options/options_settings.cpp:603
 msgid "Screen Edges"
 msgstr ""
 
-#: src/options/options_settings.cpp:582
+#: src/options/options_settings.cpp:604
 msgid "Wide pictures: the HUD stays where it is at 16:9."
 msgstr ""
 
-#: src/options/options_settings.cpp:583
+#: src/options/options_settings.cpp:605
 msgid "Wide pictures: the HUD moves out to the screen's corners."
 msgstr ""
 
-#: src/options/options_settings.cpp:592
+#: src/options/options_settings.cpp:614
 msgid "Movie Sides"
 msgstr ""
 
-#: src/options/options_settings.cpp:592
+#: src/options/options_settings.cpp:614
 msgid "Black"
 msgstr ""
 
-#: src/options/options_settings.cpp:592
+#: src/options/options_settings.cpp:614
 msgid "Blurred"
 msgstr ""
 
-#: src/options/options_settings.cpp:592
+#: src/options/options_settings.cpp:614
 msgid "Aurora"
 msgstr ""
 
-#: src/options/options_settings.cpp:593
+#: src/options/options_settings.cpp:615
 msgid "Wide pictures: black bars beside movies."
 msgstr ""
 
-#: src/options/options_settings.cpp:594
+#: src/options/options_settings.cpp:616
 msgid "Wide pictures: a blurred copy beside movies and cutscenes."
 msgstr ""
 
-#: src/options/options_settings.cpp:595
+#: src/options/options_settings.cpp:617
 msgid "Wide pictures: the movie's edge colours glow beside it."
 msgstr ""
 
-#: src/options/options_settings.cpp:602
+#: src/options/options_settings.cpp:624
 #, fuzzy
 msgid "Motion Blur"
 msgstr "Flou de mouvement"
 
-#: src/options/options_settings.cpp:602 src/options/options_settings.cpp:728 src/options/options_settings.cpp:776
+#: src/options/options_settings.cpp:624 src/options/options_settings.cpp:750 src/options/options_settings.cpp:798
 #, fuzzy
 msgid "Off (original)"
 msgstr "Non (original)"
 
-#: src/options/options_settings.cpp:602 src/options/options_settings.cpp:776 src/options/options_settings.cpp:1177 src/options/options_settings.cpp:1712
+#: src/options/options_settings.cpp:624 src/options/options_settings.cpp:798 src/options/options_settings.cpp:1199 src/options/options_settings.cpp:1734
 #, fuzzy
 msgid "Low"
 msgstr "Faible"
 
-#: src/options/options_settings.cpp:602 src/options/options_settings.cpp:776 src/options/options_settings.cpp:1712 src/options/options_settings.cpp:1768
+#: src/options/options_settings.cpp:624 src/options/options_settings.cpp:798 src/options/options_settings.cpp:1734 src/options/options_settings.cpp:1790
 #, fuzzy
 msgid "Medium"
 msgstr "Moyen"
 
-#: src/options/options_settings.cpp:602 src/options/options_settings.cpp:776 src/options/options_settings.cpp:1177
+#: src/options/options_settings.cpp:624 src/options/options_settings.cpp:798 src/options/options_settings.cpp:1199
 #, fuzzy
 msgid "High"
 msgstr "Élevé"
 
-#: src/options/options_settings.cpp:604
+#: src/options/options_settings.cpp:626
 msgid "The scenery smears a little when the camera moves. Players stay sharp."
 msgstr ""
 
-#: src/options/options_settings.cpp:605
+#: src/options/options_settings.cpp:627
 msgid "More smear when the camera moves. Players stay sharp."
 msgstr ""
 
-#: src/options/options_settings.cpp:606
+#: src/options/options_settings.cpp:628
 msgid "A strong smear. Players stay sharp."
 msgstr ""
 
-#: src/options/options_settings.cpp:628
+#: src/options/options_settings.cpp:650
 #, fuzzy
 msgid "Resolution"
 msgstr "Résolution"
 
-#: src/options/options_settings.cpp:633
+#: src/options/options_settings.cpp:655
 msgid "Match Window ({0})"
 msgstr ""
 
-#: src/options/options_settings.cpp:635
+#: src/options/options_settings.cpp:657
 msgid "{0} (original)"
 msgstr ""
 
-#: src/options/options_settings.cpp:655
+#: src/options/options_settings.cpp:677
 msgid "The window's own size. Heavy on big screens."
 msgstr ""
 
-#: src/options/options_settings.cpp:656
+#: src/options/options_settings.cpp:678
 msgid "The Xbox 360's size."
 msgstr ""
 
-#: src/options/options_settings.cpp:657
+#: src/options/options_settings.cpp:679
 msgid "Below the Xbox 360's size: a softer picture, much lighter for small GPUs."
 msgstr ""
 
-#: src/options/options_settings.cpp:660 src/options/options_settings.cpp:711
+#: src/options/options_settings.cpp:682 src/options/options_settings.cpp:733
 msgid "The heaviest."
 msgstr ""
 
-#: src/options/options_settings.cpp:673
+#: src/options/options_settings.cpp:695
 msgid "Render Scale"
 msgstr ""
 
-#: src/options/options_settings.cpp:680
+#: src/options/options_settings.cpp:702
 msgid "{0} (full)"
 msgstr ""
 
-#: src/options/options_settings.cpp:681
+#: src/options/options_settings.cpp:703
 msgid "{0} ({1})"
 msgstr ""
 
-#: src/options/options_settings.cpp:696
+#: src/options/options_settings.cpp:718
 msgid "Draws fewer pixels and scales the picture up to the window: much lighter for small GPUs, softer. "
 msgstr ""
 
-#: src/options/options_settings.cpp:707
+#: src/options/options_settings.cpp:729
 #, fuzzy
 msgid "Anti-aliasing"
 msgstr "Anticrénelage"
 
-#: src/options/options_settings.cpp:707
+#: src/options/options_settings.cpp:729
 #, fuzzy
 msgid "2x (original)"
 msgstr "2x (original)"
 
-#: src/options/options_settings.cpp:707
+#: src/options/options_settings.cpp:729
 #, fuzzy
 msgid "4x"
 msgstr "4x"
 
-#: src/options/options_settings.cpp:707
+#: src/options/options_settings.cpp:729
 #, fuzzy
 msgid "8x"
 msgstr "8x"
 
-#: src/options/options_settings.cpp:708
+#: src/options/options_settings.cpp:730
 msgid "Jagged edges. The lightest."
 msgstr ""
 
-#: src/options/options_settings.cpp:709 src/options/options_settings.cpp:741 src/options/options_settings.cpp:753
+#: src/options/options_settings.cpp:731 src/options/options_settings.cpp:763 src/options/options_settings.cpp:775
 msgid "Like the Xbox 360."
 msgstr ""
 
-#: src/options/options_settings.cpp:728
+#: src/options/options_settings.cpp:750
 #, fuzzy
 msgid "Smooth Leaves"
 msgstr "Feuillage lissé"
 
-#: src/options/options_settings.cpp:729
+#: src/options/options_settings.cpp:751
 #, fuzzy
 msgid "Leaves, fences and other cut-out shapes keep their hard, shimmering edges, like the original game."
 msgstr "Les feuilles, clôtures et autres formes découpées gardent leurs bords durs et scintillants, comme le jeu d'origine."
 
-#: src/options/options_settings.cpp:731
+#: src/options/options_settings.cpp:753
 #, fuzzy
 msgid "Smooths the edges of leaves, fences and other cut-out shapes. Needs Anti-aliasing on."
 msgstr "Lisse les bords des feuilles, clôtures et autres formes découpées. Demande l'anticrénelage."
 
-#: src/options/options_settings.cpp:740
+#: src/options/options_settings.cpp:762
 #, fuzzy
 msgid "Texture Sharpness"
 msgstr "Netteté des textures"
 
-#: src/options/options_settings.cpp:740 src/options/options_settings.cpp:751 src/options/options_settings.cpp:788 src/options/options_settings.cpp:1321 src/options/options_settings.cpp:1398 src/options/options_settings.cpp:1446 src/options/options_settings.cpp:1614 src/options/options_settings.cpp:1712
+#: src/options/options_settings.cpp:762 src/options/options_settings.cpp:773 src/options/options_settings.cpp:810 src/options/options_settings.cpp:1343 src/options/options_settings.cpp:1420 src/options/options_settings.cpp:1468 src/options/options_settings.cpp:1636 src/options/options_settings.cpp:1734
 #, fuzzy
 msgid "Original"
 msgstr "Original"
 
-#: src/options/options_settings.cpp:740 src/options/options_settings.cpp:751
+#: src/options/options_settings.cpp:762 src/options/options_settings.cpp:773
 #, fuzzy
 msgid "Sharper"
 msgstr "Plus nette"
 
-#: src/options/options_settings.cpp:740
+#: src/options/options_settings.cpp:762
 #, fuzzy
 msgid "Sharpest"
 msgstr "La plus nette"
 
-#: src/options/options_settings.cpp:742
+#: src/options/options_settings.cpp:764
 msgid "Crisper in the distance."
 msgstr ""
 
-#: src/options/options_settings.cpp:743
+#: src/options/options_settings.cpp:765
 msgid "Crispest, with a little shimmer when moving."
 msgstr ""
 
-#: src/options/options_settings.cpp:751
+#: src/options/options_settings.cpp:773
 #, fuzzy
 msgid "Shadow Softness"
 msgstr "Douceur des ombres"
 
-#: src/options/options_settings.cpp:751
+#: src/options/options_settings.cpp:773
 #, fuzzy
 msgid "Softer"
 msgstr "Plus douces"
 
-#: src/options/options_settings.cpp:751
+#: src/options/options_settings.cpp:773
 #, fuzzy
 msgid "Softest"
 msgstr "Les plus douces"
 
-#: src/options/options_settings.cpp:752
+#: src/options/options_settings.cpp:774
 msgid "Crisper shadow edges."
 msgstr ""
 
-#: src/options/options_settings.cpp:765
+#: src/options/options_settings.cpp:787
 msgid "Particle Resolution"
 msgstr ""
 
-#: src/options/options_settings.cpp:765
+#: src/options/options_settings.cpp:787
 msgid "Full (original)"
 msgstr ""
 
-#: src/options/options_settings.cpp:765
+#: src/options/options_settings.cpp:787
 msgid "Half"
 msgstr ""
 
-#: src/options/options_settings.cpp:765
+#: src/options/options_settings.cpp:787
 msgid "Quarter"
 msgstr ""
 
-#: src/options/options_settings.cpp:767
+#: src/options/options_settings.cpp:789
 msgid "Glows and smoke at half size: much lighter for the GPU, looks the same."
 msgstr ""
 
-#: src/options/options_settings.cpp:768
+#: src/options/options_settings.cpp:790
 msgid "Lightest. Edges of mist and glows look a little blocky."
 msgstr ""
 
-#: src/options/options_settings.cpp:776
+#: src/options/options_settings.cpp:798
 #, fuzzy
 msgid "Sharpening"
 msgstr "Accentuation"
 
-#: src/options/options_settings.cpp:780
+#: src/options/options_settings.cpp:802
 msgid "May look grainy in places."
 msgstr ""
 
-#: src/options/options_settings.cpp:788
+#: src/options/options_settings.cpp:810
 #, fuzzy
 msgid "Depth of Field"
 msgstr "Profondeur de champ"
 
-#: src/options/options_settings.cpp:788
+#: src/options/options_settings.cpp:810
 #, fuzzy
 msgid "Strong"
 msgstr "Forte"
 
-#: src/options/options_settings.cpp:790
+#: src/options/options_settings.cpp:812
 msgid "The distance is gently blurred."
 msgstr ""
 
-#: src/options/options_settings.cpp:858
+#: src/options/options_settings.cpp:880
 #, fuzzy
 msgid "Device"
 msgstr "Appareil"
 
-#: src/options/options_settings.cpp:883
+#: src/options/options_settings.cpp:905
 #, fuzzy
 msgid "Output Device"
 msgstr "Périphérique de sortie"
 
-#: src/options/options_settings.cpp:889
+#: src/options/options_settings.cpp:911
 #, fuzzy
 msgid "System Default"
 msgstr "Par défaut du système"
 
-#: src/options/options_settings.cpp:891
+#: src/options/options_settings.cpp:913
 #, fuzzy
 msgid "Not Connected"
 msgstr "Non connecté"
 
 #. {0} = the sound device's full name.
-#: src/options/options_settings.cpp:914
+#: src/options/options_settings.cpp:936
 msgid "Follows the system's sound output."
 msgstr ""
 
-#: src/options/options_settings.cpp:915
+#: src/options/options_settings.cpp:937
 msgid "Follows the system's sound output (now: {0})."
 msgstr ""
 
 #. {0} = the sound device's full name.
-#: src/options/options_settings.cpp:921
+#: src/options/options_settings.cpp:943
 msgid "{0} isn't connected: the system's output plays instead."
 msgstr ""
 
-#: src/options/options_settings.cpp:932
+#: src/options/options_settings.cpp:954
 #, fuzzy
 msgid "Speakers"
 msgstr "Haut-parleurs"
 
-#: src/options/options_settings.cpp:934
+#: src/options/options_settings.cpp:956
 #, fuzzy
 msgid "Stereo"
 msgstr "Stéréo"
 
-#: src/options/options_settings.cpp:934
+#: src/options/options_settings.cpp:956
 #, fuzzy
 msgid "Headphones"
 msgstr "Casque"
 
-#: src/options/options_settings.cpp:935
+#: src/options/options_settings.cpp:957
 #, fuzzy
 msgid "5.1 Surround"
 msgstr "Surround 5.1"
 
-#: src/options/options_settings.cpp:935
+#: src/options/options_settings.cpp:957
 #, fuzzy
 msgid "7.1 Surround"
 msgstr "Surround 7.1"
 
-#: src/options/options_settings.cpp:944
+#: src/options/options_settings.cpp:966
 msgid "Surround sound folded into two speakers."
 msgstr ""
 
-#: src/options/options_settings.cpp:945
+#: src/options/options_settings.cpp:967
 msgid "Each side leaks a little into the other ear, like speakers in a room."
 msgstr ""
 
-#: src/options/options_settings.cpp:946
+#: src/options/options_settings.cpp:968
 msgid "As the game mixes it."
 msgstr ""
 
-#: src/options/options_settings.cpp:947
+#: src/options/options_settings.cpp:969
 msgid "The surround pair plays on the side and back speakers."
 msgstr ""
 
-#: src/options/options_settings.cpp:948
+#: src/options/options_settings.cpp:970
 msgid "Your system fits the game's surround sound to your speakers."
 msgstr ""
 
-#: src/options/options_settings.cpp:969
+#: src/options/options_settings.cpp:991
 #, fuzzy
 msgid "Invert Axis"
 msgstr "Inverser l'axe"
 
-#: src/options/options_settings.cpp:1010
+#: src/options/options_settings.cpp:1032
 #, fuzzy
 msgid "Move up."
 msgstr "Aller vers le haut."
 
-#: src/options/options_settings.cpp:1010
+#: src/options/options_settings.cpp:1032
 #, fuzzy
 msgid "{0} up."
 msgstr "{0} vers le haut."
 
-#: src/options/options_settings.cpp:1011
+#: src/options/options_settings.cpp:1033
 #, fuzzy
 msgid "Move down."
 msgstr "Aller vers le bas."
 
-#: src/options/options_settings.cpp:1011
+#: src/options/options_settings.cpp:1033
 #, fuzzy
 msgid "{0} down."
 msgstr "{0} vers le bas."
 
-#: src/options/options_settings.cpp:1012
+#: src/options/options_settings.cpp:1034
 #, fuzzy
 msgid "Move left."
 msgstr "Aller à gauche."
 
-#: src/options/options_settings.cpp:1012
+#: src/options/options_settings.cpp:1034
 #, fuzzy
 msgid "{0} left."
 msgstr "{0} à gauche."
 
-#: src/options/options_settings.cpp:1013
+#: src/options/options_settings.cpp:1035
 #, fuzzy
 msgid "Move right."
 msgstr "Aller à droite."
 
-#: src/options/options_settings.cpp:1013
+#: src/options/options_settings.cpp:1035
 #, fuzzy
 msgid "{0} right."
 msgstr "{0} à droite."
 
-#: src/options/options_settings.cpp:1014
+#: src/options/options_settings.cpp:1036
 #, fuzzy
 msgid "Hold while moving to walk instead of run."
 msgstr "Maintiens en te déplaçant pour marcher au lieu de courir."
 
-#: src/options/options_settings.cpp:1014
+#: src/options/options_settings.cpp:1036
 #, fuzzy
 msgid "lean {0} part of the way."
 msgstr "incline {0} à moitié."
 
-#: src/options/options_settings.cpp:1015
+#: src/options/options_settings.cpp:1037
 #, fuzzy
 msgid "The spin attack."
 msgstr "L'attaque Tourbillon."
 
-#: src/options/options_settings.cpp:1016
+#: src/options/options_settings.cpp:1038
 #, fuzzy
 msgid "Jump. Press again in the air to double jump."
 msgstr "Sauter. Appuie encore en l'air pour un double saut."
 
-#: src/options/options_settings.cpp:1019
+#: src/options/options_settings.cpp:1041
 #, fuzzy
 msgid "Use a save totem, or jump on a stunned titan. Again to get off."
 msgstr "Utiliser un totem de sauvegarde, ou sauter sur un titan étourdi. Encore une fois pour descendre."
 
-#: src/options/options_settings.cpp:1020
+#: src/options/options_settings.cpp:1042
 #, fuzzy
 msgid "A quick attack."
 msgstr "Une attaque rapide."
 
-#: src/options/options_settings.cpp:1021
+#: src/options/options_settings.cpp:1043
 #, fuzzy
 msgid "A strong attack."
 msgstr "Une attaque puissante."
 
-#: src/options/options_settings.cpp:1022
+#: src/options/options_settings.cpp:1044
 #, fuzzy
 msgid "Hold to block attacks."
 msgstr "Maintiens pour bloquer les attaques."
 
-#: src/options/options_settings.cpp:1023
+#: src/options/options_settings.cpp:1045
 #, fuzzy
 msgid "Your titan's special attack."
 msgstr "L'attaque spéciale de ton titan."
 
-#: src/options/options_settings.cpp:1024
+#: src/options/options_settings.cpp:1046
 #, fuzzy
 msgid "Store your titan, and bring it back later."
 msgstr "Empoche ton titan, et ramène-le plus tard."
 
-#: src/options/options_settings.cpp:1025
+#: src/options/options_settings.cpp:1047
 #, fuzzy
 msgid "Open the map. In the pause menu: drop out (someone else stays in)."
 msgstr "Ouvre la carte. Dans le menu pause : abandonner (un autre joueur reste)."
 
-#: src/options/options_settings.cpp:1048
+#: src/options/options_settings.cpp:1070
 #, fuzzy
 msgctxt "key name"
 msgid "Left Mouse"
 msgstr "Clic gauche"
 
-#: src/options/options_settings.cpp:1048
+#: src/options/options_settings.cpp:1070
 #, fuzzy
 msgctxt "key name"
 msgid "Right Mouse"
 msgstr "Clic droit"
 
-#: src/options/options_settings.cpp:1049
+#: src/options/options_settings.cpp:1071
 #, fuzzy
 msgctxt "key name"
 msgid "Middle Mouse"
 msgstr "Clic molette"
 
-#: src/options/options_settings.cpp:1049
+#: src/options/options_settings.cpp:1071
 #, fuzzy
 msgctxt "key name"
 msgid "Mouse 4 (Back)"
 msgstr "Souris 4 (précédent)"
 
-#: src/options/options_settings.cpp:1050
+#: src/options/options_settings.cpp:1072
 #, fuzzy
 msgctxt "key name"
 msgid "Mouse 5 (Forward)"
 msgstr "Souris 5 (suivant)"
 
-#: src/options/options_settings.cpp:1050
+#: src/options/options_settings.cpp:1072
 #, fuzzy
 msgctxt "key name"
 msgid "Wheel Up"
 msgstr "Molette haut"
 
-#: src/options/options_settings.cpp:1051
+#: src/options/options_settings.cpp:1073
 #, fuzzy
 msgctxt "key name"
 msgid "Wheel Down"
 msgstr "Molette bas"
 
-#: src/options/options_settings.cpp:1051
+#: src/options/options_settings.cpp:1073
 #, fuzzy
 msgctxt "key name"
 msgid "Space"
 msgstr "Espace"
 
-#: src/options/options_settings.cpp:1052
+#: src/options/options_settings.cpp:1074
 #, fuzzy
 msgctxt "key name"
 msgid "Enter"
 msgstr "Entrée"
 
-#: src/options/options_settings.cpp:1052
+#: src/options/options_settings.cpp:1074
 #, fuzzy
 msgctxt "key name"
 msgid "Backspace"
 msgstr "Retour arrière"
 
-#: src/options/options_settings.cpp:1053
+#: src/options/options_settings.cpp:1075
 #, fuzzy
 msgctxt "key name"
 msgid "Caps Lock"
 msgstr "Verr. Maj"
 
-#: src/options/options_settings.cpp:1053
+#: src/options/options_settings.cpp:1075
 #, fuzzy
 msgctxt "key name"
 msgid "Up Arrow"
 msgstr "Flèche haut"
 
-#: src/options/options_settings.cpp:1054
+#: src/options/options_settings.cpp:1076
 #, fuzzy
 msgctxt "key name"
 msgid "Down Arrow"
 msgstr "Flèche bas"
 
-#: src/options/options_settings.cpp:1054
+#: src/options/options_settings.cpp:1076
 #, fuzzy
 msgctxt "key name"
 msgid "Left Arrow"
 msgstr "Flèche gauche"
 
-#: src/options/options_settings.cpp:1055
+#: src/options/options_settings.cpp:1077
 #, fuzzy
 msgctxt "key name"
 msgid "Right Arrow"
 msgstr "Flèche droite"
 
-#: src/options/options_settings.cpp:1055
+#: src/options/options_settings.cpp:1077
 #, fuzzy
 msgctxt "key name"
 msgid "Insert"
 msgstr "Inser"
 
-#: src/options/options_settings.cpp:1056
+#: src/options/options_settings.cpp:1078
 #, fuzzy
 msgctxt "key name"
 msgid "Delete"
 msgstr "Suppr"
 
-#: src/options/options_settings.cpp:1056
+#: src/options/options_settings.cpp:1078
 #, fuzzy
 msgctxt "key name"
 msgid "Home"
 msgstr "Origine"
 
-#: src/options/options_settings.cpp:1057
+#: src/options/options_settings.cpp:1079
 #, fuzzy
 msgctxt "key name"
 msgid "End"
 msgstr "Fin"
 
-#: src/options/options_settings.cpp:1057
+#: src/options/options_settings.cpp:1079
 #, fuzzy
 msgctxt "key name"
 msgid "Page Up"
 msgstr "Page préc."
 
-#: src/options/options_settings.cpp:1058
+#: src/options/options_settings.cpp:1080
 #, fuzzy
 msgctxt "key name"
 msgid "Page Down"
 msgstr "Page suiv."
 
-#: src/options/options_settings.cpp:1058
+#: src/options/options_settings.cpp:1080
 #, fuzzy
 msgctxt "key name"
 msgid "Pause"
 msgstr "Pause"
 
-#: src/options/options_settings.cpp:1059
+#: src/options/options_settings.cpp:1081
 #, fuzzy
 msgctxt "key name"
 msgid "Scroll Lock"
 msgstr "Arrêt défil."
 
-#: src/options/options_settings.cpp:1059
+#: src/options/options_settings.cpp:1081
 #, fuzzy
 msgctxt "key name"
 msgid "Num Lock"
 msgstr "Verr. num."
 
-#: src/options/options_settings.cpp:1060
+#: src/options/options_settings.cpp:1082
 #, fuzzy
 msgctxt "key name"
 msgid "Print Screen"
 msgstr "Impr. écran"
 
-#: src/options/options_settings.cpp:1060
+#: src/options/options_settings.cpp:1082
 #, fuzzy
 msgctxt "key name"
 msgid "Menu Key"
 msgstr "Touche menu"
 
-#: src/options/options_settings.cpp:1073
+#: src/options/options_settings.cpp:1095
 #, fuzzy
 msgid "The keyboard and mouse are turned off."
 msgstr "Le clavier et la souris sont désactivés."
 
-#: src/options/options_settings.cpp:1081
+#: src/options/options_settings.cpp:1103
 #, fuzzy
 msgid "Keyboard Icons"
 msgstr "Icônes du clavier"
 
-#: src/options/options_settings.cpp:1082
+#: src/options/options_settings.cpp:1104
 #, fuzzy
 msgid "Light"
 msgstr "Clair"
 
-#: src/options/options_settings.cpp:1082
+#: src/options/options_settings.cpp:1104
 #, fuzzy
 msgid "Dark"
 msgstr "Sombre"
 
 #. {0} = a key's picture (Jump's key), drawn in this style.
-#: src/options/options_settings.cpp:1093
+#: src/options/options_settings.cpp:1115
 #, fuzzy
 msgid "Dark keys in the button prompts, like {0}"
 msgstr "Touches sombres dans les indications de boutons, comme {0}"
 
 #. {0} = a key's picture (Jump's key), drawn in this style.
-#: src/options/options_settings.cpp:1093
+#: src/options/options_settings.cpp:1115
 #, fuzzy
 msgid "Light keys in the button prompts, like {0}"
 msgstr "Touches claires dans les indications de boutons, comme {0}"
 
-#: src/options/options_settings.cpp:1101
+#: src/options/options_settings.cpp:1123
 #, fuzzy
 msgid "Controller Icons"
 msgstr "Icônes de la manette"
 
-#: src/options/options_settings.cpp:1116
+#: src/options/options_settings.cpp:1138
 msgid "Matches the controller in use."
 msgstr ""
 
-#: src/options/options_settings.cpp:1117
+#: src/options/options_settings.cpp:1139
 #, fuzzy
 msgid "The game's own buttons."
 msgstr "Les boutons d'origine du jeu."
 
-#: src/options/options_settings.cpp:1118
+#: src/options/options_settings.cpp:1140
 #, fuzzy
 msgid "Always these buttons."
 msgstr "Toujours ces boutons."
 
-#: src/options/options_settings.cpp:1126
+#: src/options/options_settings.cpp:1148
 #, fuzzy
 msgid "Default Keys"
 msgstr "Touches par défaut"
 
-#: src/options/options_settings.cpp:1129
+#: src/options/options_settings.cpp:1151
 msgid "Every key back as it came."
 msgstr ""
 
-#: src/options/options_settings.cpp:1132
+#: src/options/options_settings.cpp:1154
 #, fuzzy
 msgid "Revert Keybinds to Defaults?"
 msgstr "Rétablir les touches par défaut ?"
 
-#: src/options/options_settings.cpp:1150
+#: src/options/options_settings.cpp:1172
 #, fuzzy
 msgid "Mouse Aiming"
 msgstr "Visée à la souris"
 
-#: src/options/options_settings.cpp:1150
+#: src/options/options_settings.cpp:1172
 #, fuzzy
 msgid "Reticle"
 msgstr "Réticule"
 
-#: src/options/options_settings.cpp:1150
+#: src/options/options_settings.cpp:1172
 #, fuzzy
 msgid "Crosshair"
 msgstr "Viseur"
 
-#: src/options/options_settings.cpp:1151
+#: src/options/options_settings.cpp:1173
 #, fuzzy
 msgid "The reticle moves with the movement keys."
 msgstr "Le réticule se déplace avec les touches de déplacement."
 
-#: src/options/options_settings.cpp:1152
+#: src/options/options_settings.cpp:1174
 #, fuzzy
 msgid "Control the reticle with your mouse."
 msgstr "Contrôlez le réticule avec la souris."
 
-#: src/options/options_settings.cpp:1153
+#: src/options/options_settings.cpp:1175
 #, fuzzy
 msgid "Like the Wii version: your mouse pointer becomes the Wii cursor. It pulls in mojo, and the reticle follows it."
 msgstr "Comme sur Wii : le pointeur de la souris devient le curseur Wii. Il attire le mojo, et le réticule le suit."
 
-#: src/options/options_settings.cpp:1163
+#: src/options/options_settings.cpp:1185
 msgid "Cursor Fades"
 msgstr ""
 
-#: src/options/options_settings.cpp:1163
+#: src/options/options_settings.cpp:1185
 msgid "Never"
 msgstr ""
 
-#: src/options/options_settings.cpp:1163
+#: src/options/options_settings.cpp:1185
 msgid "After 1 s"
 msgstr ""
 
-#: src/options/options_settings.cpp:1163
+#: src/options/options_settings.cpp:1185
 msgid "After 3 s"
 msgstr ""
 
-#: src/options/options_settings.cpp:1163
+#: src/options/options_settings.cpp:1185
 msgid "After 5 s"
 msgstr ""
 
-#: src/options/options_settings.cpp:1177
+#: src/options/options_settings.cpp:1199
 msgid "Vibration"
 msgstr ""
 
-#: src/options/options_settings.cpp:1180
+#: src/options/options_settings.cpp:1202
 msgid "Twice the original strength."
 msgstr ""
 
-#: src/options/options_settings.cpp:1194
+#: src/options/options_settings.cpp:1216
 #, fuzzy
 msgid "Window Not Focused"
 msgstr "Fenêtre en arrière-plan"
 
-#: src/options/options_settings.cpp:1194
+#: src/options/options_settings.cpp:1216
 #, fuzzy
 msgid "Keep Playing"
 msgstr "Continuer à jouer"
 
-#: src/options/options_settings.cpp:1194 src/options/options_settings.cpp:1980
+#: src/options/options_settings.cpp:1216 src/options/options_settings.cpp:2003
 #, fuzzy
 msgid "Pause"
 msgstr "Pause"
 
-#: src/options/options_settings.cpp:1195
+#: src/options/options_settings.cpp:1217
 #, fuzzy
 msgid "Controllers keep playing while another window is in front. The keyboard and mouse stop until you click back into the game."
 msgstr "Les manettes continuent de jouer quand une autre fenêtre est devant. Le clavier et la souris s'arrêtent jusqu'à ce que tu cliques dans le jeu."
 
-#: src/options/options_settings.cpp:1197
+#: src/options/options_settings.cpp:1219
 msgid "The game pauses when its window loses focus."
 msgstr ""
 
-#: src/options/options_settings.cpp:1202
+#: src/options/options_settings.cpp:1224
 #, fuzzy
 msgid "The game keeps going online."
 msgstr "En ligne, le jeu continue."
 
-#: src/options/options_settings.cpp:1216
+#: src/options/options_settings.cpp:1238
 msgid "Mouse"
 msgstr ""
 
-#: src/options/options_settings.cpp:1217
+#: src/options/options_settings.cpp:1239
 #, fuzzy
 msgid "Button Pictures"
 msgstr "Images des boutons"
 
-#: src/options/options_settings.cpp:1219
+#: src/options/options_settings.cpp:1241
 #, fuzzy
 msgid "Keyboard and Mouse Keys"
 msgstr "Touches clavier et souris"
 
 #. {0} = the LB button's picture, {1} = the left stick's picture.
-#: src/options/options_settings.cpp:1234
+#: src/options/options_settings.cpp:1256
 #, fuzzy
 msgid "{0}, or circle {1}"
 msgstr "{0}, ou tourne {1}"
 
 #. {0} = the left stick's picture.
-#: src/options/options_settings.cpp:1236
+#: src/options/options_settings.cpp:1258
 #, fuzzy
 msgid "circle {0}"
 msgstr "tourne {0}"
 
 #. {0} = what the move does (a sentence above), {1} = how a controller does it, with its picture.
-#: src/options/options_settings.cpp:1242
+#: src/options/options_settings.cpp:1264
 #, fuzzy
 msgid "{0} Controller: {1}"
 msgstr "{0} Manette : {1}"
 
 #. {0} = the left stick's picture.
-#: src/options/options_settings.cpp:1255
+#: src/options/options_settings.cpp:1277
 #, fuzzy
 msgid "To spin, circle a controller's {0}, or turn on Simple Spinning (Gameplay tab) to spin with this key."
 msgstr "Pour tourbillonner, tourne le {0} d'une manette, ou active Tourbillon simple (onglet Jouabilité) pour tourbillonner avec cette touche."
 
 #. Options, a greyed row during an online session, seen by the HOST:
 #. "Rules" = the online lobby's Rules panel (same word as there).
-#: src/options/options_settings.cpp:1281
+#: src/options/options_settings.cpp:1303
 #, fuzzy
 msgid "Changeable in the lobby's Rules."
 msgstr "Modifiable dans les Règles du salon."
 
 #. Options, a greyed row during an online session, seen by a GUEST.
-#: src/options/options_settings.cpp:1283
+#: src/options/options_settings.cpp:1305
 #, fuzzy
 msgid "Only the host can change this setting."
 msgstr "Seul l'hôte peut changer ce réglage."
 
-#: src/options/options_settings.cpp:1288
+#: src/options/options_settings.cpp:1310
 msgid "Players' attacks hurt each other."
 msgstr ""
 
-#: src/options/options_settings.cpp:1289
+#: src/options/options_settings.cpp:1311
 msgid "A partner's hits do nothing."
 msgstr ""
 
-#: src/options/options_settings.cpp:1290
+#: src/options/options_settings.cpp:1312
 #, fuzzy
 msgid "Partner Hits"
 msgstr "Coups d'un partenaire"
 
-#: src/options/options_settings.cpp:1290
+#: src/options/options_settings.cpp:1312
 #, fuzzy
 msgid "End Combos"
 msgstr "Cassent les combos"
 
-#: src/options/options_settings.cpp:1290
+#: src/options/options_settings.cpp:1312
 #, fuzzy
 msgid "Keep Combos"
 msgstr "Gardent les combos"
 
-#: src/options/options_settings.cpp:1291
+#: src/options/options_settings.cpp:1313
 msgid "A partner's hit ends your combo."
 msgstr ""
 
-#: src/options/options_settings.cpp:1305
+#: src/options/options_settings.cpp:1327
 #, fuzzy
 msgid "Friendly Fire is off: partners can't hit you."
 msgstr "Le tir ami est désactivé : tes partenaires ne peuvent pas te toucher."
 
-#: src/options/options_settings.cpp:1307
+#: src/options/options_settings.cpp:1329
 #, fuzzy
 msgid "Simple Spinning"
 msgstr "Tourbillon simple"
 
 #. {0} = the spin button's or key's picture.
-#: src/options/options_settings.cpp:1315
+#: src/options/options_settings.cpp:1337
 msgid "{0} spins."
 msgstr ""
 
 #. {0} = the left stick's picture.
-#: src/options/options_settings.cpp:1318
+#: src/options/options_settings.cpp:1340
 msgid "Circle {0} to spin."
 msgstr ""
 
-#: src/options/options_settings.cpp:1319
+#: src/options/options_settings.cpp:1341
 msgid "Circle the movement keys to spin."
 msgstr ""
 
-#: src/options/options_settings.cpp:1321
+#: src/options/options_settings.cpp:1343
 #, fuzzy
 msgid "Keep Spinning"
 msgstr "Tourbillon continu"
 
-#: src/options/options_settings.cpp:1321
+#: src/options/options_settings.cpp:1343
 #, fuzzy
 msgid "Hold to Spin"
 msgstr "Maintenir"
 
 #. {0} = the spin button's or key's picture.
-#: src/options/options_settings.cpp:1325
+#: src/options/options_settings.cpp:1347
 #, fuzzy
 msgid "Hold {0} to keep spinning."
 msgstr "Maintenez {0} pour continuer à tourner."
 
 #. {0} = the light attack's button or key picture.
-#: src/options/options_settings.cpp:1327
+#: src/options/options_settings.cpp:1349
 msgid "Spin, then tap {0} to keep spinning."
 msgstr ""
 
-#: src/options/options_settings.cpp:1332
+#: src/options/options_settings.cpp:1354
 #, fuzzy
 msgid "Turn on Simple Spinning first."
 msgstr "Active d'abord Tourbillon simple."
 
-#: src/options/options_settings.cpp:1336 src/options/options_settings.cpp:1469
+#: src/options/options_settings.cpp:1358 src/options/options_settings.cpp:1491
 msgid "Split Screen"
 msgstr ""
 
-#: src/options/options_settings.cpp:1337
+#: src/options/options_settings.cpp:1359
 msgid "Every player gets their own view and camera."
 msgstr ""
 
-#: src/options/options_settings.cpp:1346 src/options/options_settings.cpp:1379 src/options/options_settings.cpp:1450
+#: src/options/options_settings.cpp:1368 src/options/options_settings.cpp:1401 src/options/options_settings.cpp:1472
 msgid "Not Available in Online Mode"
 msgstr ""
 
-#: src/options/options_settings.cpp:1357
+#: src/options/options_settings.cpp:1379
 msgid "Available after the conversation."
 msgstr ""
 
-#: src/options/options_settings.cpp:1364
+#: src/options/options_settings.cpp:1386
 msgid "Two Players View"
 msgstr ""
 
-#: src/options/options_settings.cpp:1366
+#: src/options/options_settings.cpp:1388
 msgid "Side by Side"
 msgstr ""
 
-#: src/options/options_settings.cpp:1366
+#: src/options/options_settings.cpp:1388
 msgid "Top and Bottom"
 msgstr ""
 
-#: src/options/options_settings.cpp:1371
+#: src/options/options_settings.cpp:1393
 msgid "Two players: one tall view each."
 msgstr ""
 
-#: src/options/options_settings.cpp:1372
+#: src/options/options_settings.cpp:1394
 msgid "Two players: one wide view each."
 msgstr ""
 
-#: src/options/options_settings.cpp:1385
+#: src/options/options_settings.cpp:1407
 msgid "Turn on Split Screen first."
 msgstr ""
 
-#: src/options/options_settings.cpp:1395
+#: src/options/options_settings.cpp:1417
 msgid "Two Players Lens"
 msgstr ""
 
-#: src/options/options_settings.cpp:1398 src/options/options_settings.cpp:1421
+#: src/options/options_settings.cpp:1420 src/options/options_settings.cpp:1443
 msgid "Wide"
 msgstr ""
 
-#: src/options/options_settings.cpp:1398
+#: src/options/options_settings.cpp:1420
 msgid "Wider"
 msgstr ""
 
-#: src/options/options_settings.cpp:1398
+#: src/options/options_settings.cpp:1420
 msgid "Widest"
 msgstr ""
 
-#: src/options/options_settings.cpp:1410
+#: src/options/options_settings.cpp:1432
 msgid "The game's own lens: close up."
 msgstr ""
 
-#: src/options/options_settings.cpp:1411
+#: src/options/options_settings.cpp:1433
 msgid "A wider lens: more of the world around each player."
 msgstr ""
 
-#: src/options/options_settings.cpp:1419
+#: src/options/options_settings.cpp:1441
 msgid "Three Players View"
 msgstr ""
 
-#: src/options/options_settings.cpp:1421
+#: src/options/options_settings.cpp:1443
 msgid "Blurred Sides"
 msgstr ""
 
-#: src/options/options_settings.cpp:1421
+#: src/options/options_settings.cpp:1443
 msgid "Black Sides"
 msgstr ""
 
-#: src/options/options_settings.cpp:1426
+#: src/options/options_settings.cpp:1448
 msgid "Player 3's view takes its whole row."
 msgstr ""
 
-#: src/options/options_settings.cpp:1428
+#: src/options/options_settings.cpp:1450
 msgid "Player 3's view is a quarter, its picture blurred beside it."
 msgstr ""
 
-#: src/options/options_settings.cpp:1430
+#: src/options/options_settings.cpp:1452
 msgid "Player 3's view is a quarter, black beside it."
 msgstr ""
 
-#: src/options/options_settings.cpp:1434
+#: src/options/options_settings.cpp:1456
 msgid "Third Player's Row"
 msgstr ""
 
-#: src/options/options_settings.cpp:1435
+#: src/options/options_settings.cpp:1457
 msgid "Bottom"
 msgstr ""
 
-#: src/options/options_settings.cpp:1435
+#: src/options/options_settings.cpp:1457
 msgid "Top"
 msgstr ""
 
-#: src/options/options_settings.cpp:1439
+#: src/options/options_settings.cpp:1461
 msgid "Player 3 at the bottom."
 msgstr ""
 
-#: src/options/options_settings.cpp:1440
+#: src/options/options_settings.cpp:1462
 msgid "Player 3 at the top."
 msgstr ""
 
-#: src/options/options_settings.cpp:1446
+#: src/options/options_settings.cpp:1468
 #, fuzzy
 msgid "Co-op Camera"
 msgstr "Caméra coop"
 
-#: src/options/options_settings.cpp:1446
+#: src/options/options_settings.cpp:1468
 #, fuzzy
 msgid "Frame Everyone"
 msgstr "Tout le monde"
 
-#: src/options/options_settings.cpp:1447
+#: src/options/options_settings.cpp:1469
 msgid "The camera pulls back to keep everyone on screen."
 msgstr ""
 
-#: src/options/options_settings.cpp:1456
+#: src/options/options_settings.cpp:1478
 msgid "Skip Conversations"
 msgstr ""
 
-#: src/options/options_settings.cpp:1458
+#: src/options/options_settings.cpp:1480
 msgid "Characters you talk to always finish what they say."
 msgstr ""
 
 #. {0} = the jump button's or key's picture.
-#: src/options/options_settings.cpp:1461
+#: src/options/options_settings.cpp:1483
 msgid "{0} skips what a character you talk to is saying."
 msgstr ""
 
-#: src/options/options_settings.cpp:1465 launcher/settings_page.cpp:494
+#: src/options/options_settings.cpp:1487 launcher/settings_page.cpp:494
 #, fuzzy
 msgid "Co-op"
 msgstr "Coop"
 
-#: src/options/options_settings.cpp:1500
+#: src/options/options_settings.cpp:1522
 #, fuzzy
 msgid "Takes effect after a restart."
 msgstr "Prend effet après un redémarrage."
 
-#: src/options/options_settings.cpp:1502
+#: src/options/options_settings.cpp:1524
 #, fuzzy
 msgid "Restart Now"
 msgstr "Redémarrer maintenant"
 
-#: src/options/options_settings.cpp:1506
+#: src/options/options_settings.cpp:1528
 #, fuzzy
 msgid "Restart now? Anything since your last save will be lost."
 msgstr "Redémarrer maintenant ? Tout ce qui suit ta dernière sauvegarde sera perdu."
 
 #. Question box before a restart during an online session, seen by the HOST.
-#: src/options/options_settings.cpp:1511
+#: src/options/options_settings.cpp:1533
 #, fuzzy
 msgid "This will close the online session and disconnect everyone. Restart?"
 msgstr "La session en ligne sera fermée et tout le monde sera déconnecté. Redémarrer ?"
 
 #. Question box before a restart during an online session, seen by a GUEST.
-#: src/options/options_settings.cpp:1513
+#: src/options/options_settings.cpp:1535
 #, fuzzy
 msgid "You will leave the online session. Restart?"
 msgstr "Tu vas quitter la session en ligne. Redémarrer ?"
 
-#: src/options/options_settings.cpp:1526
+#: src/options/options_settings.cpp:1548
 #, fuzzy
 msgid "Text"
 msgstr "Texte"
 
-#: src/options/options_settings.cpp:1540
+#: src/options/options_settings.cpp:1562
 #, fuzzy
 msgid "The port's own menus in this language. The game's own texts stay in English: the disc has no Portuguese."
 msgstr "Les menus du portage dans cette langue. Les textes du jeu restent en anglais : le disque n'a pas de portugais."
 
-#: src/options/options_settings.cpp:1546
+#: src/options/options_settings.cpp:1568
 #, fuzzy
 msgid "The port's own texts are a machine translation, not yet checked by a native speaker."
 msgstr "Les textes du portage sont une traduction automatique, pas encore relue par un locuteur natif."
 
-#: src/options/options_settings.cpp:1556
+#: src/options/options_settings.cpp:1578
 #, fuzzy
 msgid "Voices"
 msgstr "Voix"
 
-#: src/options/options_settings.cpp:1559
+#: src/options/options_settings.cpp:1581
 #, fuzzy
 msgid "Same as Text"
 msgstr "Comme le texte"
 
-#: src/options/options_settings.cpp:1581
+#: src/options/options_settings.cpp:1603
 msgid "The disc has no voices in the text's language: English plays."
 msgstr ""
 
 #. {0} = the language's name in its own language ("Deutsch").
-#: src/options/options_settings.cpp:1584
+#: src/options/options_settings.cpp:1606
 msgid "Same as the text: {0}."
 msgstr ""
 
-#: src/options/options_settings.cpp:1596
+#: src/options/options_settings.cpp:1618
 #, fuzzy
 msgid "Notifications"
 msgstr "Notifications"
 
-#: src/options/options_settings.cpp:1598
+#: src/options/options_settings.cpp:1620
 msgid "Achievements are still earned."
 msgstr ""
 
-#: src/options/options_settings.cpp:1601
+#: src/options/options_settings.cpp:1623
 #, fuzzy
 msgid "Sound"
 msgstr "Son"
 
-#: src/options/options_settings.cpp:1602
+#: src/options/options_settings.cpp:1624
 #, fuzzy
 msgid "The sound you hear when you earn an achievement."
 msgstr "Le son joué quand vous obtenez un succès."
 
-#: src/options/options_settings.cpp:1603
+#: src/options/options_settings.cpp:1625
 #, fuzzy
 msgid "No sound when you earn an achievement."
 msgstr "Aucun son quand vous obtenez un succès."
 
-#: src/options/options_settings.cpp:1606
+#: src/options/options_settings.cpp:1628
 #, fuzzy
 msgid "Notifications are off."
 msgstr "Les notifications sont désactivées."
 
-#: src/options/options_settings.cpp:1614 src/options/options_settings.cpp:1885
+#: src/options/options_settings.cpp:1636 src/options/options_settings.cpp:1908
 msgid "Messages"
 msgstr ""
 
-#: src/options/options_settings.cpp:1614 src/options/options_settings.cpp:1625
+#: src/options/options_settings.cpp:1636 src/options/options_settings.cpp:1647
 msgid "Card"
 msgstr ""
 
-#: src/options/options_settings.cpp:1615
+#: src/options/options_settings.cpp:1637
 msgid "The game's messages at the bottom (voodoo dolls, missions) use the achievement card, with the voodoo doll turning on it."
 msgstr ""
 
-#: src/options/options_settings.cpp:1617
+#: src/options/options_settings.cpp:1639
 msgid "The game's own message bar."
 msgstr ""
 
-#: src/options/options_settings.cpp:1625
+#: src/options/options_settings.cpp:1647
 msgid "Level Ups"
 msgstr ""
 
-#: src/options/options_settings.cpp:1625
+#: src/options/options_settings.cpp:1647
 msgid "Screen"
 msgstr ""
 
-#: src/options/options_settings.cpp:1626
+#: src/options/options_settings.cpp:1648
 msgid "A card at the bottom: play goes on."
 msgstr ""
 
-#: src/options/options_settings.cpp:1627
+#: src/options/options_settings.cpp:1649
 msgid "The game's own \"Level Up!\" screen, which pauses the game until it is closed."
 msgstr ""
 
-#: src/options/options_settings.cpp:1632
+#: src/options/options_settings.cpp:1654
 #, fuzzy
 msgid "Always a card with two or more players: the screen would pause everyone."
 msgstr "Toujours une carte à deux joueurs ou plus : l'écran mettrait tout le monde en pause."
 
-#: src/options/options_settings.cpp:1646
+#: src/options/options_settings.cpp:1668
 #, fuzzy
 msgid "Correction"
 msgstr "Correction"
 
-#: src/options/options_settings.cpp:1647
+#: src/options/options_settings.cpp:1669
 #, fuzzy
 msgid "Protanopia"
 msgstr "Protanopie"
 
-#: src/options/options_settings.cpp:1647
+#: src/options/options_settings.cpp:1669
 #, fuzzy
 msgid "Protanomaly"
 msgstr "Protanomalie"
 
-#: src/options/options_settings.cpp:1647
+#: src/options/options_settings.cpp:1669
 #, fuzzy
 msgid "Deuteranopia"
 msgstr "Deutéranopie"
 
-#: src/options/options_settings.cpp:1648
+#: src/options/options_settings.cpp:1670
 #, fuzzy
 msgid "Deuteranomaly"
 msgstr "Deutéranomalie"
 
-#: src/options/options_settings.cpp:1648
+#: src/options/options_settings.cpp:1670
 #, fuzzy
 msgid "Tritanopia"
 msgstr "Tritanopie"
 
-#: src/options/options_settings.cpp:1648
+#: src/options/options_settings.cpp:1670
 #, fuzzy
 msgid "Tritanomaly"
 msgstr "Tritanomalie"
 
-#: src/options/options_settings.cpp:1648
+#: src/options/options_settings.cpp:1670
 #, fuzzy
 msgid "Achromatopsia"
 msgstr "Achromatopsie"
 
-#: src/options/options_settings.cpp:1649
+#: src/options/options_settings.cpp:1671
 #, fuzzy
 msgid "Achromatomaly"
 msgstr "Achromatomalie"
 
-#: src/options/options_settings.cpp:1651
+#: src/options/options_settings.cpp:1673
 #, fuzzy
 msgid "No red cones: reds and greens that look alike are pushed apart."
 msgstr "Pas de cônes rouges : les rouges et verts semblables sont mieux séparés."
 
-#: src/options/options_settings.cpp:1652
+#: src/options/options_settings.cpp:1674
 #, fuzzy
 msgid "Weak red cones: reds and greens that look alike are pushed apart."
 msgstr "Cônes rouges faibles : les rouges et verts semblables sont mieux séparés."
 
-#: src/options/options_settings.cpp:1653
+#: src/options/options_settings.cpp:1675
 #, fuzzy
 msgid "No green cones: greens and reds that look alike are pushed apart."
 msgstr "Pas de cônes verts : les verts et rouges semblables sont mieux séparés."
 
-#: src/options/options_settings.cpp:1654
+#: src/options/options_settings.cpp:1676
 #, fuzzy
 msgid "Weak green cones: greens and reds that look alike are pushed apart."
 msgstr "Cônes verts faibles : les verts et rouges semblables sont mieux séparés."
 
-#: src/options/options_settings.cpp:1655
+#: src/options/options_settings.cpp:1677
 #, fuzzy
 msgid "No blue cones: blues and yellows that look alike are pushed apart."
 msgstr "Pas de cônes bleus : les bleus et jaunes semblables sont mieux séparés."
 
-#: src/options/options_settings.cpp:1656
+#: src/options/options_settings.cpp:1678
 #, fuzzy
 msgid "Weak blue cones: blues and yellows that look alike are pushed apart."
 msgstr "Cônes bleus faibles : les bleus et jaunes semblables sont mieux séparés."
 
-#: src/options/options_settings.cpp:1657
+#: src/options/options_settings.cpp:1679
 #, fuzzy
 msgid "No colour vision: colours of the same brightness get a little lighter or darker."
 msgstr "Pas de vision des couleurs : les couleurs de même luminosité deviennent un peu plus claires ou plus sombres."
 
-#: src/options/options_settings.cpp:1658
+#: src/options/options_settings.cpp:1680
 #, fuzzy
 msgid "Weak colour vision: colours of the same brightness get a little lighter or darker."
 msgstr "Vision des couleurs faible : les couleurs de même luminosité deviennent un peu plus claires ou plus sombres."
 
-#: src/options/options_settings.cpp:1667
+#: src/options/options_settings.cpp:1689
 #, fuzzy
 msgid "Correction Strength"
 msgstr "Force de la correction"
 
-#: src/options/options_settings.cpp:1695
+#: src/options/options_settings.cpp:1717
 #, fuzzy
 msgid "Reduce Screen Flashes"
 msgstr "Réduire les flashs à l'écran"
 
-#: src/options/options_settings.cpp:1696
+#: src/options/options_settings.cpp:1718
 msgid "Flashes and glows are much weaker."
 msgstr ""
 
-#: src/options/options_settings.cpp:1712
+#: src/options/options_settings.cpp:1734
 #, fuzzy
 msgid "Camera Shake"
 msgstr "Tremblement de caméra"
 
-#: src/options/options_settings.cpp:1713
+#: src/options/options_settings.cpp:1735
 msgid "No shaking in play. Cutscenes are unchanged."
 msgstr ""
 
-#: src/options/options_settings.cpp:1714
+#: src/options/options_settings.cpp:1736
 msgid "A little shaking in play. Cutscenes are unchanged."
 msgstr ""
 
-#: src/options/options_settings.cpp:1715
+#: src/options/options_settings.cpp:1737
 msgid "About half the shaking in play. Cutscenes are unchanged."
 msgstr ""
 
-#: src/options/options_settings.cpp:1727
+#: src/options/options_settings.cpp:1749
 msgid "Reduce Motion"
 msgstr "Réduire les mouvements"
 
-#: src/options/options_settings.cpp:1728
+#: src/options/options_settings.cpp:1750
 #, fuzzy
 msgid "Menus appear without sliding or bouncing, nothing pulses, slow-motion moments run at normal speed and motion blur stays off."
 msgstr "Les menus apparaissent sans glisser ni rebondir, rien ne pulse, les ralentis passent à vitesse normale et le flou de mouvement reste désactivé."
 
-#: src/options/options_settings.cpp:1752
+#: src/options/options_settings.cpp:1774
 #, fuzzy
 msgid "Show Subtitles"
 msgstr "Afficher les sous-titres"
 
-#: src/options/options_settings.cpp:1757
+#: src/options/options_settings.cpp:1779
 #, fuzzy
 msgid "The spoken lines as text at the bottom of the screen: the story cartoons, cutscenes, characters and Aku Aku."
 msgstr "Les répliques en texte en bas de l'écran : les dessins animés de l'histoire, les cinématiques, les personnages et Aku Aku."
 
-#: src/options/options_settings.cpp:1766
+#: src/options/options_settings.cpp:1788
 #, fuzzy
 msgid "Subtitle Size"
 msgstr "Taille des sous-titres"
 
-#: src/options/options_settings.cpp:1768
+#: src/options/options_settings.cpp:1790
 #, fuzzy
 msgid "Small"
 msgstr "Petite"
 
-#: src/options/options_settings.cpp:1768
+#: src/options/options_settings.cpp:1790
 #, fuzzy
 msgid "Large"
 msgstr "Grande"
 
-#: src/options/options_settings.cpp:1785
+#: src/options/options_settings.cpp:1807
 #, fuzzy
 msgid "Subtitle Background"
 msgstr "Fond des sous-titres"
 
-#: src/options/options_settings.cpp:1804
+#: src/options/options_settings.cpp:1826
 msgid "Only the letters and their outline."
 msgstr ""
 
-#: src/options/options_settings.cpp:1812
+#: src/options/options_settings.cpp:1834
 #, fuzzy
 msgid "Speaker Names"
 msgstr "Nom de qui parle"
 
-#: src/options/options_settings.cpp:1822
+#: src/options/options_settings.cpp:1844
 #, fuzzy
 msgid "Character Colours"
 msgstr "Couleurs des personnages"
 
-#: src/options/options_settings.cpp:1835
+#: src/options/options_settings.cpp:1857
 msgid "Stay on Screen"
-msgstr ""
-
-#: src/options/options_settings.cpp:1873
-#, fuzzy
-msgid "Display"
-msgstr "Affichage"
-
-#: src/options/options_settings.cpp:1875
-msgid "Frame Rate"
-msgstr ""
-
-#: src/options/options_settings.cpp:1876
-msgid "Movies"
-msgstr ""
-
-#: src/options/options_settings.cpp:1878
-#, fuzzy
-msgid "Graphics"
-msgstr "Graphismes"
-
-#: src/options/options_settings.cpp:1880
-msgid "Detail"
-msgstr ""
-
-#: src/options/options_settings.cpp:1881
-#, fuzzy
-msgid "Effects"
-msgstr "Effets"
-
-#: src/options/options_settings.cpp:1883
-msgid "Interface"
-msgstr ""
-
-#: src/options/options_settings.cpp:1889
-#, fuzzy
-msgid "Audio"
-msgstr "Son"
-
-#: src/options/options_settings.cpp:1893
-#, fuzzy
-msgid "Music"
-msgstr "Musique"
-
-#: src/options/options_settings.cpp:1894
-msgid "Also the music and effects in movies."
 msgstr ""
 
 #: src/options/options_settings.cpp:1895
 #, fuzzy
+msgid "Display"
+msgstr "Affichage"
+
+#: src/options/options_settings.cpp:1897
+msgid "Frame Rate"
+msgstr ""
+
+#: src/options/options_settings.cpp:1899
+msgid "Movies"
+msgstr ""
+
+#: src/options/options_settings.cpp:1901
+#, fuzzy
+msgid "Graphics"
+msgstr "Graphismes"
+
+#: src/options/options_settings.cpp:1903
+msgid "Detail"
+msgstr ""
+
+#: src/options/options_settings.cpp:1904
+#, fuzzy
+msgid "Effects"
+msgstr "Effets"
+
+#: src/options/options_settings.cpp:1906
+msgid "Interface"
+msgstr ""
+
+#: src/options/options_settings.cpp:1912
+#, fuzzy
+msgid "Audio"
+msgstr "Son"
+
+#: src/options/options_settings.cpp:1916
+#, fuzzy
+msgid "Music"
+msgstr "Musique"
+
+#: src/options/options_settings.cpp:1917
+msgid "Also the music and effects in movies."
+msgstr ""
+
+#: src/options/options_settings.cpp:1918
+#, fuzzy
 msgid "Dialogue"
 msgstr "Dialogue"
 
-#: src/options/options_settings.cpp:1896
+#: src/options/options_settings.cpp:1919
 msgid "Also the dialogue in movies."
 msgstr ""
 
-#: src/options/options_settings.cpp:1897
+#: src/options/options_settings.cpp:1920
 #, fuzzy
 msgid "SFX"
 msgstr "Son"
 
-#: src/options/options_settings.cpp:1898
+#: src/options/options_settings.cpp:1921
 msgid "Hits, crates, footsteps and the rest."
 msgstr ""
 
-#: src/options/options_settings.cpp:1899
+#: src/options/options_settings.cpp:1922
 #, fuzzy
 msgid "Output"
 msgstr "Sortie"
 
-#: src/options/options_settings.cpp:1900 launcher/settings_page.cpp:532
+#: src/options/options_settings.cpp:1923 launcher/settings_page.cpp:532
 #, fuzzy
 msgid "Controls"
 msgstr "Commandes"
 
-#: src/options/options_settings.cpp:1901
+#: src/options/options_settings.cpp:1924
 #, fuzzy
 msgid "Gameplay"
 msgstr "Jouabilité"
 
-#: src/options/options_settings.cpp:1902
+#: src/options/options_settings.cpp:1925
 #, fuzzy
 msgid "Language"
 msgstr "Langue"
 
-#: src/options/options_settings.cpp:1905
+#: src/options/options_settings.cpp:1928
 #, fuzzy
 msgid "Accessibility"
 msgstr "Accessibilité"
 
-#: src/options/options_settings.cpp:1906
+#: src/options/options_settings.cpp:1929
 #, fuzzy
 msgid "Colour Blindness"
 msgstr "Daltonisme"
 
-#: src/options/options_settings.cpp:1907
+#: src/options/options_settings.cpp:1930
 #, fuzzy
 msgid "Visual Sensitivity"
 msgstr "Sensibilité visuelle"
 
-#: src/options/options_settings.cpp:1908
+#: src/options/options_settings.cpp:1931
 #, fuzzy
 msgid "Motion"
 msgstr "Mouvement"
 
-#: src/options/options_settings.cpp:1909
+#: src/options/options_settings.cpp:1932
 #, fuzzy
 msgid "Subtitles"
 msgstr "Sous-titres"
 
-#: src/options/options_settings.cpp:1956 launcher/main.cpp:953
+#: src/options/options_settings.cpp:1979 launcher/main.cpp:953
 #, fuzzy
 msgid "None"
 msgstr "Aucune"
 
-#: src/options/options_settings.cpp:1978
+#: src/options/options_settings.cpp:2001
 #, fuzzy
 msgid "Move Up"
 msgstr "Haut"
 
-#: src/options/options_settings.cpp:1978
+#: src/options/options_settings.cpp:2001
 #, fuzzy
 msgid "Move Down"
 msgstr "Bas"
 
-#: src/options/options_settings.cpp:1978
+#: src/options/options_settings.cpp:2001
 #, fuzzy
 msgid "Move Left"
 msgstr "Gauche"
 
-#: src/options/options_settings.cpp:1978
+#: src/options/options_settings.cpp:2001
 #, fuzzy
 msgid "Move Right"
 msgstr "Droite"
 
-#: src/options/options_settings.cpp:1978
+#: src/options/options_settings.cpp:2001
 #, fuzzy
 msgid "Walk (Hold)"
 msgstr "Marcher (maintenir)"
 
-#: src/options/options_settings.cpp:1979
+#: src/options/options_settings.cpp:2002
 #, fuzzy
 msgid "Spin"
 msgstr "Tourbillon"
 
-#: src/options/options_settings.cpp:1979
+#: src/options/options_settings.cpp:2002
 #, fuzzy
 msgid "Jump"
 msgstr "Sauter"
 
-#: src/options/options_settings.cpp:1979
+#: src/options/options_settings.cpp:2002
 #, fuzzy
 msgid "Light Attack"
 msgstr "Attaque rapide"
 
-#: src/options/options_settings.cpp:1979
+#: src/options/options_settings.cpp:2002
 #, fuzzy
 msgid "Heavy Attack"
 msgstr "Attaque puissante"
 
-#: src/options/options_settings.cpp:1979
+#: src/options/options_settings.cpp:2002
 #, fuzzy
 msgid "Block (Hold)"
 msgstr "Bloquer (maintenir)"
 
-#: src/options/options_settings.cpp:1980
+#: src/options/options_settings.cpp:2003
 #, fuzzy
 msgid "Jack / Use"
 msgstr "Contrôler / Utiliser"
 
-#: src/options/options_settings.cpp:1980
+#: src/options/options_settings.cpp:2003
 #, fuzzy
 msgid "Titan Special Attack"
 msgstr "Attaque spéciale du titan"
 
-#: src/options/options_settings.cpp:1980
+#: src/options/options_settings.cpp:2003
 #, fuzzy
 msgid "Pocket / Unpocket"
 msgstr "Empocher / Sortir"
 
-#: src/options/options_settings.cpp:1980
+#: src/options/options_settings.cpp:2003
 #, fuzzy
 msgid "Map"
 msgstr "Carte"
 
-#: src/options/options_settings.cpp:1981
+#: src/options/options_settings.cpp:2004
 #, fuzzy
 msgid "Menu: Confirm"
 msgstr "Menu : confirmer"
 
-#: src/options/options_settings.cpp:1981
+#: src/options/options_settings.cpp:2004
 #, fuzzy
 msgid "Menu: Back"
 msgstr "Menu : retour"
 
-#: src/options/options_settings.cpp:1981
+#: src/options/options_settings.cpp:2004
 #, fuzzy
 msgid "Menu: Previous Tab"
 msgstr "Menu : onglet précédent"
 
-#: src/options/options_settings.cpp:1981
+#: src/options/options_settings.cpp:2004
 #, fuzzy
 msgid "Menu: Next Tab"
 msgstr "Menu : onglet suivant"
 
-#: src/options/options_settings.cpp:1982
+#: src/options/options_settings.cpp:2005
 #, fuzzy
 msgid "Menu: X Action"
 msgstr "Menu : action X"
 
-#: src/options/options_settings.cpp:1982
+#: src/options/options_settings.cpp:2005
 #, fuzzy
 msgid "Menu: Y Action"
 msgstr "Menu : action Y"
 
-#: src/options/options_settings.cpp:1982
+#: src/options/options_settings.cpp:2005
 #, fuzzy
 msgid "D-pad Up"
 msgstr "Croix haut"
 
-#: src/options/options_settings.cpp:1982
+#: src/options/options_settings.cpp:2005
 #, fuzzy
 msgid "D-pad Down"
 msgstr "Croix bas"
 
-#: src/options/options_settings.cpp:1982
+#: src/options/options_settings.cpp:2005
 #, fuzzy
 msgid "D-pad Left"
 msgstr "Croix gauche"
 
-#: src/options/options_settings.cpp:1983
+#: src/options/options_settings.cpp:2006
 #, fuzzy
 msgid "D-pad Right"
 msgstr "Croix droite"
 
-#: src/options/options_settings.cpp:1983
+#: src/options/options_settings.cpp:2006
 #, fuzzy
 msgid "Right Stick Up"
 msgstr "Stick droit haut"
 
-#: src/options/options_settings.cpp:1983
+#: src/options/options_settings.cpp:2006
 #, fuzzy
 msgid "Right Stick Down"
 msgstr "Stick droit bas"
 
-#: src/options/options_settings.cpp:1983
+#: src/options/options_settings.cpp:2006
 #, fuzzy
 msgid "Right Stick Left"
 msgstr "Stick droit gauche"
 
-#: src/options/options_settings.cpp:1984
+#: src/options/options_settings.cpp:2007
 #, fuzzy
 msgid "Right Stick Right"
 msgstr "Stick droit droite"
 
-#: src/options/options_settings.cpp:1984
+#: src/options/options_settings.cpp:2007
 #, fuzzy
 msgid "Left Bumper"
 msgstr "Gâchette haute gauche"
 
-#: src/options/options_settings.cpp:1984
+#: src/options/options_settings.cpp:2007
 #, fuzzy
 msgid "Left Stick Click"
 msgstr "Clic stick gauche"
 
-#: src/options/options_settings.cpp:1984
+#: src/options/options_settings.cpp:2007
 #, fuzzy
 msgid "Right Stick Click"
 msgstr "Clic stick droit"
@@ -2959,51 +2975,51 @@ msgstr ""
 msgid "Listing the SDK's libraries"
 msgstr ""
 
-#: launcher/install.cpp:220
+#: launcher/install.cpp:223
 msgid "That path is too long: the build's files nest deep, and Windows stops at 260 characters. Pick a folder closer to the drive, like C:\\Games."
 msgstr ""
 
-#: launcher/install.cpp:226
+#: launcher/install.cpp:229
 msgid "The game keeps its saves and settings in its own folder, so it can't live in Program Files or Windows. Pick a folder of your own, like C:\\Games."
 msgstr ""
 
-#: launcher/install.cpp:232
+#: launcher/install.cpp:235
 msgid "The game is already installed there. Start its \"Mind over Recomp\" from the Start menu to update or uninstall it."
 msgstr ""
 
-#: launcher/install.cpp:236
+#: launcher/install.cpp:239
 msgid "{0} already exists and isn't empty: pick another place."
 msgstr ""
 
-#: launcher/install.cpp:249
+#: launcher/install.cpp:252
 msgid "Not enough free space there: the game needs about %.0f GB, the drive has %.1f GB free."
 msgstr ""
 
-#: launcher/install.cpp:259
+#: launcher/install.cpp:262
 msgid "That folder is inside OneDrive, which syncs every file the build writes. Pick a folder outside it, like C:\\Games."
 msgstr ""
 
-#: launcher/install.cpp:273
+#: launcher/install.cpp:276
 msgid "That drive isn't formatted NTFS (it's exFAT or FAT32, like most USB sticks), and the build needs NTFS. Pick a folder on your PC's own drive."
 msgstr ""
 
-#: launcher/install.cpp:282
+#: launcher/install.cpp:285
 msgid "Windows doesn't let us write there: pick a folder of your own, like C:\\Games."
 msgstr ""
 
-#: launcher/install.cpp:293
+#: launcher/install.cpp:296
 msgid "Couldn't add the game to Windows' list of apps."
 msgstr ""
 
-#: launcher/install.cpp:360
+#: launcher/install.cpp:364
 msgid "Couldn't write the shortcuts."
 msgstr ""
 
-#: launcher/install.cpp:391
+#: launcher/install.cpp:395
 msgid "{0} doesn't look like a Mind over Recomp install: nothing removed."
 msgstr ""
 
-#: launcher/install.cpp:411
+#: launcher/install.cpp:415
 msgid "Some files couldn't be removed (is the game still running?), e.g. {0}"
 msgstr ""
 
@@ -3049,554 +3065,566 @@ msgstr ""
 msgid "Show details"
 msgstr ""
 
-#: launcher/installer.cpp:399 launcher/main.cpp:395 launcher/setup.cpp:2159
+#: launcher/installer.cpp:399 launcher/main.cpp:395 launcher/setup.cpp:2170
 #, fuzzy
 msgid "Log: %s"
 msgstr "Journal : %s"
 
-#: launcher/installer.cpp:606
+#: launcher/installer.cpp:608
 msgid "An unofficial PC port of Crash: Mind over Mutant, built from your own disc"
 msgstr ""
 
-#: launcher/installer.cpp:607
+#: launcher/installer.cpp:609
 msgid "version {0}"
 msgstr ""
 
-#: launcher/installer.cpp:639
+#: launcher/installer.cpp:653
+msgid "This is an EXPERIMENTAL build: the newest changes, hardly tested. It goes next to a normal install, in its own folder with its own saves, and updates itself."
+msgstr ""
+
+#: launcher/installer.cpp:659
 msgid "What do you want to do?"
 msgstr ""
 
-#: launcher/installer.cpp:644
+#: launcher/installer.cpp:664
 msgid "The game is installed on this PC: %s (version %s)."
 msgstr ""
 
-#: launcher/installer.cpp:666
+#: launcher/installer.cpp:686
 msgid "Install the game"
 msgstr ""
 
-#: launcher/installer.cpp:667
+#: launcher/installer.cpp:687
 msgid "A new install from your disc image. It takes a minute or two and needs about 8 GB of free space (the disc's files are most of it)."
 msgstr ""
 
-#: launcher/installer.cpp:669
+#: launcher/installer.cpp:689
 msgid "A new install from your disc image. The first build takes a while (often 20-60 minutes) and needs about 15 GB of free space."
 msgstr ""
 
-#: launcher/installer.cpp:676
+#: launcher/installer.cpp:696
 msgid "Update an installed game"
 msgstr ""
 
-#: launcher/installer.cpp:677
+#: launcher/installer.cpp:697
 msgid "Brings an installed game to version {0}. Your saves and settings stay; the current version is kept and put back if the update fails."
 msgstr ""
 
-#: launcher/installer.cpp:691
+#: launcher/installer.cpp:711
 msgid "Use fewer resources while building (slower, the PC stays usable)"
 msgstr ""
 
-#: launcher/installer.cpp:693
+#: launcher/installer.cpp:713
 msgid "Half of the processor and low priority: other programs come first."
 msgstr ""
 
-#: launcher/installer.cpp:694
+#: launcher/installer.cpp:714
 msgid "As fast as this PC allows, with one processor core left free for Windows."
 msgstr ""
 
-#: launcher/installer.cpp:710
+#: launcher/installer.cpp:730
 msgid "Pick the folder the game is installed in."
 msgstr ""
 
-#: launcher/installer.cpp:717
+#: launcher/installer.cpp:739
+msgid "That's the normal version of the game. An experimental build is installed next to it, never over it: go back and choose \"Install the game\"."
+msgstr ""
+
+#: launcher/installer.cpp:741
+msgid "That's an experimental build: it updates itself (\"Mind over Recomp (Experimental)\" in the Start menu)."
+msgstr ""
+
+#: launcher/installer.cpp:745
 msgid "No installed game in that folder: pick the folder with \"Mind over Recomp.exe\", source and user in it (or the one above it)."
 msgstr ""
 
-#: launcher/installer.cpp:725
+#: launcher/installer.cpp:753
 msgid "That install has no version file (source\\RELEASE.toml): install fresh instead."
 msgstr ""
 
-#: launcher/installer.cpp:727
+#: launcher/installer.cpp:755
 msgid "That install is version {0}, newer than this installer ({1}). Download the newest installer from GitHub."
 msgstr ""
 
-#: launcher/installer.cpp:737
+#: launcher/installer.cpp:765
 msgid "1. Update to version {0}"
 msgstr ""
 
-#: launcher/installer.cpp:739
+#: launcher/installer.cpp:767
 msgid "Your saves, settings and logs stay. The current version is kept in the game folder's \"previous\" folder: if the update fails it's put back by itself."
 msgstr ""
 
-#: launcher/installer.cpp:743 launcher/installer.cpp:755 launcher/installer.cpp:850 launcher/installer.cpp:862
+#: launcher/installer.cpp:771 launcher/installer.cpp:783 launcher/installer.cpp:878 launcher/installer.cpp:890
 msgid "Browse..."
 msgstr ""
 
-#: launcher/installer.cpp:767
+#: launcher/installer.cpp:795
 msgid "The installed game's folder"
 msgstr ""
 
-#: launcher/installer.cpp:775
+#: launcher/installer.cpp:803
 msgid "Found version %s: already this version. Next checks it and builds whatever is missing or out of date (a repair)."
 msgstr ""
 
-#: launcher/installer.cpp:781
+#: launcher/installer.cpp:809
 msgid "Found version %s in %s: it will be updated to %s."
 msgstr ""
 
-#: launcher/installer.cpp:792
+#: launcher/installer.cpp:820
 msgid "Disc image (.iso) of Crash: Mind over Mutant, Xbox 360 (its files aren't in the game folder any more: they're extracted again)"
 msgstr ""
 
-#: launcher/installer.cpp:794
+#: launcher/installer.cpp:822
 msgid "Disc image (.iso), optional: the game's files are checked against it (only if something seems broken)"
 msgstr ""
 
-#: launcher/installer.cpp:814 launcher/installer.cpp:915
+#: launcher/installer.cpp:842 launcher/installer.cpp:943
 msgid "Next"
 msgstr ""
 
-#: launcher/installer.cpp:817
+#: launcher/installer.cpp:845
 msgid "The game is running: close it, then press Next."
 msgstr ""
 
-#: launcher/installer.cpp:819 launcher/installer.cpp:918 launcher/setup.cpp:1522
+#: launcher/installer.cpp:847 launcher/installer.cpp:946 launcher/setup.cpp:1531
 #, fuzzy
 msgid "Pick your disc image (.iso) first."
 msgstr "Choisissez d'abord votre image disque (.iso)."
 
-#: launcher/installer.cpp:821
+#: launcher/installer.cpp:849
 msgid "That disc image isn't there: pick it again, or empty the field."
 msgstr ""
 
-#: launcher/installer.cpp:837
+#: launcher/installer.cpp:865
 msgid "1. Your disc and where the game goes"
 msgstr ""
 
-#: launcher/installer.cpp:840
+#: launcher/installer.cpp:868
 msgid "The game's files come from your own copy of the disc: none come with this program. The install takes a minute or two and needs about 8 GB of free space."
 msgstr ""
 
-#: launcher/installer.cpp:843
+#: launcher/installer.cpp:871
 msgid "The game is built on this PC from your own copy of the disc: no game files come with this program. The first build takes a while (often 20-60 minutes) and needs about 15 GB of free space."
 msgstr ""
 
-#: launcher/installer.cpp:874
+#: launcher/installer.cpp:902
 msgid "Disc image (.iso) of Crash: Mind over Mutant, Xbox 360"
 msgstr ""
 
-#: launcher/installer.cpp:876
+#: launcher/installer.cpp:904
 msgid "Install into this folder"
 msgstr ""
 
-#: launcher/installer.cpp:887
+#: launcher/installer.cpp:915
 msgid "A game that was set up before is in %s: it is used as it is, nothing is built again."
 msgstr ""
 
-#: launcher/installer.cpp:891
+#: launcher/installer.cpp:919
 msgid "Its disc files are there too: no disc image needed."
 msgstr ""
 
-#: launcher/installer.cpp:893
+#: launcher/installer.cpp:921
 msgid "The game goes into %s"
 msgstr ""
 
-#: launcher/installer.cpp:896
+#: launcher/installer.cpp:924
 msgid "A shortcut on the desktop"
 msgstr ""
 
-#: launcher/installer.cpp:897
+#: launcher/installer.cpp:925
 msgid "Copy saves and settings from an older version"
 msgstr ""
 
-#: launcher/installer.cpp:900
+#: launcher/installer.cpp:928
 msgid "Pick the older version's folder (the one with \"Mind over Recomp\" and the user folder in it). Its files are copied, never moved."
 msgstr ""
 
-#: launcher/installer.cpp:902
+#: launcher/installer.cpp:930
 msgid "Older version"
 msgstr ""
 
-#: launcher/installer.cpp:920
+#: launcher/installer.cpp:948
 msgid "That older version has no user folder: pick the folder the old \"Mind over Recomp\" is in, or untick the copy."
 msgstr ""
 
-#: launcher/installer.cpp:947
+#: launcher/installer.cpp:975
 msgid "2. What the game needs"
 msgstr ""
 
-#: launcher/installer.cpp:949
+#: launcher/installer.cpp:977
 msgid "Two parts of Windows the game runs on: Microsoft's Visual C++ runtime and the Vulkan graphics library (it comes with your graphics driver). Most PCs have both; missing ones are installed with winget, Windows' own app installer."
 msgstr ""
 
-#: launcher/installer.cpp:953
+#: launcher/installer.cpp:981
 msgid "2. Build tools"
 msgstr ""
 
-#: launcher/installer.cpp:955
+#: launcher/installer.cpp:983
 msgid "Free tools that turn the game's code into a Windows program. Missing ones are installed with winget, Windows' own app installer; Windows may ask for your permission for some of them (Visual Studio's Build Tools, the Vulkan SDK)."
 msgstr ""
 
-#: launcher/installer.cpp:958
+#: launcher/installer.cpp:986
 msgid "If it seems stuck, look at the taskbar: Windows' permission question (a shield) can open behind this window. Visual Studio's Build Tools are a big download."
 msgstr ""
 
-#: launcher/installer.cpp:970 launcher/installer.cpp:1416
+#: launcher/installer.cpp:998 launcher/installer.cpp:1450
 msgid "Checking..."
 msgstr ""
 
-#: launcher/installer.cpp:980
+#: launcher/installer.cpp:1008
 msgid "Next: update"
 msgstr ""
 
-#: launcher/installer.cpp:980
+#: launcher/installer.cpp:1008
 msgid "Next: install"
 msgstr ""
 
-#: launcher/installer.cpp:985 launcher/installer.cpp:1424
+#: launcher/installer.cpp:1013 launcher/installer.cpp:1458
 msgid "Install the missing tools"
 msgstr ""
 
-#: launcher/installer.cpp:988
+#: launcher/installer.cpp:1016
 msgid "winget, Windows' own app installer, isn't there. Get \"App Installer\" from Microsoft with the button below (some Windows versions hide it in the Store, and searching for it finds fake apps), install it, then press Check again."
 msgstr ""
 
-#: launcher/installer.cpp:994
+#: launcher/installer.cpp:1022
 msgid "What's missing can't be installed from here (see the list)."
 msgstr ""
 
-#: launcher/installer.cpp:1001 launcher/setup.cpp:2324
+#: launcher/installer.cpp:1029 launcher/setup.cpp:2354
 msgid "Installing the build tools"
 msgstr ""
 
-#: launcher/installer.cpp:1007 launcher/setup.cpp:2402
+#: launcher/installer.cpp:1035 launcher/setup.cpp:2432
 #, fuzzy
 msgid "Check again"
 msgstr "Vérifier de nouveau"
 
-#: launcher/installer.cpp:1017
+#: launcher/installer.cpp:1045
 msgid "Download App Installer (from Microsoft)"
 msgstr ""
 
-#: launcher/installer.cpp:1026
+#: launcher/installer.cpp:1054
 msgid "If one keeps failing, install it by hand (its name is in the list), then press Check again."
 msgstr ""
 
-#: launcher/installer.cpp:1056
+#: launcher/installer.cpp:1084
 msgid "Couldn't make {0}: {1}"
 msgstr ""
 
-#: launcher/installer.cpp:1076
+#: launcher/installer.cpp:1104
 msgid "Keeping the current version, in case the update fails"
 msgstr ""
 
-#: launcher/installer.cpp:1104
+#: launcher/installer.cpp:1137
 msgid "Copying the port's files"
 msgstr ""
 
-#: launcher/installer.cpp:1123
+#: launcher/installer.cpp:1156
 msgid "Copying Mind over Recomp into the game's folder"
 msgstr ""
 
-#: launcher/installer.cpp:1130
+#: launcher/installer.cpp:1163
 msgid "Copying the older version's saves and settings"
 msgstr ""
 
-#: launcher/installer.cpp:1155
+#: launcher/installer.cpp:1188
 msgid "Updating the port's files"
 msgstr ""
 
-#: launcher/installer.cpp:1155
+#: launcher/installer.cpp:1188
 msgid "Getting the port's files"
 msgstr ""
 
-#: launcher/installer.cpp:1197 launcher/installer.cpp:1218
+#: launcher/installer.cpp:1230 launcher/installer.cpp:1251
 msgid "Stopped."
 msgstr ""
 
-#: launcher/installer.cpp:1221
+#: launcher/installer.cpp:1254
 msgid "A build tool went missing: go Back and check the tools again."
 msgstr ""
 
-#: launcher/installer.cpp:1225
+#: launcher/installer.cpp:1258
 msgid "Setting up stopped before the game was built."
 msgstr ""
 
-#: launcher/installer.cpp:1247
+#: launcher/installer.cpp:1281
 msgid "The update didn't finish, so version {0} was put back: the game plays as before."
 msgstr ""
 
-#: launcher/installer.cpp:1250
+#: launcher/installer.cpp:1284
 msgid "The update didn't finish and the earlier version couldn't be put back: "
 msgstr ""
 
-#: launcher/installer.cpp:1260
+#: launcher/installer.cpp:1294
 msgid "3. Updating"
 msgstr ""
 
-#: launcher/installer.cpp:1260
+#: launcher/installer.cpp:1294
 msgid "3. Installing"
 msgstr ""
 
-#: launcher/installer.cpp:1265
+#: launcher/installer.cpp:1299
 msgid "Running for %s"
 msgstr ""
 
-#: launcher/installer.cpp:1274
+#: launcher/installer.cpp:1308
 msgid "This is taking a while: that's normal, building the game is heavy work."
 msgstr ""
 
-#: launcher/installer.cpp:1276
+#: launcher/installer.cpp:1310
 msgid "To keep it fast, don't use the PC for anything heavy until it's done: no games, video editing, big downloads or many browser tabs. Keep a laptop plugged in. Minimizing this window is fine; closing it stops the build (the next try carries on where it stopped)."
 msgstr ""
 
-#: launcher/installer.cpp:1281
+#: launcher/installer.cpp:1315
 msgid "\"Use fewer resources\" is on: the build gives way to other programs, so it takes longer."
 msgstr ""
 
-#: launcher/installer.cpp:1294 launcher/setup.cpp:2394
+#: launcher/installer.cpp:1328 launcher/setup.cpp:2424
 #, fuzzy
 msgid "Checking what's there..."
 msgstr "Vérification de ce qui est là..."
 
-#: launcher/installer.cpp:1299 launcher/installer.cpp:1419 launcher/installer.cpp:1536
+#: launcher/installer.cpp:1333 launcher/installer.cpp:1453 launcher/installer.cpp:1581
 msgid "Stop"
 msgstr ""
 
-#: launcher/installer.cpp:1303
+#: launcher/installer.cpp:1337
 msgid "Adding the Start menu entries and the Apps list entry..."
 msgstr ""
 
-#: launcher/installer.cpp:1308
+#: launcher/installer.cpp:1342
 msgid "Stopped after %s"
 msgstr ""
 
-#: launcher/installer.cpp:1315
+#: launcher/installer.cpp:1349
 msgid "Nothing is lost: the next try carries on where this one stopped. The full output is in the log below and in the game folder's user\\logs."
 msgstr ""
 
-#: launcher/installer.cpp:1319 launcher/installer.cpp:1542
+#: launcher/installer.cpp:1353 launcher/installer.cpp:1587
 msgid "Try again"
 msgstr ""
 
-#: launcher/installer.cpp:1334 launcher/installer.cpp:1370 launcher/installer.cpp:1477
+#: launcher/installer.cpp:1368 launcher/installer.cpp:1404 launcher/installer.cpp:1511
 msgid "Open the game folder"
 msgstr ""
 
-#: launcher/installer.cpp:1352
+#: launcher/installer.cpp:1386
 msgid "Done: Crash Mind over Mutant is updated to {0}"
 msgstr ""
 
-#: launcher/installer.cpp:1353
+#: launcher/installer.cpp:1387
 msgid "Done: Crash Mind over Mutant is installed"
 msgstr ""
 
-#: launcher/installer.cpp:1355
+#: launcher/installer.cpp:1389
 msgid "Finished in %s"
 msgstr ""
 
-#: launcher/installer.cpp:1357
+#: launcher/installer.cpp:1391
 msgid "Start it from the Start menu (\"Crash Mind over Mutant\")"
 msgstr ""
 
-#: launcher/installer.cpp:1358
+#: launcher/installer.cpp:1392
 msgid "Updates and uninstalling: \"Mind over Recomp\" in the Start menu (it looks for new versions), or Windows' Installed apps."
 msgstr ""
 
-#: launcher/installer.cpp:1366 launcher/installer.cpp:1473 launcher/main.cpp:438 launcher/main.cpp:565 launcher/main.cpp:1109
+#: launcher/installer.cpp:1400 launcher/installer.cpp:1507 launcher/main.cpp:438 launcher/main.cpp:565 launcher/main.cpp:1109
 #, fuzzy
 msgid "Play"
 msgstr "Jouer"
 
-#: launcher/installer.cpp:1382
+#: launcher/installer.cpp:1416
 msgid "Installed: version %s"
 msgstr ""
 
-#: launcher/installer.cpp:1396
+#: launcher/installer.cpp:1430
 msgid "Ready to play."
 msgstr ""
 
-#: launcher/installer.cpp:1402
+#: launcher/installer.cpp:1436
 msgid "The new version is in place. Mind over Recomp restarts now to build it."
 msgstr ""
 
-#: launcher/installer.cpp:1422
+#: launcher/installer.cpp:1456
 msgid "Some build tools are missing:"
 msgstr ""
 
-#: launcher/installer.cpp:1432
+#: launcher/installer.cpp:1466
 msgid "The game is built and ready."
 msgstr ""
 
-#: launcher/installer.cpp:1434
+#: launcher/installer.cpp:1468
 msgid "The game needs building (an update, or an install that stopped)."
 msgstr ""
 
-#: launcher/installer.cpp:1436
+#: launcher/installer.cpp:1470
 msgid "Build it now"
 msgstr ""
 
-#: launcher/installer.cpp:1447 launcher/setup.cpp:2488
+#: launcher/installer.cpp:1481 launcher/setup.cpp:2518
 #, fuzzy
 msgid "Pick the disc image..."
 msgstr "Choisir l'image disque..."
 
-#: launcher/installer.cpp:1452
+#: launcher/installer.cpp:1486
 msgid "(the disc's files aren't extracted yet)"
 msgstr ""
 
-#: launcher/installer.cpp:1461
+#: launcher/installer.cpp:1495
 msgid "The game is running: close it to update or build."
 msgstr ""
 
-#: launcher/installer.cpp:1479
+#: launcher/installer.cpp:1513
 msgid "Uninstall..."
 msgstr ""
 
-#: launcher/installer.cpp:1485
+#: launcher/installer.cpp:1519
 msgid "Couldn't start the uninstaller."
 msgstr ""
 
-#: launcher/installer.cpp:1498
+#: launcher/installer.cpp:1533
 msgid "The manual way: download the .zip from GitHub, unpack it, start Mind over Recomp.exe from it and choose \"Update an installed game\". Saves and settings are kept."
 msgstr ""
 
-#: launcher/installer.cpp:1500 launcher/installer.cpp:1577
+#: launcher/installer.cpp:1535 launcher/installer.cpp:1622
 msgid "Open the releases page"
 msgstr ""
 
-#: launcher/installer.cpp:1517
+#: launcher/installer.cpp:1552
 msgid "Downloading version {0}"
 msgstr ""
 
-#: launcher/installer.cpp:1532
+#: launcher/installer.cpp:1577
 msgid "Couldn't start the new version's installer."
 msgstr ""
 
-#: launcher/installer.cpp:1540
+#: launcher/installer.cpp:1585
 msgid "The update couldn't be downloaded. Nothing was changed."
 msgstr ""
 
-#: launcher/installer.cpp:1551
+#: launcher/installer.cpp:1596
 msgid "The update isn't finished: the game itself is still the earlier version."
 msgstr ""
 
-#: launcher/installer.cpp:1554
+#: launcher/installer.cpp:1599
 msgid "It gets the rest from GitHub. Saves and settings stay."
 msgstr ""
 
-#: launcher/installer.cpp:1556
+#: launcher/installer.cpp:1601
 msgid "Finish the update"
 msgstr ""
 
-#: launcher/installer.cpp:1560 launcher/installer.cpp:1599
+#: launcher/installer.cpp:1605 launcher/installer.cpp:1644
 msgid "(close the game first)"
 msgstr ""
 
-#: launcher/installer.cpp:1565 launcher/installer.cpp:1572
+#: launcher/installer.cpp:1610 launcher/installer.cpp:1617
 msgid "Looking for a new version..."
 msgstr ""
 
-#: launcher/installer.cpp:1574
+#: launcher/installer.cpp:1619
 msgid "Couldn't look for a new version: %s"
 msgstr ""
 
-#: launcher/installer.cpp:1575 launcher/installer.cpp:1581
+#: launcher/installer.cpp:1620 launcher/installer.cpp:1626
 msgid "Look again"
 msgstr ""
 
-#: launcher/installer.cpp:1579
+#: launcher/installer.cpp:1624
 msgid "This is the newest version."
 msgstr ""
 
-#: launcher/installer.cpp:1585 launcher/installer.cpp:1590 launcher/main.cpp:640
+#: launcher/installer.cpp:1630 launcher/installer.cpp:1635 launcher/main.cpp:640
 #, fuzzy
 msgid "Version %s is out."
 msgstr "La version %s est sortie."
 
-#: launcher/installer.cpp:1586
+#: launcher/installer.cpp:1631
 msgid "It has to be installed the manual way this once (it changes how updates work)."
 msgstr ""
 
-#: launcher/installer.cpp:1592
+#: launcher/installer.cpp:1637
 msgid "Your saves, settings and the disc's files stay. The current version is kept: if the update fails it's put back by itself."
 msgstr ""
 
-#: launcher/installer.cpp:1595
+#: launcher/installer.cpp:1640
 msgid "Update now"
 msgstr ""
 
-#: launcher/installer.cpp:1603
+#: launcher/installer.cpp:1648
 msgid "Hide what's new"
 msgstr ""
 
-#: launcher/installer.cpp:1603
+#: launcher/installer.cpp:1648
 msgid "What's new"
 msgstr ""
 
-#: launcher/installer.cpp:1617
+#: launcher/installer.cpp:1662
 msgid "The version before this one ({0}) is kept."
 msgstr ""
 
-#: launcher/installer.cpp:1620
+#: launcher/installer.cpp:1665
 msgid "Go back to {0}"
 msgstr ""
 
-#: launcher/installer.cpp:1623
+#: launcher/installer.cpp:1668
 msgid "Go back to version %s? Saves and settings stay. Updating again later is possible."
 msgstr ""
 
-#: launcher/installer.cpp:1625
+#: launcher/installer.cpp:1670
 msgid "Yes, go back to {0}"
 msgstr ""
 
-#: launcher/installer.cpp:1636
+#: launcher/installer.cpp:1683
 msgid "No"
 msgstr ""
 
-#: launcher/installer.cpp:1660
+#: launcher/installer.cpp:1707
 msgid "Uninstall Crash Mind over Mutant"
 msgstr ""
 
-#: launcher/installer.cpp:1666
+#: launcher/installer.cpp:1713
 msgid "This removes the game, the disc's extracted files and the shortcuts. Your disc image (.iso) and the programs installed for the game (the Visual C++ runtime, or an older version's build tools) stay."
 msgstr ""
 
-#: launcher/installer.cpp:1670
+#: launcher/installer.cpp:1717
 msgid "Keep my saves, settings and logs"
 msgstr ""
 
-#: launcher/installer.cpp:1671
+#: launcher/installer.cpp:1718
 msgid "They stay in %s"
 msgstr ""
 
-#: launcher/installer.cpp:1671
+#: launcher/installer.cpp:1718
 msgid "%s goes too"
 msgstr ""
 
-#: launcher/installer.cpp:1675
+#: launcher/installer.cpp:1722
 msgid "The game is running: close it first."
 msgstr ""
 
-#: launcher/installer.cpp:1678
+#: launcher/installer.cpp:1725
 msgid "Uninstall"
 msgstr ""
 
-#: launcher/installer.cpp:1687
+#: launcher/installer.cpp:1734
 msgid "Removing... %llu files"
 msgstr ""
 
-#: launcher/installer.cpp:1691
+#: launcher/installer.cpp:1738
 msgid "Uninstalled."
 msgstr ""
 
-#: launcher/installer.cpp:1691
+#: launcher/installer.cpp:1738
 msgid "Uninstalled, with problems:"
 msgstr ""
 
-#: launcher/installer.cpp:1694
+#: launcher/installer.cpp:1741
 msgid "Your saves, settings and logs are still in {0}. Installing into the same place again picks them up."
 msgstr ""
 
-#: launcher/installer.cpp:1699 launcher/main.cpp:1043
+#: launcher/installer.cpp:1746 launcher/main.cpp:1043
 #, fuzzy
 msgid "Close"
 msgstr "Fermer"
@@ -3863,7 +3891,7 @@ msgstr "Voir le journal du jeu"
 msgid "Report a problem..."
 msgstr "Signaler un problème..."
 
-#: launcher/main.cpp:426 launcher/main.cpp:660 launcher/setup.cpp:2154
+#: launcher/main.cpp:426 launcher/main.cpp:660 launcher/setup.cpp:2165
 #, fuzzy
 msgid "OK"
 msgstr "OK"
@@ -4735,7 +4763,7 @@ msgstr " -  mis à jour en %s : relancez le lanceur pour finir"
 msgid "Restart the launcher"
 msgstr "Relancer le lanceur"
 
-#: launcher/setup.cpp:1162
+#: launcher/setup.cpp:1162 launcher/setup.cpp:2212
 #, fuzzy
 msgid "Couldn't restart: start the launcher again by hand."
 msgstr "Impossible de relancer : relancez le lanceur vous-même."
@@ -4750,7 +4778,7 @@ msgstr " -  recherche de mises à jour..."
 msgid " -  %s is available%s%s"
 msgstr " -  %s est disponible%s%s"
 
-#: launcher/setup.cpp:1179 launcher/setup.cpp:1184 launcher/setup.cpp:2348
+#: launcher/setup.cpp:1179 launcher/setup.cpp:1184 launcher/setup.cpp:2378
 #, fuzzy
 msgid "Update to {0}"
 msgstr "Mettre à jour en {0}"
@@ -4874,378 +4902,382 @@ msgstr ""
 msgid "ready-built: {0}"
 msgstr ""
 
-#: launcher/setup.cpp:1407
-#, fuzzy
-msgid "not built yet"
-msgstr "pas encore compilé"
-
-#: launcher/setup.cpp:1410
-#, fuzzy
-msgid "built, not copied into program/ yet"
-msgstr "compilé, pas encore copié dans program/"
-
-#: launcher/setup.cpp:1427
-#, fuzzy
-msgid "the sources changed since the last build: rebuild it"
-msgstr "les sources ont changé depuis la dernière compilation : recompilez-le"
-
-#: launcher/setup.cpp:1430
+#: launcher/setup.cpp:1412 launcher/setup.cpp:1439
 #, fuzzy
 msgid "built: {0}"
 msgstr "compilé : {0}"
 
-#: launcher/setup.cpp:1453
+#: launcher/setup.cpp:1413 launcher/setup.cpp:1436
+#, fuzzy
+msgid "the sources changed since the last build: rebuild it"
+msgstr "les sources ont changé depuis la dernière compilation : recompilez-le"
+
+#: launcher/setup.cpp:1416
+#, fuzzy
+msgid "not built yet"
+msgstr "pas encore compilé"
+
+#: launcher/setup.cpp:1419
+#, fuzzy
+msgid "built, not copied into program/ yet"
+msgstr "compilé, pas encore copié dans program/"
+
+#: launcher/setup.cpp:1462
 #, fuzzy
 msgid "Downloading the source parts (git submodules)"
 msgstr "Téléchargement des sources (sous-modules git)"
 
-#: launcher/setup.cpp:1472
+#: launcher/setup.cpp:1481
 #, fuzzy
 msgid "Finishing the SDK's libraries (a download was stopped)"
 msgstr "Fin des bibliothèques du SDK (un téléchargement a été arrêté)"
 
-#: launcher/setup.cpp:1483
+#: launcher/setup.cpp:1492
 #, fuzzy
 msgid "Removing the old SDK download"
 msgstr "Suppression de l'ancien téléchargement du SDK"
 
-#: launcher/setup.cpp:1497
+#: launcher/setup.cpp:1506
 #, fuzzy
 msgid "Downloading the ReXGlue SDK {0} (and its libraries)"
 msgstr "Téléchargement du SDK ReXGlue {0} (et de ses bibliothèques)"
 
-#: launcher/setup.cpp:1504
+#: launcher/setup.cpp:1513
 #, fuzzy
 msgid "Checking the SDK's version"
 msgstr "Vérification de la version du SDK"
 
-#: launcher/setup.cpp:1529
+#: launcher/setup.cpp:1538
 #, fuzzy
 msgid "Not enough free space: the game's files need about 6.5 GB, %.1f GB are free."
 msgstr "Pas assez d'espace libre : les fichiers du jeu demandent environ 6,5 Go, %.1f Go sont libres."
 
-#: launcher/setup.cpp:1542
+#: launcher/setup.cpp:1551
 #, fuzzy
 msgid "That file isn't an Xbox 360 disc image the extractor can read."
 msgstr "Ce fichier n'est pas une image disque Xbox 360 que l'extracteur sait lire."
 
-#: launcher/setup.cpp:1548
+#: launcher/setup.cpp:1557
 #, fuzzy
 msgid "That disc image has no default.xex: not a game disc?"
 msgstr "Cette image disque n'a pas de default.xex : pas un disque de jeu ?"
 
-#: launcher/setup.cpp:1551
+#: launcher/setup.cpp:1560
 #, fuzzy
 msgid "Extracting the disc into game/"
 msgstr "Extraction du disque dans game/"
 
-#: launcher/setup.cpp:1563
+#: launcher/setup.cpp:1572
 #, fuzzy
 msgid "Checking the game's executable"
 msgstr "Vérification de l'exécutable du jeu"
 
-#: launcher/setup.cpp:1569
+#: launcher/setup.cpp:1578
 #, fuzzy
 msgid "default.xex isn't Crash: Mind over Mutant (title id 565507FA not found). The files are in game/; this port only runs that game."
 msgstr "default.xex n'est pas Crash: Mind over Mutant (identifiant 565507FA introuvable). Les fichiers sont dans game/ ; ce portage ne lance que ce jeu."
 
-#: launcher/setup.cpp:1573
+#: launcher/setup.cpp:1582
 #, fuzzy
 msgid "Title id 565507FA: Crash: Mind over Mutant."
 msgstr "Identifiant 565507FA : Crash: Mind over Mutant."
 
-#: launcher/setup.cpp:1599
+#: launcher/setup.cpp:1608
 msgid "Updating our fixes in the SDK (only the files that change)"
 msgstr ""
 
-#: launcher/setup.cpp:1609
+#: launcher/setup.cpp:1618
 #, fuzzy
 msgid "Applying our fixes to the SDK (patches/rexglue-sdk)"
 msgstr "Application de nos corrections au SDK (patches/rexglue-sdk)"
 
-#: launcher/setup.cpp:1631
+#: launcher/setup.cpp:1640
 #, fuzzy
 msgid "Configuring the SDK"
 msgstr "Configuration du SDK"
 
-#: launcher/setup.cpp:1636
+#: launcher/setup.cpp:1645
 msgid "Building the SDK"
 msgstr ""
 
-#: launcher/setup.cpp:1644
+#: launcher/setup.cpp:1653
 #, fuzzy
 msgid "Noting which patches the SDK was built with"
 msgstr "Note des correctifs avec lesquels le SDK a été compilé"
 
-#: launcher/setup.cpp:1663
+#: launcher/setup.cpp:1672
 msgid "Noting the icon step"
 msgstr ""
 
-#: launcher/setup.cpp:1685
+#: launcher/setup.cpp:1694
 msgid "Copying default.xex for the build"
 msgstr ""
 
-#: launcher/setup.cpp:1712
+#: launcher/setup.cpp:1721
 #, fuzzy
 msgid "Linking source/game to the disc's files"
 msgstr "Lien de source/game vers les fichiers du disque"
 
-#: launcher/setup.cpp:1743
+#: launcher/setup.cpp:1752
 #, fuzzy
 msgid "Configuring the game's build"
 msgstr "Configuration de la compilation du jeu"
 
-#: launcher/setup.cpp:1760
+#: launcher/setup.cpp:1769
 #, fuzzy
 msgid "Recompiling the game's code (default.xex -> C++)"
 msgstr "Recompilation du code du jeu (default.xex -> C++)"
 
-#: launcher/setup.cpp:1766
+#: launcher/setup.cpp:1775
 #, fuzzy
 msgid "Compiling the game ({0} at a time; the first build takes a while)"
 msgstr "Compilation du jeu ({0} à la fois ; la première compilation est longue)"
 
-#: launcher/setup.cpp:1779
+#: launcher/setup.cpp:1788
 #, fuzzy
 msgid "Copying the game into program/"
 msgstr "Copie du jeu dans program/"
 
-#: launcher/setup.cpp:1848
+#: launcher/setup.cpp:1859
 msgid "Making the game's icon from your disc"
 msgstr ""
 
-#: launcher/setup.cpp:1858
+#: launcher/setup.cpp:1869
 msgid "Putting the icon on the game"
 msgstr ""
 
-#: launcher/setup.cpp:1923
+#: launcher/setup.cpp:1934
 #, fuzzy
 msgid "Setting up"
 msgstr "Installation"
 
-#: launcher/setup.cpp:2044
+#: launcher/setup.cpp:2055
 msgid "Checking the game's files against your disc"
 msgstr ""
 
-#: launcher/setup.cpp:2128
+#: launcher/setup.cpp:2139
 #, fuzzy
 msgid "%s: done"
 msgstr "%s : fait"
 
-#: launcher/setup.cpp:2130
+#: launcher/setup.cpp:2141
 #, fuzzy
 msgid "%s: cancelled"
 msgstr "%s : annulé"
 
-#: launcher/setup.cpp:2132
+#: launcher/setup.cpp:2143
 #, fuzzy
 msgid "%s: failed"
 msgstr "%s : échec"
 
-#: launcher/setup.cpp:2152
+#: launcher/setup.cpp:2163
 #, fuzzy
 msgid "This step can't be stopped: a few seconds."
 msgstr "Cette étape ne peut pas être arrêtée : quelques secondes."
 
-#: launcher/setup.cpp:2161
+#: launcher/setup.cpp:2172
 #, fuzzy
 msgid "Follow"
 msgstr "Suivre"
 
-#: launcher/setup.cpp:2230 launcher/setup.cpp:2302 launcher/setup.cpp:2342
+#: launcher/setup.cpp:2260 launcher/setup.cpp:2332 launcher/setup.cpp:2372
 msgid "Still busy: wait a moment."
 msgstr ""
 
-#: launcher/setup.cpp:2235
+#: launcher/setup.cpp:2265
 msgid "Still checking: wait a moment."
 msgstr ""
 
-#: launcher/setup.cpp:2266
+#: launcher/setup.cpp:2296
 msgid "Adding {0} (Windows asks for permission)"
 msgstr ""
 
-#: launcher/setup.cpp:2276
+#: launcher/setup.cpp:2306
 msgid "Installing {0} (winget)"
 msgstr ""
 
-#: launcher/setup.cpp:2307
+#: launcher/setup.cpp:2337
 msgid "winget, Windows' own app installer, isn't there. Get \"App Installer\" from Microsoft ({0}; searching the Store for it can find fake apps), install it, then try again."
 msgstr ""
 
-#: launcher/setup.cpp:2316
+#: launcher/setup.cpp:2346
 msgid "Nothing here can be installed automatically."
 msgstr ""
 
-#: launcher/setup.cpp:2372
+#: launcher/setup.cpp:2402
 #, fuzzy
 msgid "Setup builds the game from its source code, so it works from the project's folder (a git clone). This copy is an installed one."
 msgstr "L'installation compile le jeu depuis son code source, elle marche donc depuis le dossier du projet (un clone git). Cette copie est une copie installée."
 
-#: launcher/setup.cpp:2396
+#: launcher/setup.cpp:2426
 #, fuzzy
 msgid "Everything is set up: the game is ready to play."
 msgstr "Tout est installé : le jeu est prêt."
 
-#: launcher/setup.cpp:2398
+#: launcher/setup.cpp:2428
 #, fuzzy
 msgid "Some steps are left."
 msgstr "Il reste des étapes."
 
-#: launcher/setup.cpp:2418
+#: launcher/setup.cpp:2448
 #, fuzzy
 msgid "Set up everything"
 msgstr "Tout installer"
 
-#: launcher/setup.cpp:2423
+#: launcher/setup.cpp:2453
 #, fuzzy
 msgid "Install the missing build tools first (step 1)."
 msgstr "Installez d'abord les outils de compilation manquants (étape 1)."
 
-#: launcher/setup.cpp:2427
+#: launcher/setup.cpp:2457
 #, fuzzy
 msgid "The game is running: building waits until it's closed."
 msgstr "Le jeu tourne : la compilation attend qu'il soit fermé."
 
-#: launcher/setup.cpp:2440
+#: launcher/setup.cpp:2470
 #, fuzzy
 msgid "Build tools"
 msgstr "Outils de compilation"
 
-#: launcher/setup.cpp:2441
+#: launcher/setup.cpp:2471
 #, fuzzy
 msgid "everything needed to build is installed"
 msgstr "tout ce qu'il faut pour compiler est installé"
 
-#: launcher/setup.cpp:2448
+#: launcher/setup.cpp:2478
 #, fuzzy
 msgid "found"
 msgstr "trouvé"
 
-#: launcher/setup.cpp:2448
+#: launcher/setup.cpp:2478
 #, fuzzy
 msgid "missing"
 msgstr "manquant"
 
-#: launcher/setup.cpp:2453
+#: launcher/setup.cpp:2483
 #, fuzzy
 msgid "  -  package: "
 msgstr "  -  paquet : "
 
-#: launcher/setup.cpp:2460
+#: launcher/setup.cpp:2490
 #, fuzzy
 msgid "Install the missing ones with your package manager (the package names above are %s's), then press Check again."
 msgstr "Installez ceux qui manquent avec votre gestionnaire de paquets (les noms ci-dessus sont ceux de %s), puis appuyez sur Vérifier de nouveau."
 
-#: launcher/setup.cpp:2469 launcher/setup.cpp:2474
+#: launcher/setup.cpp:2499 launcher/setup.cpp:2504
 #, fuzzy
 msgid "Source parts"
 msgstr "Sources"
 
-#: launcher/setup.cpp:2473
+#: launcher/setup.cpp:2503
 #, fuzzy
 msgid "Download them"
 msgstr "Les télécharger"
 
-#: launcher/setup.cpp:2481
+#: launcher/setup.cpp:2511
 #, fuzzy
 msgid "Your disc"
 msgstr "Votre disque"
 
-#: launcher/setup.cpp:2485
+#: launcher/setup.cpp:2515
 #, fuzzy
 msgid "Disc image: %s"
 msgstr "Image disque : %s"
 
-#: launcher/setup.cpp:2489
+#: launcher/setup.cpp:2519
 #, fuzzy
 msgid "Xbox 360 disc image"
 msgstr "Image disque Xbox 360"
 
-#: launcher/setup.cpp:2504
+#: launcher/setup.cpp:2534
 #, fuzzy
 msgid "Extract it"
 msgstr "L'extraire"
 
-#: launcher/setup.cpp:2508
+#: launcher/setup.cpp:2538
 #, fuzzy
 msgid "Disc"
 msgstr "Disque"
 
-#: launcher/setup.cpp:2515
+#: launcher/setup.cpp:2545
 #, fuzzy
 msgid "Your own dump of the disc (a full one is 7.8 GB); the game's files (6 GB) go into game/."
 msgstr "Votre propre copie du disque (une complète fait 7,8 Go) ; les fichiers du jeu (6 Go) vont dans game/."
 
-#: launcher/setup.cpp:2521 launcher/setup.cpp:2530
+#: launcher/setup.cpp:2551 launcher/setup.cpp:2560
 #, fuzzy
 msgid "ReXGlue SDK"
 msgstr "SDK ReXGlue"
 
-#: launcher/setup.cpp:2526
+#: launcher/setup.cpp:2556
 #, fuzzy
 msgid "Rebuild the SDK"
 msgstr "Recompiler le SDK"
 
-#: launcher/setup.cpp:2526
+#: launcher/setup.cpp:2556
 #, fuzzy
 msgid "Build the SDK"
 msgstr "Compiler le SDK"
 
-#: launcher/setup.cpp:2536
+#: launcher/setup.cpp:2566
 #, fuzzy
 msgid "A few minutes."
 msgstr "Quelques minutes."
 
-#: launcher/setup.cpp:2541 launcher/setup.cpp:2550
+#: launcher/setup.cpp:2571 launcher/setup.cpp:2580
 #, fuzzy
 msgid "The game"
 msgstr "Le jeu"
 
-#: launcher/setup.cpp:2546
+#: launcher/setup.cpp:2576
 #, fuzzy
 msgid "Build the game"
 msgstr "Compiler le jeu"
 
-#: launcher/setup.cpp:2547
+#: launcher/setup.cpp:2577
 #, fuzzy
 msgid "Rebuild (update)"
 msgstr "Recompiler (mise à jour)"
 
-#: launcher/setup.cpp:2548
+#: launcher/setup.cpp:2578
 #, fuzzy
 msgid "Rebuild"
 msgstr "Recompiler"
 
-#: launcher/setup.cpp:2553
+#: launcher/setup.cpp:2583
 #, fuzzy
 msgid "%d compile jobs at a time (from the RAM free now: close big programs first for a faster build). The first build takes a while; later ones only redo what changed."
 msgstr "%d compilations à la fois (selon la mémoire libre maintenant : fermez les gros programmes avant pour une compilation plus rapide). La première compilation est longue ; les suivantes ne refont que ce qui a changé."
 
-#: launcher/update.cpp:275
+#: launcher/update.cpp:329
 #, fuzzy
 msgid "Preparing"
 msgstr "Préparation"
 
-#: launcher/update.cpp:290
+#: launcher/update.cpp:344
 #, fuzzy
 msgid "Checking the download"
 msgstr "Vérification du téléchargement"
 
-#: launcher/update.cpp:324
+#: launcher/update.cpp:378
 msgid "Putting the port's files in place"
 msgstr ""
 
-#: launcher/update.cpp:432 launcher/update.cpp:492
+#: launcher/update.cpp:498 launcher/update.cpp:558
 #, fuzzy
 msgid "Swapping in the new version"
 msgstr "Mise en place de la nouvelle version"
 
-#: launcher/update.cpp:480
+#: launcher/update.cpp:546
 msgid "Copying the new version's files"
 msgstr ""
 
-#: launcher/update.cpp:521
+#: launcher/update.cpp:587
 msgid "Starting the new version's installer"
+msgstr ""
+
+#: launcher/update.cpp:648
+msgid "Keeping the current game, in case the new one doesn't build"
 msgstr ""
 
 #, fuzzy

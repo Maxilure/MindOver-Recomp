@@ -1,0 +1,247 @@
+# =============================================================================
+# experimental.yml -- an update for testers with every change
+# =============================================================================
+#
+# WHEN: a push to the `experimental` branch (where all work happens; `main`
+# gets it once it has proven stable), or "Run workflow" by hand (which builds
+# even if nothing changed).
+#
+# WHAT COMES OUT: a GitHub pre-release of its own for every build, tagged with
+# its version (0.3.0-alpha-exp-12): the downloads, and the commits since the
+# build before it. Plus one page that never moves, tagged "experimental": the
+# update feed experimental installs read (launcher/update.h THE EXPERIMENTAL
+# CHANNEL) and links to the newest build. A pre-release is never "the latest
+# release", so normal installs don't see any of this.
+#
+# THE GAME ISN'T BUILT HERE: that needs default.xex from the disc, which
+# never goes online. A download holds the port's source + (Windows) the
+# ready-built SDK and tools; the launcher on the player's PC builds the game
+# and, on an update, only what changed. What CAN be checked here: every file
+# of our own source compiles on Windows (compile-check, tools/
+# compile_check.py). If anything fails, nothing is published and testers keep
+# the build they have.
+#
+# JOBS
+#   plan           the version, and which systems this change concerns
+#                  (tools/experimental_build.py: docs only = nobody)
+#   windows-parts  the installer + the build kit (shared with release.yml)
+#   compile-check  our source against stand-in headers, with that kit
+#   pack           the downloads, the feed, the notes
+#   publish        the new release, then the feed (last: a launcher never
+#                  reads about a download that isn't there yet)
+# =============================================================================
+name: Experimental build
+
+on:
+  push:
+    branches: [experimental]
+  workflow_dispatch:
+
+# A newer push replaces a build still under way: only the newest matters.
+concurrency:
+  group: experimental
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    # Only in the project's own repository, not in people's forks.
+    if: github.repository == 'Maxilure/MindOver-Recomp'
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      game_build: ${{ steps.plan.outputs.game_build }}
+      windows: ${{ steps.plan.outputs.windows }}
+      linux: ${{ steps.plan.outputs.linux }}
+      any: ${{ steps.plan.outputs.any }}
+      since: ${{ steps.plan.outputs.since }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the whole history: what changed since the last build
+      - name: What changed since the last build
+        id: plan
+        env:
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && '--force' || '' }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The next number follows the last PUBLISHED build. "Nothing
+          # published yet" and "GitHub didn't answer" must not be mixed up:
+          # counting from 1 again would leave every tester without updates.
+          touch old.toml old.md
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name' > names.txt
+          if grep -qx experimental names.txt; then
+            # (A run cancelled while it replaced one of the two leaves it
+            # missing: then everybody gets a build, numbered from the tags.)
+            gh release view experimental --json assets --jq '.assets[].name' > files.txt
+            if grep -qx release.toml files.txt; then gh release download experimental -p release.toml -O old.toml --clobber; fi
+            if grep -qx history.md files.txt; then gh release download experimental -p history.md -O old.md --clobber; fi
+          else
+            echo "(no experimental build yet)"
+          fi
+          python3 tools/experimental_build.py plan --feed old.toml --published names.txt $FORCE > plan.txt
+          cat plan.txt
+          cat plan.txt >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: old-feed
+          path: |
+            old.toml
+            old.md
+          retention-days: 7
+
+  windows-parts:
+    needs: plan
+    if: needs.plan.outputs.windows == 'true'
+    uses: ./.github/workflows/windows-parts.yml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+
+  compile-check:
+    needs: [plan, windows-parts]
+    runs-on: windows-2025
+    steps:
+      - name: Git settings for Windows
+        run: |
+          git config --global core.longpaths true
+          git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - name: The build kit
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-kit
+          path: kit
+      # The stand-in headers come from a template in the SDK's source. That
+      # folder goes again after: the configure must take every SDK header from
+      # the kit, exactly as on a player's PC.
+      - name: The stand-in headers
+        shell: pwsh
+        run: |
+          git submodule update --init --depth 1 thirdparty/rexglue-sdk
+          if ($LASTEXITCODE -ne 0) { throw "couldn't fetch the SDK's source" }
+          & kit\buildtools\python\python.exe tools\compile_check.py stand-in
+          if ($LASTEXITCODE -ne 0) { throw "compile_check failed" }
+          Remove-Item -Recurse -Force thirdparty\rexglue-sdk
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: LLVM
+        shell: pwsh
+        run: choco upgrade llvm -y --no-progress
+      - name: Compile our source files
+        shell: cmd
+        run: |
+          set "R=%CD:\=/%"
+          set "PATH=%CD%\kit\buildtools\cmake\bin;%CD%\kit\buildtools\ninja;%CD%\kit\buildtools\glslc;C:\Program Files\LLVM\bin;%PATH%"
+          rem (-O0: only whether it compiles matters here, and that is several times faster.)
+          cmake --preset win-amd64-relwithdebinfo "-Drexglue_DIR=%R%/kit/rexglue-install/lib/cmake/rexglue" -DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF "-DGLSLC_EXECUTABLE=%R%/kit/buildtools/glslc/glslc.exe" "-DCRASHMOM_COMPILE_CHECK=%R%/stand-in" "-DCMAKE_CXX_FLAGS_RELWITHDEBINFO=-O0 -DNDEBUG" || exit /b 1
+          cmake --build --preset win-amd64-relwithdebinfo --target crash_mom_compile_check -- -k 0 || exit /b 1
+
+  pack:
+    needs: [plan, windows-parts, compile-check]
+    # A change for Linux only skips the Windows jobs; a FAILED one stops here.
+    if: ${{ !cancelled() && !failure() && needs.plan.outputs.any == 'true' }}
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      GAME_BUILD: ${{ needs.plan.outputs.game_build }}
+      SINCE: ${{ needs.plan.outputs.since }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: old-feed
+          path: ${{ runner.temp }}
+      - name: What's new (the commits since the last build)
+        run: |
+          python3 tools/experimental_build.py notes --version "$VERSION" --since "$SINCE" \
+            --history "$RUNNER_TEMP/old.md" --out "$RUNNER_TEMP/files"
+          cat "$RUNNER_TEMP/files/page.md"
+      # Outside the checkout: an untracked file would make the tree "dirty".
+      - name: Fetch the Windows parts
+        if: needs.plan.outputs.windows == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: windows-*
+          path: ${{ runner.temp }}
+      - name: The Windows download
+        if: needs.plan.outputs.windows == 'true'
+        run: |
+          tools/make_release.sh --version "$VERSION" --game-build "$GAME_BUILD" --system windows \
+            --notes "$RUNNER_TEMP/files/history.md" \
+            --launcher "$RUNNER_TEMP/windows-launcher/mind_over_recomp.exe" --kit "$RUNNER_TEMP/windows-kit"
+      - name: Build tools and SDL3's window-system headers (the Linux launcher)
+        if: needs.plan.outputs.linux == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang ninja-build cmake pkg-config \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev \
+            libxfixes-dev libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols \
+            libegl-dev libgl-dev libdecor-0-dev libdbus-1-dev libudev-dev libdrm-dev libgbm-dev
+      - name: The Linux download
+        if: needs.plan.outputs.linux == 'true'
+        env:
+          CC: clang
+          CXX: clang++
+        run: >-
+          tools/make_release.sh --version "$VERSION" --game-build "$GAME_BUILD"
+          --notes "$RUNNER_TEMP/files/history.md"
+      - name: The feed
+        run: |
+          python3 tools/experimental_build.py feed --feed "$RUNNER_TEMP/old.toml" --game-build "$GAME_BUILD" \
+            --parts "out/release/$VERSION" --out "$RUNNER_TEMP/files/release.toml"
+          mv "out/release/$VERSION"/MindOverRecomp-* "$RUNNER_TEMP/files/"
+          cat "$RUNNER_TEMP/files/release.toml"
+          ls -la "$RUNNER_TEMP/files"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: experimental-files
+          path: ${{ runner.temp }}/files/
+          retention-days: 7
+
+  publish:
+    needs: [plan, pack]
+    if: ${{ !cancelled() && needs.pack.result == 'success' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write   # the only job that may change anything
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: experimental-files
+          path: files
+      # (Its tag has no "v" in front: release.yml is for the v* ones.)
+      - name: This build's own release
+        run: |
+          gh release create "$VERSION" --prerelease --latest=false --target "$GITHUB_SHA" \
+            --title "Mind over Recomp $VERSION" --notes-file files/page.md files/MindOverRecomp-*
+      - name: The page that never moves (the feed last)
+        run: |
+          url="https://github.com/$GH_REPO/releases/tag"
+          link() { v=$(sed -n "s/^$1_version = \"\(.*\)\"/\1/p" files/release.toml); echo "[$v]($url/$v)"; }
+          {
+            echo "The newest changes, right away. Pick your system's newest build and download it there:"
+            echo
+            echo "- **Windows:** $(link windows)"
+            echo "- **Linux:** $(link linux)"
+            echo
+            echo "An installed experimental build updates itself. The two files below are for the launcher."
+          } > channel.md
+          if ! gh release view experimental >/dev/null 2>&1; then
+            gh release create experimental --prerelease --latest=false --target "$GITHUB_SHA" \
+              --title "Experimental builds" --notes-file channel.md files/history.md files/release.toml
+          else
+            gh release upload experimental files/history.md --clobber
+            gh release upload experimental files/release.toml --clobber
+            gh release edit experimental --notes-file channel.md --prerelease --latest=false
+          fi

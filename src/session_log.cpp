@@ -15,6 +15,8 @@
 #include <rex/cvar.h>
 #include <rex/logging.h>
 
+#include "build_version.h"
+
 #if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -28,10 +30,6 @@
 #pragma comment(lib, "advapi32.lib")  // RegGetValueW
 #else
 #include <sys/utsname.h>
-#endif
-
-#ifndef CRASHMOM_VERSION
-#define CRASHMOM_VERSION "(unknown version)"
 #endif
 
 REXCVAR_DEFINE_BOOL(event_logs, true, "CrashMoM",
@@ -223,7 +221,9 @@ void CleanUp(const fs::path& logs) {
 }  // namespace
 
 void Start(const fs::path& logs) {
-  REXLOG_INFO("Session: Mind over Recomp {} (built {} {})", CRASHMOM_VERSION, __DATE__, __TIME__);
+  // "(built" right after the version: the launcher's report reads it up to there.
+  REXLOG_INFO("Session: Mind over Recomp {} (built {} {}, commit {})", build_version::Version(), __DATE__,
+              __TIME__, *build_version::Commit() ? build_version::Commit() : "unknown");
   REXLOG_INFO("Session: system {}", System());
   const auto [ram_total, ram_free] = Ram();
   REXLOG_INFO("Session: CPU {} ({} threads), RAM {:.1f} GB ({:.1f} GB free)", CpuName(),
@@ -249,6 +249,19 @@ void Start(const fs::path& logs) {
   // (Not in the launcher's --list_settings run: it lasts a moment, logs to
   // nowhere, and the session started right after does the clean-up visibly.)
   if (!logs.empty() && rex::cvar::GetFlagByName("list_settings").empty()) CleanUp(logs);
+}
+
+Pc ThisPc() {
+  Pc pc;
+  pc.cpu = CpuName();
+  pc.ram_gb = Ram().first;
+#if defined(_WIN32)
+  pc.system = System();
+#else
+  pc.system = ValueIn("/etc/os-release", "PRETTY_NAME=", '=');  // the distribution is enough here
+  if (pc.system.empty()) pc.system = "Linux";
+#endif
+  return pc;
 }
 
 void LogSettings() {
