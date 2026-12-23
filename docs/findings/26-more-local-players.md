@@ -3082,3 +3082,53 @@ together or spread out.
 
 A new console command lists enemies for such tests: `cheat enemies` (actor,
 position, health, into the log).
+
+## 75. "The game crashes when I earn a health upgrade" (GitHub issue #42)
+
+Three crash reports from a Windows player on the 2026-12-07 test build. Players
+have no symbol file, so the reports held bare addresses. `tools/
+read_windows_crash.py` names them with the same program file: every return
+address must follow a CALL, which only one load address satisfies (37 of 37
+and 8 of 8 here), and the program contains the recompiler's own function
+table.
+
+**Two of the three are one bug of the port's:**
+
+```
+sub_820B0B70 +0x1F    "send message r4 to actor r3": read of guest 0x34 = actor 0
+sub_821AE1A0          "tell this Crash about his new move"
+sub_8229F160          CActionUnlockMove: a level hands out a move
+```
+
+`CActionUnlockMove` has three loops over the players, one per kind of move
+(8-17, 18, 19-32). Section 16 widened them from two players to four. The first
+two skip a player without a Crash; the third doesn't look, because the
+original's players 1 and 2 always have one. Section 70 then stopped making
+Crashes for players 3 and 4 who have no controller. Since that day every
+upgrade 19-32 went to "nobody" and ended the game, for anyone with fewer than
+four controllers.
+
+Reproduced with a new console command, `cheat unlockmove <id>` (fires the
+level's own event): 8, 17 and 18 fine, 19 ends the game with exactly the
+player's call stack.
+
+**Fix:** the loop skips a player without a Crash (hook at `0x8229F338`).
+And since the mistake is a class, not a case:
+
+- all 45 widened reads of "player p's Crash" were followed to their first use
+  by a script: this was the only one that neither checks nor belongs to a
+  player known to be in the game;
+- a message to actor 0 is now dropped with one warning per kind of message in
+  the log, instead of read from (hook at `0x820B0B70`).
+
+Tested: moves 8, 17, 18, 19, 20, 26 and 32, one player, no crash, and the
+warning never fired.
+
+**The third report is a different one, not solved.** Outfit chest, one player,
+browsing: the preview figure is taken down for the next one (`sub_820E1180`,
+from the outfit picker). One piece of its body mesh (`PrimGroupSkinnedStreamed`,
+the base class's destructor `sub_823F3388`) has a wrong pointer to its vertex
+data: +0x80 reads `0x01662210`, no address of any game heap (it looks like a
+physical one). The piece's function table and its neighbours at +0x84 and
++0x88 were fine a moment before, so one word was overwritten, not a deleted
+piece used again.

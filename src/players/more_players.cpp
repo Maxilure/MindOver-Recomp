@@ -457,6 +457,26 @@ bool MorePlayersLoopEnd24(PPCRegister& o) { return o.u32 < 24 + 4u * uint32_t(Lo
 // packages, sub_822E5E00: findings/26 s.22).
 bool MorePlayersLoopEndPlayer(PPCRegister& p) { return int32_t(p.u32) < LocalPlayers(); }
 
+// "TELL EVERY PLAYER'S CRASH" WITH NO CRASH THERE (2026-12-23, issue #42:
+// "the game crashes when I earn a health upgrade"). Since players 3-4 have a
+// Crash only with a controller, a widened loop can meet an empty place. Of
+// the 45 widened reads all but one check for that (audit: each read followed
+// to its first use); that one is CActionUnlockMove's third loop (moves 19-32,
+// crash_mom_manifest.toml at 0x8229F338).
+bool MorePlayersNoCrashThere(PPCRegister& crash) { return crash.u32 == 0; }
+// The net under it: a message to actor 0 is dropped instead of read from
+// (sub_820B0B70 reads actor +52 first). The message's number (+4) says what
+// it was; told once per number, so a mistake elsewhere still shows in the log.
+bool MorePlayersMessageToNobody(PPCRegister& actor, PPCRegister& message) {
+  if (actor.u32 != 0) return false;
+  static std::set<uint32_t> told;  // game thread only
+  const uint32_t number = message.u32 ? Read32(message.u32 + 4) : 0;
+  if (told.insert(number).second) {
+    REXLOG_WARN("Message {} was sent to an actor that isn't there: dropped (the original would crash)", number);
+  }
+  return true;
+}
+
 // The join (front end): r18 = the controller that pressed START, r31 = the
 // player it joins as (the game picked 1 = player 2 if free). Returns true to
 // skip this controller.

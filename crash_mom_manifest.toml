@@ -1670,6 +1670,16 @@ name = "MorePlayersLoopEnd16"
 registers = ["r30"]
 jump_address_on_true = 0x8229C260
 # sub_8229CB78: NOT extended (save before a level change: per-player 1,028-byte lists)
+# A MESSAGE TO NOBODY (sub_820B0B70 = "actor r3, here is message r4", the way
+# everything in the game talks to everything): it reads the actor at +52 at
+# once, so an actor that isn't there = a crash. Safety net for every other
+# place that tells "each player's Crash" something: true = return at once
+# (nobody uses an answer), logged once per kind of message.
+[[entrypoint.midasm_hook]]
+address = 0x820B0B70
+name = "MorePlayersMessageToNobody"
+registers = ["r3", "r4"]
+return_on_true = true
 # sub_8229F160: player loop 8229F268-8229F298 (r31 = 16 + 4p)
 [[entrypoint.midasm_hook]]
 address = 0x8229F278
@@ -1710,6 +1720,18 @@ jump_address_on_true = 0x8229F32C
 address = 0x8229F330
 name = "MorePlayersLoopChar16"
 registers = ["r31", "r3"]
+# The third loop (moves 19-32) tells EVERY player's Crash about the new move
+# without looking whether there is one (the first two loops do look: cmplwi at
+# 0x8229F280, 0x8229F2D8). Fine for the original, whose players 1-2 always
+# have a Crash; ours for players 3-4 exist only with a controller (since
+# 2026-12-03): "no Crash" (r3 = 0) went to sub_821AE1A0 = the game crashed at
+# that upgrade (issue #42's reports of 2026-12-20: read of guest 0x34 in
+# sub_820B0B70). True = skip the call, on to the next player.
+[[entrypoint.midasm_hook]]
+address = 0x8229F338
+name = "MorePlayersNoCrashThere"
+registers = ["r3"]
+jump_address_on_true = 0x8229F33C
 [[entrypoint.midasm_hook]]
 address = 0x8229F344
 name = "MorePlayersLoopEnd16"

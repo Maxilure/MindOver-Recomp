@@ -213,6 +213,7 @@ struct Requests {
   float hurt[kPlayers] = {};  // debug FIFO only: damage through the game's own path
   int combo[kPlayers] = {};   // debug FIFO only: hits on the combo meter (findings/26 s.25)
   bool counter[kPlayers] = {};  // debug FIFO only: show the "counter now" prompt (findings/26 s.27)
+  int unlock_move = 0;  // console `cheat unlockmove <id>`: run the level script's DO_UnlockMove (0 = none asked)
   int hud_test = 0;  // debug FIFO only: HUD parts shown on demand (hud_scale::ShowTestParts)
   bool respawn = false;
   // Kill every enemy within this many units of player 1 (0 = none asked).
@@ -308,6 +309,7 @@ extern "C" REX_FUNC(__imp__sub_82132F88);  // CDamageableBehaviour::Update (slot
 extern "C" REX_FUNC(__imp__sub_822E6C90);  // zone manager: an actor moved (r3 manager, r4 actor)
 extern "C" REX_FUNC(sub_821349E0);         // the same, through our god-mode wrapper (FIFO "hurt")
 extern "C" REX_FUNC(__imp__sub_821AE998);  // Crash (controller): start the "free jack" power-up (r4 = actor)
+extern "C" REX_FUNC(sub_8229F160);         // CActionUnlockMove: "Crash gets this move" (id at event +8)
 
 namespace cheats {
 namespace {
@@ -714,6 +716,16 @@ void Tick(PPCContext& ctx, uint8_t* base) {
       }
     }
   }
+  // THE GAME'S OWN "NEW MOVE" EVENT, for tests (CActionUnlockMove, slot 2 =
+  // sub_8229F160): what a level's DO_UnlockMove runs when Crash gets a combo
+  // (8-17), a strength upgrade (18) or one of the upgrades that every player's
+  // Crash is told about (19-32). It reads one field of its event: the id at +8.
+  if (requests.unlock_move && in_level) {
+    static const uint32_t event = rex::system::kernel_memory()->SystemHeapAlloc(32);
+    Write32(event + 8, uint32_t(requests.unlock_move));
+    REXLOG_INFO("Cheats: unlock move {} (test)", requests.unlock_move);
+    CallGame(sub_8229F160, ctx, base, event);
+  }
   for (size_t k = 0; k < size_t(UnlockKind::kCount); ++k) {
     if (!requests.unlock[k] || !in_level) continue;
     const UnlockList& list = kUnlockLists[k];
@@ -960,6 +972,10 @@ bool DebugCommand(std::string_view command) {
     if (all || what == "enemies") { RequestUnlockAll(UnlockKind::kEnemyInfo); known = true; }
     if (all || what == "tutorials") { RequestUnlockAll(UnlockKind::kTutorials); known = true; }
     if (!known) return false;
+  }
+  else if (verb == "unlockmove" && count > 1) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    g_requests.unlock_move = std::atoi(std::string(words[1]).c_str());
   }
   else if (verb == "hurt" && player_ok && count > 2) {
     std::lock_guard<std::mutex> lock(g_mutex);
