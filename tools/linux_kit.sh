@@ -50,6 +50,9 @@ PYTHON_VERSION=3.12.16
 PYTHON_SHA=482ab7e324d42b0701f9ae88a8a86e9591b84a9a89d69e91d760796474609aad
 VULKAN_SDK_VERSION=1.4.363.0   # only its glslc
 
+# (Absolute: the steps change folders, and the script may be called as
+# "tools/linux_kit.sh".)
+HERE=$(cd "$(dirname "$0")" && pwd)
 SDK=${SDK:-/sdk}
 KIT=${KIT:-/kit}
 T=$KIT/buildtools
@@ -127,14 +130,14 @@ sdk() {
   find "$h" -name '.git*' -exec rm -rf {} +
   {
     echo "ReXGlue SDK $(git -c safe.directory='*' -C $SDK rev-parse HEAD 2>/dev/null || true), built by tools/linux_kit.sh with:"
-    (cd "$(dirname "$0")/../patches/rexglue-sdk" && ls *.patch | sed 's/^/  /')
+    (cd "$HERE/../patches/rexglue-sdk" && ls *.patch | sed 's/^/  /')
   } > "$i/share/mindoverrecomp/prebuilt.txt"
 }
 
 launcher() {
   cmake_and_ninja
   export PATH=$T/cmake/bin:$T/ninja:/usr/lib/llvm-$LLVM/bin:$PATH
-  cmake -S "$(dirname "$0")/../launcher" -B /tmp/launcher -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  cmake -S "$HERE/../launcher" -B /tmp/launcher -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
     -DCMAKE_EXE_LINKER_FLAGS="-static-libstdc++ -static-libgcc" \
     "-DMOR_VERSION_OVERRIDE=${VERSION:-}" > /dev/null
@@ -230,7 +233,7 @@ CPP
   for tool in cmake/bin/cmake ninja/ninja glslc/glslc python/bin/python3; do
     env -i "$T/$tool" --version | sed -n 1p
   done
-  cp "$(dirname "$0")/release/BUILDTOOLS_LICENSES.txt" "$T/LICENSES.txt"
+  cp "$HERE/release/BUILDTOOLS_LICENSES.txt" "$T/LICENSES.txt"
   du -sh "$T"/* | sort -h
 }
 
