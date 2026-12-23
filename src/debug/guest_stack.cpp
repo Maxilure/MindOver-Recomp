@@ -13,6 +13,8 @@
 #if defined(__linux__)
 #include <sys/uio.h>
 #include <unistd.h>
+#elif defined(_WIN32)
+#include <windows.h>  // ReadProcessMemory (2026-12-23: the Windows crash report)
 #endif
 
 namespace guest_stack {
@@ -34,6 +36,16 @@ bool SafeRead(uint32_t guest_address, void* out, size_t n) {
   iovec local{out, n};
   iovec remote{GuestPtr(base, guest_address), n};
   return process_vm_readv(getpid(), &local, 1, &remote, 1, 0) == ssize_t(n);
+#elif defined(_WIN32)
+  // Windows: ReadProcessMemory on our own process fails (instead of
+  // faulting) when a page isn't readable, so this is safe inside the
+  // unhandled-exception filter (crash_report.cpp). GuestPtr adds the 4 KB
+  // shift of the 0xE0000000 window (guest_memory.h).
+  uint8_t* base = g_membase.load();
+  if (!base || guest_address < 0x1000 || guest_address + n < guest_address) return false;
+  SIZE_T done = 0;
+  return ReadProcessMemory(GetCurrentProcess(), GuestPtr(base, guest_address), out, n, &done) &&
+         done == n;
 #else
   (void)guest_address, (void)out, (void)n;
   return false;

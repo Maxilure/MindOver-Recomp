@@ -16,9 +16,10 @@
 // the r1 stored in the PPCContext can lag one frame behind inside a function
 // (the compiler may keep it in a host register until the next call).
 //
-// Every read goes through process_vm_readv on our own process: an unmapped
-// address returns an error instead of faulting, which makes all of this safe
-// inside a signal handler (crash report, write watch).
+// Every read goes through process_vm_readv on our own process (Linux) or
+// ReadProcessMemory (Windows, 2026-12-23): an unmapped address returns an
+// error instead of faulting, which makes all of this safe inside a signal
+// handler or an exception filter (crash report, write watch).
 // =============================================================================
 #pragma once
 

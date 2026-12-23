@@ -9,18 +9,69 @@
 // (after windows.h:)
 #include <dbghelp.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <ctime>
 #include <string>
+#include <utility>
+#include <vector>
 
+#include <rex/cvar.h>
 #include <rex/logging.h>
+#include <rex/ppc/func.h>
+#include <rex/system/kernel_state.h>
+#include <rex/system/thread_state.h>
+#include <rex/system/xmemory.h>
+
+#include "debug/guest_stack.h"
+#include "pddi/intercept.h"
 
 #pragma comment(lib, "dbghelp.lib")
+
+// To see a report without waiting for a real crash: on, the game's main
+// thread reads field +0x34 of a NULL guest pointer (guest 0x00000034: the
+// guest's first page is never mapped) ~5 s into the game.
+REXCVAR_DEFINE_BOOL(debug_crash_test, false, "CrashMoM",
+                    "Debug: crash on purpose ~300 frames after start (a read of a bad guest pointer on the "
+                    "game's main thread), to check the crash report (Windows)");
+
+// WITHOUT SYMBOLS (2026-12-23): a build that ships no crash_mom.pdb next to
+// the exe (a tester's build, a release) named every frame
+// "Crash Mind over Mutant!0x7FF655C43F71": an absolute address that changes
+// with every start (ASLR), so nobody could tell which function it was, even
+// with the same exe. Testers' reports of a crash on a health upgrade could
+// not be placed. Now each frame also says:
+//   - exe+0xOFFSET: the address inside the exe file, the same every start
+//     (with the build's exe or pdb anyone can look it up later);
+//   - for the game's own code without a pdb, the NEAREST RECOMPILED
+//     FUNCTION at or below it (PPCFuncMappings sorted by host address,
+//     built at AfterRuntimeSetup: no allocating in the filter for it): a
+//     good guess, not proof (the port's own code sits between them too);
+// and the report gains, like the Linux one: the build, where guest memory
+// is (and which guest / physical address the data address is), the guest
+// registers and the GAME's call stack (debug/guest_stack.h, read with
+// ReadProcessMemory: can't fault).
 
 namespace crash_report {
 namespace {
 
 std::filesystem::path g_logs;
+uint8_t* g_membase = nullptr;    // guest virtual memory (4 GB), AfterRuntimeSetup
+uint8_t* g_physbase = nullptr;   // the raw 512 MB physical view, AfterRuntimeSetup
+// Recompiled functions sorted by HOST address: {host start, guest address}.
+std::vector<std::pair<uint64_t, uint32_t>> g_by_host;
+
+// The recompiled function whose host code starts at or below `address`, if
+// the address lies inside the span of recompiled code. 0 = none.
+uint32_t NearestGuestFunction(uint64_t address, uint64_t* offset) {
+  if (g_by_host.empty() || address < g_by_host.front().first) return 0;
+  auto it = std::upper_bound(g_by_host.begin(), g_by_host.end(), address,
+                             [](uint64_t a, const std::pair<uint64_t, uint32_t>& e) { return a < e.first; });
+  if (it == g_by_host.end()) return 0;  // past the last function's start: unknown size
+  --it;
+  *offset = address - it->first;
+  return it->second;
+}
 
 const char* CodeName(DWORD code) {
   switch (code) {
@@ -47,15 +98,37 @@ std::string Describe(HANDLE process, DWORD64 address) {
   module.SizeOfStruct = sizeof(module);
   if (SymGetModuleInfo64(process, address, &module)) {
     std::snprintf(module_name, sizeof(module_name), "%s", module.ModuleName);
+  } else {
+    // DbgHelp doesn't know the module: ask Windows which one holds it.
+    HMODULE holder = nullptr;
+    if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                               GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           reinterpret_cast<LPCWSTR>(address), &holder)) {
+      module.BaseOfImage = reinterpret_cast<DWORD64>(holder);
+    }
   }
   DWORD64 displacement = 0;
   char line[1024];
+  // exe+0xOFFSET (or dll+0x...): the same in every start, unlike the address.
+  char where[96] = "";
+  if (module.BaseOfImage && address >= module.BaseOfImage) {
+    std::snprintf(where, sizeof(where), " [%s+0x%llX]", module_name,
+                  static_cast<unsigned long long>(address - module.BaseOfImage));
+  }
   if (SymFromAddr(process, address, &displacement, symbol)) {
-    std::snprintf(line, sizeof(line), "%s!%s+0x%llX", module_name, symbol->Name,
-                  static_cast<unsigned long long>(displacement));
+    std::snprintf(line, sizeof(line), "%s!%s+0x%llX%s", module_name, symbol->Name,
+                  static_cast<unsigned long long>(displacement), where);
   } else {
-    std::snprintf(line, sizeof(line), "%s!0x%llX", module_name,
-                  static_cast<unsigned long long>(address));
+    uint64_t offset = 0;
+    if (const uint32_t fn = NearestGuestFunction(address, &offset)) {
+      // No pdb: the nearest recompiled function below (a guess: see above).
+      std::snprintf(line, sizeof(line), "%s!0x%llX%s near sub_%08X+0x%llX", module_name,
+                    static_cast<unsigned long long>(address), where, fn,
+                    static_cast<unsigned long long>(offset));
+    } else {
+      std::snprintf(line, sizeof(line), "%s!0x%llX%s", module_name,
+                    static_cast<unsigned long long>(address), where);
+    }
   }
   text = line;
   IMAGEHLP_LINE64 source{};
@@ -85,14 +158,73 @@ LONG WINAPI OnUnhandled(EXCEPTION_POINTERS* info) {
                 record.ExceptionCode,
                 Describe(process, reinterpret_cast<DWORD64>(record.ExceptionAddress)).c_str());
   report += line;
+  // Which build (an address is only meaningful with the same exe).
+  std::snprintf(line, sizeof(line), "  build: Mind over Recomp %s, built %s %s\n", CRASHMOM_VERSION,
+                __DATE__, __TIME__);
+  report += line;
   if (record.ExceptionCode == EXCEPTION_ACCESS_VIOLATION && record.NumberParameters >= 2) {
     const ULONG_PTR kind = record.ExceptionInformation[0];
-    std::snprintf(line, sizeof(line), "  %s of host address 0x%llX\n",
+    const uint64_t data = record.ExceptionInformation[1];
+    std::snprintf(line, sizeof(line), "  %s of host address 0x%llX",
                   kind == 0 ? "read" : kind == 1 ? "write" : "execute",
-                  static_cast<unsigned long long>(record.ExceptionInformation[1]));
+                  static_cast<unsigned long long>(data));
     report += line;
+    // Where that is: guest memory (virtual: what the game's pointers hold;
+    // physical: the GPU's / our renderer's raw view), or just past the 4 GB
+    // guest window (an address computed past 0xFFFFFFFF in 64 bits: a guest
+    // pointer like -1 plus a field offset), or neither.
+    const uint64_t vbase = uint64_t(g_membase), pbase = uint64_t(g_physbase);
+    if (g_membase && data >= vbase && data - vbase < 0x100000000ull) {
+      std::snprintf(line, sizeof(line), " = guest 0x%08llX", static_cast<unsigned long long>(data - vbase));
+      report += line;
+    } else if (g_physbase && data >= pbase && data - pbase < 0x20000000ull) {
+      std::snprintf(line, sizeof(line),
+                    " = physical 0x%08llX (the raw physical view; also = guest window + 0x%llX, "
+                    "past 0xFFFFFFFF, if the two are back to back)",
+                    static_cast<unsigned long long>(data - pbase),
+                    static_cast<unsigned long long>(data - vbase));
+      report += line;
+    }
+    report += "\n";
+    if (g_membase) {
+      std::snprintf(line, sizeof(line), "  guest memory: virtual base 0x%llX, physical base 0x%llX\n",
+                    static_cast<unsigned long long>(vbase), static_cast<unsigned long long>(pbase));
+      report += line;
+    }
   }
-  std::snprintf(line, sizeof(line), "  thread %lu; call stack (innermost first):\n",
+
+  // The guest side, as on Linux: registers and the game's own call stack
+  // (the PowerPC back chain in guest memory, read fault-safely).
+  if (auto* ts = rex::runtime::ThreadState::Get()) {
+    const PPCContext* ctx = ts->context();
+    std::snprintf(line, sizeof(line), "Guest registers: r1 %08X  lr %08X  ctr %08X\n", ctx->r1.u32,
+                  uint32_t(ctx->lr), ctx->ctr.u32);
+    report += line;
+    std::snprintf(line, sizeof(line), "  r3 %08X  r4 %08X  r5 %08X  r6 %08X  r30 %08X  r31 %08X\n",
+                  ctx->r3.u32, ctx->r4.u32, ctx->r5.u32, ctx->r6.u32, ctx->r30.u32, ctx->r31.u32);
+    report += line;
+    if (const uint32_t lr_fn = guest_stack::FunctionContaining(uint32_t(ctx->lr))) {
+      std::snprintf(line, sizeof(line), "  lr is in sub_%08X+0x%X\n", lr_fn, uint32_t(ctx->lr) - lr_fn);
+      report += line;
+    }
+    uint32_t callers[24];
+    const int n = guest_stack::Callers(ctx->r1.u32, callers, 24);
+    report += "Game call stack (return addresses, innermost first; lr = the last call made):\n";
+    for (int i = 0; i < n; ++i) {
+      const uint32_t fn = guest_stack::FunctionContaining(callers[i]);
+      if (fn) {
+        std::snprintf(line, sizeof(line), "  #%-2d %08X  (sub_%08X+0x%X)\n", i, callers[i], fn,
+                      callers[i] - fn);
+      } else {
+        std::snprintf(line, sizeof(line), "  #%-2d %08X\n", i, callers[i]);
+      }
+      report += line;
+    }
+  } else {
+    report += "(not a game thread: no guest registers)\n";
+  }
+
+  std::snprintf(line, sizeof(line), "Host thread %lu; call stack (innermost first):\n",
                 GetCurrentThreadId());
   report += line;
 
@@ -138,7 +270,31 @@ void Install(const std::filesystem::path& logs) {
   SetUnhandledExceptionFilter(OnUnhandled);
 }
 
-void AfterRuntimeSetup() {}  // Windows: the filter above covers everything
+static void CrashTestFrameEnd(void*) {
+  static int frames = 0;
+  if (!REXCVAR_GET(debug_crash_test) || !g_membase || ++frames < 300) return;
+  REXLOG_ERROR("debug_crash_test: crashing on purpose now (a bad guest pointer read)");
+  volatile const uint32_t* bad = reinterpret_cast<volatile const uint32_t*>(g_membase + 0x34);
+  (void)*bad;
+}
+
+void AfterRuntimeSetup() {
+  pddi::AddFrameEndListener(&CrashTestFrameEnd, nullptr);
+  // Windows: the filter above covers every crash; here only what it reads:
+  // where guest memory is, and the recompiled functions by host address
+  // (sorted now: the filter shouldn't build tables).
+  auto* memory = rex::system::kernel_memory();
+  if (!memory) return;
+  g_membase = memory->virtual_membase();
+  g_physbase = memory->physical_membase();
+  guest_stack::SetMembase(g_membase);
+  guest_stack::FunctionContaining(0);  // sizes its table now
+  for (size_t i = 0; PPCFuncMappings[i].host; ++i) {
+    g_by_host.emplace_back(uint64_t(reinterpret_cast<uintptr_t>(PPCFuncMappings[i].host)),
+                           uint32_t(PPCFuncMappings[i].guest));
+  }
+  std::sort(g_by_host.begin(), g_by_host.end());
+}
 
 }  // namespace crash_report
 
