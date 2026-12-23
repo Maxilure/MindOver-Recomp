@@ -114,6 +114,7 @@ set(CRASHMOM_SOURCES
     src/players/marker_names.cpp  # online: names over the players' heads (findings/72)
     src/players/more_players_markers.cpp  # players 3-4's own marker pictures (findings/26)
     src/gameplay/game_mods.cpp   # Options -> Gameplay: friendly fire, combos on a partner's hit, simple spinning
+    src/gameplay/talk_skip.cpp  # skip a villager's conversation (findings/74)
     src/gameplay/camera_shake.cpp  # Options -> Accessibility: how much the camera shakes (findings/66)
     src/gameplay/reduce_motion.cpp  # Options -> Accessibility: Reduce Motion (findings/67)
     src/game_bugs/speech_waits.cpp  # bugs of the original game: a hint line cut off by the next (findings/61 s.2)
@@ -141,6 +142,7 @@ set(CRASHMOM_SOURCES
     src/net/action_sync.cpp   # online players by actions (fight-tree states), not buttons
     src/net/aim_sync.cpp      # online mask aiming: the owner's world aim segment
     src/net/mask_sync.cpp     # online masks: the owner announces mask / on foot, copies follow
+    src/net/talk_sync.cpp # online: a villager talk holds only the talker (talk_sync.h)
     src/net/cutscene_sync.cpp # online: a cutscene / movie skips once every player voted (cutscene_sync.h)
     src/net/achievement_sync.cpp # online: an earned achievement is shared, each record stays local (achievement_sync.h)
     src/net/titan_sync.cpp    # online titans: the owner announces ridden + pocketed, copies follow

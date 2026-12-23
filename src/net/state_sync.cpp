@@ -37,6 +37,7 @@
 
 #include "../cheats/cheats.h"     // PlayerHealth / SetPlayerHealthFromNetwork
 #include "cutscene_sync.h"
+#include "talk_sync.h"
 #include "achievement_sync.h"
 #include "../data/fight_tree.h"  // CurrentFrontEnd: GameRunning vs a real level load
 #include "../guest_memory.h"
@@ -173,7 +174,7 @@ constexpr uint8_t kFlagHasHealth = 1u << 7;
 // Version 7 adds area-scoped enemy state and native prop outcomes
 // (findings/72 s.15). Version 6 adds the owner's capture timestamp to motion snapshots
 // (findings/72 s.14). Version 5 introduced defender-authoritative partner hits.
-constexpr uint16_t kProtocolVersion = 9;  // 9: kMsgMask state byte carries "dying"
+constexpr uint16_t kProtocolVersion = 10;  // 10: kMsgTalkSkip, only the talker is held; 9: kMsgMask state byte carries "dying"
 constexpr uint32_t kCodeStart = 0x820B0000, kCodeEnd = 0x824D0000;
 // kRefuseKicked: the host removed this player (net/lobby.h Kick); sent to a
 // guest who is IN the session too, and to its later Hellos (by client id).
@@ -909,6 +910,18 @@ void HandlePacketLocked(const PeerEvent& ev, Clock::time_point now) {
         g_net.transport->Broadcast(ev.data, ev.size, /*reliable=*/true, /*exclude=*/ev.peer);
       }
       cutscene_sync::OnReceive(ev.data, ev.size);
+      break;
+    }
+
+    case talk_sync::kMsgTalkSkip: {  // a player skipped their conversation (talk_sync.h)
+      if (ev.size < talk_sync::kSkipSize) break;
+      const uint8_t slot = ev.data[1];
+      if (slot >= kMaxPlayers || int(slot) == g_net.local_slot) break;
+      if (g_net.is_host) {
+        if (slot == 0 || !g_net.slots[slot].connected || g_net.slots[slot].peer != ev.peer) break;
+        g_net.transport->Broadcast(ev.data, ev.size, /*reliable=*/true, /*exclude=*/ev.peer);
+      }
+      talk_sync::OnReceive(ev.data, ev.size);
       break;
     }
 

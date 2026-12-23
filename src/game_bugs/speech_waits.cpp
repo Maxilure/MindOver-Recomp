@@ -40,9 +40,11 @@
 // wait, "... waited N.N s" when it plays.
 // =============================================================================
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <unordered_map>
+#include <vector>
 
 #include <rex/cvar.h>
 #include <rex/logging.h>
@@ -50,6 +52,7 @@
 #include <rex/ppc/func.h>
 #include <rex/runtime.h>
 
+#include "game_bugs/speech_waits.h"
 #include "guest_memory.h"
 
 REXCVAR_DEFINE_BOOL(fix_speech_cut_off, true, "CrashMoM",
@@ -57,6 +60,8 @@ REXCVAR_DEFINE_BOOL(fix_speech_cut_off, true, "CrashMoM",
                     "original stops it mid-sentence); off = the original behaviour");
 
 extern "C" REX_FUNC(__imp__sub_8229E838);
+extern "C" REX_FUNC(__imp__sub_8229EA10);  // CActionMissionMessage::Update
+extern "C" REX_FUNC(__imp__sub_82261698);  // front end: play a sound (the hints' voice; menus use it too)
 
 namespace {
 
@@ -101,10 +106,78 @@ bool SpeechBusBusy(PPCContext& ctx, uint8_t* base) {
   return false;
 }
 
+// Is this instance's voice on the speech bus? (`node` = its list node)
+bool OnSpeechBus(PPCContext& ctx, uint8_t* base, uint32_t node) {
+  const uint32_t name = R32(base, kSpeechBusName), voice = R32(base, node + 0x24);
+  int steps = 0;
+  for (uint32_t bus = voice ? Call(ctx, base, kFirstBus, R32(base, voice + 108)) : 0; bus && steps < 64;
+       bus = Call(ctx, base, kNextBus, R32(base, voice + 108), bus), ++steps) {
+    if (R32(base, bus + 16) == name) return true;
+  }
+  return false;
+}
+std::vector<uint32_t> Instances(uint8_t* base) {
+  std::vector<uint32_t> nodes;
+  for (uint32_t node = R32(base, kInstanceList); node && nodes.size() < size_t(kMaxSteps); node = R32(base, node)) {
+    nodes.push_back(node);
+  }
+  return nodes;
+}
+
+// THE HINT BEING SPOKEN (2026-12-23): the sound instance a tutorial message
+// step started, found by comparing the instance list before and after.
+struct Hint {
+  uint32_t node = 0;  // 0 = none
+  bool heard = false;  // its voice has started (it loads for a moment first)
+  Clock::time_point since;
+} g_hint;
+bool g_in_hint_step = false;                                 // inside one of the two steps below
+constexpr auto kHintLoads = std::chrono::milliseconds(1500);  // no voice yet: still counts this long
+constexpr auto kHintLongest = std::chrono::seconds(30);       // (a sound that never ends)
+
 // Event object -> when it first had to wait (main thread only).
 std::unordered_map<uint32_t, Clock::time_point> g_waiting;
 
 }  // namespace
+
+namespace speech_waits {
+
+bool HintSpeaking(PPCContext& ctx, uint8_t* base) {
+  if (!g_hint.node || !REXCVAR_GET(fix_speech_cut_off)) return false;
+  const auto age = Clock::now() - g_hint.since;
+  bool speaking = false;
+  if (age < kHintLongest) {
+    const auto nodes = Instances(base);
+    if (std::find(nodes.begin(), nodes.end(), g_hint.node) != nodes.end()) {
+      if (OnSpeechBus(ctx, base, g_hint.node)) {
+        g_hint.heard = speaking = true;
+      } else {
+        speaking = !g_hint.heard && age < kHintLoads;
+      }
+    }
+  }
+  if (!speaking) {
+    REXLOG_INFO("Speech: the hint line is over after {:.1f} s", std::chrono::duration<double>(age).count());
+    g_hint = {};
+  }
+  return speaking;
+}
+
+}  // namespace speech_waits
+
+// The front end plays a sound: a hint step's one is remembered.
+extern "C" REX_FUNC(sub_82261698) {
+  const bool hint = g_in_hint_step;
+  const auto before = hint ? Instances(base) : std::vector<uint32_t>();
+  __imp__sub_82261698(ctx, base);
+  if (!hint) return;
+  for (uint32_t node : Instances(base)) {
+    if (std::find(before.begin(), before.end(), node) != before.end()) continue;
+    g_hint = {node, false, Clock::now()};
+    REXLOG_INFO("Speech: a hint line starts");
+    break;
+  }
+}
 
 // CActionTutorialMessage::Update (r3 = the event, f1 = the frame's time):
 // 1 = done, 0 = again next frame.
@@ -132,6 +205,17 @@ extern "C" REX_FUNC(sub_8229E838) {
       g_waiting.erase(it);
     }
   }
+  g_in_hint_step = true;
   __imp__sub_8229E838(ctx, base);
+  g_in_hint_step = false;
 }
 
+
+// CActionMissionMessage::Update: Aku Aku's other kind of line, what to do next
+// ("ingame103_aku..." after the Ice Prison's gate keeper). Same sound player.
+// Only noted for HintSpeaking; the step itself is the original's.
+extern "C" REX_FUNC(sub_8229EA10) {
+  g_in_hint_step = true;
+  __imp__sub_8229EA10(ctx, base);
+  g_in_hint_step = false;
+}

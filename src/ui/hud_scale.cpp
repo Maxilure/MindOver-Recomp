@@ -241,6 +241,29 @@ bool CornerMove(int where, float* s_out, float* sx_out, float* dx_out, float* dy
     *dy_out = by - lower - total * ay;
     return true;
   }
+  // SPLIT SCREEN, a conversation's "Skip" (kSkipView): its middle stands at
+  // 71.5 % across and 88 % down the 16:9 screen (measured on a photo); there
+  // in the view too, at the view's HUD size.
+  if (where >= kSkipView && where <= kSkipView + 3) {
+    const int p = where - kSkipView;
+    float vx0, vy0, vx1, vy1;
+    if (!split_screen::ViewOfPlayer(p, vx0, vy0, vx1, vy1)) return false;
+    const float hw = ViewHalfWidth(), hh = ViewHalfHeight();
+    constexpr float kAcross = 0.715f, kDown = 0.88f;
+    const float ax = (kAcross - 0.5f) * 2.0f * hw, ay = (0.5f - kDown) * 2.0f * hh;
+    // A view in the TOP half ends where the game's big messages stand ("New
+    // Mission", 23..77 % across the whole screen): beside them there.
+    const float across = vy1 > 0.6f ? kAcross : vx1 < 0.6f ? 0.2f : vx0 > 0.4f ? 0.8f : 0.88f;
+    const float bx = vx0 + across * (vx1 - vx0) - 0.5f;
+    const float by = (0.5f - (vy0 + kDown * (vy1 - vy0))) * 2.0f * hh;
+    split_screen::Shape shape = split_screen::Shape::kQuarter;
+    split_screen::ShapeOfPlayer(p, shape);
+    const float total = split_screen::HudScaleFor(shape);
+    *s_out = total, *sx_out = total;
+    *dx_out = bx - total * ax;
+    *dy_out = by - total * ay;
+    return true;
+  }
   const float s = Scale();
   // SPLIT SCREEN (players/split_screen.h): a player's corner pieces go into
   // THEIR OWN view: shrunk toward the screen corner (HUD Size x the view's

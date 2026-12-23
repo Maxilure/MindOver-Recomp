@@ -25,6 +25,7 @@
 // =============================================================================
 #include <map>
 #include "cutscene_sync.h"
+#include "talk_sync.h"
 #include "session_sync.h"
 #include "enemy_input.h"
 
@@ -1171,6 +1172,9 @@ void EnsureFrontEndHooksRegistered() {
 // The card for THIS PC's player who walked into an exit while someone is in a
 // menu: one per try (a new try = none in the last 300 ms; the bar queues every
 // card it is given, so one every few seconds would pile up).
+// Exits wait: someone has a menu open, or is in a story talk (talk_sync.h).
+bool ExitsWait(uint8_t* base) { return net::AnyPlayerInMenu(base) || talk_sync::StoryTalker() >= 0; }
+
 void ShowExitRefusedCard(uint8_t* base) {
   const auto now = Clock::now();
   const bool new_try = now >= g_ss.exit_waiting_until;
@@ -1181,10 +1185,14 @@ void ShowExitRefusedCard(uint8_t* base) {
   for (int p = 0; p < kMaxPlayers && who < 0; ++p) {
     if (net::IsPlayerInMenu(p, base)) who = p;
   }
+  const int talker = talk_sync::StoryTalker();
+  const bool talk = who < 0 && talker >= 0;
+  if (talk) who = talker;
   const std::u16string player(1, char16_t(u'1' + std::max(0, who)));
   achievements::ShowNotice(tr(u"Exit on Hold"),
-                           trf(u"Waiting for Player {0} to close their menu.", {player}));
-  REXLOG_INFO("Online: level exit refused: player {} has a menu open", who + 1);
+                           talk ? trf(tr(u"Waiting for Player {0} to finish talking."), {player})
+                                : trf(u"Waiting for Player {0} to close their menu.", {player}));
+  REXLOG_INFO("Online: level exit refused: player {} {}", who + 1, talk ? "is talking" : "has a menu open");
 }
 
 // The level-change events' "ready?": the rare fallback (an exit whose trigger was
@@ -1193,7 +1201,7 @@ void ShowExitRefusedCard(uint8_t* base) {
 // the player is told and simply isn't moved; they walk in again later.
 bool HoldExitForOpenMenu(uint8_t* base) {
   if (!net::Active() || !more_players::InPlay() || g_ss.applying_transition) return false;
-  if (!net::AnyPlayerInMenu(base)) return false;
+  if (!ExitsWait(base)) return false;
   // Reaching here = the doorway check (RefuseExitTrigger) didn't know this exit:
   // this hold WAITS and then lets the move through by itself, which is not the
   // rule (refuse; walk in again later). Logged so such exits can be found.
@@ -1396,11 +1404,15 @@ void ChangeLevelLikeTheGame(PPCContext& ctx, uint8_t* base, uint32_t uber, int8_
 
 void TickFrame(PPCContext& ctx, uint8_t* base) {
   EnsureFrontEndHooksRegistered();
-  if (!net::Active()) return;
+  if (!net::Active()) {
+    net::talk_sync::Tick(ctx, base);  // (the session ended: back to the offline rules)
+    return;
+  }
   net::ApplyRemoteHealth(ctx, base);  // other players' health, as their own PCs say
   net::ApplyRemoteCombos(ctx, base);  // ... and their combo meters
   net::mask_sync::Tick(ctx, base);    // masks: announce ours, copies follow theirs
   net::titan_sync::Tick(ctx, base);   // titans: announce ours, copies follow theirs
+  net::talk_sync::Tick(ctx, base);    // villager talks: only the talker is held
   net::cutscene_sync::Tick(ctx, base);  // skip votes: a scene that ended clears them
   const auto now = Clock::now();
   const uint32_t uber = ReadU32(base, kUberGlobal);
@@ -1494,7 +1506,7 @@ void TickFrame(PPCContext& ctx, uint8_t* base) {
   // 2. Execute any pending authoritative area/level transition from Host
   //    (waiting if any connected player currently has a menu open!).
   PendingTransition trans{};
-  if (!net::AnyPlayerInMenu(base)) {
+  if (!ExitsWait(base)) {
     std::lock_guard lock(g_ss.mutex);
     if (g_ss.pending_transition.pending && !loading) {
       trans = g_ss.pending_transition;
@@ -1523,7 +1535,7 @@ void TickFrame(PPCContext& ctx, uint8_t* base) {
   //     on a guest's request that came while a menu was open; a guest resends its
   //     request every 3 s until the host answers (a reliable message can still
   //     arrive while the host is between states).
-  if (!loading && !net::AnyPlayerInMenu(base)) {
+  if (!loading && !ExitsWait(base)) {
     std::lock_guard lock(g_ss.mutex);
     if (net::IsHost() && g_ss.queued_request.pending) {
       const PendingTransition q = g_ss.queued_request;
@@ -1625,7 +1637,7 @@ void HandlePacket(const uint8_t* data, size_t size, bool is_host, uint32_t sende
       uint32_t epoch = GetLE32(data + 4);
       if (is_host) {
         std::lock_guard lock(g_ss.mutex);
-        if (net::AnyPlayerInMenu(nullptr)) {
+        if (ExitsWait(nullptr)) {
           // A menu opened in between (the guest's own exit waited while it saw
           // one): kept and sent on once the menus close (TickFrame), never
           // dropped: the guest's ChangeLevel has already run and waits for it.
@@ -2130,11 +2142,11 @@ bool RefuseExitTrigger(PPCContext& ctx, uint8_t* base, uint32_t req) {
   // front end 847 -> 852 -> 486) is briefly "not in play", and that one frame
   // let a player standing in the doorway through (2026-11-28 test).
   if (g_exit_shut.count(req)) {
-    if (!net::AnyPlayerInMenu(base)) return true;  // no new card: they know
+    if (!ExitsWait(base)) return true;  // no new card: they know
   } else if (!more_players::InPlay() || more_players::Loading()) {
     return false;
   }
-  const bool menu_open = net::AnyPlayerInMenu(base);
+  const bool menu_open = ExitsWait(base);
   if (!menu_open && !g_exit_shut.count(req)) return false;
   if (!RequirementLeadsToExit(base, req)) return false;
   if (g_exit_shut.insert(req).second) {
@@ -2208,6 +2220,9 @@ void EndPlayerInteract(PPCContext& ctx, uint8_t* base, int player, uint32_t /*ac
   REXLOG_INFO("Online: TX shared world interaction by P{} on {:08X} (hash {:08X})", player + 1,
               target, hash);
 }
+
+int LastInteractPlayer() { return g_ss.last_interact_player; }
+Clock::time_point LastInteractTime() { return g_ss.last_interact_time; }
 
 bool ShouldSuppressMenuOpen() {
   if (!net::Active() || !more_players::InPlay()) return false;

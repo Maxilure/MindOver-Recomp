@@ -83,6 +83,10 @@ constexpr int kWholeView = 100;
 // the whole screen (its left edge, the same share of its height), at the
 // view's HUD size. kAnnouncementView + 0..3 (input/prompt_icons.h SideViews).
 constexpr int kAnnouncementView = 200;
+// SPLIT SCREEN: the "Skip" prompt of a conversation (InGame_MovieSkip) in
+// player (where - kSkipView)'s view, at the same share of it as on the whole
+// screen. kSkipView + 0..3 (gameplay/talk_skip.h PromptView).
+constexpr int kSkipView = 300;
 
 // The scale in use now (1 = untouched).
 float Scale();

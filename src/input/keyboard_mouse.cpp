@@ -953,6 +953,10 @@ static bool ControllerLocked(PPCContext& ctx, uint8_t* base, uint32_t behaviours
   return locked;
 }
 
+bool kbm::CharacterLocked(PPCContext& ctx, uint8_t* base, uint32_t actor) {
+  return actor && ControllerLocked(ctx, base, actor + kActorBehaviours);
+}
+
 extern "C" REX_FUNC(sub_8221E200) {
   const uint32_t character = ctx.r3.u32;
   __imp__sub_8221E200(ctx, base);

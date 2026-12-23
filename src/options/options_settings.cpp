@@ -26,6 +26,7 @@
 #include "../audio/sound_out.h"
 #include "../frame_rate.h"
 #include "../game_folder.h"
+#include "../gameplay/talk_skip.h"
 #include "../guest_memory.h"
 #include "../input/bindings.h"
 #include "../input/keyboard_mouse.h"
@@ -1346,6 +1347,16 @@ std::vector<Row> GameplayRows() {
       return native_reason ? native_reason(env) : std::u16string();
     };
   }
+  // NOT DURING A STORY TALK (2026-12-23): it was started for one kind of
+  // picture (split: only the talker is held; shared: everyone), and stays so.
+  {
+    auto other_reason = split_screen.unavailable;
+    split_screen.unavailable = [other_reason](Env& env) -> std::u16string {
+      const std::u16string why = other_reason ? other_reason(env) : std::u16string();
+      if (!why.empty()) return why;
+      return talk_skip::HoldsPlayers() ? std::u16string(tr(u"Available after the conversation.")) : std::u16string();
+    };
+  }
   // TWO PLAYERS' VIEW (2026-12-03, players/split_screen.cpp split_screen_layout):
   // side by side (the first layout) or top and bottom. Only matters with split
   // screen on (greyed otherwise); 3 players: the rows below, 4: quarters.
@@ -1441,7 +1452,15 @@ std::vector<Row> GameplayRows() {
   // Co-op first (the camera rows were a tab of their own until 2026-10-24:
   // both only matter with partners), then spinning.
   // (2026-12-15) Spinning first: it matters to every player, alone too.
-  return {simple_spinning,
+  // CONVERSATIONS WITH VILLAGERS can be skipped (gameplay/talk_skip.h).
+  Row skip_talks = OnOffRow(tr(u"Skip Conversations"), "skip_conversations", tr(u"On"), tr(u"Off"), u"", u"");
+  skip_talks.describe = [](Env& e, int i) -> std::u16string {
+    if (i == 1) return tr(u"Characters you talk to always finish what they say.");
+    const std::u16string key = Key(kbm::kJump);
+    // TR: {0} = the jump button's or key's picture.
+    return trf(tr(u"{0} skips what a character you talk to is saying."), {OnKeys(e) && !key.empty() ? key : Pad("A")});
+  };
+  return {skip_talks, simple_spinning,
           keep_spinning,
           Heading(tr(u"Co-op")),
           coop_camera,

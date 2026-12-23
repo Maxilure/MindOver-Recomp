@@ -44,6 +44,7 @@
 #include "../achievements/achievements.h"
 #include "../achievements/achievements_screen.h"
 #include "../ui/wii_cursor.h"
+#include "../gameplay/talk_skip.h"
 #include "../options/global_options.h"
 #include "../net/leave_session.h"
 
@@ -218,6 +219,8 @@ extern "C" REX_FUNC(sub_82261C40) {
   achievements::FrontEndFrame(ctx, base);
   // The "Achievements" items' words (achievements/achievements_screen.h).
   achievements_screen::FrontEndFrame(ctx, base);
+  // A villager's conversation can be skipped (gameplay/talk_skip.h).
+  talk_skip::FrontEndFrame(ctx, base);
   if (fe != g_front_end) return;
   for (int i = 0; i < Extra(); ++i) {
     for (int k : {kCombo, kLockOn, kCounter}) CallVirtual(ctx, base, g_objects[k][i], 3, 0, dt);

@@ -52,6 +52,7 @@
 
 #include <array>
 #include <cstddef>
+#include <chrono>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -94,6 +95,9 @@ void HandlePacket(const uint8_t* data, size_t size, bool is_host, uint32_t sende
 void BeginPlayerInteract(int player);
 void EndPlayerInteract(PPCContext& ctx, uint8_t* base, int player, uint32_t actor,
                        uint32_t target, uint32_t interactor_flag);
+// Who last used something, on any PC, and when (net/talk_sync.cpp).
+int LastInteractPlayer();
+std::chrono::steady_clock::time_point LastInteractTime();
 bool ShouldSuppressMenuOpen();
 
 // True when a local UI menu / confirm prompt / outfit picker is open on THIS PC

@@ -59,6 +59,7 @@
 // =============================================================================
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 
 #include <rex/cvar.h>
@@ -198,6 +199,10 @@ bool MenuOnScreen();
 // 1.5 seconds? That B's RELEASE isn't "turn into a mask" (more_players.cpp's
 // mask checks ask; game main thread).
 bool InteractedRecently(int p);
+// Who last pressed "use" at something (a villager, the totem...), -1 = nobody
+// yet, and when (gameplay/talk_skip.cpp: whose conversation it is).
+int LastInteractor();
+std::chrono::steady_clock::time_point LastInteraction();
 }  // namespace menu_input
 
 namespace more_players_frontend {
