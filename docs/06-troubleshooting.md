@@ -506,9 +506,14 @@ what the sharing app captured): it's new and not checked on many systems.
 ### The game crashed
 
 The game closes and writes a crash report to
-`user/logs/crash-<date>_<time>.txt`, next to the session log. Attach both to
-your [bug report](#reporting-a-bug) (on Linux, the launcher's **Report a
-problem** includes them).
+`user/logs/crash-<date>_<time>.txt`, next to the session log. A window then
+opens (**The game has crashed**): tick what to include (the session's log and
+button presses, your settings, a save) and press **Save as .zip...** to put
+everything in one file wherever you like. Attach that .zip to your
+[bug report](#reporting-a-bug). Nothing is sent anywhere by itself.
+
+If no window opens, attach the crash report and the session log by hand (on
+Linux, the launcher's **Report a problem** includes them).
 
 On Linux, versions before 0.1.1-alpha froze instead (picture stopped, one CPU
 core busy): close the window in that case.

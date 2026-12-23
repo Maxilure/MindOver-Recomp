@@ -3,17 +3,29 @@
 // =============================================================================
 #include "crash_report.h"
 
-#if defined(_WIN32)
+#include "ui/crash_window.h"  // the "game has crashed" window, started after the report
 
-#include <windows.h>
-// (after windows.h:)
-#include <dbghelp.h>
+#if defined(_WIN32)
 
 #include <cstdio>
 #include <ctime>
 #include <string>
 
 #include <rex/logging.h>
+#include <rex/system/kernel_state.h>
+#include <rex/system/thread_state.h>
+#include <rex/system/xmemory.h>
+
+#include "debug/guest_stack.h"
+
+// (windows.h last: its macros, "near", "min", "FindText", ..., break headers
+// that come after it.)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+// (after windows.h:)
+#include <dbghelp.h>
 
 #pragma comment(lib, "dbghelp.lib")
 
@@ -68,6 +80,32 @@ std::string Describe(HANDLE process, DWORD64 address) {
   return text;
 }
 
+// ADDRESSES A PLAYER'S REPORT CAN BE READ BY (2026-12-23, issue #42): players
+// have no crash_mom.pdb, so every frame was a bare "exe!0x7FF655E719DF", and
+// Windows loads the exe somewhere else each start. Now each frame also says
+//   +0xB119DF    the offset in the exe (the same in every run of that build);
+//   sub_XXXXXXXX the game's function, from the recompiler's own table: Windows
+//                keeps a list of where each function begins (unwind data).
+std::string DescribeForPlayers(DWORD64 address) {
+  char text[96];
+  DWORD64 image = 0;
+  const RUNTIME_FUNCTION* function = RtlLookupFunctionEntry(address, &image, nullptr);
+  if (!function) return "";
+  std::snprintf(text, sizeof(text), "  [exe+0x%llX", static_cast<unsigned long long>(address - image));
+  std::string out = text;
+  if (image == reinterpret_cast<DWORD64>(GetModuleHandleW(nullptr))) {
+    if (const uint32_t guest =
+            guest_stack::FunctionAtHost(reinterpret_cast<const void*>(image + function->BeginAddress))) {
+      std::snprintf(text, sizeof(text), " = the game's sub_%08X", guest);
+      out += text;
+    }
+  }
+  return out + "]";
+}
+
+std::string* g_report = nullptr;  // the report being written (guest_stack::Report's lines)
+uint8_t* g_membase = nullptr;     // guest memory base (AfterRuntimeSetup)
+
 LONG WINAPI OnUnhandled(EXCEPTION_POINTERS* info) {
   static volatile LONG once = 0;
   if (InterlockedExchange(&once, 1) != 0) {
@@ -87,10 +125,19 @@ LONG WINAPI OnUnhandled(EXCEPTION_POINTERS* info) {
   report += line;
   if (record.ExceptionCode == EXCEPTION_ACCESS_VIOLATION && record.NumberParameters >= 2) {
     const ULONG_PTR kind = record.ExceptionInformation[0];
-    std::snprintf(line, sizeof(line), "  %s of host address 0x%llX\n",
-                  kind == 0 ? "read" : kind == 1 ? "write" : "execute",
-                  static_cast<unsigned long long>(record.ExceptionInformation[1]));
+    const uint64_t address = record.ExceptionInformation[1];
+    std::snprintf(line, sizeof(line), "  %s of host address 0x%llX", kind == 0 ? "read" : kind == 1 ? "write" : "execute",
+                  static_cast<unsigned long long>(address));
     report += line;
+    // Which game address is that? (0xE0000000 and up sit 4 KB further on
+    // Windows: guest_memory.h.)
+    if (const uint64_t base = reinterpret_cast<uint64_t>(g_membase); base && address >= base && address - base < 0x100001000ull) {
+      const uint64_t offset = address - base;
+      std::snprintf(line, sizeof(line), " = guest 0x%08llX",
+                    static_cast<unsigned long long>(offset >= 0xE0001000ull ? offset - 0x1000 : offset));
+      report += line;
+    }
+    report += "\n";
   }
   std::snprintf(line, sizeof(line), "  thread %lu; call stack (innermost first):\n",
                 GetCurrentThreadId());
@@ -112,7 +159,12 @@ LONG WINAPI OnUnhandled(EXCEPTION_POINTERS* info) {
       break;
     }
     std::snprintf(line, sizeof(line), "  #%-2d ", depth);
-    report += line + Describe(process, frame.AddrPC.Offset) + "\n";
+    report += line + Describe(process, frame.AddrPC.Offset) + DescribeForPlayers(frame.AddrPC.Offset) + "\n";
+  }
+  // The game's side: registers, its own call stack, the objects in reach.
+  if (auto* thread_state = rex::runtime::ThreadState::Get(); thread_state && g_membase) {
+    g_report = &report;
+    guest_stack::Report(*thread_state->context(), [](const char* text) { *g_report += text; });
   }
 
   // The log (it may not get flushed: the file below is the reliable copy).
@@ -124,9 +176,21 @@ LONG WINAPI OnUnhandled(EXCEPTION_POINTERS* info) {
   std::strftime(name, sizeof(name), "crash-%Y-%m-%d_%H%M%S.txt", &local);
   std::error_code ec;
   std::filesystem::create_directories(g_logs, ec);
-  if (FILE* file = _wfopen((g_logs / name).wstring().c_str(), L"wb")) {
-    std::fwrite(report.data(), 1, report.size(), file);
+  const std::filesystem::path report_path = g_logs / name;
+  bool written = false;
+  if (FILE* file = _wfopen(report_path.wstring().c_str(), L"wb")) {
+    written = std::fwrite(report.data(), 1, report.size(), file) == report.size();
     std::fclose(file);
+  }
+  // The "game has crashed" window (ui/crash_window.h): a NEW process. Once it
+  // is up, end the game here: Windows' own "stopped working" box would only
+  // pile on top of it. Under a debugger: leave the crash to the debugger.
+  if (written && !IsDebuggerPresent()) {
+    const std::u8string u8 = report_path.u8string();
+    if (crash_window::Launch(std::string(u8.begin(), u8.end()).c_str())) {
+      rex::FlushLogging();
+      TerminateProcess(GetCurrentProcess(), record.ExceptionCode);
+    }
   }
   return EXCEPTION_CONTINUE_SEARCH;
 }
@@ -136,9 +200,17 @@ LONG WINAPI OnUnhandled(EXCEPTION_POINTERS* info) {
 void Install(const std::filesystem::path& logs) {
   g_logs = logs;
   SetUnhandledExceptionFilter(OnUnhandled);
+  crash_window::Prepare();  // the crash window's command line, built now
 }
 
-void AfterRuntimeSetup() {}  // Windows: the filter above covers everything
+// The filter above covers everything; it only needs to know where the game's
+// memory is.
+void AfterRuntimeSetup() {
+  if (auto* memory = rex::system::kernel_memory()) {
+    g_membase = memory->virtual_membase();
+    guest_stack::SetMembase(g_membase);
+  }
+}
 
 }  // namespace crash_report
 
@@ -323,20 +395,7 @@ bool OnUnhandled(rex::arch::Exception* ex, void*) {
 
   // The guest side: registers and the game's own call stack.
   if (auto* ts = rex::runtime::ThreadState::Get()) {
-    const PPCContext* ctx = ts->context();
-    Add("Guest registers: r1 %08X  lr %08X  ctr %08X\n", ctx->r1.u32, uint32_t(ctx->lr),
-        ctx->ctr.u32);
-    Add("  r3 %08X  r4 %08X  r5 %08X  r6 %08X  r30 %08X  r31 %08X\n", ctx->r3.u32, ctx->r4.u32,
-        ctx->r5.u32, ctx->r6.u32, ctx->r30.u32, ctx->r31.u32);
-    uint32_t callers[24];
-    const int n = guest_stack::Callers(ctx->r1.u32, callers, 24);
-    Add("Game call stack (return addresses, innermost first; lr = the last call made):\n");
-    for (int i = 0; i < n; ++i) {
-      const uint32_t fn = guest_stack::FunctionContaining(callers[i]);
-      Add("  #%-2d %08X", i, callers[i]);
-      if (fn) Add("  (sub_%08X+0x%X)", fn, callers[i] - fn);
-      Add("\n");
-    }
+    guest_stack::Report(*ts->context(), [](const char* text) { Add("%s", text); });
   } else {
     Add("(not a game thread: no guest registers)\n");
   }
@@ -386,21 +445,110 @@ bool OnUnhandled(rex::arch::Exception* ex, void*) {
   REXLOG_ERROR("{}(also in {})", g_text, path);
   rex::FlushLogging();
 
-  // 4. End the game. Under a debugger: keep the old repeat (it catches it).
+  // 4. The "game has crashed" window (ui/crash_window.h): a new process,
+  //    started from here with fork + execv (no debugger: under gdb the crash
+  //    stays the debugger's).
+  const bool traced = Traced();
+  if (!traced && g_logs[0]) crash_window::Launch(path);
+
+  // 5. End the game. Under a debugger: keep the old repeat (it catches it).
   //    Otherwise die by the same signal, WITHOUT a core dump: dumping the
   //    game's gigabytes of mappings can fill RAM + swap while the system's
   //    dump service chews on it. A non-dumpable process is never dumped.
-  if (!Traced()) {
+  if (!traced) {
     prctl(PR_SET_DUMPABLE, 0, 0, 0, 0);
     signal(av ? SIGSEGV : SIGILL, SIG_DFL);
   }
   return true;  // re-run: with the default action back, that kills the game
 }
 
+// OTHER WAYS TO DIE (2026-12-22): the handler above only sees what reaches
+// the SDK's SIGSEGV / SIGILL handler. A heap damage check in the C library
+// ("free(): invalid pointer", "unaligned tcache chunk") ends the game with
+// abort() = SIGABRT; a misaligned host access = SIGBUS; an integer division
+// by zero = SIGFPE. Those died silently: no report, no crash window. Now
+// they get a shorter report of the same kind (the signal, the thread, the
+// game's registers + call stack when it was a game thread, the host stack),
+// the crash window, and then die by the same signal, without a core dump.
+const char* SignalName(int sig) {
+  switch (sig) {
+    case SIGABRT: return "abort (SIGABRT: the C library or a check ended the game, e.g. heap damage)";
+    case SIGBUS: return "bus error (SIGBUS)";
+    case SIGFPE: return "arithmetic error (SIGFPE, e.g. an integer division by zero)";
+    default: return "fatal signal";
+  }
+}
+
+void OnFatalSignal(int sig, siginfo_t* info, void*) {
+  if (!g_reported.exchange(true)) {
+    char thread_name[64];
+    ThreadName(thread_name, sizeof(thread_name));
+    Add("CRASH: %s\n", SignalName(sig));
+    if (sig != SIGABRT && info) Add("  at host address 0x%llx\n", (unsigned long long)uint64_t(info->si_addr));
+    Add("  thread %ld \"%s\"\n", long(syscall(SYS_gettid)), thread_name);
+    if (auto* ts = rex::runtime::ThreadState::Get()) {
+      const PPCContext* ctx = ts->context();
+      Add("Guest registers: r1 %08X  lr %08X  ctr %08X  r3 %08X  r4 %08X\n", ctx->r1.u32,
+          uint32_t(ctx->lr), ctx->ctr.u32, ctx->r3.u32, ctx->r4.u32);
+      uint32_t callers[24];
+      const int n = g_membase ? guest_stack::Callers(ctx->r1.u32, callers, 24) : 0;
+      Add("Game call stack (return addresses, innermost first):\n");
+      for (int i = 0; i < n; ++i) {
+        const uint32_t fn = guest_stack::FunctionContaining(callers[i]);
+        Add("  #%-2d %08X", i, callers[i]);
+        if (fn) Add("  (sub_%08X+0x%X)", fn, callers[i] - fn);
+        Add("\n");
+      }
+    }
+    void* frames[48];
+    const int depth = backtrace(frames, 48);
+    Add("Host call stack (innermost first; the first frames are this handler):\n");
+    for (int i = 0; i < depth; ++i) {
+      char label[16];
+      std::snprintf(label, sizeof(label), "#%-2d", i);
+      AddFrame(label, uint64_t(frames[i]));
+    }
+    char path[1200];
+    const time_t now = time(nullptr);
+    tm local{};
+    localtime_r(&now, &local);
+    char name[64];
+    strftime(name, sizeof(name), "crash-%Y-%m-%d_%H%M%S.txt", &local);
+    std::snprintf(path, sizeof(path), "%s/%s", g_logs, name);
+    bool written = false;
+    if (g_logs[0]) {
+      if (const int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644); fd >= 0) {
+        WriteAll(fd, g_text, g_length);
+        close(fd);
+        written = true;
+      }
+    }
+    WriteAll(2, g_text, g_length);
+    // (No REXLOG here: an abort may come from inside the logger's own lock.)
+    if (written && !Traced()) crash_window::Launch(path);
+  }
+  // Die by the same signal, the default way, without a core dump.
+  if (!Traced()) prctl(PR_SET_DUMPABLE, 0, 0, 0, 0);
+  signal(sig, SIG_DFL);
+  sigset_t just;
+  sigemptyset(&just);
+  sigaddset(&just, sig);
+  sigprocmask(SIG_UNBLOCK, &just, nullptr);
+  raise(sig);
+}
+
 }  // namespace
 
 void Install(const std::filesystem::path& logs) {
   std::snprintf(g_logs, sizeof(g_logs), "%s", logs.string().c_str());
+  crash_window::Prepare();  // the crash window's command line, built now (no allocation at a crash)
+  // The other fatal signals (OnFatalSignal). SA_ONSTACK: a stack overflow
+  // has no stack left for the handler (the SDK's alternate stack, if set).
+  struct sigaction fatal {};
+  fatal.sa_sigaction = OnFatalSignal;
+  fatal.sa_flags = SA_SIGINFO | SA_ONSTACK;
+  sigemptyset(&fatal.sa_mask);
+  for (int sig : {SIGABRT, SIGBUS, SIGFPE}) sigaction(sig, &fatal, nullptr);
   host_symbols::Load();  // now: the handler can't read files into memory
   void* warm[2];
   backtrace(warm, 2);    // loads the unwinder now (its first call allocates)

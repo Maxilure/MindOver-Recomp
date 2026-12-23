@@ -41,6 +41,24 @@
 // dump of the game's gigabytes of mappings can fill RAM and swap).
 // Under a debugger (tools/play.sh --catch) the old repeat is kept so gdb can
 // catch it (after the report is written).
+//
+// Linux also catches SIGABRT (the C library's heap checks, failed asserts),
+// SIGBUS and SIGFPE (2026-12-22): those used to end the game with no report.
+// They get a shorter report of the same kind.
+//
+// A PLAYER'S REPORT (2026-12-23, GitHub issue #42): players have no
+// crash_mom.pdb, so their Windows reports held bare addresses. Each frame now
+// also gives its offset in the exe and the game function it lies in (Windows'
+// own unwind table + the recompiler's function table), and both systems add
+// the game's side (guest_stack::Report): 32 registers, the game's call stack
+// and 64 bytes of what each register points at. Older reports:
+// tools/read_windows_crash.py. (The Windows half: not yet run on Windows.)
+//
+// THE CRASH WINDOW (2026-12-22, ui/crash_window.h): after the report file is
+// written, both systems start "The game has crashed" (a NEW process: this
+// exe with --crash_window=<the report>) that offers to pack the report, the
+// session's log, button presses, settings and a save into one .zip. Not
+// under a debugger; off with crash_window_on_crash = false.
 // =============================================================================
 #pragma once
 

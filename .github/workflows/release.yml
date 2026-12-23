@@ -165,11 +165,13 @@ jobs:
         run: |
           $kit = "$env:GITHUB_WORKSPACE\kit"
           $sdk = "$env:GITHUB_WORKSPACE\thirdparty\rexglue-sdk"
-          # The 3 header folders the game reads from SDK sources (CMakeLists.txt
+          # The header folders the game reads from SDK sources (CMakeLists.txt
           # CRASHMOM_SDK_HEADERS); FFmpeg: its headers only.
           $h = "$kit\rexglue-install\share\mindoverrecomp\sdk-headers"
           robocopy "$sdk\thirdparty\renderdoc" "$h\renderdoc" /S /NFL /NDL /NJH /NJS | Out-Null
           robocopy "$sdk\thirdparty\stb" "$h\stb" /S /NFL /NDL /NJH /NJS | Out-Null
+          # ImGui's SDL3 backends: the crash window (src/ui/crash_window.h).
+          robocopy "$sdk\thirdparty\imgui\backends" "$h\imgui\backends" imgui_impl_sdl3.* imgui_impl_sdlgpu3* /NFL /NDL /NJH /NJS | Out-Null
           robocopy "$sdk\thirdparty\FFmpeg" "$h\FFmpeg" *.h /S /NFL /NDL /NJH /NJS | Out-Null
           if ($LASTEXITCODE -ge 8) { throw "robocopy failed" }
           $commit = git -C $sdk rev-parse HEAD

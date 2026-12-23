@@ -70,6 +70,7 @@
 #include <fmt/format.h>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <set>
 #include <string>
 
@@ -101,6 +102,15 @@ REXCVAR_DEFINE_STRING(debug_heap_force_pool, "", "CrashMoM",
                       "(src/system/game_memory.cpp)")
     .lifecycle(rex::cvar::Lifecycle::kRequiresRestart);
 
+// USED AFTER DELETE (2026-12-23, issue #42's outfit chest crash): a deleted
+// object keeps its old contents until something else gets the memory, so code
+// that still uses it works by luck and fails somewhere else, much later. With
+// this on, `delete` fills the block with 0xDD first: a leftover pointer read
+// from it is 0xDDDDDDDD, a function table of nothing, and the crash report
+// names the code that used it at once. Tests only (it costs time).
+REXCVAR_DEFINE_BOOL(debug_heap_junk_fill, false, "CrashMoM",
+                    "Debug: fill the game's memory blocks with 0xDD when they are freed, so that anything still "
+                    "using a deleted object fails right there");
 REXCVAR_DEFINE_BOOL(debug_physical_callers, false, "CrashMoM",
                     "Research: count every XPhysicalAlloc by calling game function (bytes, live blocks); "
                     "console `memory physical` (src/system/game_memory.cpp)");
@@ -361,13 +371,26 @@ extern "C" REX_FUNC(sub_82360FF8) {
   }
 }
 
+// --debug_heap_junk_fill: the block's size stands in the word before it
+// (dlmalloc: size | 2 "in use" bits; the game's own Free above reads it the
+// same way for its books). Its last 4 bytes belong to the next block's head.
+void JunkFill(uint32_t p) {
+  if (!REXCVAR_GET(debug_heap_junk_fill) || p < 0x10000 || (p & 3)) return;
+  const uint32_t head = Read32(p - 4);
+  const uint32_t size = head & ~7u;
+  if (!(head & 3) || size < 16 || size > 64u << 20) return;
+  std::memset(rex::system::kernel_memory()->TranslateVirtual<uint8_t*>(p), 0xDD, size - 8);
+}
+
 extern "C" REX_FUNC(sub_82360430) {
   if (Growing() && guest_pool::Free(ctx.r4.u32)) return;
+  JunkFill(ctx.r4.u32);
   __imp__sub_82360430(ctx, base);
 }
 
 extern "C" REX_FUNC(sub_82360378) {
   if (Growing() && guest_pool::Free(ctx.r4.u32)) return;
+  JunkFill(ctx.r4.u32);
   __imp__sub_82360378(ctx, base);
 }
 

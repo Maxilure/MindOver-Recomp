@@ -67,6 +67,7 @@
 #include "settings_list.h"
 #include "session_log.h"
 #include "crash_report.h"
+#include "ui/crash_window.h"
 #include "debug/slow_load_sampler.h"
 #include "debug/memory_survey.h"
 #include "debug/write_watchpoints.h"
@@ -116,6 +117,10 @@ class CrashMomApp : public rex::ReXApp {
   // 0x820B0000-0x824D0000) and lists every recompiled function.
   static std::unique_ptr<rex::ui::WindowedApp> Create(
       rex::ui::WindowedAppContext& ctx) {
+    // Started AS the crash window (--crash_window=<report>, by a crashed
+    // game: src/ui/crash_window.h)? Then show it and end here, before any of
+    // the game is set up.
+    crash_window::RunIfAsked();
     return std::unique_ptr<CrashMomApp>(
         new CrashMomApp(ctx, "crash_mom", PPCImageConfig));
   }

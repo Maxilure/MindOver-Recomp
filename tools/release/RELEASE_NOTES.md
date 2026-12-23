@@ -47,6 +47,11 @@ Activision or the game's other owners.
 
 **New**
 
+- **"The game has crashed" window.** If the game crashes, a small window
+  now opens to say so, and offers to pack a crash report into one .zip
+  file with the system's own Save dialog: the crash details, the session's
+  log and button presses, your settings and, if you tick it, a save (you
+  pick which). Attach the .zip to a bug report; nothing is sent by itself.
 - **Widescreen at any shape.** With **Renderer: Native Only**, the picture
   can be wider than 16:9, up to 32:9: wider screens show more of the world
   at the sides, and nothing is stretched. **Options → Display → Aspect

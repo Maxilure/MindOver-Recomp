@@ -254,6 +254,23 @@ allocating: the symbol table is loaded at startup, and text is built with
 already-written file. It is killed after 10 s if it gets stuck. The
 launcher's Report a problem already packs `crash-*.txt` files.
 
+**More in every report, on both systems (2026-12-23).** The first reports
+from a Windows player (issue #42) had only host addresses, different in every
+session. Now a Windows report also gives, per frame, the offset in the program
+and the game's function (`[exe+0xB119DF = the game's sub_820B0B70]`), found
+through the unwind table Windows keeps and the recompiler's function table: no
+symbol file needed. Both systems add the game's side (`guest_stack::Report`):
+all 32 registers, the game's own call stack, and 64 bytes of what each
+register points at, which tells a deleted object from a wrong pointer. Older
+Windows reports: `tools/read_windows_crash.py`. The Windows half is written
+but not yet built or tried on Windows.
+
+**`--debug_heap_junk_fill`** fills every memory block the game frees with
+`0xDD` (`src/system/game_memory.cpp`). A deleted object normally keeps its old
+contents until something else gets its memory, so code that still uses it
+works by luck and fails much later, somewhere else. With the switch it fails
+at once, and the report names it.
+
 ## 6. Exact runs: the fixed step, `track` and `compare_runs.py`
 
 Section 3's replay was close but not exact, because the game moves the world
@@ -417,3 +434,69 @@ The third row: online, player 1's stick turns by the host's own camera,
 which frames only player 1; the recording's camera framed both players.
 Recording with that same camera removes the difference.
 
+
+## 9. The crash window: "The game has crashed" (2026-12-22)
+
+A crash report helps only if it reaches a bug report. Players never open
+`user/logs/`, so a crash looked like the window vanishing, and the files that
+explain it (the report, the session's log, the button presses that led there,
+the save, the settings) stayed behind. Now a crash opens a small window:
+
+* **The game has crashed.** An apology, then what can go in a `.zip`, each a
+  checkbox: crash details (always), this session's log, its button-press
+  recording (`<log>-inputs.txt` and the other files named after the log),
+  the settings (`settings.toml`, `controls.toml`), one save (off by default;
+  a list, most recently played first), photos taken during the session (when
+  there are any), and a box for what the player was doing.
+* **Save as .zip...** opens the system's own save dialog
+  (`SDL_ShowSaveFileDialog`: Explorer's Save As on Windows; on Linux the
+  desktop's dialog through xdg-desktop-portal, else zenity), suggesting
+  `crash-report-<date>_<time>.zip` in Downloads. After writing it the window
+  offers **Show in folder** and **Report on GitHub** (the bug form).
+* Text files have the home folder's path replaced by `~`; a log over 8 MB
+  keeps its first 2 and last 6 MB. Nothing is sent anywhere.
+
+![The crash window after a test crash (the game's central pointer broken through the debug console)](../images/crash-window.png)
+
+Only crashes open it. Quitting, closing the window and Quit Game never reach
+the crash handlers. `crash_window_on_crash = false` turns it off (the
+`crash-*.txt` file is still written); under a debugger it never opens.
+
+**A second process.** A crashed process can't safely draw: the fault may
+have hit inside the heap, the graphics driver or a lock the UI holds, and on
+Linux the report is written from inside a signal handler. So the handlers
+only start a **new copy of the same exe** with
+`--crash_window=<crash-*.txt>` and the paths of the session's files
+(`src/ui/crash_window.h`). That copy sees the flag in `CrashMomApp::Create`,
+before any of the game is set up, shows the window and ends. No extra file
+ships.
+
+* Linux: the command line is built at startup (`crash_window::Prepare`), so
+  the handler only formats one argument and calls `fork` + `execv`. The
+  child clears its signal mask first (the handler runs with the crash signal
+  blocked, and `exec` keeps the mask), calls `setsid` so it outlives the
+  dying game, and closes every inherited file but 0-2.
+* Windows: `CreateProcessW` from the unhandled-exception filter (out of the
+  game's job when allowed), then `TerminateProcess`, so Windows' own
+  "stopped working" box doesn't open on top.
+
+**Drawing it.** The SDK builds SDL with its 2D renderer off
+(`SDL_RENDER OFF`), so the window uses SDL's GPU API over Vulkan with ImGui's
+`imgui_impl_sdl3` + `imgui_impl_sdlgpu3` backends, compiled from the SDK's
+ImGui source (the release workflow packs those four files into the
+prebuilt SDK's `sdk-headers`). Without them the window falls back to a
+system message box naming the report file. Two Wayland details: a window
+that isn't on screen never gets its frame callback, so a vsync'ed present
+waits forever. The window presents with mailbox or immediate mode and takes
+frames with the non-waiting `SDL_AcquireGPUSwapchainTexture`.
+
+**Other fatal signals (Linux).** The report used to cover only what reaches
+the SDK's SIGSEGV / SIGILL handler. A C library heap check (`abort()`,
+SIGABRT), a bus error (SIGBUS) and an integer division by zero (SIGFPE) ended
+the game with no report at all. They now get a shorter report of the same
+kind (signal, thread, the game's registers and call stack on a game thread,
+the host stack), the crash window, then the same signal without a core dump.
+
+Testing without a crash: `--crash_window=<any crash-*.txt>` opens the window
+on that file; `--crash_window_screenshot=<png>` (also passed on by a game
+started with it) saves its picture after a few frames and closes it.

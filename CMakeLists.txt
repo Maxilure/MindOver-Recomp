@@ -38,6 +38,7 @@ set(CRASHMOM_SOURCES
     src/language/texts.cpp       # the port's own texts in the player's language (languages/*.po)
     src/language/game_text_banks.cpp  # the game's own text banks (achievements, save messages)
     src/crash_report.cpp         # a crash writes its named call stack into the log + crash-*.txt
+    src/ui/crash_window.cpp      # after a crash: "The game has crashed" window, packs a report .zip
     src/debug/host_symbols.cpp   # host code address -> function name / original PowerPC instruction
     src/debug/guest_stack.cpp    # the game's call stack (PowerPC back chain), read fault-safely
     src/debug/slow_load_sampler.cpp  # a crawling title load: sample the main thread, log where it is
@@ -410,6 +411,23 @@ target_include_directories(crash_mom PRIVATE ${CRASHMOM_SDK_HEADERS}/stb)
 # librexruntime is not exported), headers from the SDK's FFmpeg source tree.
 target_include_directories(crash_mom PRIVATE ${CRASHMOM_SDK_HEADERS}/FFmpeg)
 target_link_libraries(crash_mom PRIVATE rex::libavcodec rex::libavutil)
+
+# THE CRASH WINDOW (src/ui/crash_window.h): ImGui's SDL3 window and SDL GPU
+# backends, compiled from the SDK's ImGui source (the SDK's own ImGui lives in
+# librexruntime, without these two; its SDL has no 2D renderer, SDL_RENDER
+# OFF, but the GPU API is on). Not there (an SDK install without its source
+# and without the copy the release workflow packs) = the crash window is a
+# plain system message box instead.
+set(CRASHMOM_IMGUI_BACKENDS ${CRASHMOM_SDK_HEADERS}/imgui/backends)
+if(EXISTS ${CRASHMOM_IMGUI_BACKENDS}/imgui_impl_sdlgpu3.cpp)
+    target_sources(crash_mom PRIVATE
+        ${CRASHMOM_IMGUI_BACKENDS}/imgui_impl_sdl3.cpp
+        ${CRASHMOM_IMGUI_BACKENDS}/imgui_impl_sdlgpu3.cpp)
+    target_include_directories(crash_mom PRIVATE ${CRASHMOM_IMGUI_BACKENDS})
+    target_compile_definitions(crash_mom PRIVATE CRASHMOM_CRASH_WINDOW_UI=1)
+else()
+    message(STATUS "Crash window: no ImGui SDL3 backends in ${CRASHMOM_IMGUI_BACKENDS} (message box only)")
+endif()
 
 # Copy ReXGlue's shared libraries next to the executable (Linux and Windows).
 # The SDK already sets the executable's library search path to its own
