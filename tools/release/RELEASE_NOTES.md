@@ -70,6 +70,9 @@ Activision or the game's other owners.
 - **Window Mode: Borderless Window.** **Options → Display → Window Mode**
   gets a third choice: an ordinary window without a border that covers the
   whole monitor, treated by the system like any other window.
+- **Recording and screen sharing on Windows.** The game asks the graphics
+  driver not to take the whole screen for itself, which could leave Medal,
+  Discord or OBS with one frozen picture while the game went on.
 - **Resolutions in pixels.** **Options → Graphics → Resolution** lists real
   sizes at the shape in use (for example 2560 x 1080 at 21:9), plus Match
   Window.

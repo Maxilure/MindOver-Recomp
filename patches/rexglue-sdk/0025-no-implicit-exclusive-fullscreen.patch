@@ -1,0 +1,152 @@
+Fix: Windows screen sharing / recording shows a frozen picture in fullscreen
+
+Applies to: rexglue-sdk nightly-20260921-923c1a59 (thirdparty/rexglue-sdk), after 0024
+Apply with: git -C thirdparty/rexglue-sdk apply ../../patches/rexglue-sdk/0025-no-implicit-exclusive-fullscreen.patch
+Status:     local patch, worth reporting upstream (Xenia's presenter does the same)
+
+WHAT BROKE
+  On Windows, recording or sharing the screen (Medal, Discord) while the game
+  covered a monitor kept showing one picture; the sound and the game went on.
+  In a normal window it recorded fine. (GitHub issue 39)
+
+WHY
+  The presenter made its swapchain without saying anything about exclusive
+  fullscreen, which means VK_FULL_SCREEN_EXCLUSIVE_DEFAULT_EXT: "the
+  implementation decides". A driver may then give a window that covers a
+  monitor exclusive access to it, borderless or not. Its frames go straight to
+  the screen, past the desktop compositor, and a program that captures the
+  desktop is left with the last picture it got. Each switch in or out also
+  waits for the GPU to finish everything.
+
+FIX
+  Windows only: enable VK_EXT_full_screen_exclusive (and the instance extension
+  VK_KHR_get_surface_capabilities2 it depends on) where the driver has them,
+  and make every swapchain with VK_FULL_SCREEN_EXCLUSIVE_DISALLOWED_EXT. The
+  flag vulkan_allow_fullscreen_exclusive = true gives the old behaviour back.
+  The "Created WxH swapchain" log line says which one it is.
+
+HOW FOUND
+  docs/findings/50 s.2.2: AMD's open source driver (xgl, vk_swapchain.cpp:
+  FullscreenMgr mode "Implicit", TryEnterExclusive), the extension's text in
+  the Vulkan specification, and the same line in libplacebo (mpv) and DXVK.
+
+diff --git a/include/rex/ui/vulkan/device.h b/include/rex/ui/vulkan/device.h
+index 947817f..05dc00a 100644
+--- a/include/rex/ui/vulkan/device.h
++++ b/include/rex/ui/vulkan/device.h
+@@ -182,6 +182,8 @@ class VulkanDevice {
+   // `ext_major_minor_` prefix rather than `ext_`).
+   struct Extensions {
+     bool ext_KHR_swapchain = false;                     // #2
++    // Mind over Recomp (patch 0025): Windows only, see vulkan_presenter.cpp.
++    bool ext_EXT_full_screen_exclusive = false;         // #256
+     bool ext_1_1_KHR_dedicated_allocation = false;      // #128
+     bool ext_EXT_shader_stencil_export = false;         // #141
+     bool ext_1_1_KHR_get_memory_requirements2 = false;  // #147
+diff --git a/include/rex/ui/vulkan/instance.h b/include/rex/ui/vulkan/instance.h
+index 4edde2b..b9a42c7 100644
+--- a/include/rex/ui/vulkan/instance.h
++++ b/include/rex/ui/vulkan/instance.h
+@@ -109,6 +109,9 @@ class VulkanInstance {
+     bool ext_1_1_KHR_get_physical_device_properties2 = false;  // #60
+     bool ext_EXT_debug_utils = false;                          // #129
+     bool ext_KHR_portability_enumeration = false;              // #395
++    // Mind over Recomp (patch 0025): only requested on Windows, where
++    // VK_EXT_full_screen_exclusive needs it.
++    bool ext_KHR_get_surface_capabilities2 = false;  // #120
+   };
+ 
+   const Extensions& extensions() const { return extensions_; }
+diff --git a/src/ui/vulkan/vulkan_device.cpp b/src/ui/vulkan/vulkan_device.cpp
+index 8197bb4..4811619 100644
+--- a/src/ui/vulkan/vulkan_device.cpp
++++ b/src/ui/vulkan/vulkan_device.cpp
+@@ -201,6 +201,15 @@ std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
+   if (with_swapchain) {
+     // #2.
+     XE_UI_VULKAN_STRUCT_EXTENSION(KHR_swapchain)
++#ifdef VK_USE_PLATFORM_WIN32_KHR
++    // #256. Mind over Recomp (patch 0025): lets the presenter tell the driver
++    // not to take the whole screen for itself. An extension may only be
++    // enabled together with the ones it depends on.
++    if (get_physical_device_properties2_supported &&
++        vulkan_instance->extensions().ext_KHR_get_surface_capabilities2) {
++      XE_UI_VULKAN_STRUCT_EXTENSION(EXT_full_screen_exclusive)
++    }
++#endif
+   }
+ 
+   bool ext_1_2_KHR_sampler_mirror_clamp_to_edge = false;
+diff --git a/src/ui/vulkan/vulkan_instance.cpp b/src/ui/vulkan/vulkan_instance.cpp
+index 914b311..58230cc 100644
+--- a/src/ui/vulkan/vulkan_instance.cpp
++++ b/src/ui/vulkan/vulkan_instance.cpp
+@@ -159,6 +159,10 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(const bool with_surface,
+     // #10.
+     requested_extensions.emplace("VK_KHR_win32_surface",
+                                  &vulkan_instance->extensions_.ext_KHR_win32_surface);
++    // #120. Mind over Recomp (patch 0025): required by the device extension
++    // VK_EXT_full_screen_exclusive (vulkan_device.cpp).
++    requested_extensions.emplace("VK_KHR_get_surface_capabilities2",
++                                 &vulkan_instance->extensions_.ext_KHR_get_surface_capabilities2);
+ #endif
+ #ifdef VK_USE_PLATFORM_METAL_EXT
+     // #217.
+diff --git a/src/ui/vulkan/vulkan_presenter.cpp b/src/ui/vulkan/vulkan_presenter.cpp
+index 23645ef..f5fe71e 100644
+--- a/src/ui/vulkan/vulkan_presenter.cpp
++++ b/src/ui/vulkan/vulkan_presenter.cpp
+@@ -58,6 +58,12 @@ REXCVAR_DEFINE_BOOL(vulkan_allow_present_mode_mailbox, true, "UI/Vulkan",
+ REXCVAR_DEFINE_BOOL(vulkan_allow_present_mode_fifo_relaxed, true, "UI/Vulkan",
+                     "Allow FIFO relaxed present mode");
+ 
++// Mind over Recomp (patch 0025).
++REXCVAR_DEFINE_BOOL(vulkan_allow_fullscreen_exclusive, false, "UI/Vulkan",
++                    "Windows: let the graphics driver take the whole screen for itself while the window "
++                    "covers a monitor. Screen sharing and recording then see a frozen picture, and "
++                    "switching to another program can stall. Read when the swapchain is made");
++
+ namespace rex {
+ namespace ui {
+ namespace vulkan {
+@@ -1405,6 +1411,27 @@ VkSwapchainKHR VulkanPresenter::PaintContext::CreateSwapchainForVulkanSurface(
+   }
+   swapchain_create_info.clipped = VK_TRUE;
+   swapchain_create_info.oldSwapchain = old_swapchain;
++  // Mind over Recomp (patch 0025): NO HIDDEN EXCLUSIVE FULLSCREEN. Unless told
++  // otherwise, a Windows driver may give a window that covers a monitor
++  // exclusive access to it, even one the program made as a borderless window.
++  // Its frames then no longer pass through the desktop compositor, so programs
++  // that capture the desktop keep the last picture they got, and every switch
++  // in or out waits for the GPU to finish. DISALLOWED turns that off.
++  const char* fullscreen_exclusive_state = "not on this system";
++#ifdef VK_USE_PLATFORM_WIN32_KHR
++  VkSurfaceFullScreenExclusiveInfoEXT fullscreen_exclusive_info = {
++      VK_STRUCTURE_TYPE_SURFACE_FULL_SCREEN_EXCLUSIVE_INFO_EXT};
++  if (!vulkan_device->extensions().ext_EXT_full_screen_exclusive) {
++    fullscreen_exclusive_state = "up to the driver (no VK_EXT_full_screen_exclusive)";
++  } else if (REXCVAR_GET(vulkan_allow_fullscreen_exclusive)) {
++    fullscreen_exclusive_state = "up to the driver (setting)";
++  } else {
++    fullscreen_exclusive_state = "off";
++    fullscreen_exclusive_info.fullScreenExclusive = VK_FULL_SCREEN_EXCLUSIVE_DISALLOWED_EXT;
++    fullscreen_exclusive_info.pNext = const_cast<void*>(swapchain_create_info.pNext);
++    swapchain_create_info.pNext = &fullscreen_exclusive_info;
++  }
++#endif
+   VkSwapchainKHR swapchain;
+   if (dfn.vkCreateSwapchainKHR(device, &swapchain_create_info, nullptr, &swapchain) != VK_SUCCESS) {
+     REXLOG_ERROR("VulkanPresenter: Failed to create a swapchain");
+@@ -1412,10 +1439,10 @@ VkSwapchainKHR VulkanPresenter::PaintContext::CreateSwapchainForVulkanSurface(
+   }
+   REXLOG_INFO(
+       "VulkanPresenter: Created {}x{} swapchain with format {}, color space "
+-      "{}, presentation mode {}",
++      "{}, presentation mode {}, exclusive fullscreen {}",
+       swapchain_create_info.imageExtent.width, swapchain_create_info.imageExtent.height,
+       uint32_t(swapchain_create_info.imageFormat), uint32_t(swapchain_create_info.imageColorSpace),
+-      uint32_t(swapchain_create_info.presentMode));
++      uint32_t(swapchain_create_info.presentMode), fullscreen_exclusive_state);
+ 
+   present_queue_family_out = queue_family_index_present;
+   image_format_out = swapchain_create_info.imageFormat;

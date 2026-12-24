@@ -81,6 +81,69 @@ pass). When the window isn't what was asked, the log says so: "Window:
 borderless window asked WxH at x,y, the window is ... (and still has its
 border)". Linux: no such line.
 
+### 2.2 Why screen sharing and recording froze on Windows
+
+A second report ([issue 39](https://github.com/Maxilure/MindOver-Recomp/issues/39)):
+a desktop recording (Medal) of the game in Fullscreen on an AMD card keeps one
+picture while the sound goes on; the game itself runs at 60 fps, and a normal
+window records fine. So the frames are drawn, but the recorder doesn't get
+them.
+
+**The cause is one level below the window mode.** The SDK's presenter made its
+Vulkan swapchain without a word about exclusive fullscreen, which means
+`VK_FULL_SCREEN_EXCLUSIVE_DEFAULT_EXT`: the driver decides. The Vulkan
+specification says what may follow: "exclusive access to a particular display
+for an application window that covers the whole screen". AMD's published driver
+source (xgl, `icd/api/vk_swapchain.cpp`) shows it at work: the default mode is
+called `Implicit`; at every present `TryEnterExclusive` checks the window and
+the picture's size against the monitor, and takes the screen when they fit.
+Frames then bypass the desktop compositor, which is what the capture reads.
+Going in or out waits for the GPU to be idle: the stall when another program
+comes to the front. It doesn't matter that the program calls its window
+borderless, so the Borderless Window of section 2.1 (exactly the monitor's
+size) was open to the same thing. Not everything is known: NVIDIA's driver is
+closed, and its control panel setting that helps there ("Vulkan/OpenGL present
+method: Prefer layered on DXGI swapchain") only suggests the same cause.
+
+**Two locks:**
+
+1. **The driver is told not to**, in every window mode. SDK patch 0025 enables
+   `VK_EXT_full_screen_exclusive` on Windows and makes every swapchain with
+   `VK_FULL_SCREEN_EXCLUSIVE_DISALLOWED_EXT`, as libplacebo (mpv) does and
+   DXVK does for windows. The log's "Created ... swapchain" line ends with
+   "exclusive fullscreen off" when it's in force, or "up to the driver" when
+   the driver lacks the extension. `vulkan_allow_fullscreen_exclusive = true`
+   in `settings.toml` brings the old behaviour back for a comparison.
+2. **The Borderless Window is one line bigger than the monitor** (Windows
+   only), so a driver that ignores the wish can't take it for a fullscreen
+   window. The line is below the monitor's edge, or right of it when another
+   monitor starts below (with monitors on both sides: below, one black line on
+   the neighbour). The picture keeps the monitor's size: the
+   presenter centres it with the odd line left over, and
+   `window_mode::VisibleSize` takes the line off wherever the picture's shape
+   or height is worked out from the window (Match Window on a 21:9 monitor).
+
+**Measured on Windows 11 23H2** (a test window with the port's styles and
+sizes, in a virtual machine without a real graphics card):
+
+| Window | Taskbar |
+|---|---|
+| the monitor's size | hidden |
+| one row taller, or one column wider | hidden |
+| one row shorter | on top of the window |
+
+So a bigger window works like an exact one for the desktop, and
+`debug_borderless_window_gap` brings the taskbar up.
+
+SDL gives a borderless window the style bits of one with a title bar, and its
+source warns that the taskbar may overlap it. Both that style and the plain
+popup style hid the taskbar in the same test, so it does not explain the
+Borderless Window that "stayed an ordinary window" (end of section 2.1). The
+port uses the plain one now (`SDL_BORDERLESS_WINDOWED_STYLE` = 0), as SDL's
+own fullscreen does; that report stays open.
+
+Not confirmed with a recording program on Windows yet, on any graphics card.
+
 ## 3. The monitor list
 
 SDL's display calls belong on the UI thread; the Options rows run on the

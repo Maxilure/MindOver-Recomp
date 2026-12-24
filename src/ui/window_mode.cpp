@@ -21,8 +21,9 @@ REXCVAR_DEFINE_BOOL(borderless_window, false, "CrashMoM",
                     "monitor as an ordinary window (try it when screen sharing shows a frozen picture in "
                     "Fullscreen)");
 REXCVAR_DEFINE_INT32(debug_borderless_window_gap, 0, "CrashMoM",
-                     "Borderless Window test: pixels left uncovered at the bottom of the monitor (0 = the "
-                     "exact monitor size; 1 = a window Windows never treats as fullscreen)")
+                     "Borderless Window test: pixels left uncovered at the bottom of the monitor (0 = "
+                     "covers the monitor: on Windows one line more than it, elsewhere exactly). "
+                     "On Windows the taskbar shows with a gap")
     .range(0, 64);
 
 namespace window_mode {
@@ -41,6 +42,10 @@ SDL_WindowID g_main_window_id = 0;  // found once
 bool g_borderless_applied = false;  // our border / place / size are on the window now
 int g_windowed_w = 0, g_windowed_h = 0;  // the window's size before (put back after)
 SDL_Rect g_borderless_rect{};            // last place / size given (log only on a change)
+
+// The lines of the window past the monitor's edge (ExtraLine below), for
+// VisibleSize: written on the UI thread, read on the game's.
+std::atomic<int> g_hidden_columns{0}, g_hidden_rows{0};
 
 // SDL's names are long on Linux: "Shenzhen Acme Technology Group X27Q
 // 000000000000 (DP-2)" = maker, model, serial number, connector. The short
@@ -172,6 +177,43 @@ SDL_DisplayID TargetDisplay(SDL_Window* window) {
   return SDL_GetDisplayForWindow(window);
 }
 
+// WINDOWS: THE BORDERLESS WINDOW IS ONE LINE BIGGER THAN THE MONITOR
+// (findings/50 s.2.2). Graphics drivers there give a Vulkan window the whole
+// screen for itself when its size is exactly the monitor's, whatever the
+// program calls it; screen sharing and recording then keep showing the last
+// picture they saw. SDK patch 0025 asks the driver not to; this is the second
+// lock, for a driver that doesn't listen: a window of any other size is never
+// taken for a fullscreen one. The extra line lies past the monitor's edge,
+// where nobody sees it: below it, or right of it when another monitor starts
+// below. With monitors on both sides it's below all the same: one black line
+// at the top of that neighbour. (Not one line SHORTER instead: tried on
+// Windows 11, the taskbar then comes up over the game; a bigger window hides
+// it like one of the exact size.) The picture itself keeps the monitor's
+// exact size: see VisibleSize.
+SDL_Point ExtraLine(SDL_DisplayID display, const SDL_Rect& bounds) {
+#ifdef _WIN32
+  bool below = false, right = false;  // another monitor starts at that edge
+  int count = 0;
+  SDL_DisplayID* ids = SDL_GetDisplays(&count);
+  for (int i = 0; ids && i < count; ++i) {
+    SDL_Rect other{};
+    if (ids[i] == display || !SDL_GetDisplayBounds(ids[i], &other)) continue;
+    const bool shares_columns = other.x < bounds.x + bounds.w && other.x + other.w > bounds.x;
+    const bool shares_rows = other.y < bounds.y + bounds.h && other.y + other.h > bounds.y;
+    below |= shares_columns && other.y == bounds.y + bounds.h;
+    right |= shares_rows && other.x == bounds.x + bounds.w;
+  }
+  SDL_free(ids);
+  if (below && !right) return {1, 0};
+  return {0, 1};
+#else
+  // Linux, macOS: the compositor always sees the frames.
+  (void)display;
+  (void)bounds;
+  return {0, 0};
+#endif
+}
+
 // UI thread: puts the main window in or out of the Borderless Window shape,
 // whatever the flags say now. Runs after every mode / monitor change (queued
 // after the SDK's own jobs for those flags) and once at start.
@@ -204,9 +246,14 @@ void ApplyBorderless() {
     if (!(flags & SDL_WINDOW_BORDERLESS)) SDL_SetWindowBordered(window, false);
     // Placed again every time: the SDK centres the window on a Monitor change.
     SDL_Rect bounds{};
-    if (!SDL_GetDisplayBounds(TargetDisplay(window), &bounds)) return;
+    const SDL_DisplayID display = TargetDisplay(window);
+    if (!SDL_GetDisplayBounds(display, &bounds)) return;
     const int gap = int(rex::cvar::Query<int32_t>("debug_borderless_window_gap"));
-    const SDL_Rect want_rect{bounds.x, bounds.y, bounds.w, std::max(1, bounds.h - gap)};
+    const SDL_Point extra = gap > 0 ? SDL_Point{0, -gap} : ExtraLine(display, bounds);
+    const SDL_Rect want_rect{bounds.x, bounds.y, bounds.w + extra.x, std::max(1, bounds.h + extra.y)};
+    // Before the size changes: the renderer may ask as soon as it does.
+    g_hidden_columns = std::max(0, extra.x);
+    g_hidden_rows = std::max(0, extra.y);
     SDL_SetWindowPosition(window, want_rect.x, want_rect.y);
     SDL_SetWindowSize(window, want_rect.w, want_rect.h);
     SDL_SyncWindow(window);  // (waits up to SDL's own limit; Wayland may still move it later)
@@ -232,6 +279,8 @@ void ApplyBorderless() {
   } else if (g_borderless_applied) {
     g_borderless_applied = false;
     g_borderless_rect = SDL_Rect{};
+    g_hidden_columns = 0;
+    g_hidden_rows = 0;
     SDL_SetWindowBordered(window, true);
     SDL_SetWindowResizable(window, true);
     // Back to the old size. Going to Fullscreen: SDL keeps it as the size the
@@ -253,6 +302,15 @@ void Install(std::function<void(std::function<void()>)> post_to_ui, std::functio
              std::string main_title) {
   g_post = std::move(post_to_ui);
   g_on_moved = std::move(on_moved);
+#ifdef _WIN32
+  // SDL gives a borderless window the style of one with a (hidden) title bar,
+  // and its source warns that the taskbar may then lie on top. With the hint
+  // off it's a plain popup window, the same style as SDL's fullscreen. A
+  // precaution: on Windows 11 23H2 both styles covered the taskbar in a test.
+  // Read by SDL each time it changes a window's border, so it has to be set
+  // before our first ApplyBorderless.
+  SDL_SetHint("SDL_BORDERLESS_WINDOWED_STYLE", "0");
+#endif
   // Copied on the UI thread (the only reader) through the job.
   g_post([title = std::move(main_title)] {
     g_main_title = title;
@@ -271,6 +329,11 @@ void Install(std::function<void(std::function<void()>)> post_to_ui, std::functio
   rex::cvar::RegisterChangeCallback("borderless_window",
                                     [](std::string_view, std::string_view) { AfterChange(); });
   RefreshDisplays();
+}
+
+void VisibleSize(float& w, float& h) {
+  w -= float(g_hidden_columns.load(std::memory_order_relaxed));
+  h -= float(g_hidden_rows.load(std::memory_order_relaxed));
 }
 
 Mode Current() {

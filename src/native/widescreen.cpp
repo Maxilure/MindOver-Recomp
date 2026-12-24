@@ -15,6 +15,7 @@
 #include <rex/ppc/func.h>
 
 #include "../pddi/intercept.h"
+#include "../ui/window_mode.h"  // VisibleSize
 
 REXCVAR_DEFINE_INT32(aspect_ratio, 0, "CrashMoM",
                      "Picture shape (native renderer, Native Only): 0 = match the window, 1 = 16:9 "
@@ -79,6 +80,7 @@ float WantedAspect(bool allowed) {
   if (!window) return kGameAspect;
   float w = float(window->GetActualPhysicalWidth());
   float h = float(window->GetActualPhysicalHeight());
+  window_mode::VisibleSize(w, h);  // (without the Borderless Window's line past the monitor)
   if (REXCVAR_GET(debug_widescreen_aspect) > 0.0) {
     w = float(REXCVAR_GET(debug_widescreen_aspect));
     h = 1.0f;
@@ -127,7 +129,8 @@ Rect Picture(float window_w, float window_h) {
 int WindowPictureHeight() {
   rex::ui::Window* window = g_window.load(std::memory_order_relaxed);
   if (!window) return 0;
-  const float w = float(window->GetActualPhysicalWidth()), h = float(window->GetActualPhysicalHeight());
+  float w = float(window->GetActualPhysicalWidth()), h = float(window->GetActualPhysicalHeight());
+  window_mode::VisibleSize(w, h);
   if (w <= 0.0f || h <= 0.0f) return 0;
   return int(Picture(w, h).h + 0.5f);
 }

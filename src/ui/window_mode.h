@@ -46,15 +46,15 @@ namespace window_mode {
 // BORDERLESS WINDOW (2026-11-09): an ordinary window (fullscreen flag OFF)
 // with no border, placed and sized over the whole monitor by us (SDL
 // SetWindowBordered / SetWindowPosition / SetWindowSize on the UI thread).
-// Why a third mode when Fullscreen is already borderless: on Windows, a
-// window SDL marks as fullscreen can get its frames sent straight to the
-// screen past the desktop compositor ("independent flip"); screen sharing
-// that captures through the compositor (Discord) then shows one stale frame.
-// Windowed shares fine. Whether an unmarked window over the same area is
-// treated differently depends on Windows and the GPU driver: this mode is
-// the try. debug_borderless_window_gap = pixels left off the bottom (a
-// window that doesn't cover the monitor is never flipped past the
-// compositor) for players to test when the exact size still freezes.
+// Why a third mode when Fullscreen is already borderless: SCREEN SHARING AND
+// RECORDING ON WINDOWS (findings/50 s.2.2). A driver there may take the whole
+// screen for a Vulkan window that is exactly as big as the monitor; its
+// frames then go past the desktop compositor and a program that captures the
+// desktop (Discord, Medal, OBS) shows one frozen picture. Two locks:
+//   1. SDK patch 0025 asks the driver not to, in EVERY window mode;
+//   2. the Borderless Window is one line bigger than the monitor (off its
+//      edge, nobody sees it), so it can't be taken for a fullscreen window.
+// debug_borderless_window_gap = pixels left off the bottom instead.
 // Wayland: the compositor places windows, so only the size applies.
 enum class Mode : int { kWindowed = 0, kFullscreen = 1, kBorderlessWindow = 2 };
 
@@ -69,6 +69,12 @@ struct Display {
   float refresh = 0;  // Hz
   bool primary = false;
 };
+
+// The part of the main window that is on the monitor: takes the Borderless
+// Window's extra line (above; Windows only) off a window size in pixels. Any
+// thread. For whoever works out the picture's shape or height from the
+// window's size: a 3440 x 1441 window shows a 3440 x 1440 picture.
+void VisibleSize(float& w, float& h);
 
 // At setup: how to run work on the UI thread (app_context().CallInUIThread)
 // and the call that re-reads the monitor's refresh rate (V-sync paces to it).
