@@ -3134,3 +3134,25 @@ data: +0x80 reads `0x01662210`, no address of any game heap (it looks like a
 physical one). The piece's function table and its neighbours at +0x84 and
 +0x88 were fine a moment before, so one word was overwritten, not a deleted
 piece used again.
+
+## 76. A teleport can wedge two players into each other (2026-12-24)
+
+Player 1 took one of Wumpa Island's teleports with a partner on foot, stood
+still, and was dead exactly 5.0 s later. Alone at the same spot: nothing. The
+build before did the same, and one of 121 teleports in older logs shows it.
+
+The numbers while it happens: player 1 hangs 0.07 above the floor, falling
+speed 39 (the limit), position fixed, the "no ground" timer counting. At 5 s
+the game's own rule for a stuck character (`sub_8217D5A0`) removes him.
+
+**Cause.** Two players need **1.034** units between them: put 1.0 apart on open
+ground, the game slides them to exactly that. This teleport's two spots are 1.0
+apart. A body that starts inside another one can't move at all: not down, not
+by the stick.
+
+**Fix** (`Unwedge`, `src/ground_physics.cpp`). A player who has been in the air
+for 0.15 s, falls fast and starts each step at the same height, with another
+player's body beside him, is pushed away from it at 2 units/s. He lands a few
+frames later. (Start of step against start of step: within a step the body does
+drop, 0.76 units, before the collision puts it back.) Online each PC does this
+for its own player only.

@@ -167,6 +167,7 @@
 // state).
 // =============================================================================
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <atomic>
@@ -178,6 +179,7 @@
 #include <mutex>
 #include <string>
 #include <unordered_map>
+#include <utility>
 
 #include <rex/cvar.h>
 #include <rex/logging.h>
@@ -190,6 +192,7 @@
 #include "guest_memory.h"
 #include "net/state_sync.h"
 #include "net/world_sync.h"
+#include "players/more_players.h"
 
 REXCVAR_DECLARE(int32_t, fps_cap);  // frame_rate.cpp
 
@@ -268,6 +271,11 @@ uint32_t Be32(const uint8_t* base, uint32_t address) {
 }
 float BeFloat(const uint8_t* base, uint32_t address) {
   return std::bit_cast<float>(Be32(base, address));
+}
+
+void PutFloat(uint8_t* base, uint32_t address, float value) {
+  const uint32_t v = __builtin_bswap32(std::bit_cast<uint32_t>(value));
+  std::memcpy(GuestPtr(base, address), &v, 4);
 }
 
 // Variable `index`'s storage address for the actor, as sub_821830E8 finds it.
@@ -448,6 +456,17 @@ extern "C" REX_FUNC(sub_82182B18) {
 // more than kPlacedJump units (no physics moves that far in one update: speed
 // x the game's 0.1 s step clamp stays well under it) a step of at least 1/30 s.
 // Our console `goto` counts as a placement too (it settles the same way).
+//
+// TWO PLAYERS WEDGED IN EACH OTHER (2026-12-24, findings/26 s.76). Two players
+// on foot need 1.034 units between them (measured: put 1.0 apart on flat
+// ground, the game slides them to 1.034). Some teleports' two spots are only
+// 1.0 apart. Then neither body can move: one hangs in the air 0.07 above the
+// floor, its falling speed runs up to 39, the stick does nothing, and after
+// 5 s the game's "in the air for 5 s = stuck" rule (sub_8217D5A0) KILLS that
+// player. Same in the original's own two-player teleport and online. Seen as:
+// player 1 "not joined" 5.0 s after a teleport, with a partner on foot only.
+// Fix: a player who hangs like that beside another player is pushed away from
+// them, 2 units/s, until they fall free (~3 frames).
 namespace ground_physics {
 namespace {
 constexpr float kPlacedJump = 5.0f;
@@ -466,6 +485,71 @@ double PlacedStep(const uint8_t* base, uint32_t self, double dt) {
   const bool placed = dx * dx + dy * dy + dz * dz > kPlacedJump * kPlacedJump;
   return placed && dt > 0.0 && dt < 1.0 / 30.0 ? 1.0 / 30.0 : dt;
 }
+// Before a player's update: hanging in another player's body? Pushed apart.
+void Unwedge(uint8_t* base, uint32_t self, double dt) {
+  constexpr uint32_t kInTheAirTimer = 0xDC;  // s without ground (the 5 s rule's own count)
+  constexpr float kHangs = 0.15f, kFalls = -3.0f, kSpeed = 2.0f;
+  if (!(BeFloat(base, self + kInTheAirTimer) > kHangs) || !(BeFloat(base, self + kVelocity + 4) < kFalls) ||
+      Contact(base, self, kGroundIndex) != 0) {
+    return;
+  }
+  const uint32_t actor = Be32(base, self + kActor);
+  const auto on_foot = [&](int p) { return Be32(base, 0x8259B11Cu + 4 * uint32_t(p)) == 2; };  // co-op state
+  const auto body_of = [](int p) {
+    const uint32_t titan = more_players::TitanOfPlayer(p);
+    return titan ? titan : more_players::CharacterOfPlayer(p);
+  };
+  int who = -1;
+  for (int p = 0; p < 4 && who < 0; ++p) {
+    if (on_foot(p) && body_of(p) == actor) who = p;
+  }
+  // (Online the owner's PC moves a player; their copy here just follows.)
+  if (who < 0 || (net::Active() && who != net::LocalSlot())) return;
+  std::array<float, 3> now;
+  for (int i = 0; i < 3; ++i) now[i] = BeFloat(base, self + kPosition + 4 * i);
+  {
+    // Really falling = lower at every step's START. A wedged body drops during
+    // the step (0.76 units at full speed) and the collision sweep puts it back
+    // to the same height each time, so start is compared with start.
+    static std::array<std::array<float, 3>, 4> at_start{};
+    const std::array<float, 3> before = std::exchange(at_start[size_t(who)], now);
+    if (std::fabs(before[1] - now[1]) > 0.01f) return;
+  }
+  for (int p = 0; p < 4; ++p) {
+    if (p == who || !on_foot(p)) continue;
+    const uint32_t other = body_of(p);
+    const uint32_t matrix = other ? Be32(base, other + 44) : 0;
+    if (!guest_memory::Readable(matrix, 64)) continue;
+    // A titan is wider than Crash (rough reach: only a body that already
+    // hangs is ever pushed, so too wide costs nothing).
+    const float reach = 0.6f + 0.6f + (more_players::TitanOfPlayer(p) ? 1.4f : 0.0f) +
+                        (more_players::TitanOfPlayer(who) ? 1.4f : 0.0f);
+    float dx = now[0] - BeFloat(base, matrix + 48), dz = now[2] - BeFloat(base, matrix + 56);
+    if (std::fabs(now[1] - BeFloat(base, matrix + 52)) > 3.0f) continue;
+    const float apart = std::sqrt(dx * dx + dz * dz);
+    if (apart > reach) continue;
+    if (apart < 0.01f) dx = who < p ? -1.0f : 1.0f, dz = 0.0f;  // one inside the other: to the sides
+    else dx /= apart, dz /= apart;
+    const float step = kSpeed * float(std::clamp(dt, 0.001, 0.05));
+    const uint32_t own_matrix = Be32(base, actor + 44);
+    const float to[3] = {now[0] + dx * step, now[1], now[2] + dz * step};
+    for (int i = 0; i < 3; ++i) {
+      PutFloat(base, self + kPosition + 4 * i, to[i]);
+      // (the matrix too: the sweep starts from where the matrix is)
+      if (guest_memory::Readable(own_matrix, 64)) PutFloat(base, own_matrix + 48 + 4 * i, to[i]);
+    }
+    static std::array<int64_t, 4> told{};
+    const int64_t s = std::chrono::duration_cast<std::chrono::seconds>(
+                          std::chrono::steady_clock::now().time_since_epoch()).count();
+    if (s - told[size_t(who)] > 3) {
+      REXLOG_INFO("ground_physics: player {} hangs in player {}'s body ({:.2f} apart, at {:.1f} {:.1f} {:.1f}): "
+                  "pushed apart", who + 1, p + 1, apart, now[0], now[1], now[2]);
+    }
+    told[size_t(who)] = s;
+    return;
+  }
+}
+
 void NoteAfterUpdate(const uint8_t* base, uint32_t self) {
   std::array<float, 3> now;
   for (int i = 0; i < 3; ++i) now[i] = BeFloat(base, self + kPosition + 4 * i);
@@ -485,6 +569,7 @@ extern "C" REX_FUNC(sub_8217D0A0) {
   if (REXCVAR_GET(placed_body_settles)) {
     ctx.f1.f64 = PlacedStep(base, self, ctx.f1.f64);
   }
+  Unwedge(base, self, ctx.f1.f64);
   struct After {
     const uint8_t* base;
     uint32_t physics;
