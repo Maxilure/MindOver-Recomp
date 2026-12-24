@@ -1959,6 +1959,7 @@ std::vector<Command> Setup::GameJob() {
         }
       }
 #endif
+      update::KeepSteamFile(to, fresh, message);
       // Which version this game is (Check above, update::ProgramVersion).
       std::ofstream(fresh / "version.txt") << version << "\n";
       fs::remove_all(to, ec);

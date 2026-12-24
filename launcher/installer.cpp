@@ -225,6 +225,8 @@ std::optional<Command> ProgramCopyCommand(const fs::path& root) {
       *message = "couldn't copy " + from.string() + ": " + ec.message();
       return false;
     }
+    std::string kept;
+    update::KeepSteamFile(to, fresh, &kept);
     // The old program\: kept as the previous version when the update keeps
     // one (update::StartBackup), else removed.
     const fs::path previous = to.parent_path() / update::kPreviousFolder;
@@ -245,7 +247,7 @@ std::optional<Command> ProgramCopyCommand(const fs::path& root) {
       std::error_code back;
       fs::rename(previous / "program", to, back);  // the old one stays in place
     }
-    *message = ec ? "couldn't put program\\ in place: " + ec.message() : "program\\ copied.";
+    *message = ec ? "couldn't put program\\ in place: " + ec.message() : kept + "program\\ copied.";
     if (!ec && std::getenv("MOR_TEST_BROKEN_UPDATE")) {
       // Developer test of the rollback: the update "fails" right after the
       // new game is in place (never set by players).

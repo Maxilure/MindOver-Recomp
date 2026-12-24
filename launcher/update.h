@@ -146,6 +146,11 @@ constexpr const char* kPreviousFolder = "previous";
 // Starts a fresh <root>/previous (the old one removed) with the installer
 // and version.txt; program/ and source/ are moved in by the update's steps.
 bool StartBackup(const std::filesystem::path& root, const std::string& version, std::string* message);
+// Steam's library (steam_api64.dll / libsteam_api.so): not part of the port, a
+// player puts it next to the game for online play through Steam. An update
+// replaces the whole program/ folder, so it's carried over from the current
+// one into the new one (`fresh`), unless that brings its own.
+void KeepSteamFile(const std::filesystem::path& program, const std::filesystem::path& fresh, std::string* message);
 // A release that is BUILT on this PC (the build kit, experimental builds):
 // program/ is only replaced at the end of the build, so the backup is a COPY
 // of it, and the game stays playable while the new one builds.

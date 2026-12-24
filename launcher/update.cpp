@@ -665,6 +665,16 @@ bool StartBackup(const fs::path& root, const std::string& version, std::string* 
   return true;
 }
 
+void KeepSteamFile(const fs::path& program, const fs::path& fresh, std::string* message) {
+  for (const char* name : {"steam_api64.dll", "libsteam_api.so"}) {
+    std::error_code ec;  // (its own: a missing file is the normal case)
+    if (!fs::is_regular_file(program / name, ec) || fs::exists(fresh / name, ec)) continue;
+    fs::copy_file(program / name, fresh / name, ec);
+    *message += ec ? "couldn't keep " + std::string(name) + ": " + ec.message() + "\n"
+                   : std::string(name) + " (Steam) kept.\n";
+  }
+}
+
 Command KeepProgramCommand(const fs::path& root) {
   Command keep;
   keep.title = trs("Keeping the current game, in case the new one doesn't build");
