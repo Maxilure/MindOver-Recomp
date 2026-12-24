@@ -55,6 +55,7 @@
 #include <filesystem>
 #include <initializer_list>
 #include <iterator>
+#include <optional>
 #include <string>
 
 #ifdef _WIN32
@@ -293,6 +294,71 @@ void SetEnv(const char* key, const std::string& value) {
   setenv(key, value.c_str(), 1);
 #endif
 }
+
+// CONTROLLERS STAY OURS (2026-12-24). While it starts, Steam's library writes
+// settings for SDL (our controller code) into this process's environment, as
+// Steam does for a game it launches itself:
+//   SDL_GAMECONTROLLER_IGNORE_DEVICES                 every controller Steam
+//       Input handles (hundreds, the plugged in ones among them): SDL then
+//       acts as if they weren't there
+//   SDL_GAMECONTROLLER_ALLOW_STEAM_VIRTUAL_GAMEPAD=1  use the virtual pad
+//       Steam makes in their place
+//   SDL_GAMECONTROLLER_USE_BUTTON_LABELS, SDL_JOYSTICK_HIDAPI_STEAMXBOX,
+//   SteamVirtualGamepadInfo                           details of the same
+// But Steam makes that virtual pad only for a game started FROM Steam. Started
+// any other way, the real pad was hidden and nothing came in its place: with
+// Steam picked in Play Online no controller worked, not even after plugging it
+// in again. (Found with a list of every setenv call: all five come from
+// steamclient.so, inside SteamAPI_Init.)
+// So the five are put back to what they were before. Started from Steam they
+// were already set by then: they stay, and Steam Input works (Steam Deck).
+class ControllerEnvironment {
+ public:
+  ControllerEnvironment() {
+    for (size_t i = 0; i < kNames.size(); ++i) before_[i] = Get(kNames[i]);
+  }
+  // Returns how many had been changed.
+  int Restore() const {
+    int changed = 0;
+    for (size_t i = 0; i < kNames.size(); ++i) {
+      if (Get(kNames[i]) == before_[i]) continue;
+      Put(kNames[i], before_[i]);
+      ++changed;
+    }
+    return changed;
+  }
+
+ private:
+  static constexpr std::array<const char*, 5> kNames = {
+      "SDL_GAMECONTROLLER_IGNORE_DEVICES", "SDL_GAMECONTROLLER_ALLOW_STEAM_VIRTUAL_GAMEPAD",
+      "SDL_GAMECONTROLLER_USE_BUTTON_LABELS", "SDL_JOYSTICK_HIDAPI_STEAMXBOX", "SteamVirtualGamepadInfo"};
+
+  static std::optional<std::string> Get(const char* name) {
+#ifdef _WIN32
+    // The process's own table, not this C library's copy of it: Steam's
+    // library has a copy of its own, and SDL reads the table.
+    const DWORD size = GetEnvironmentVariableA(name, nullptr, 0);
+    if (size == 0) return std::nullopt;
+    std::string value(size, '\0');
+    value.resize(GetEnvironmentVariableA(name, value.data(), size));
+    return value;
+#else
+    const char* value = std::getenv(name);
+    return value ? std::optional<std::string>(value) : std::nullopt;
+#endif
+  }
+  static void Put(const char* name, const std::optional<std::string>& value) {
+#ifdef _WIN32
+    SetEnvironmentVariableA(name, value ? value->c_str() : nullptr);  // nullptr = gone
+    _putenv_s(name, value ? value->c_str() : "");                     // ("" = gone)
+#else
+    if (value) setenv(name, value->c_str(), 1);
+    else unsetenv(name);
+#endif
+  }
+
+  std::array<std::optional<std::string>, kNames.size()> before_;
+};
 
 // Steam calls this (inside Tick's RunCallbacks) when someone sends us a first
 // message. Accepted = their messages are delivered; refused = dropped by Steam.
@@ -540,6 +606,7 @@ bool Init() {
   const std::string app = std::to_string(REXCVAR_GET(online_steam_app_id));
   SetEnv("SteamAppId", app);
   SetEnv("SteamGameId", app);
+  const ControllerEnvironment controllers;  // before Steam writes into it
   bool started = false;
   if (a.InitFlat) {
     char err[1024] = {};
@@ -548,6 +615,9 @@ bool Init() {
   } else {
     started = a.Init();
     if (!started) g.why = "Steam isn't running, or isn't signed in";
+  }
+  if (const int changed = controllers.Restore()) {
+    REXLOG_INFO("Steam: {} controller settings it made put back (the game reads the controllers itself)", changed);
   }
   if (!started) {
     g.problem = Problem::kNotRunning;

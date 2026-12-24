@@ -1413,3 +1413,35 @@ Two copies unless noted, with 30 to 60 ms of delay, jitter, and 1 to 2 % loss:
 **Open:** an enemy knocked through the air can be up to 4.7 units apart until it
 lands. A lost packet makes its state up to 0.7 s late. Not tried: a real
 network, Windows.
+
+## 26. Steam's library hid the controllers (2026-12-24)
+
+With Steam picked in Play Online and its library next to the game, no
+controller was listed any more: not at the start, and not after plugging it in
+again. With `--online_network=1` (direct IP, Steam never touched) the same
+controller was there.
+
+**Cause.** `SteamAPI_Init` writes into the game's environment, as Steam does
+for a game it launches. A small library that logged every `setenv` call showed
+`steamclient.so` writing, among others:
+
+| Variable | Effect on SDL |
+|---|---|
+| `SDL_GAMECONTROLLER_IGNORE_DEVICES` | a long list of controllers to act blind to; the connected one was hidden by it |
+| `SDL_GAMECONTROLLER_ALLOW_STEAM_VIRTUAL_GAMEPAD=1` | use Steam's virtual controller instead |
+| `SDL_GAMECONTROLLER_USE_BUTTON_LABELS`, `SDL_JOYSTICK_HIDAPI_STEAMXBOX`, `SteamVirtualGamepadInfo` | details of the same |
+
+Steam starts before our controller code, so SDL read all of it. No virtual
+controller appeared for a game started outside Steam: the real one was hidden
+and nothing replaced it. The device itself was not locked (an exclusive grab
+from another program succeeded while Steam had it open).
+
+**Fix.** `ControllerEnvironment` in `src/net/steam_api.cpp` remembers these
+five before `SteamAPI_Init` and puts them back right after. A game started
+FROM Steam has them already before that point: they stay, so Steam Input keeps
+working there.
+
+**Checks (Linux).** Steam on: controller missing before, listed after ("5
+controller settings it made put back" in the log). With an ignore list set
+before the start, as Steam would: still respected. Not tested: Windows, and a
+real start from Steam with its virtual controller.
