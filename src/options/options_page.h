@@ -193,31 +193,33 @@ constexpr int kPlyArrowInset = 26;   // from the card's left / right edge
 constexpr int kPlyPrompts = 4;       // the prompt row: up to four
 constexpr int kPlyPromptTop = 36;    // its boxes' top (the panel's bottom = 34)
 
-// THE ONLINE LOBBY (2026-12-05, net/online_menu.h; design "A" picked from
-// mockups): the whole width of the 16:9 picture (canvas x about -107..747),
-// the Options panel hidden. Page units, y up; options_menu.cpp fills them.
-//   LobGame / LobLine    the game picked (big, centred) and a small line under
-//                        it (the port / whose game)
-//   LobPanelP / LobPanelR  the two glass panels: players left, rules right
-//   LobPlayersHead / LobCount  "Players" / "3 of 4" over the rows
-//   LobRow<k>            player k's row glass; LobNum<k> its number (big, in
+// THE ONLINE LOBBY (2026-12-05, net/online_menu.h; ONE PANEL since 2026-12-24:
+// the rules' panel on its right is gone, the rules are set in Session Settings
+// before hosting). The Options panel is hidden meanwhile. Page units, y up;
+// options_menu.cpp fills them, for three screens:
+//   the lobby           the four players' rows
+//   Join Game's list    up to three open lobbies, the selected one's settings
+//                       (LobNote) where the lobby has its fourth row
+//   in a level          the pause menu's Players: two tabs, Players (the rows)
+//                       and Settings (LobRule<i>: the session's, only shown)
+// Elements:
+//   LobGame / LobLine    the big line (the game picked) and the small one over it
+//   LobTabLB / LobTab0 / LobTab1 / LobTabRB  the tabs' line (in a level)
+//   LobPanelP            the glass panel, centred
+//   LobPlayersHead / LobCount  its heading, left / right ("Players" / "3 of 4")
+//   LobRow<k>            row k's glass; LobNum<k> the player's number (big, in
 //                        the player's colour), LobName<k> the name, LobSub<k>
 //                        "You" / the ping (small), LobTag<k> HOST / READY /
 //                        NOT READY (right)
-//   LobRulesHead / LobRulesNote  "Rules" / "host's choice"
-//   LobRule<i>           rule i's row glass, LobRuleName<i> / LobRuleValue<i>
-//   LobRing              the selection ring, moved onto the selected row
+//   LobRule<i>           setting i's row glass, LobRuleName<i> / LobRuleValue<i>
 // The prompt row is the Players screen's (PlyPrompt0-3).
-// COMPACT (2026-12-05 playtest of the first build: "stretches to the entire
-// screen, preferably compact"): both panels together 600 units wide, centred.
-constexpr int kLobPlayersX = 20, kLobPlayersW = 340;     // the players panel
-constexpr int kLobRulesX = 372, kLobRulesW = 248;        // the rules panel
+constexpr int kLobPlayersW = 460, kLobPlayersX = 320 - kLobPlayersW / 2;  // the panel
 constexpr int kLobPanelTop = 389, kLobPanelBottom = 104;
-constexpr int kLobHeadTop = 380;                         // the panels' headings (box top)
+constexpr int kLobHeadTop = 380;                         // the panel's heading (box top)
 constexpr int kLobRowsTop = 346, kLobRowH = 50, kLobRowStep = 58;   // player rows
 constexpr int kLobRowInset = 10;                         // a row's glass inside its panel
 constexpr int kLobRuleRows = 5;
-constexpr int kLobRuleTop = 346, kLobRuleH = 34, kLobRuleStep = 42; // rule rows
+constexpr int kLobRuleTop = 346, kLobRuleH = 40, kLobRuleStep = 46; // setting rows (as made; options_menu.cpp places them)
 constexpr int kLobGameY = 420, kLobLineY = 448;          // the top lines' boxes (bottom)
 
 }  // namespace options_page

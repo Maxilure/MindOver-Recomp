@@ -80,12 +80,20 @@ void Reset();
 // Called once per game frame on the main guest thread (from cheats.cpp GetScale).
 void TickFrame(PPCContext& ctx, uint8_t* base);
 
+// A game started from the lobby (session_start.cpp, both sides): new area epochs.
+void BeginStart(uint16_t start);
+
 // TITANS BY OUTCOME (net/titan_sync.h): player p's copy mounts `titan` here
 // now (the game's own spawn-time mount, two messages); and player p's copy
 // gets off its titan the game's own B way (the titan's dismount question
 // answered for 0.6 s, the copy deciding for 0.8 s). Game main thread.
 void MountPlayerOnTitan(PPCContext& ctx, uint8_t* base, int p, uint32_t titan);
 void ForceDismount(int p, uint32_t titan);
+// Player p got on a titan whose number (`id`, 0 = none) means nothing here: the
+// free one of that kind standing by their copy (it takes the number). 0 = none.
+uint32_t FreeTitanBy(PPCContext& ctx, uint8_t* base, int p, uint32_t id);
+// Player p rides a titan this PC has no copy of: make one and mount them.
+bool SpawnTitanFor(uint8_t* base, int p, uint32_t id);
 
 // Handle incoming protocol messages 20..28 (called from state_sync.cpp).
 void HandlePacket(const uint8_t* data, size_t size, bool is_host, uint32_t sender_peer);

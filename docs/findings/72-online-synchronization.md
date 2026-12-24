@@ -327,6 +327,8 @@ its snapshots carry the health. Each game shows the same result without
 sending a second damage delta or deduplicating by attack number. This
 preserves repeat hits from one attack. Enemy and offline hits keep their
 existing paths. Protocol 5 requires both peers to follow the new rule.
+(Since section 24.4 a contact against a copy is played for show, and either
+of the two PCs may report it.)
 
 The completed Linux loopback suite used disposable saves on workspace 1.
 At caps 60 / 60 with the host attacking and 30 / 60 with the guest
@@ -488,6 +490,8 @@ callbacks. See also the protection investigation in finding 61.
 The host evaluates native damage contacts against breakables for all
 players, using each attack's real strength. A guest applies the host's
 reliable stage with the native setter before running the prop's update.
+(Section 24.4: a guest's own contacts now reach the host too, and show their
+flash and sound.)
 The prop's initialization placement and actor-name hash identify the
 instance. Several plants share a hash, and a plant's matrix can move as
 it breaks. Tracking the moving matrix as an identity created extra IDs
@@ -730,7 +734,7 @@ warning line (`options_settings.cpp`), and Restart Now asks once more:
 
 | Row | Reason shown | Why |
 |---|---|---|
-| Gameplay → Friendly Fire | host: "Changeable in the lobby's Rules."; guest: "Only the host can change this setting." (`SessionRuleReason`) | A rule of the session (`net/lobby.h` THE SESSION'S RULES): a guest plays with the host's value (`ApplyHostRules`, undone by `RestoreOwnRules` when it leaves), and the host's bits are sent with the lobby state only. Changed mid-session, PCs would play by different rules. If a host-only menu in play gets these rules later, the host's text names that menu instead. |
+| Gameplay → Friendly Fire | host: "Set in Session Settings before hosting."; guest: "Only the host can change this setting." (`SessionRuleReason`) | A rule of the session (`net/lobby.h` THE SESSION'S RULES): a guest plays with the host's value (`ApplyHostRules`, undone by `RestoreOwnRules` when it leaves), and the host's bits are sent with the lobby state only. Changed mid-session, PCs would play by different rules. |
 | Gameplay → Partner Hits | the same (or, offline, "Friendly Fire is off" as before) | The lobby's second rule. |
 | Gameplay → Co-op Camera | "Not Available in Online Mode" | Online every PC's camera follows its own player: `coop_camera.cpp` skips the zoom-out while `net::Active()`, so the row did nothing. |
 | Language → Restart Now (X) | stays usable; a SECOND question after Yes to the first (`Row::x_confirm2`): host "This will close the online session and disconnect everyone. Restart?", guest "You will leave the online session. Restart?" | A restart drops this PC from the session; a host's closes it for everyone. In the main menu (no first question) the second one is asked alone. |
@@ -767,6 +771,10 @@ command line with `--load_save`. Tested: host Yes, Yes -> the guest logs
 title, the host restarts into an ordinary boot and its main menu.
 
 ## 20. Steam networking: friends join by name, no port forwarding
+
+*(Changed since by [section 22](#22-sessions-who-can-join-how-many-and-when-the-door-closes):
+a host opens one network instead of two, open lobbies are picked from a list
+instead of typed, invites go through a Steam lobby.)*
 
 The UDP transport reaches a host only when its port is open to the internet
 (port forwarding) or both PCs share a VPN. Steam's networking avoids that: a
@@ -1008,3 +1016,400 @@ back to 9 (nothing going on).
 copy killed meanwhile, both of two players at once with the host waiting before
 START (stuck before the change, back after it), and the only player on foot
 dying (the checkpoint restart, as before). All PCs agreed on who was a mask.
+("As before" was not enough: section 24.6.)
+
+## 22. Sessions: who can join, how many, and when the door closes
+
+### 22.1 Session Settings
+
+Host Game offers New Game, Load Game and **Session Settings**: the Options
+screen with one tab of its own (`options_settings::HostTabs`). Its rows are
+ordinary saved settings, so they apply to every session hosted later. Nothing
+changes them once the lobby is open (section 23.3):
+
+| Row | Setting | Values |
+| --- | --- | --- |
+| Who Can Join | `online_access` | Friends Only, Friends of Friends, Invite Only (greyed out as "Anyone" on Direct IP) |
+| Max Players | `online_max_players` | 1 to 4, the host included; places beyond it read "Closed" in the lobby |
+| Friendly Fire, Partner Hits, Allow Cheats | as before | the session's rules |
+
+The host decides at every Hello (`lobby::CheckAccess`), in this order: version,
+kicked, started, full, who can join. "Friends of friends" means a friend of any
+player in the session. A host can't read its guests' friend lists, so it asks
+them (message 42, answered by 43) and stays silent to the newcomer for up to
+3 s; the Hello repeats every 250 ms anyway.
+
+Two things had to change for that to hold:
+
+* **One network per session.** A host used to open Steam and UDP together, and
+  a typed address then walked past "Friends Only". It now opens the one picked
+  in Play Online.
+* **`ITransport::Admit`.** Broadcasts used to reach every connected peer, also
+  one still waiting at the door or already refused. A waiting guest could even
+  have received the host's save. Broadcasts now reach admitted peers only, and
+  the host ignores everything but Hello from the others.
+
+### 22.2 The session closes when the game starts
+
+A player who joins in the middle of a level isn't synchronized (yet), so Start
+closes the session: nobody joins after it, and nobody who dropped out comes
+back. More players = save, quit, host again. A late Hello is refused with its
+own reason (6), shown as "The host has started the session."
+`debug_online_late_join` reopens the door for the test kits that join a running
+level. The lobby screen opening again clears the state.
+
+### 22.3 Join Game on Steam: a list
+
+Every lobby member that may show it writes the rich-presence key `mor_lobby`
+("1;host id;players;limit;access;rules;host name|game", at most 250 bytes).
+Friends in the same app can read it, and Join Game lists what they find, with
+the rules of the selected lobby under it. In a "Friends of Friends" session the
+guests write it too: that is how a player sees the lobby of a host who isn't
+their friend ("with <friend>"). One entry per host; the host's own word wins.
+
+### 22.4 Invites come from Steam itself
+
+Steam's friends list offers "Invite to Game" to a player who is in a **Steam
+lobby** (`ISteamMatchmaking`), so the host keeps one open for the whole session
+(`steam::KeepRoom`; "room" in the code, because "lobby" is the port's own
+screen). It is *friends only*, or *private* for an Invite Only session. Nobody
+enters a private one without an invite, so being in it is the proof the host
+checks (`steam::InRoom`), with 3 s of patience because a Hello can overtake
+Steam's news. The game itself never travels through it.
+
+An accepted invite arrives as callback 333 (`GameLobbyJoinRequested_t`: lobby,
+friend). The port enters that lobby (callback 504), reads the host's Steam ID
+from its data (`mor_host`; a lobby without it belongs to another developer's
+test of app 480) and joins the host as usual. A lobby whose host has left
+answers "The host ended the session." The Steam lobby stays open during play on
+purpose: a late invite then still reaches the host, who says that the session
+has started. This replaces the `connect` key and callback 337 of section 20.2.
+
+### 22.5 One message screen
+
+Connecting, every failure and the end of a session use the game's own
+full-screen storage message (state 263, section 20.1). The glass card that
+showed part of them is gone. While connecting its button says Cancel; it gets
+the game's word back with `sub_823731D0(text, 0)`, which makes a text look its
+string up in the bank again. Entry is possible from the lobby's screen too
+(state 96, `LobbyScreenExit`), and a host's Welcome goes straight on to the
+lobby (exit 77).
+
+### 22.6 Network without Steam's file
+
+With Steam picked and its library missing, Play Online read "Network: Steam"
+next to the Direct IP items, and Join Game opened the *name* screen: the first
+Host / Join asked for a player name once, on the same typing screen as the
+address. The item now says what is really used, the name is its own item
+("Name: ..."), and nothing asks for it unprompted.
+
+An update replaces the whole `program/` folder, the library with it: both
+launchers now carry it over (`update::KeepSteamFile`).
+
+### 22.7 Checks
+
+Up to three copies on one Linux PC. Two Steam accounts can't run on one PC, so
+the Steam paths ran against a **stand-in library** with the same exported
+functions (identities, friends, rich presence, lobbies and messages kept in a
+shared folder):
+
+* list, join, full, limit of 2 and 3, a guest's friend through the list and
+  through a guest's own Steam invite;
+* Invite Only: invited in, uninvited refused, late invite after Start refused;
+* a guest killed in play and refused on return; a guest killed in the lobby and
+  its place taken by another; Cancel; Kick; the host leaving the lobby and
+  quitting its level, then hosting again;
+* Direct IP: an incomplete address, a wrong port, no Steam library.
+
+Not tested: real Steam between two accounts (above all that its friends list
+offers the invite), Windows.
+
+## 23. A guest's camera, late joins, and leaving
+
+### 23.1 The camera that stopped following
+
+A guest could play as a mask with a good camera, step out, and from then on the
+camera stood still for good. Online the volume camera runs with only this PC's
+player in its list of interest records (`RunOnlineCamera`, `split_screen.cpp`),
+so that other players don't pull it. But the camera takes its *target* from the
+record of the game's **focus player** (`sub_82107290` -> `sub_82109770`), and the
+focus was still player 1, whose record was no longer in the list: no record, no
+new target. As a mask the guest looks at its carrier, player 1, so it seemed fine.
+
+For the run the focus list (camera +492) and the game's focus player (+40) are
+now this PC's player too, and put back right after. Checked by comparing the
+camera's target with the players' places in two saves: as a mask, on foot, in a
+jump, with the host walking away, riding a titan, dying and coming back, and
+after the guest's own death. Before, the target never moved.
+
+### 23.2 Joined on one PC, a second before the others
+
+A guest was in the game 1.2 s before the host saw it. The host waits a second
+between two join presses for the same player, and started that second when it
+first *heard* the guest was in, instead of when its copy of the guest went out.
+Counted from the copy, the two PCs now join it about 0.05 s apart. (Joining as a
+mask on player 1 is the original's own way in.)
+
+### 23.3 The screens
+
+* **One panel.** The rules' panel of the lobby is gone: Session Settings is the
+  one place to set them. In a level, Players has two tabs, *Players* and
+  *Settings*; the second shows the session's settings to everyone, the host too,
+  and changes nothing. It sits on the pause menu's own glass.
+* **Join Game looks like a list**: no player numbers, no empty places, and the
+  heading says to choose one.
+* **No lobby before "Connecting to"**: the host's answer can come while the list
+  still slides out, and the screen redrew itself as the lobby. A screen on its
+  way out now keeps its picture. The message screen's first frame showed the
+  game's own words ("No Crash: Mind Over Mutant save data present."); they are
+  invisible until ours are written.
+* Host Game's choices slide in and out like every other list.
+
+### 23.4 The host is gone
+
+The level used to be cut to the title screen in 0.3 s without a word. Now the
+picture fades to black (the front end's own fade, +140 speed / +144 how black),
+the level quits behind it, the message screen says why, and Continue opens the
+main menu; the title screen is skipped. A player's own quit still goes to the
+title, as offline.
+
+Only the running game and the pause menu used to give way. A guest in a screen
+*behind* the pause menu (Options, Players, Tutorials, the map) or in one of the
+house's stayed there with the host gone. Those screens now close by the exit
+their Back button takes (`ScreenWayOut`, `leave_session.cpp`). Checked with the
+host quitting its game, closed, and with its process killed (15 s of silence first), the guest in
+play, on the map and in the pause menu's Options / Players screen. The house's
+screens and the save list use the same code but were not tried.
+
+## 24. One world: scripts, orbs, hits, titans and one loading screen
+
+Reports from two-player sessions: enemies of a wave on one screen only, mojo
+and broken props missing on the other, a player frozen in a titan, punches
+between players without a flash or a sound, a titan's meter that differed, and
+nothing in the level that could be used. All of it was looked at with the same
+game on two to four PCs' worth of copies, compared line by line. Protocol 14.
+
+### 24.1 The level's scripts
+
+A level's scripts (*objectives*: a chain of questions and actions,
+`world/objective_steps.h`) ran on every PC for themselves. In the fight after a
+cutscene the host's went on to the second wave while the guest's still waited at
+its step 11, "one enemy of the group left?", so those enemies never came there.
+
+The host now sends the step every script stands at (`net/objective_sync.h`,
+message 44). A guest's script that spawns enemies **follows**: its questions are
+answered by the host's position. One that changes the shared world **catches
+up**: it answers for itself, but a question the host is past is a yes. Personal
+ones (tutorials, hints, exits, save totems...) are left alone. Actions are never
+skipped, only run sooner. An enemy the host removes goes everywhere (message 45).
+
+Three more parts of the same thing:
+
+* **"In this spot" comes from the player's own PC** (`net/trigger_sync.h`,
+  message 49). A cutscene stops everybody where they stand: the owner one step
+  inside the spot that starts it, the host's copy one step outside. The host's
+  cutscene came 5 s later.
+* **Two of the same character in a cutscene** wasn't only an online fault: see
+  finding 70, section 26d.
+* **An enemy removed twice** crashed a guest, see 24.6.
+
+### 24.2 Mojo and health
+
+Three causes, all measured (`net/orb_sync.h`):
+
+1. every PC rolled its own dice for what a prop or an enemy drops (one plant: 8
+   orbs on the host, 7 on the guest, of other kinds, elsewhere);
+2. a pickup was matched by place: it removed every orb of the kind within 3
+   units, went on for 5 s, and missed orbs lying elsewhere;
+3. a partner's copy walking past an orb became its collector and was then
+   refused, so nobody could take it.
+
+Now the host rolls once (message 47) and every orb has a name: number k of drop
+n, thrown with random numbers made from the two. A pickup names its orb (message
+48). Copies attract nothing.
+
+### 24.3 The stun meter and "nothing can be used"
+
+Each hit drains the meter over a titan's head (`sub_8214EBF8`), and each PC
+drained its own by the hits it happened to see. The host's value now goes out
+with the enemy snapshots, and the guests show it.
+
+A titan down on one screen and up on the other has no jack button there. That
+was one of the ways to stand in front of something that can't be used. The
+others:
+
+* both players press B within the network's delay and become masks **of each
+  other**: they carried each other off, and one ended up a mask on nobody. A
+  copy now only becomes a mask where somebody can carry it;
+* both players jack the **same titan**: each rode it on their own PC and stood
+  frozen on the other. The lowest player number keeps it, the other gets off;
+* the host is out and the only body left belongs to a PC that is gone: the host
+  stood in front of a Crash that answered to nobody, with the "Join Game" corner
+  already faded out. The local player is now called back in.
+
+A press of B near something usable that doesn't have the player in range leaves
+a line in the log now (`debug/use_trace.h`): the report didn't say which of
+these it was, and there may be another.
+
+### 24.4 Hits
+
+The flash and the sound come out of the same routine as the damage, and that
+ran on the defender's PC only. A contact with another PC's player now runs it
+**for show**: flash and sound, no health. The attacker's and the defender's PC
+each report what they saw (`net/hit_sync.h`, message 50); a hit counts when
+either saw it, and once.
+
+The same for a guest's hits on breakable props and on enemies. For enemies only
+the *damage* used to be sent: where the host's copy of the guest swung past, a
+titan lost health but its meter didn't move. Such a hit is sent whole now, also
+a mask's shots and the ones a titan makes with parts outside its own body (the
+attack's damager is then an actor of its own).
+
+Found on the way: **nothing could hurt a guest's jacked titan**. It was still on
+the list of the host's enemies, whose health a guest may not change. The game
+doesn't update the health part of a ridden titan, which is where it would have
+been taken off that list.
+
+### 24.5 One loading screen
+
+A PC that had loaded started playing at once, in a world the others didn't have
+yet. Now it stays on the loading screen until the host says go
+(`net/loading_sync.h`, message 46). It is held in the last step of the game's
+own load, so not one frame of the level has run.
+
+Every player's paw prints walk across the picture in their colour. A player who
+is in walks off the edge and stays gone. The corner says "Players Loaded [1/2]",
+or whose PC is missing when it is only one.
+
+![The loading screen with two players: both still loading, and one waiting for the other](../images/online-loading-paws.jpg)
+
+Nobody waits for ever: a PC that leaves or crashes is dropped after its
+goodbye or 16 s of silence and the others go on; one that answers but doesn't
+get in is removed after two minutes; with the host gone the guests leave the
+usual way (section 23.4).
+
+### 24.6 The last player dies
+
+With everybody out the level restarts at its checkpoint. A dying player's PC
+never says "out" (the restart comes first), so the others never counted that
+death: with the host out and the guest the last one, only the guest's fight
+started over, and it was pulled back into the host's. When the owner says they
+are dying and nobody else is in, the death now counts on every PC.
+
+That restart then crashed the guest, two of two times. Its own restart had
+removed the enemies and made new ones, some at the same addresses, when the
+host's "those are gone" arrived: the new ones, half set up, were removed too. A
+guest now forgets an enemy the moment its own game removes it
+(`GuestActorGone`).
+
+### 24.7 Checks
+
+Two copies unless noted, 50 ms of delay, 15 ms of jitter and 2 % loss where it
+says lag:
+
+| Checked | Result |
+|---|---|
+| The fight, 34 rounds with lag: waves, restart, a guest jacking | same steps and enemies all the way |
+| The guest's PC killed in that fight | the host's goes on |
+| Everybody dead 8 times, the guest last or the host last | restart on both, no crash |
+| Health, multiplier and mojo picked up by either | same numbers on both |
+| A PC killed while collecting | the rest can still be collected |
+| Titans: meter, knock-down, jack, punching a player and being punched | same health on both, each hit once |
+| Four copies, two of them killed, one while riding | the others agree, the titan can be jacked |
+| Lobby, Start, one PC loading 5 s longer, the host killed later | one screen, one start; the message, then the main menu |
+| Split screen: jack, get off, a controller unplugged | as before |
+
+**Open:** both players dying within the network's delay of each other: no
+restart, the players just come back, and the PCs agree again after some seconds.
+Not tried: a real network, Windows.
+
+## 25. Titans, restarts, attacks and dolls: what a playtest still showed
+
+Eight things that were right on one PC and wrong on the other for a while. Most
+had the same shape: the other PC was told *what* happened, but not where, or
+when, or that it was its turn to act on it.
+
+### 25.1 The player who carries the mask dies
+
+One player on foot, the other a mask on their back. The carrier dies: nobody is
+left on foot, the level restarts at the checkpoint. It did on the carrier's PC.
+On the other one the old enemies stayed, then were corrected one by one.
+
+Two reasons. The other PC's own player was "in the game" (as a mask), so the
+rule from section 24.6 (nobody else in) didn't apply: a mask doesn't count now,
+as in the original's own rule. And with a little delay the death was never seen:
+the port writes "alive" for every other PC's player each frame, and the copy of
+the dying player, being put into its owner's states, never died by itself.
+
+Now the owner's PC says "dead" (message 18, bit 0x40 = its own alive byte is 0).
+The level's rule on the other PCs reads that word, once per death, and runs as
+usual: its second of waiting, then the restart.
+
+### 25.2 Off a titan and back on
+
+A titan somebody got off is an enemy again, and each PC had to find out by its
+name and place which of the others' enemies it was. One that was spawned, came
+out of a pocket or was in the save has another name on every PC: the guest's was
+linked to nothing, so its next jack named no titan and the host made a second
+one. Now the "get off" itself is the link: the host says which number its titan
+of that step has (message 51), and the guest's gets the same.
+
+### 25.3 The countdown of a titan left behind
+
+A titan without a rider dies after some seconds. Each PC counted for itself, so
+a jack made in time on one PC could reach the other just after the titan had
+died there: it dropped its mojo, and the rider was given a new one.
+
+The host's count decides now. When it runs out, the host waits for as long as a
+jack could still be under way (a little over twice the round trip, 0.25 to
+0.9 s; up to 2.5 s while a guest says it is jumping on, message 53). Then it says so (message 54),
+and from there the titan can't be jacked on any PC.
+
+### 25.4 Pocket, take out, swap
+
+A player's repeated "yes, pocketed" was taken as a new press and played twice.
+It is one step now, valid only while the titan it names is still the one ridden.
+The health of a titan in the pocket goes along (message 52); before, a hurt one
+came out full on the other PC.
+
+### 25.5 Attacks: where, and which way
+
+A state that starts an attack was played at once, the body's place and facing
+came with the next position message. An attack takes its direction in its first
+frame, so a turn right before it was missed. And a copy held up by something on
+its way was put right only after a second: the largest gap seen was 9.7 units.
+
+Every fight state now brings place and facing with it, for players, titans and
+enemies. The copy turns before it attacks, and one that is held up for 0.35 s
+is moved to its owner's place.
+
+### 25.6 Dolls, and the jacked look
+
+* A voodoo doll picked up by another player flies to them, like mojo does.
+* A jacked titan's glowing eyes and face are switched on by its script, in a
+  state that a copy skips when it is taken out of the pocket or swapped to. The
+  port asks for the effect itself when it isn't running
+  (`CJackingBehaviour::EnableJackedEffects`, `sub_8214DD20`).
+
+### 25.7 Checks
+
+Two copies unless noted, with 30 to 60 ms of delay, jitter, and 1 to 2 % loss:
+
+| Checked | Result |
+|---|---|
+| The carrier dies, 8 times in a row, host or guest | the same new enemies on both |
+| Three copies, one killed in the fight, the carrier dies before and after | the same |
+| Off and on again after 1.2 to 3 s, host and guest, 10 times | same titan every time |
+| The same in another area, 70 units away | same titan, same health |
+| On again 3 to 7 s after leaving, around the end of the countdown | same titan, no second one |
+| Pocket, take out, swap, a hurt titan | kind, pocket and health equal at each step |
+| Facing at the start of 9 attacks | 0 to 3 degrees apart |
+| An enemy titan's states, and hit while it holds its heavy attack | 80 ms later, within 0.45 units |
+| The fight with loss | 88 states sent, 87 played, half within 92 ms, 95 % within 210 |
+| Dolls, picked up by either | the flight on the other PC, the count on both |
+| The guest's PC killed on a titan | the host drops them out and plays on |
+| One PC, two players | as before |
+
+**Open:** an enemy knocked through the air can be up to 4.7 units apart until it
+lands. A lost packet makes its state up to 0.7 s late. Not tried: a real
+network, Windows.

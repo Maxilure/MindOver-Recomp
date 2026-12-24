@@ -47,6 +47,7 @@
 #include <rex/ui/ui_event.h>
 
 #include "cheats/cheats.h"
+#include "debug/objective_list.h"
 #include "debug/guest_stack.h"
 #include "guest_memory.h"
 #include "debug/host_symbols.h"
@@ -69,6 +70,8 @@ namespace tree_probe { std::string Command(const std::vector<std::string_view>& 
 #include "net/session_start.h"
 #include "saves/save_files.h"
 #include "net/state_sync.h"
+#include "net/orb_sync.h"
+#include "net/world_sync.h"
 #include "net/steam_api.h"  // console `steam`
 
 REXCVAR_DEFINE_STRING(debug_console, "", "CrashMoM",
@@ -868,7 +871,20 @@ std::string InteractablesCommand() {
     const uint32_t object = ReadBE(it + 28, 4);
     const uint32_t m = object && Readable(object + 44, 4) ? ReadBE(object + 44, 4) : 0;
     if (!m || !Readable(m + 48, 12)) continue;
-    out += fmt::format("{:08X} object {:08X} at {}\n", it, object, Format("vec3", m + 48));
+    // +0x50 four "switched on" bytes (any = usable, sub_8214A030), +0x20 the
+    // bodies in range (8 bytes each, up to 4, end at +0x40).
+    const uint32_t on = ReadBE(it + 0x50, 4), end = ReadBE(it + 0x40, 4);
+    std::string beside;
+    for (uint32_t e = it + 0x20; end <= it + 0x40 && e < end; e += 8) {
+      const uint32_t body = ReadBE(e, 4);
+      int who = 0;
+      for (int p = 0; p < 4; ++p) {
+        if (body && (body == more_players::CharacterOfPlayer(p) || body == more_players::TitanOfPlayer(p))) who = p + 1;
+      }
+      beside += who ? fmt::format(" P{}", who) : fmt::format(" {:08X}", body);
+    }
+    out += fmt::format("{:08X} object {:08X} at {} on {:08X} name {:08X} near:{}\n", it, object, Format("vec3", m + 48),
+                       on, ReadBE(object + 8, 4), beside.empty() ? " nobody" : beside);
   }
   return out.empty() ? "none seen yet\n" : out;
 }
@@ -1123,6 +1139,7 @@ const char kHelp[] =
     "wait level [ms] | wait <expr> <type> <op> <value> [ms] | photo | fkey <Key> | tool <bind> |\n"
     "snap <name> <expr> <bytes> | diff <name> [update] [> file] | replay <file> [from] [to] | replay stop |\n"
     "wait replay [ms] | watch <ms> <expr>:<type> ... | pos [p] | goto <p> <x> <y> <z> | interactables |\n"
+    "objectives [name hash] |\n"
     "inputmaps <socket 1-4 | 0xADDR> [all] |\n"
     "who <expr> [bytes] | who | who stop | wait who [ms] | clock [fixed <fps> [fast] | real] |\n"
     "track <file> [frames] | track stop | track | xbox | memory | flag <name> [value | - = empty] |\n"
@@ -1159,6 +1176,7 @@ std::string Run(std::string_view line) {
   if (verb == "who") return WhoCommand(w);
   if (verb == "goto") return GotoCommand(w);
   if (verb == "interactables") return InteractablesCommand();
+  if (verb == "objectives") return objective_list::Report(w.size() > 1 ? std::string(w[1]) : "");  // level scripts
   if (verb == "inputmaps") return InputMapsCommand(w);
   if (verb == "snap") return SnapCommand(w);
   if (verb == "diff") return DiffCommand(w);
@@ -1225,6 +1243,8 @@ std::string Run(std::string_view line) {
       return "left online session\n";
     }
     auto* mem = rex::system::kernel_memory();
+    if (w.size() >= 2 && w[1] == "props" && mem) return net::world_sync::PropList(mem->virtual_membase());
+    if (w.size() >= 2 && w[1] == "orbs") return net::orb_sync::OrbList();
     return net::DebugStatus(mem ? mem->virtual_membase() : nullptr) + net::session_start::DebugStatus();
   }
   if (verb == "profile") {

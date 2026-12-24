@@ -22,21 +22,30 @@
 //     Valve's public test app "Spacewar" by default: this port has no app of
 //     its own, so Steam shows the player as "playing Spacewar") and run its
 //     callbacks once a frame.
-//   * Who am I, who are my friends, which friends are HOSTING right now (the
-//     host sets the rich-presence key "mor_hosting"; friends in the same app
-//     see it), so a guest can type a FRIEND'S STEAM NAME in Join Game.
-//   * STEAM INVITES: while hosting, the rich-presence key "connect" holds
-//     "+mor_join <host's Steam ID>". That key is what makes Steam's friends
-//     list offer "Invite to Game" (host right-clicks a friend) and "Join Game"
-//     (guest right-clicks the host). When the guest accepts / clicks with the
-//     game already running, Steam sends the game a "join requested" callback
-//     (GameRichPresenceJoinRequested_t) carrying that text; TakeJoinRequest()
-//     hands its host to Play Online (net/online_menu.cpp), which joins as if
-//     the name had been typed. (A friend whose game ISN'T running gets Steam
-//     launching app 480 Spacewar instead: start the port first.)
+//   * Who am I, who are my friends, and WHOSE LOBBY IS OPEN right now
+//     (OpenLobbies): a lobby is advertised with the rich-presence key
+//     "mor_lobby" (Advertise), which friends in the same app can read. Join
+//     Game lists them (net/online_menu.cpp). On a "Friends of Friends" lobby
+//     the GUESTS advertise it too, so their friends see it although the host
+//     isn't their friend.
+//   * STEAM INVITES, sent from Steam itself (its friends list -> "Invite to
+//     Game"), never from inside this port (2026-12-24: Steam's own way is the
+//     one players know). What makes Steam offer that is being in a STEAM LOBBY
+//     (ISteamMatchmaking), called a ROOM here because "lobby" is our own
+//     screen: the host keeps one open for the whole session (KeepRoom),
+//     "friends only" (Steam then also offers "Join Game" on the host) or, for
+//     an Invite Only session, "private": nobody gets into a private one
+//     without an invite, so WHO IS IN THE ROOM is the proof the host checks at
+//     the door (InRoom). Accepting an invite with this port running arrives
+//     here (TakeInvite); entering its room (EnterRoom) tells which PC hosts.
+//     Nothing of the game travels through the room itself.
+//     (A friend whose game ISN'T running gets Steam starting app 480,
+//     Spacewar, instead: both players open this port first.)
 //   * Messages (ISteamNetworkingMessages): send / receive packets to a Steam
-//     ID, sessions opened on demand; incoming sessions accepted only from
-//     friends while hosting (setting online_steam_friends_only).
+//     ID, sessions opened on demand. A host accepts the CONNECTION of anyone,
+//     so it can answer; who gets a place is decided by the session code when
+//     the guest says Hello (net/lobby.h CheckAccess: friends, friends of
+//     friends, invited through Steam).
 //
 // THREADING: everything runs on the game's main thread (the online tick);
 // Steam calls our session-request function from inside Tick().
@@ -80,28 +89,49 @@ void Tick();
 uint64_t MySteamId();
 std::string MyName();
 
-// The host tells its friends "I'm hosting" (rich presence) and starts
-// accepting their sessions; false = stops both.
+// Hosting: sessions from guests are accepted (their Hello is answered);
+// false = no more, and the lobby's ad is taken down.
 void SetHosting(bool hosting);
 bool Hosting();
 
-struct Friend {
-  uint64_t id = 0;
-  std::string name;
+// AN OPEN LOBBY as its members advertise it to their Steam friends.
+struct Lobby {
+  uint64_t host = 0;      // the host's Steam ID (what a guest connects to)
+  std::string host_name;  // UTF-8
+  std::string game;       // the hosted game's line ("Wumpa Island, 12%, Tricky")
+  int players = 1, limit = 4;
+  int access = 0;         // net/lobby.h Access
+  uint8_t rules = 0;      // net/lobby.h: bit i = rule i on
+  std::string via;        // the friend we see it through, when that isn't the host
 };
-// A Steam invite accepted / "Join Game" clicked in Steam's friends list: the
-// host's Steam ID once (0 = none waiting), and that host's Steam name.
-uint64_t TakeJoinRequest(std::string* host_name);
+// This PC is in a lobby others may join: tell our Steam friends (null = take
+// it down: the game started, the session closed, invite only). Cheap to call
+// often: Steam only hears changes.
+void Advertise(const Lobby* lobby);
+// The lobbies this PC's friends advertise, one entry per host.
+std::vector<Lobby> OpenLobbies();
 
-// Friends whose game currently says "hosting" (same Steam app only).
-std::vector<Friend> HostingFriends();
+// --- the Steam lobby behind a session ("room", see the header comment) --------
+// HOST, once a second while hosting: the room exists and is of the right kind
+// (invite only = private). It stays open while the game runs: a late invite
+// still reaches the host, who answers "The host has started the session."
+void KeepRoom(bool invite_only);
+// Enters the room behind an invite (or, a guest in a "Friends of Friends"
+// session, its host's room, so that ITS Steam friends list offers invites too).
+// The answer takes a moment: Room() says how it stands, and the host's Steam ID
+// once in. False = can't be asked (Steam not available, an old library).
+bool EnterRoom(uint64_t room);
+enum class RoomState { kNone, kEntering, kIn, kFailed };
+RoomState Room(uint64_t* host = nullptr);
+void LeaveRoom();
+uint64_t RoomId();             // the room this PC is in (0 = none)
+bool InRoom(uint64_t steam_id);  // that player is in our room
+bool IsFriend(uint64_t id);
+std::string NameOf(uint64_t id);
 
-// The Steam ID a Join Game text names: a 17-digit Steam ID, or a hosting
-// friend's Steam name (case and spaces ignored, an unambiguous start is
-// enough), or "" / "steam" when exactly one friend hosts. 0 = none; `why`
-// then says what went wrong (in English: the caller picks its own text).
-enum class FindResult { kFound, kNoFriendHosting, kNoMatch, kSeveral };
-FindResult FindHost(std::string_view text, uint64_t& id, std::string* matched_name);
+// A Steam invite accepted / "Join Game" clicked on a friend in Steam: the room
+// to enter, once (0 = none waiting), and that friend's Steam name.
+uint64_t TakeInvite(std::string* friend_name);
 
 // --- messages (net/steam_transport.cpp) --------------------------------------
 // One received packet. `data` lives until the callback returns.
@@ -120,9 +150,10 @@ void CloseSession(uint64_t id);
 // HOST side opens a session (e.g. Steam restarting a broken one), and the
 // guest must say yes to its own host, or the host's packets would be dropped.
 void ExpectHost(uint64_t id);
+uint64_t ExpectedHost();
 
 // --- checks (debug console `steam`, `steam selftest`) -------------------------
-// Status lines: library, signed in as, hosting, friends hosting.
+// Status lines: library, signed in as, hosting, our ad, our room, open lobbies.
 std::string DebugStatus();
 // Sends one packet to this PC's own Steam ID through Steam and reports, from
 // the next ticks, whether it came back intact (proves the message layout and

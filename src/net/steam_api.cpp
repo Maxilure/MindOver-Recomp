@@ -24,9 +24,14 @@
 // the library refuses it before)
 // turns callbacks into a queue Tick() drains: GetNextCallback gives a
 // CallbackMsg_t {int32 user, int32 callback id, uint8* param, int32 size}
-// (24 bytes), FreeLastCallback releases it. We read two kinds:
-//   337  GameRichPresenceJoinRequested_t {uint64 friend; char connect[256]}:
-//        an invite accepted / "Join Game" clicked (see steam_api.h).
+// (24 bytes), FreeLastCallback releases it. We read:
+//   333  GameLobbyJoinRequested_t {uint64 lobby; uint64 friend}: an invite
+//        accepted / "Join Game" clicked (see steam_api.h, ROOM).
+//   504  LobbyEnter_t {uint64 lobby; uint32 permissions; bool locked; uint32
+//        response at +16}: a room entered (1) or not (anything else); also
+//        comes for the room this PC just made.
+//   513  LobbyCreated_t {int32 result (1 = made); uint64 lobby}: only its
+//        result is read (the id's place differs between systems; 504 has it).
 //   1251 SteamNetworkingMessagesSessionRequest_t {identity}: a first message
 //        (also set as the networking config callback below: in manual
 //        dispatch mode only the queue is sure to deliver it; accepting twice
@@ -45,7 +50,6 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
-#include <cctype>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -70,15 +74,15 @@
 #include <fmt/format.h>
 #include <rex/logging.h>
 
-// Play Online's "Network" item (net/online_menu.cpp): 0 = Steam (a host opens
-// Steam + direct IP, guests join by a friend's Steam name), 1 = Direct IP only
-// (Steam never started). Chosen before hosting / joining.
+// Play Online's "Network" item (net/online_menu.cpp): 0 = Steam (guests pick a
+// friend's open lobby), 1 = Direct IP only (Steam never started). Chosen
+// before hosting / joining. This is what the player WANTS: when Steam can't
+// be used (its file missing, Steam closed) Available() is false and online
+// play is Direct IP, and the menu says so.
 REXCVAR_DEFINE_INT32(online_network, 0, "CrashMoM",
-                     "Online co-op network: 0 = Steam (friends join by Steam name, no port forwarding), 1 = direct IP only");
+                     "Online co-op network: 0 = Steam (join friends' lobbies, no port forwarding), 1 = direct IP only");
 REXCVAR_DEFINE_INT32(online_steam_app_id, 480, "CrashMoM",
                      "Online co-op: Steam app id (480 = Valve's test app Spacewar; every player must use the same)");
-REXCVAR_DEFINE_BOOL(online_steam_friends_only, true, "CrashMoM",
-                    "Online co-op: a Steam host accepts only its Steam friends");
 
 namespace net::steam {
 namespace {
@@ -106,6 +110,17 @@ struct Api {
   void* (*Friends)() = nullptr;
   void* (*Messages)() = nullptr;
   void* (*Utils)() = nullptr;
+  void* (*Matchmaking)() = nullptr;
+
+  // Steam lobbies ("rooms": steam_api.h). Create / Join answer by callback.
+  uint64_t (*Room_Create)(void*, int type, int max_members) = nullptr;
+  uint64_t (*Room_Join)(void*, SteamId room) = nullptr;
+  void (*Room_Leave)(void*, SteamId room) = nullptr;
+  bool (*Room_SetType)(void*, SteamId room, int type) = nullptr;
+  bool (*Room_SetData)(void*, SteamId room, const char* key, const char* value) = nullptr;
+  const char* (*Room_GetData)(void*, SteamId room, const char* key) = nullptr;
+  int (*Room_Members)(void*, SteamId room) = nullptr;
+  SteamId (*Room_Member)(void*, SteamId room, int index) = nullptr;
 
   SteamId (*User_GetSteamID)(void*) = nullptr;
 
@@ -150,14 +165,24 @@ constexpr int kSendUnreliable = 1 | 32;
 constexpr int kSendReliable = 8 | 1 | 32;
 // Our packets all travel on one channel.
 constexpr int kChannel = 0;
-// Rich-presence key a hosting game sets (friends in the same app read it).
-constexpr const char* kHostingKey = "mor_hosting";
-// Steam's own key: set = friends list offers "Invite to Game" / "Join Game",
-// and the text travels with the invite. Ours: "+mor_join <host Steam ID>".
-constexpr const char* kConnectKey = "connect";
-constexpr const char* kJoinWord = "+mor_join";
-// Callback ids (k_iSteamFriendsCallbacks 300 + 37; networking messages 1250 + 1).
-constexpr int kCallbackJoinRequested = 337;
+// Our rich-presence key (friends in the same app read it): an open lobby
+// (Advertise): "1;<host id>;<players>;<limit>;<access>;<rules>;<host name>|<game>".
+// The leading 1 is the text's own version. Steam's limit is 256 bytes with the
+// end mark.
+constexpr const char* kLobbyKey = "mor_lobby";
+constexpr size_t kMaxPresence = 250;
+// A room (Steam lobby): its kinds (ELobbyType), its size (the host decides who
+// gets a place in the game, so Steam never turns anyone away for being too
+// many), and our word in its data: the host's Steam ID. App 480 is shared by
+// every developer's tests: a room without that word isn't ours.
+constexpr int kRoomPrivate = 0, kRoomFriends = 1;
+constexpr int kRoomSize = 32;
+constexpr const char* kRoomHostKey = "mor_host";
+constexpr uint32_t kRoomEntered = 1;  // k_EChatRoomEnterResponseSuccess
+// Callback ids (friends 300 + 33; matchmaking 500 + 4, + 13; networking messages 1250 + 1).
+constexpr int kCallbackLobbyJoinRequested = 333;
+constexpr int kCallbackLobbyEnter = 504;
+constexpr int kCallbackLobbyCreated = 513;
 constexpr int kCallbackSessionRequest = 1251;
 
 struct State {
@@ -170,19 +195,31 @@ struct State {
   bool up = false;
   Problem problem = Problem::kNone;
   bool hosting = false;
+  // What our rich presence says now (Steam is only told of changes).
+  std::string said_lobby;
   // A guest's host (ExpectHost): its session requests are always accepted.
   uint64_t expected_host = 0;
   // Manual dispatch on (callbacks read from the queue in Tick), its pipe.
   bool manual = false;
   int32_t pipe = 0;
-  // An invite accepted / Join Game clicked: the host, waiting for Play Online.
-  uint64_t join_request = 0;
+  // An invite accepted / Join Game clicked: its room and the friend, waiting
+  // for Play Online.
+  SteamId invite = 0, invite_friend = 0;
+  // The room this PC is in (0 = none), its kind (host), its host (guest).
+  SteamId room = 0;
+  int room_type = kRoomFriends;
+  SteamId room_host = 0;
+  bool creating = false;                              // HOST: asked Steam for one
+  std::chrono::steady_clock::time_point created_at{};  // ... when
+  SteamId entering = 0;                               // GUEST: asked to enter it
+  RoomState room_state = RoomState::kNone;            // GUEST: how that went
   std::string why = "not started";
   Api api;
   void* user = nullptr;
   void* friends = nullptr;
   void* messages = nullptr;
   void* utils = nullptr;
+  void* rooms = nullptr;  // ISteamMatchmaking
 };
 State g;
 
@@ -263,42 +300,83 @@ void SetEnv(const char* key, const std::string& value) {
 void OnSessionRequest(void* request) {
   const SteamId from = g.api.Identity_GetSteamID64(request);
   const bool own_host = g.expected_host != 0 && from == g.expected_host;
-  bool accept = g.hosting || own_host || (g.self_test && from == MySteamId());
-  if (accept && !own_host && from != MySteamId() && REXCVAR_GET(online_steam_friends_only) && g.api.Friends_HasFriend) {
-    accept = g.api.Friends_HasFriend(g.friends, from, kFriendFlagImmediate);
-  }
+  // A host hears everyone: a refusal ("the host has started the session",
+  // "invite only") can only be told over an accepted connection. Who gets a
+  // place is the session's decision (net/lobby.h CheckAccess at the Hello);
+  // until then nothing else a stranger sends is looked at (state_sync.cpp).
+  const bool accept = g.hosting || own_host || (g.self_test && from == MySteamId());
   if (accept) {
     g.api.Msg_Accept(g.messages, request);
     // (the queue and the config callback may both report one request)
     static SteamId last_logged = 0;
-    if (from != last_logged) REXLOG_INFO("Steam: accepted a session from {}", from);
+    if (from != last_logged) REXLOG_INFO("Steam: accepted a connection from {}", from);
     last_logged = from;
   } else {
-    REXLOG_INFO("Steam: refused a session from {} ({})", from,
-                g.hosting ? "not a Steam friend" : "not hosting, and not the host we joined");
+    REXLOG_INFO("Steam: refused a connection from {} (not hosting, and not the host we joined)", from);
   }
 }
 
-// GameRichPresenceJoinRequested_t: +0 the friend's Steam ID, +8 the connect
-// text (256 bytes) the host set. The host = the ID in "+mor_join <id>" (a
-// player could right-click a friend who is only a guest: their connect text
-// is empty, so nothing happens), else the friend themself.
-void OnJoinRequested(const uint8_t* param, int size) {
-  if (size < 8) return;
-  SteamId friend_id = 0;
-  std::memcpy(&friend_id, param, sizeof(friend_id));
-  std::string connect;
-  if (size >= 8 + 1) {
-    const char* text = reinterpret_cast<const char*>(param + 8);
-    connect.assign(text, strnlen(text, size_t(std::min(size - 8, 256))));
+// GameLobbyJoinRequested_t: +0 the room, +8 the friend it came through (who
+// sent the invite, or whose "Join Game" was clicked).
+void OnLobbyJoinRequested(const uint8_t* param, int size) {
+  if (size < 16) return;
+  SteamId room = 0, from = 0;
+  std::memcpy(&room, param, sizeof(room));
+  std::memcpy(&from, param + 8, sizeof(from));
+  if (!room || room == g.room) return;
+  REXLOG_INFO("Steam: join requested through Steam (friend {}, room {})", from, room);
+  g.invite = room;
+  g.invite_friend = from;
+}
+
+bool Member(SteamId room, SteamId who) {
+  if (!room || !who) return false;
+  const int n = g.api.Room_Members(g.rooms, room);
+  for (int i = 0; i < n; ++i) {
+    if (g.api.Room_Member(g.rooms, room, i) == who) return true;
   }
-  SteamId host = 0;
-  const auto at = connect.find(kJoinWord);
-  if (at != std::string::npos) host = std::strtoull(connect.c_str() + at + std::strlen(kJoinWord), nullptr, 10);
-  if (host == 0) host = friend_id;
-  REXLOG_INFO("Steam: join requested through Steam (friend {}, connect \"{}\") -> host {}", friend_id, connect, host);
-  if (host == 0 || host == MySteamId()) return;
-  g.join_request = host;
+  return false;
+}
+
+// LobbyEnter_t: the room we made, or the one behind an invite.
+void OnLobbyEnter(const uint8_t* param, int size) {
+  if (size < 20) return;
+  SteamId room = 0;
+  uint32_t response = 0;
+  std::memcpy(&room, param, sizeof(room));
+  std::memcpy(&response, param + 16, sizeof(response));
+  if (room == g.entering && room) {
+    g.entering = 0;
+    g.room_state = RoomState::kFailed;
+    if (response != kRoomEntered) {
+      REXLOG_INFO("Steam: couldn't enter room {} (answer {})", room, response);
+      return;
+    }
+    // Whose session? (The room outlives its host while a guest is still in it:
+    // a host who left = no session behind it any more.)
+    const char* word = g.api.Room_GetData(g.rooms, room, kRoomHostKey);
+    const SteamId host = word ? std::strtoull(word, nullptr, 10) : 0;
+    if (!Member(room, host)) {
+      REXLOG_INFO("Steam: room {} has no host of this port in it: left", room);
+      g.api.Room_Leave(g.rooms, room);
+      return;
+    }
+    g.room = room;
+    g.room_host = host;
+    g.room_state = RoomState::kIn;
+    REXLOG_INFO("Steam: in room {} of host {}", room, host);
+    return;
+  }
+  if (response != kRoomEntered || room == g.room) return;
+  if (g.creating && g.hosting) {  // the one we made
+    g.creating = false;
+    g.room = room;
+    g.api.Room_SetData(g.rooms, room, kRoomHostKey, std::to_string(MySteamId()).c_str());
+    REXLOG_INFO("Steam: room {} open ({}): friends can be invited from Steam", room,
+                g.room_type == kRoomPrivate ? "invite only" : "friends");
+    return;
+  }
+  g.api.Room_Leave(g.rooms, room);  // (asked for, but the session closed meanwhile)
 }
 
 // Drains the manual-dispatch queue (see the header comment).
@@ -312,8 +390,14 @@ void DrainCallbacks() {
   } msg{};
   g.api.MD_RunFrame(g.pipe);
   for (int n = 0; n < 256 && g.api.MD_GetNext(g.pipe, &msg); ++n) {
-    if (msg.id == kCallbackJoinRequested && msg.param) {
-      OnJoinRequested(msg.param, msg.size);
+    if (msg.id == kCallbackLobbyJoinRequested && msg.param) {
+      OnLobbyJoinRequested(msg.param, msg.size);
+    } else if (msg.id == kCallbackLobbyEnter && msg.param) {
+      OnLobbyEnter(msg.param, msg.size);
+    } else if (msg.id == kCallbackLobbyCreated && msg.param && msg.size >= 4) {
+      int32_t result = 0;
+      std::memcpy(&result, msg.param, sizeof(result));
+      if (result != kResultOk) REXLOG_WARN("Steam: no room for the session (result {}): no invites for now", result);
     } else if (msg.id == kCallbackSessionRequest && msg.param) {
       OnSessionRequest(msg.param);
     }
@@ -322,13 +406,57 @@ void DrainCallbacks() {
   }
 }
 
-// Letters and digits only, lower case: "Max Ilure!" -> "maxilure". The game's
-// name screen can't type every character a Steam name may hold.
-std::string Plain(std::string_view s) {
-  std::string out;
-  for (unsigned char c : s) {
-    if (std::isalnum(c)) out.push_back(char(std::tolower(c)));
+// Sets one rich-presence key when it changed ("" removes it).
+void Say(const char* key, std::string& said, const std::string& value) {
+  if (said == value) return;
+  said = value;
+  g.api.Friends_SetRichPresence(g.friends, key, value.c_str());
+}
+
+// The most whole UTF-8 characters of `text` that fit `room` bytes.
+std::string Cut(const std::string& text, size_t room) {
+  if (text.size() <= room) return text;
+  size_t n = room;
+  while (n > 0 && (uint8_t(text[n]) & 0xC0) == 0x80) --n;
+  return text.substr(0, n);
+}
+
+// mor_lobby's text (see kLobbyKey). A name can't hold the separator.
+std::string LobbyText(const Lobby& l) {
+  std::string name = l.host_name;
+  std::replace(name.begin(), name.end(), '|', '/');
+  const std::string head = fmt::format("1;{};{};{};{};{};{}|", l.host, l.players, l.limit, l.access, l.rules, name);
+  return head + Cut(l.game, kMaxPresence > head.size() ? kMaxPresence - head.size() : 0);
+}
+bool ParseLobby(const char* text, Lobby& out) {
+  if (!text) return false;
+  const std::string s = text;
+  if (s.compare(0, 2, "1;") != 0) return false;  // none, or a newer build's text
+  size_t at = 2;
+  uint64_t numbers[5] = {};
+  for (uint64_t& n : numbers) {
+    const size_t end = s.find(';', at);
+    if (end == std::string::npos) return false;
+    n = std::strtoull(s.substr(at, end - at).c_str(), nullptr, 10);
+    at = end + 1;
   }
+  const size_t bar = s.find('|', at);
+  if (bar == std::string::npos || numbers[0] == 0) return false;
+  out.host = numbers[0];
+  out.players = int(std::clamp<uint64_t>(numbers[1], 1, 4));
+  out.limit = int(std::clamp<uint64_t>(numbers[2], 1, 4));
+  out.access = int(std::min<uint64_t>(numbers[3], 3));
+  out.rules = uint8_t(numbers[4]);
+  out.host_name = s.substr(at, bar - at);
+  out.game = s.substr(bar + 1);
+  return true;
+}
+
+// Every real friend's id.
+std::vector<SteamId> AllFriends() {
+  std::vector<SteamId> out;
+  const int n = g.api.Friends_GetFriendCount(g.friends, kFriendFlagImmediate);
+  for (int i = 0; i < n; ++i) out.push_back(g.api.Friends_GetFriendByIndex(g.friends, i, kFriendFlagImmediate));
   return out;
 }
 
@@ -378,7 +506,18 @@ bool Init() {
   ok &= Find(lib, a.Friends_GetFriendPersonaName, {"SteamAPI_ISteamFriends_GetFriendPersonaName"});
   ok &= Find(lib, a.Friends_GetFriendRichPresence, {"SteamAPI_ISteamFriends_GetFriendRichPresence"});
   ok &= Find(lib, a.Friends_SetRichPresence, {"SteamAPI_ISteamFriends_SetRichPresence"});
-  Find(lib, a.Friends_HasFriend, {"SteamAPI_ISteamFriends_HasFriend"});
+  // (Needed since the host decides itself who may join: every library with the
+  // networking above has them.)
+  ok &= Find(lib, a.Friends_HasFriend, {"SteamAPI_ISteamFriends_HasFriend"});
+  ok &= Find(lib, a.Matchmaking, {"SteamAPI_SteamMatchmaking_v009"});
+  ok &= Find(lib, a.Room_Create, {"SteamAPI_ISteamMatchmaking_CreateLobby"});
+  ok &= Find(lib, a.Room_Join, {"SteamAPI_ISteamMatchmaking_JoinLobby"});
+  ok &= Find(lib, a.Room_Leave, {"SteamAPI_ISteamMatchmaking_LeaveLobby"});
+  ok &= Find(lib, a.Room_SetType, {"SteamAPI_ISteamMatchmaking_SetLobbyType"});
+  ok &= Find(lib, a.Room_SetData, {"SteamAPI_ISteamMatchmaking_SetLobbyData"});
+  ok &= Find(lib, a.Room_GetData, {"SteamAPI_ISteamMatchmaking_GetLobbyData"});
+  ok &= Find(lib, a.Room_Members, {"SteamAPI_ISteamMatchmaking_GetNumLobbyMembers"});
+  ok &= Find(lib, a.Room_Member, {"SteamAPI_ISteamMatchmaking_GetLobbyMemberByIndex"});
   ok &= Find(lib, a.Msg_Send, {"SteamAPI_ISteamNetworkingMessages_SendMessageToUser"});
   ok &= Find(lib, a.Msg_Receive, {"SteamAPI_ISteamNetworkingMessages_ReceiveMessagesOnChannel"});
   ok &= Find(lib, a.Msg_Accept, {"SteamAPI_ISteamNetworkingMessages_AcceptSessionWithUser"});
@@ -429,7 +568,8 @@ bool Init() {
   g.friends = a.Friends();
   g.messages = a.Messages();
   g.utils = a.Utils();
-  if (!g.user || !g.friends || !g.messages || !g.utils) {
+  g.rooms = a.Matchmaking();
+  if (!g.user || !g.friends || !g.messages || !g.utils || !g.rooms) {
     g.why = "Steam started without its networking";
     g.problem = Problem::kOther;
     REXLOG_WARN("Steam: not used: {}", g.why);
@@ -501,71 +641,109 @@ std::string MyName() {
 void SetHosting(bool hosting) {
   if (!g.up || g.hosting == hosting) return;
   g.hosting = hosting;
-  // "" removes the key.
-  g.api.Friends_SetRichPresence(g.friends, kHostingKey, hosting ? "1" : "");
-  // Steam's "Invite to Game" / "Join Game" (see steam_api.h).
-  const std::string connect = hosting ? fmt::format("{} {}", kJoinWord, MySteamId()) : std::string();
-  g.api.Friends_SetRichPresence(g.friends, kConnectKey, connect.c_str());
-  REXLOG_INFO("Steam: {}", hosting ? "hosting (friends can join by your Steam name)" : "no longer hosting");
+  if (!hosting) Advertise(nullptr);
+  REXLOG_INFO("Steam: {}", hosting ? "hosting" : "no longer hosting");
+}
+
+void Advertise(const Lobby* lobby) {
+  if (!g.up) return;
+  const std::string text = lobby ? LobbyText(*lobby) : std::string();
+  if (text.empty() != g.said_lobby.empty()) {
+    REXLOG_INFO("Steam: {}", lobby ? "our friends can see this lobby" : "our friends no longer see a lobby");
+  }
+  Say(kLobbyKey, g.said_lobby, text);
 }
 
 bool Hosting() { return g.hosting; }
 
-uint64_t TakeJoinRequest(std::string* host_name) {
-  const uint64_t id = g.join_request;
-  g.join_request = 0;
-  if (id && host_name && g.up) {
-    const char* n = g.api.Friends_GetFriendPersonaName(g.friends, id);
-    *host_name = n ? n : "";
+uint64_t TakeInvite(std::string* friend_name) {
+  const uint64_t room = g.invite;
+  g.invite = 0;
+  if (!room) return 0;
+  if (!Available()) {  // (Direct IP picked meanwhile)
+    REXLOG_INFO("Steam: invite ignored: {}", WhyNotAvailable());
+    return 0;
   }
-  return id;
+  if (friend_name) *friend_name = NameOf(g.invite_friend);
+  return room;
 }
 
-std::vector<Friend> HostingFriends() {
-  std::vector<Friend> out;
-  if (!g.up) return out;
-  const int n = g.api.Friends_GetFriendCount(g.friends, kFriendFlagImmediate);
-  for (int i = 0; i < n; ++i) {
-    const SteamId id = g.api.Friends_GetFriendByIndex(g.friends, i, kFriendFlagImmediate);
-    const char* rp = g.api.Friends_GetFriendRichPresence(g.friends, id, kHostingKey);
-    if (!rp || std::strcmp(rp, "1") != 0) continue;
-    const char* name = g.api.Friends_GetFriendPersonaName(g.friends, id);
-    out.push_back({id, name ? name : ""});
+void KeepRoom(bool invite_only) {
+  if (!g.up || !g.manual || !g.hosting) return;  // (no manual dispatch: its answer would be lost)
+  const int type = invite_only ? kRoomPrivate : kRoomFriends;
+  if (g.room) {
+    if (g.room_type == type) return;
+    g.room_type = type;
+    g.api.Room_SetType(g.rooms, g.room, type);
+    REXLOG_INFO("Steam: the room is now {}", invite_only ? "invite only" : "open to friends");
+    return;
   }
+  // Asked already? Steam answers within a second or two; after 10 s ask again.
+  const auto now = std::chrono::steady_clock::now();
+  if (g.creating && now - g.created_at < std::chrono::seconds(10)) return;
+  g.creating = true;
+  g.created_at = now;
+  g.room_type = type;
+  g.api.Room_Create(g.rooms, type, kRoomSize);
+}
+
+bool EnterRoom(uint64_t room) {
+  if (!Available() || !g.manual || !room) return false;
+  if (room == g.room) return true;
+  LeaveRoom();
+  g.entering = room;
+  g.room_state = RoomState::kEntering;
+  g.api.Room_Join(g.rooms, room);
+  return true;
+}
+
+RoomState Room(uint64_t* host) {
+  if (host) *host = g.room_state == RoomState::kIn ? g.room_host : 0;
+  return g.room_state;
+}
+
+void LeaveRoom() {
+  if (g.room) {
+    g.api.Room_Leave(g.rooms, g.room);
+    REXLOG_INFO("Steam: left room {}", g.room);
+  }
+  g.room = g.room_host = g.entering = 0;  // (one still being entered is left when Steam answers)
+  g.creating = false;
+  g.room_state = RoomState::kNone;
+}
+
+uint64_t RoomId() { return g.room; }
+bool InRoom(uint64_t steam_id) { return g.up && Member(g.room, steam_id); }
+
+std::vector<Lobby> OpenLobbies() {
+  std::vector<Lobby> out;
+  if (!Available()) return out;
+  for (const SteamId id : AllFriends()) {
+    Lobby lobby;
+    if (!ParseLobby(g.api.Friends_GetFriendRichPresence(g.friends, id, kLobbyKey), lobby)) continue;
+    if (lobby.host == MySteamId()) continue;
+    if (id != lobby.host) lobby.via = NameOf(id);
+    // One entry per host; the host's own word beats a guest's (a guest's copy
+    // is a moment older).
+    auto same = std::find_if(out.begin(), out.end(), [&](const Lobby& l) { return l.host == lobby.host; });
+    if (same == out.end()) {
+      out.push_back(lobby);
+    } else if (lobby.via.empty()) {
+      *same = lobby;
+    }
+  }
+  // A steady order (Steam's own changes as friends come and go).
+  std::sort(out.begin(), out.end(), [](const Lobby& a, const Lobby& b) {
+    return a.host_name != b.host_name ? a.host_name < b.host_name : a.host < b.host;
+  });
   return out;
 }
 
-FindResult FindHost(std::string_view text, uint64_t& id, std::string* matched_name) {
-  id = 0;
-  // A Steam ID typed whole: 17 digits starting 7656 (individual accounts).
-  if (text.size() == 17 && text.substr(0, 4) == "7656" &&
-      std::all_of(text.begin(), text.end(), [](char c) { return c >= '0' && c <= '9'; })) {
-    id = std::strtoull(std::string(text).c_str(), nullptr, 10);
-    if (matched_name) *matched_name = std::string(text);
-    return FindResult::kFound;
-  }
-  const auto hosts = HostingFriends();
-  if (hosts.empty()) return FindResult::kNoFriendHosting;
-  const std::string want = Plain(text);
-  if (want.empty() || want == "steam") {
-    if (hosts.size() != 1) return FindResult::kSeveral;
-    id = hosts[0].id;
-    if (matched_name) *matched_name = hosts[0].name;
-    return FindResult::kFound;
-  }
-  // An exact name beats a name that only starts the same.
-  const Friend* exact = nullptr;
-  std::vector<const Friend*> starts;
-  for (const Friend& f : hosts) {
-    const std::string plain = Plain(f.name);
-    if (plain == want) exact = &f;
-    else if (plain.rfind(want, 0) == 0) starts.push_back(&f);
-  }
-  const Friend* pick = exact ? exact : (starts.size() == 1 ? starts[0] : nullptr);
-  if (!pick) return starts.empty() ? FindResult::kNoMatch : FindResult::kSeveral;
-  id = pick->id;
-  if (matched_name) *matched_name = pick->name;
-  return FindResult::kFound;
+bool IsFriend(uint64_t id) { return g.up && id && g.api.Friends_HasFriend(g.friends, id, kFriendFlagImmediate); }
+
+std::string NameOf(uint64_t id) {
+  const char* n = g.up && id ? g.api.Friends_GetFriendPersonaName(g.friends, id) : nullptr;
+  return n ? n : "";
 }
 
 bool SendTo(uint64_t id, const uint8_t* data, size_t size, bool reliable) {
@@ -596,6 +774,7 @@ void Receive(const std::function<void(const Packet&)>& cb) {
 }
 
 void ExpectHost(uint64_t id) { g.expected_host = id; }
+uint64_t ExpectedHost() { return g.expected_host; }
 
 void CloseSession(uint64_t id) {
   if (!g.up) return;
@@ -609,9 +788,20 @@ std::string DebugStatus() {
                                 REXCVAR_GET(online_steam_app_id), MyName(), MySteamId(),
                                 g.hosting ? "hosting" : "not hosting",
                                 g.manual ? "on" : "off (old Steam library)");
-  const auto hosts = HostingFriends();
-  out += fmt::format("Steam friends hosting: {}\n", hosts.size());
-  for (const Friend& f : hosts) out += fmt::format("  {} ({})\n", f.name, f.id);
+  out += fmt::format("Our ad: {}\n", g.said_lobby.empty() ? "none" : g.said_lobby);
+  const auto lobbies = OpenLobbies();
+  out += fmt::format("Open lobbies: {}\n", lobbies.size());
+  for (const Lobby& l : lobbies) {
+    out += fmt::format("  {} ({}) {}/{} access {} rules {} \"{}\"{}\n", l.host_name, l.host, l.players, l.limit,
+                       l.access, l.rules, l.game, l.via.empty() ? "" : " via " + l.via);
+  }
+  if (g.room) {
+    const int members = g.api.Room_Members(g.rooms, g.room);
+    out += fmt::format("Room (Steam lobby): {}, {} in it{}\n", g.room, members,
+                       g.hosting ? (g.room_type == kRoomPrivate ? ", invite only" : ", friends") : "");
+  } else {
+    out += "Room (Steam lobby): none\n";
+  }
   if (!g.self_result.empty()) out += "Last self-test: " + g.self_result + "\n";
   return out;
 }

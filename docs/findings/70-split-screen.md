@@ -1539,6 +1539,21 @@ starting it and a second player along, and with player 4 (a simulated
 controller) starting it while player 1 stood one zone back (log: "drawn from
 zone ... (player 4's)"). Not repeated: N. Gin's lab cutscene.
 
+## 26d. Two of the same character in a cutscene
+
+**Seen:** a cutscene with one of the level's titans showed it twice: the
+scene's own, and the one that stands in the world. In split screen and online,
+and only with the players apart.
+
+**Why:** the rule of section 26. The step that clears an area's group is also
+how a story script takes the world's actors away right before a cutscene brings
+its own copies (`CActionClearSpawnGroup`, then `CRequirementPlayCinematic`).
+With a partner still near those actors the clean-up was refused.
+
+**Fix:** a script that plays a cutscene further on clears its groups like the
+original. The areas' housekeeping scripts keep the rule. Checked in split
+screen and online with the partner left behind: one titan in the picture.
+
 ## 27. Test kit (private)
 
 `notes/scratch-tools/split-screen/parity/`: `course.py` / `climb.py` /

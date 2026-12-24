@@ -12,5 +12,7 @@ constexpr uint8_t kMsgMenuChoice = 38;
 void OnReceive(const uint8_t* data, size_t size);
 void ExpectArea(uint32_t epoch);
 void Reset(uint32_t epoch);
+// Guest: the enemy the host made at this step of this script in this round.
+bool SpawnKnown(uint64_t name, uint32_t index, uint32_t round, uint32_t& id);
 
 }  // namespace net::wave_sync

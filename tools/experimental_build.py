@@ -7,8 +7,10 @@ branch. This answers its questions (plain git, no other tools):
   plan   which systems get an update, and its version
          A change to one system's launcher is an update for that system only.
          Notes, docs and pictures are an update for nobody.
-  notes  the release page: "What's new" = the commits since the build before
-         it; and history.md, the same lists of all builds, for the launcher
+  notes  the release page: "What's new" = tools/release/notes/v<version>.md
+         if somebody wrote one for this build, then the commits since the
+         build before it; and history.md, the same of all builds, for the
+         launcher
   feed   the update feed (launcher/update.h): the systems that weren't built
          this time keep their last version
 
@@ -124,12 +126,27 @@ def plan(args) -> None:
     print("\n".join(f"{key}={value}" for key, value in out.items()))
 
 
+def written_notes(version: str) -> str:
+    """The hand-written notes of this build ("" = there are none)."""
+    path = pathlib.Path(__file__).resolve().parent / "release" / "notes" / f"v{version}.md"
+    if not path.is_file():
+        return ""
+    text = re.sub(r"<!--.*?-->", "", path.read_text(encoding="utf-8"), flags=re.S).strip()
+    # The launcher's section ends at the next heading (update.cpp WhatsNew).
+    if re.search(r"^#", text, re.M):
+        raise SystemExit(f"{path.name}: a line starts with '#': use a **bold label**, the launcher stops at headings")
+    return text
+
+
 def notes(args) -> None:
     # The commits since the last build (the very first: the latest 25).
     span = [f"{args.since}..HEAD"] if args.since else ["-n", "25", "HEAD"]
     lines = git("log", "--no-merges", "--format=%s\t%h\t%H", *span).splitlines()
     # (The heading's form is what launcher/update.cpp WhatsNew looks for.)
     new = f"### What's new in {args.version}\n\n"
+    written = written_notes(args.version)
+    if written:
+        new += written + "\n\n**All changes in the code**\n\n"
     for line in lines:
         subject, short, full = line.rsplit("\t", 2)
         new += f"- {subject} ([{short}]({REPO}/commit/{full}))\n"

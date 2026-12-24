@@ -75,6 +75,10 @@ uint32_t FindPolygon(PPCContext& ctx, uint8_t* base, uint32_t page, std::string_
 // U+00B4 Y, U+00B8 RB, U+00BE LB ...).
 void SetText(PPCContext& ctx, uint8_t* base, uint32_t text, std::u16string_view value);
 
+// ... and back to the game's own words: its string from the text bank, in the
+// running language (what a text shows while nobody has set it).
+void ResetText(PPCContext& ctx, uint8_t* base, uint32_t text);
+
 void SetVisible(uint8_t* base, uint32_t element, bool visible);
 // An element's box (canvas units, y up: x / y of its bottom-left, w / h):
 // +92 / +96 position (units x the constant at 0x8204701C), +88 / +90 size.

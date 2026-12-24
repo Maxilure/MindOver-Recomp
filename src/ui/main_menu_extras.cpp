@@ -63,6 +63,28 @@ int g_set = 0;
 int g_last_pick = options_page::kMainMenuPlayersItem;
 Clock::time_point g_swap_start{};  // {} = no transition running
 float g_swap_from = 0;             // +1 = in from the right, -1 = from the left
+// A PICK THAT STAYS IN THE LIST (Host Game -> New Game / Load Game / Session
+// Settings, Network, Leave Session, B out of those): the words change under a
+// press that is still "new" to the game for a few frames (main_menu_extras.h
+// SkipScreenUpdate), and under the pointer that clicked. At high frame rates one
+// click on Host Game picked New Game, which takes its place (2026-12-24
+// playtest). So the list is deaf after EVERY press handled here, as long as
+// after a swap, and for kDeafUpdates of its Updates at least (a hitch longer
+// than the time must not use it all up).
+Clock::time_point g_deaf_until{};  // {} = the list listens
+int g_deaf_updates = 0;            // Updates skipped since the press
+constexpr int kDeafUpdates = 3;
+// THE ONLINE SET'S ITEMS MOVE (2026-12-24 playtest: they jumped): when
+// an item comes or goes (Network: the name's item), the others glide to their
+// new places and the new one fades in, instead of jumping there.
+struct OnlineItem {
+  bool shown = false;
+  float y = 0;                   // where it's drawn now (position units)
+  Clock::time_point since{};     // shown since (its fade-in)
+};
+OnlineItem g_online_items[options_page::kMainMenuItemCount];
+Clock::time_point g_online_frame{};
+constexpr float kGlideSeconds = 0.07f;  // (how fast an item closes in on its place)
 std::unordered_map<uint32_t, float> g_home_x;  // a text element -> its own x (+92), as the page has it
 std::unordered_map<uint32_t, float> g_home_y;  // ... and its own y (+96)
 
@@ -135,7 +157,10 @@ void ShowSet(PPCContext& ctx, uint8_t* base, uint32_t menu) {
       if (const uint32_t fe = FrontEnd(base)) *GuestPtr(base, fe + kMenuFlags) |= kMenusTakeInput;
     }
   }
-  const float ease = 1.0f - (1.0f - t) * (1.0f - t) * (1.0f - t);  // fast in, settles gently
+  // (Only passed through, on to the lobby or a message: no items for that frame.)
+  const float ease = net::online_menu::PassingThrough()
+                         ? 0.0f
+                         : 1.0f - (1.0f - t) * (1.0f - t) * (1.0f - t);  // fast in, settles gently
   const float unit = ReadF(base, kUnitToPosition);
   // The ONLINE set shows 1-3 of its items (net/online_menu.h): the shown ones
   // are spread evenly around the set's middle (the page places the three for
@@ -145,6 +170,10 @@ void ShowSet(PPCContext& ctx, uint8_t* base, uint32_t menu) {
     online_shown += InShownSet(i) ? 1 : 0;
   }
   int online_row = 0;
+  const auto now = Clock::now();
+  const float frame = std::clamp(std::chrono::duration<float>(now - g_online_frame).count(), 0.0f, 0.1f);
+  g_online_frame = now;
+  const float glide = 1.0f - std::exp(-frame / kGlideSeconds);
   float online_middle = 0, online_step = 0;
   {
     const uint32_t first = scrooby::Item(base, menu, options_page::kMainMenuHostItem);
@@ -161,6 +190,7 @@ void ShowSet(PPCContext& ctx, uint8_t* base, uint32_t menu) {
     const uint32_t item = scrooby::Item(base, menu, i);
     if (!item) continue;
     const bool shown = InShownSet(i);
+    float item_ease = ease;
     if (const uint32_t text = Read32(base, item + kItemLook)) {
       scrooby::SetVisible(base, text, shown);
       // Its own x, kept the first time it's seen (a new page = new elements).
@@ -169,12 +199,24 @@ void ShowSet(PPCContext& ctx, uint8_t* base, uint32_t menu) {
       if (unit > 0 && std::isfinite(home)) WriteF(base, text + kElementX, home + dx * unit);
       if (shown && options_page::MainMenuSetOf(i) == 2 && online_step != 0 && std::isfinite(online_step)) {
         g_home_y.try_emplace(text, ReadF(base, text + kElementY));
-        WriteF(base, text + kElementY,
-               online_middle + online_step * (float(online_shown - 1) * 0.5f - float(online_row)));
+        const float place = online_middle + online_step * (float(online_shown - 1) * 0.5f - float(online_row));
+        OnlineItem& o = g_online_items[i];
+        if (!o.shown) o.since = now;
+        // In its place at once when it wasn't there, or while the whole set
+        // slides in; else it glides there.
+        if (!o.shown || g_swap_start != Clock::time_point{} || !std::isfinite(o.y)) {
+          o.y = place;
+        } else {
+          o.y += (place - o.y) * glide;
+        }
+        WriteF(base, text + kElementY, o.y);
+        item_ease = std::min(ease, std::chrono::duration<float>(now - o.since).count() /
+                                       std::chrono::duration<float>(kSwapTime).count());
         ++online_row;
       }
-      if (shown) scrooby::SetAlpha(ctx, base, text, uint8_t(std::lround(255.0f * ease)));
+      if (shown) scrooby::SetAlpha(ctx, base, text, uint8_t(std::lround(255.0f * item_ease)));
     }
+    if (options_page::MainMenuSetOf(i) == 2) g_online_items[i].shown = shown;
     scrooby::SetSelectable(base, item, shown);
   }
   if (!InShownSet(scrooby::Selection(base, menu))) {
@@ -184,9 +226,12 @@ void ShowSet(PPCContext& ctx, uint8_t* base, uint32_t menu) {
 }
 // Swap to the other set, the cursor on `select`; the screen open again, the
 // transition started (input back at its end).
-void Swap(PPCContext& ctx, uint8_t* base, uint32_t screen, uint32_t menu, int set, int select) {
+// `from` = the side the new items come in from (0 = by the set: the first one
+// from the left, a second one from the right).
+void Swap(PPCContext& ctx, uint8_t* base, uint32_t screen, uint32_t menu, int set, int select, float from = 0) {
+  const bool same = g_set == set;  // (Host Game: the Online set with other words)
   g_set = set;
-  g_swap_from = set != 0 ? 1.0f : -1.0f;
+  g_swap_from = from != 0 ? from : set != 0 ? 1.0f : -1.0f;
   g_swap_start = Clock::now();
   scrooby::Select(ctx, base, menu, select);
   ShowSet(ctx, base, menu);
@@ -197,6 +242,7 @@ void Swap(PPCContext& ctx, uint8_t* base, uint32_t screen, uint32_t menu, int se
     *GuestPtr(base, fe + kMenuFlags) &= uint8_t(~kMenusTakeInput);
     *GuestPtr(base, fe + kResultFlags) &= uint8_t(~(kFlagAccept | kFlagCancel));
   }
+  if (same) return;
   REXLOG_INFO("Main menu: {}", set == 1   ? "Extras (Players, Credits)"
                                : set == 2 ? "Play Online (Host Game, Join Game)"
                                           : "back to the first items");
@@ -227,6 +273,12 @@ void FrontEndFrame(PPCContext& ctx, uint8_t* base) {
     REXLOG_INFO("Main menu: a session is open: the Play Online items");
   }
   ShowSet(ctx, base, menu);
+  // The press handled in the list is over: it listens again. (Another screen
+  // came meanwhile, an accepted invite for one: the menus' input is its own.)
+  if (g_deaf_until != Clock::time_point{} && (!shown || (Clock::now() >= g_deaf_until && g_deaf_updates >= kDeafUpdates))) {
+    g_deaf_until = {};
+    if (const uint32_t front_end = shown ? FrontEnd(base) : 0) *GuestPtr(base, front_end + kMenuFlags) |= kMenusTakeInput;
+  }
   const uint32_t fe = shown && g_set == 2 ? FrontEnd(base) : 0;
   if (fe && (*GuestPtr(base, fe + kMenuFlags) & kMenusTakeInput) &&
       !net::online_menu::LobbyOpen()) {
@@ -234,7 +286,11 @@ void FrontEndFrame(PPCContext& ctx, uint8_t* base) {
   }
 }
 
-bool Swapping() { return g_swap_start != Clock::time_point{}; }
+bool SkipScreenUpdate() {
+  const bool deaf = g_deaf_until != Clock::time_point{};
+  if (deaf) ++g_deaf_updates;
+  return deaf || g_swap_start != Clock::time_point{};
+}
 
 bool DropSound(uint32_t return_address) {
   if (g_set == 0 || return_address != kBackSoundReturn) return false;
@@ -242,13 +298,17 @@ bool DropSound(uint32_t return_address) {
   return true;
 }
 
-// A pick handled here (the menu stays): the screen open again, the result
-// flags cleared, the menus' input back on.
+// A press handled here (the menu stays): the screen open again, the result
+// flags cleared. The menus' input stays OFF (the screen turned it off with
+// the press) until the press is over (g_deaf_until; FrontEndFrame turns it
+// on): the pointer selects nothing and further clicks are dropped meanwhile.
 void TakeBack(uint8_t* base, uint32_t screen) {
   Write32(base, screen + kScreenState, kStateOpen);
+  g_deaf_until = Clock::now() + kSwapTime;
+  g_deaf_updates = 0;
   if (const uint32_t fe = FrontEnd(base)) {
     *GuestPtr(base, fe + kResultFlags) &= uint8_t(~(kFlagAccept | kFlagCancel));
-    *GuestPtr(base, fe + kMenuFlags) |= kMenusTakeInput;
+    *GuestPtr(base, fe + kMenuFlags) &= uint8_t(~kMenusTakeInput);
   }
 }
 
@@ -266,17 +326,33 @@ void AfterScreenUpdate(PPCContext& ctx, uint8_t* base, uint32_t screen, uint32_t
   if (after == kStatePicked && picked == options_page::kMainMenuExtrasItem) {
     Swap(ctx, base, screen, menu, 1, options_page::kMainMenuPlayersItem);
   } else if (after == kStatePicked && picked == options_page::kMainMenuOnlineItem) {
+    net::online_menu::Opened();  // (Steam tried again before its items show)
     Swap(ctx, base, screen, menu, 2, options_page::kMainMenuHostItem);
   } else if (after == kStatePicked && options_page::MainMenuSetOf(picked) == 2) {
     // Host / Join and their session words (net/online_menu.h): most picks are
     // done right here; Start Game / Join Game leave (the decision's exit).
-    if (!net::online_menu::OnPick(ctx, base, picked)) TakeBack(base, screen);
+    if (!net::online_menu::OnPick(ctx, base, picked)) {
+      if (picked == options_page::kMainMenuHostItem) {
+        // Host Game -> what to host (or Leave Session -> the first items): new
+        // words in the same places, sliding in like any other list.
+        for (const int i : {options_page::kMainMenuHostItem, options_page::kMainMenuJoinItem,
+                            options_page::kMainMenuOnlineThirdItem, options_page::kMainMenuOnlineFourthItem}) {
+          Word(ctx, base, menu, i, net::online_menu::ItemWords(i));
+        }
+        Swap(ctx, base, screen, menu, 2, options_page::kMainMenuHostItem, 1.0f);
+      } else {
+        TakeBack(base, screen);
+      }
+    }
   } else if (g_set != 0 && after == kStateBack) {
     if (g_set == 2 && net::online_menu::OnBack()) {
       // Host Game's choice of game closed: Host Game / Join Game again.
       scrooby::PlayMenuSound(ctx, base, scrooby::Sound::kMove);
-      TakeBack(base, screen);
-      scrooby::Select(ctx, base, menu, options_page::kMainMenuHostItem);
+      for (const int i : {options_page::kMainMenuHostItem, options_page::kMainMenuJoinItem,
+                          options_page::kMainMenuOnlineThirdItem, options_page::kMainMenuOnlineFourthItem}) {
+        Word(ctx, base, menu, i, net::online_menu::ItemWords(i));
+      }
+      Swap(ctx, base, screen, menu, 2, options_page::kMainMenuHostItem, -1.0f);
       return;
     }
     if (g_set == 2 && net::online_menu::StayInOnlineSet()) {

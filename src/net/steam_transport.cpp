@@ -1,8 +1,8 @@
 // =============================================================================
-// net/steam_transport.cpp -- online co-op over Steam, and the host's two doors
+// net/steam_transport.cpp -- online co-op over Steam
 // =============================================================================
 //
-// WHAT: two net::ITransport backends (transport.h):
+// WHAT: a net::ITransport backend (transport.h):
 //
 //   SteamTransport -- packets through Steam's networking (steam_api.h), peers
 //     named by Steam ID. Steam does the hard parts: finding a path between two
@@ -15,11 +15,6 @@
 //       * kDisconnected after 16 s of silence (closed_by_peer = false), or at
 //         once when the other side says goodbye (closed_by_peer = true).
 //     Our own framing is ONE byte before every payload: 1 = data, 2 = goodbye.
-//
-//   HostTransport -- what a host opens: UDP (direct IP, port online_port) AND
-//     Steam (when available) at the same time, so guests can come either way
-//     and nobody picks a mode. Steam peers get ids from kSteamPeerBase up,
-//     UDP's stay small, so a peer id says which door it came through.
 //
 // WHY NO OWN HELLO: the session code already sends its Hello / Welcome
 // (reliable) and pings; this layer only needs to notice who is new and who
@@ -50,7 +45,7 @@ constexpr uint8_t kKindGoodbye = 2;
 // The session code's packets stay under ~1200 bytes; Steam's unreliable limit
 // is about the same. Larger reliable ones would still go (Steam splits them).
 constexpr size_t kMaxPayload = 64 * 1024;
-// Steam peers' ids on a host (UDP's count up from 1).
+// Steam guests' ids on a host (UDP's count up from 1: a log line shows which).
 constexpr PeerId kSteamPeerBase = 0x10000000u;
 
 class SteamTransport final : public ITransport {
@@ -70,8 +65,8 @@ class SteamTransport final : public ITransport {
     return true;
   }
 
-  // `address` = the host's Steam ID in decimal (online_menu turns a friend's
-  // name into it; --online_join=steam:<id> on the command line).
+  // `address` = the host's Steam ID in decimal (a lobby picked in Join Game's
+  // list, a Steam invite; --online_join=steam:<id> on the command line).
   bool Connect(std::string_view address, uint16_t) override {
     Close();
     if (!steam::Init()) {
@@ -105,6 +100,7 @@ class SteamTransport final : public ITransport {
     // once could drop the goodbye, so they're left to Steam's idle timeout.
     peers_.clear();
     steam::ExpectHost(0);
+    steam::LeaveRoom();  // the Steam lobby behind the session (steam_api.h ROOM)
     if (is_host_) steam::SetHosting(false);
     is_host_ = false;
     open_ = false;
@@ -113,6 +109,10 @@ class SteamTransport final : public ITransport {
   bool IsOpen() const override { return open_; }
   bool IsHost() const override { return is_host_; }
   std::string LastError() const override { return last_error_; }
+  uint64_t PeerSteamId(PeerId peer_id) const override {
+    const auto it = peers_.find(peer_id);
+    return it == peers_.end() ? 0 : it->second.steam_id;
+  }
 
   bool Send(PeerId peer_id, const uint8_t* data, size_t size, bool reliable) override {
     auto it = peers_.find(peer_id);
@@ -120,10 +120,14 @@ class SteamTransport final : public ITransport {
     return SendData(it->second.steam_id, data, size, reliable);
   }
 
+  void Admit(PeerId peer_id, bool in) override {
+    if (const auto it = peers_.find(peer_id); it != peers_.end()) it->second.admitted = in;
+  }
+
   void Broadcast(const uint8_t* data, size_t size, bool reliable, PeerId exclude) override {
     if (!open_) return;
     for (const auto& [id, peer] : peers_) {
-      if (id != exclude) SendData(peer.steam_id, data, size, reliable);
+      if (id != exclude && peer.admitted) SendData(peer.steam_id, data, size, reliable);
     }
   }
 
@@ -135,8 +139,8 @@ class SteamTransport final : public ITransport {
       if (p.size == 0) return;
       PeerId id = IdOf(p.from);
       if (id == kInvalidPeer) {
-        // A new guest (Steam already checked it's allowed: steam_api.cpp
-        // OnSessionRequest). A guest only listens to its host.
+        // Someone new (whether they may join is decided at their Hello:
+        // state_sync.cpp). A guest only listens to its host.
         if (!is_host_ || p.data[0] != kKindData) return;
         id = next_id_++;
         Peer peer;
@@ -193,6 +197,7 @@ class SteamTransport final : public ITransport {
   struct Peer {
     uint64_t steam_id = 0;
     Clock::time_point last_heard;
+    bool admitted = false;  // Broadcast reaches it (transport.h Admit)
   };
 
   PeerId IdOf(uint64_t steam_id) const {
@@ -218,58 +223,8 @@ class SteamTransport final : public ITransport {
   std::vector<uint8_t> buffer_;
 };
 
-// The host's two doors (see the header comment).
-class HostTransport final : public ITransport {
- public:
-  HostTransport() : udp_(CreateUdpTransport()), steam_(std::make_unique<SteamTransport>()) {}
-  ~HostTransport() override { Close(); }
-
-  bool Host(uint16_t port) override {
-    const bool udp_ok = udp_->Host(port);
-    const bool steam_ok = steam_->Host(port);
-    if (!steam_ok) REXLOG_INFO("Online: hosting without Steam ({})", steam_->LastError());
-    if (!udp_ok) REXLOG_WARN("Online: hosting without direct IP ({})", udp_->LastError());
-    if (!udp_ok && !steam_ok) {
-      last_error_ = udp_->LastError() + "; " + steam_->LastError();
-      return false;
-    }
-    return true;
-  }
-  bool Connect(std::string_view, uint16_t) override {
-    last_error_ = "a host transport can't join";
-    return false;
-  }
-  void Close() override {
-    udp_->Close();
-    steam_->Close();
-  }
-  bool IsOpen() const override { return udp_->IsOpen() || steam_->IsOpen(); }
-  bool IsHost() const override { return true; }
-  std::string LastError() const override { return last_error_; }
-
-  bool Send(PeerId peer, const uint8_t* data, size_t size, bool reliable) override {
-    return Door(peer).Send(peer, data, size, reliable);
-  }
-  void Broadcast(const uint8_t* data, size_t size, bool reliable, PeerId exclude) override {
-    if (udp_->IsOpen()) udp_->Broadcast(data, size, reliable, exclude);
-    if (steam_->IsOpen()) steam_->Broadcast(data, size, reliable, exclude);
-  }
-  void Poll(const EventCallback& cb) override {
-    if (udp_->IsOpen()) udp_->Poll(cb);
-    if (steam_->IsOpen()) steam_->Poll(cb);
-  }
-
- private:
-  ITransport& Door(PeerId peer) { return peer >= kSteamPeerBase ? *steam_ : *udp_; }
-
-  std::unique_ptr<ITransport> udp_;
-  std::unique_ptr<ITransport> steam_;
-  std::string last_error_;
-};
-
 }  // namespace
 
 std::unique_ptr<ITransport> CreateSteamTransport() { return std::make_unique<SteamTransport>(); }
-std::unique_ptr<ITransport> CreateHostTransport() { return std::make_unique<HostTransport>(); }
 
 }  // namespace net

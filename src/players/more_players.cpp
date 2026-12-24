@@ -2,6 +2,7 @@
 // players/more_players.cpp -- see more_players.h (and findings/26)
 // =============================================================================
 #include "more_players.h"
+#include "../net/objective_sync.h"
 #include "../guest_memory.h"
 #include "../net/state_sync.h"
 #include "../net/action_sync.h"
@@ -599,6 +600,10 @@ void ShiftControllerLookup(int shift) { g_lookup_shift = shift; }
 extern "C" REX_FUNC(sub_82266130) {
   const uint64_t asked = ctx.r4.u64;
   const int32_t player = int32_t(ctx.r4.u32) + more_players::g_lookup_shift;
+  if (int32_t paws; more_players_loading::AnswersLookup(player, &paws)) {
+    ctx.r3.s64 = paws;
+    return;
+  }
   if (player >= 2 && player < kMaxPlayers) {
     ctx.r3.u64 = uint32_t(g_controllers[player - 2]);
     return;
@@ -2191,6 +2196,22 @@ extern "C" REX_FUNC(sub_822A3178) {
 // PC, the host's copy followed into the mask).
 namespace more_players {
 namespace {
+// Is p the only player ON FOOT (state 2)? A mask (state 1) rides somebody and
+// can't play on alone, so it doesn't count: the level's own rule counts the
+// same way (WAIT_NumPlayers, sub_822A3178: only state 2). It used to count
+// here (any state but "out"): with the host a mask on the guest's back, the
+// guest's death never reached the host's rule, only the guest's level started
+// over at the checkpoint, and the host kept the old fight's titans and tied
+// the guest's new ones to them (findings/72 s.25).
+bool NobodyElseOnFoot(int p) {
+  for (int q = 0; q < kMaxPlayers; ++q) {
+    if (q != p && Read32(kState + 4 * q) == 2) return false;
+  }
+  return true;
+}
+}  // namespace
+bool LastOnFootDied(int p, bool take) { return NobodyElseOnFoot(p) && net::mask_sync::OwnerDied(p, take); }
+namespace {
 struct RemoteAliveForCheck {
   uint8_t saved[kMaxPlayers] = {};
   bool touched[kMaxPlayers] = {};
@@ -2202,11 +2223,22 @@ struct RemoteAliveForCheck {
       // death rule finishes the copy's death here, as before (mask_sync leaves
       // a copy that is dying to it).
       if (!net::mask_sync::OwnerSaysOnFoot(p)) continue;
+      // THE LAST ONE IN THE GAME DIED (2026-12-24): their PC never says "out"
+      // (the game restarts at the checkpoint instead), so this kept their
+      // death from every other PC: with the host out and a guest the last to
+      // die, only the guest's fight started over, the host's went on, and the
+      // guest was pulled back into it. Their PC says they are dying and nobody
+      // else is on foot: the death is real, and the level's own rule restarts
+      // at the checkpoint on every PC, as it does with all players on one.
+      // (The copy's own alive byte doesn't say it: the copy is put into its
+      // owner's states and may never "die" by itself. The owner's word does.)
+      const bool died = LastOnFootDied(p, /*take=*/true);
       uint8_t* alive = Guest(kGameObject + kGameObjectAlive + p);
-      if (*alive != 0) continue;
+      if ((*alive != 0) != died) continue;  // reads right as it is
       saved[p] = *alive;
       touched[p] = true;
-      *alive = 1;
+      *alive = died ? 0 : 1;
+      if (died) continue;
       static int told = 0;
       if (told++ < 10) REXLOG_INFO("Online: player {} reads dead here: not this PC's call, their PC decides", p + 1);
     }
@@ -2999,8 +3031,13 @@ int DigNow(bool& out) {
 extern "C" REX_FUNC(__imp__sub_82281CC8);
 extern "C" REX_FUNC(sub_82281CC8) {
   if (g_block && Read32(ctx.r3.u32) == kObjectiveVtable) NoteDigObjective(ctx.r3.u32);
-  const uint32_t outer = split_screen::SetRunningObjective(ctx.r3.u32);  // (debug traces)
-  __imp__sub_82281CC8(ctx, base);
+  const uint32_t objective = ctx.r3.u32;
+  const uint32_t outer = split_screen::SetRunningObjective(objective);  // (debug traces)
+  // ONLINE: a guest's shared scripts follow the host's (net/objective_sync.h).
+  if (!net::objective_sync::Run(ctx, base)) {
+    __imp__sub_82281CC8(ctx, base);
+    net::objective_sync::AfterRun(objective);
+  }
   split_screen::SetRunningObjective(outer);
 }
 
@@ -3379,6 +3416,7 @@ void ShowUndergroundViewersAgain() {
   g_viewers_hidden = false;
   g_hidden_for = -1;
 }
+bool SomeoneCanCarry(int p) { return HasMaskHost(p); }
 }  // namespace more_players
 // The viewer's per-frame update (r3 = behaviour): without a slot, try to get
 // one first (the original's own enable, sub_8218E978: slot + texture).

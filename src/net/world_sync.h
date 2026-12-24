@@ -29,6 +29,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 struct PPCContext;
 
@@ -81,6 +82,10 @@ void AfterHitpointsChange(uint8_t* base, uint32_t dmg);
 // facing toward the host's interpolated snapshots.
 void PrepareRemoteEntityPhysics(uint8_t* base, uint32_t physics_behaviour, float dt);
 void FinishRemoteEntityPhysics(uint8_t* base, uint32_t physics_behaviour);
+// Guest: this enemy's copy is held up away from the host's (a wall, another
+// enemy, a player's body only this PC has there): its next physics update puts
+// it at the host's spot instead of walking.
+void JumpToHost(uint32_t actor);
 
 // Called once per frame from state_sync::TickNetworkLocked:
 // On Host: serializes and broadcasts kMsgWorldSnapshot at ~20 Hz.
@@ -108,6 +113,28 @@ uint32_t NetIdOfActor(uint32_t actor);
 // a titan a player jacked), and this PC's actor for a net id (0 = none).
 uint32_t LastNetIdOf(uint32_t actor);
 uint32_t ActorOfNetId(uint32_t net_id);
+// The same for breakables: the host's number for the prop this actor is, and
+// this PC's actor for it (0 = none; a guest knows only those that changed).
+// PropIdOf: is this actor a breakable at all?
+bool PropIdOf(uint32_t actor, uint32_t& id);
+uint32_t ActorOfProp(uint32_t id);
+// What is the same for a breakable on every PC from the start: its name's hash
+// and the place it was put at. false = not a (noted) breakable; 0 = none here.
+bool PropPlacement(uint32_t actor, uint32_t& hash, float place[3]);
+uint32_t ActorOfPlacement(uint32_t hash, const float place[3]);
+// This actor stands for that id from now on (session_sync SpawnTitanFor).
+void NameTitan(uint32_t actor, uint32_t net_id);
+// A PLAYER GOT OFF THIS TITAN (titan_sync.cpp): it is an enemy like any other
+// from now on, and every PC must know which of its actors it is. They used to
+// find out by name and place, which fails for a titan whose name differs per
+// PC (one spawned, taken out of the pocket or out of the save): the host's
+// stood around alone, the guest's didn't move ("exists only on this PC"), and
+// jacking it again named no titan at all. Host: gives it its number (the one
+// it had before, else a new one). Guest: `host_id` as the host said, 0 = the
+// one it had. Returns the number, 0 = none known yet.
+uint32_t LinkLeftTitan(uint8_t* base, uint32_t actor, uint32_t host_id);
+// The living enemies here within `reach` of a place, nearest first.
+std::vector<uint32_t> EnemiesNear(const float at[3], float reach);
 // Enemies attack on guests' screens (either mode): each PC's enemies hurt
 // that PC's own player, the host forwards nothing.
 bool GuestEnemiesAttack();
@@ -126,8 +153,35 @@ bool IsPuppetEnemyChannel(uint32_t channel);
 // Guest: the address of channel `index` of the enemy bound to net_id, 0 = none.
 uint32_t PuppetChannelOf(uint32_t net_id, int index);
 
+// AN ENEMY THAT IS GONE ON THE HOST IS GONE EVERYWHERE (2026-12-24). The
+// original removes a dead enemy from its AI's script (after the fall, the
+// flash and the mojo). A guest's enemies run no AI (EnemyStates), so nothing
+// removed them: invisible, at 0 health, they still counted in their spawn
+// group, and a fight script waiting for "one left" waited forever.
+// Host, from the actor removal sub_820B0C58 (players/split_screen.cpp): tells
+// the guests, once per entity (not a player's titan, not a level unloading).
+constexpr uint8_t kMsgEntityGone = 45;  // Host -> guests (reliable): [1..4] net id, [5..8] epoch (LE)
+void HostActorGone(uint8_t* base, uint32_t actor);
+// Guest, from the same place: our own game removed it; forgotten at once.
+void GuestActorGone(uint8_t* base, uint32_t actor);
+// Guest, once a frame: remove our copies of them, the game's own way.
+void TickGone(PPCContext& ctx, uint8_t* base);
+// Guest: did the host's entity with this id go already?
+bool Gone(uint32_t net_id);
+
 // Append Phase 2 enemy/titan sync summary to the `online` debug console command.
 std::string DebugStatus();
+// Console `online props`: the breakables loaded here (stage, health, place).
+std::string PropList(uint8_t* base);
+
+// The stun meter over a titan's head is the host's (THE STUN METER,
+// world_sync.cpp): around the jacking behaviour's Update; does the host's word
+// stand for this one (then nothing here drains it)?
+void ShowHostStun(uint8_t* base, uint32_t jacking);
+bool StunIsTheHosts(uint8_t* base, uint32_t jacking);
+// Host: a guest's damage to an enemy, applied at its next update (hit_sync:
+// a reported hit that couldn't be made here).
+void QueueDamage(uint32_t net_id, float delta);
 
 }  // namespace world_sync
 }  // namespace net

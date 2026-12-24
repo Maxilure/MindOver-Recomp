@@ -325,3 +325,9 @@ extern "C" REX_FUNC(sub_823731D0) {
   }
   __imp__sub_823731D0(ctx, base);
 }
+
+// sub_823731D0(text, 0): no string of ours (a copy is freed above), the text
+// looks its own up in the bank again (+148 -> +156).
+void scrooby::ResetText(PPCContext& ctx, uint8_t* base, uint32_t text) {
+  if (text) Call(sub_823731D0, ctx, base, text, 0);
+}

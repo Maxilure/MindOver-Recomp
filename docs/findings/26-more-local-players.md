@@ -1077,6 +1077,8 @@ players: players 3 and 4 get theirs.
 
 ## 28. Paw prints for players 3 and 4 on the loading screen
 
+(Online, the paws show whose PC is still loading: finding 72, section 24.5.)
+
 The loading screen (`CLoadingScreen`, vtable `0x8203B0CC`, the front end's
 element at `+304`) shows a trail of paw prints per player that has a
 controller (the front end's `sub_82266130` >= 0), so player 2's trail

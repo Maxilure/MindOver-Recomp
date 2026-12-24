@@ -660,6 +660,10 @@ prompts.
 
 ## 14. Play Online, from address entry to the lobby
 
+*(The connection card of sections 14 and 15 is gone: connecting and every
+reason use the game's full-screen message now, findings/72 section 22.5. The
+address checks below still hold.)*
+
 An incomplete address such as `127.0.0` could start a join. The IPv4 resolver
 accepts abbreviated numeric addresses. A reply from a different address
 could then leave the guest waiting while the host announced a new player.
@@ -717,7 +721,7 @@ The connection card now uses LowerLeftButton and LowerLeftText on that
 page. The front end's input flag (+8592, bit 0x40) gates their appearance.
 Cancel hides both immediately, before the closing step sub_820D9360 moves
 the layer. Welcome also hides them when replacing the card in place. The
-lobby keeps its multi-action row, centred below the panels at y = 52 on
+lobby keeps its multi-action row, centred below the panel at y = 52 on
 the 640 by 480 canvas, and hides it when closing begins.
 
 Linux, two local processes, 16:9. Frame captures at a requested 65 ms

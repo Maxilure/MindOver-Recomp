@@ -134,6 +134,12 @@ void SetNodeCount(std::string path, int count);
 using Decision = std::function<int32_t(PPCContext& ctx, uint8_t* base)>;
 void SetFrontEndDecision(int32_t number, Decision decision);
 
+// One function asked about EVERY state whose own decision says "stay": the exit
+// to take instead, or -1 (net/leave_session.h: screens close when the online
+// session is over).
+using WayOut = int32_t (*)(int32_t state);
+void SetFrontEndWayOut(WayOut ask);
+
 // Called after the front end's dispatcher returns an exit (>= 0) from state
 // `from` (main thread; ctx.r3 = the exit: a listener that calls guest code
 // must put it back). The NEXT state's screen draws in that same frame, one

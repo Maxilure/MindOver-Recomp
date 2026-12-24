@@ -476,5 +476,33 @@ frames, so the press stays "new" for a few frames. The swap had just put the
 cursor on Players and the screen back in its open state, so the second answer
 picked Players. The main menu screen's Update (`sub_820CEB58`, wrapped in
 `ui/quit_game.cpp`) is now skipped while the swap's slide runs (0.22 s,
-`main_menu_extras::Swapping`). Tested by console, uncapped: six clicks on
+now `main_menu_extras::SkipScreenUpdate`, section 9). Tested by console, uncapped: six clicks on
 Extras stayed in the Extras list; Enter right after still opens Players.
+
+## 9. Host Game: the same press picked New Game
+
+A click on **Host Game** (Play Online) could open New Game's name screen: its
+choices New Game / Load Game / Session Settings appear in the places of the
+items before them, so New Game sits under the pointer. The cause is section
+8's: in a playtest log at about 1,250 fps one press (one line in the input
+recording) was answered "pressed" twice within a millisecond, first as Host
+Game, then as New Game. The hold of section 8 covered only the swap of whole
+item sets, not the picks that change words in place. The same happened to
+Back: one press left Host Game's choices and then Play Online.
+
+Every press handled inside the list now starts the hold (`TakeBack` in
+`ui/main_menu_extras.cpp`): the menus' input stays off and the screen's Update
+is skipped for 0.22 s and at least three Updates, so a hitch can't use the
+time up. Further clicks in that time are dropped too (a double click).
+
+Same clicks on both builds at about 900 fps, one press per step (Host Game,
+Back, Network twice): before, 4 of 7 clicks on Host Game went through; after,
+none in 19 rounds, nor in 6 rounds at 30 fps. No press was lost.
+
+**The message screen's word.** A click on "Continue" of the full-screen message
+(state 263) did nothing, only the "Select" prompt in the corner worked: the
+game doesn't run that screen's one-item menu as it runs its lists, so section
+1's hover code never saw it. A click on the word now presses A, like the
+prompt (`ClickWord` in `net/online_menu.cpp`). Open: the game's own save
+messages are other states with the same page ("No save data present" is 156);
+there a click still has to go to the prompt.

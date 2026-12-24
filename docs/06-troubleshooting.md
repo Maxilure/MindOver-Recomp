@@ -544,6 +544,16 @@ core busy): close the window in that case.
 * To reset everything, delete `user/settings.toml`. The game starts with
   every setting at its default.
 
+### Play Online says "Steam can't be used"
+
+Playing through Steam needs Valve's own library next to the game, which isn't
+part of the port: `steam_api64.dll` on Windows, `libsteam_api.so` on Linux
+(64-bit), in the `program` folder of the installation. Steam must be running
+and signed in. Updates keep the file. Without it, pick **Network: Direct IP**.
+
+If Steam starts *Spacewar* when you accept an invite, the game wasn't running
+yet: start it first, then accept.
+
 ### Achievements stopped showing
 
 This is on purpose: **opening the Cheats menu** (F1 → Cheats) switches
@@ -614,7 +624,7 @@ Experimental builds are the newest changes, hardly tested. Open **Mind over
 Recomp (Experimental)** from the Start menu and press **Go back to ...**: it
 puts the previous build back and won't try the broken one again. The next
 build comes by itself. Please [report it](#reporting-a-bug) with the version
-from the corner of the game (Options > Display > Version).
+from the bottom right corner of the game, or the window's title.
 
 ### The update failed
 

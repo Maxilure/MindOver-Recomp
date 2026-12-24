@@ -24,6 +24,7 @@
 #include <string>
 #include <unordered_map>
 #include <chrono>
+#include <cmath>
 #include <cstring>
 #include <mutex>
 #include <vector>
@@ -104,6 +105,8 @@ struct Wanted {        // one state an owner entered
   int variant2 = 0;    // tree +0x50 (the slave's variant)
   bool with_slave = false;  // owner changed it through sub_820C1BB8
   uint8_t body = 0;    // 0 character, 1 titan
+  float yaw = 0.0f, pos[3] = {};  // where the owner's body entered it
+  bool has_place = false;
   std::chrono::steady_clock::time_point received;
 };
 
@@ -139,6 +142,30 @@ std::unordered_map<uint32_t, std::chrono::steady_clock::time_point> g_slave_sinc
 // OWN DECISIONS for a while (pocketing): until then the copy is not driven.
 std::array<std::chrono::steady_clock::time_point, kPlayers> g_free_until{};
 std::unordered_map<uint32_t, std::chrono::steady_clock::time_point> g_enemy_free_until;  // actor -> until
+
+// THE PLACE (action_sync.h): the facing each copy's last fight state began with.
+struct Facing {
+  float yaw = 0.0f;
+  std::chrono::steady_clock::time_point since{};
+};
+std::unordered_map<uint32_t, Facing> g_facing;  // copy's actor -> held facing (g_mutex)
+constexpr auto kFacingHeld = std::chrono::milliseconds(300);  // at most (the snapshots' lag is 60-150 ms)
+constexpr float kFacingMet = 0.12f;                           // 7 degrees: the snapshots got there
+// Farther from its owner's spot than this = held up by something here: it
+// jumps there (running copies trail by 0.5 to 1.5 units).
+constexpr float kPlaceJump = 3.0f;
+
+void PutF32Le(std::vector<uint8_t>& msg, size_t at, float v) {
+  uint32_t u;
+  std::memcpy(&u, &v, 4);
+  for (int i = 0; i < 4; ++i) msg[at + i] = uint8_t(u >> (8 * i));
+}
+float F32Le(const uint8_t* p) {
+  const uint32_t u = p[0] | p[1] << 8 | p[2] << 16 | uint32_t(p[3]) << 24;
+  float v;
+  std::memcpy(&v, &u, 4);
+  return v;
+}
 
 bool SeqNewer(uint32_t a, uint32_t b) { return int32_t(a - b) > 0; }
 
@@ -291,6 +318,68 @@ void PutState(std::vector<uint8_t>& msg, size_t at, uint32_t tree, int node, uin
   }
 }
 
+float ReadF32Be(uint32_t a) {
+  const uint32_t u = Read32(a);
+  float v;
+  std::memcpy(&v, &u, 4);
+  return v;
+}
+void WriteF32Be(uint32_t a, float v) {
+  uint32_t u;
+  std::memcpy(&u, &v, 4);
+  Write32(a, u);
+}
+
+// THE PLACE: actor +0x2C -> its world matrix (rows of 4 floats: 0 = right,
+// 2 = forward, 3 = position). An owner's body -> msg[at..at+15].
+void PutPlace(std::vector<uint8_t>& msg, size_t at, uint32_t actor) {
+  float v[4] = {NAN, 0.0f, 0.0f, 0.0f};
+  if (actor && guest_memory::Readable(actor + 0x2C, 4)) {
+    const uint32_t m = Read32(actor + 0x2C);
+    if (m && guest_memory::Readable(m, 64)) {
+      const float fx = ReadF32Be(m + 32), fz = ReadF32Be(m + 40);
+      if (fx * fx + fz * fz > 1e-6f) v[0] = std::atan2(fx, fz);
+      for (int i = 0; i < 3; ++i) v[1 + i] = ReadF32Be(m + 48 + 4 * i);
+    }
+  }
+  for (int i = 0; i < 4; ++i) PutF32Le(msg, at + 4 * i, v[i]);
+}
+
+void ReadPlace(const uint8_t* data, Wanted& w) {
+  const float v[4] = {F32Le(data), F32Le(data + 4), F32Le(data + 8), F32Le(data + 12)};
+  w.has_place = true;
+  for (float x : v) w.has_place = w.has_place && std::isfinite(x);
+  if (w.has_place) w.yaw = v[0], w.pos[0] = v[1], w.pos[1] = v[2], w.pos[2] = v[3];
+}
+
+// Turn a copy the way its owner faced, right before it enters the owner's
+// state; one that is held up elsewhere jumps to the spot (`player` -1 = an enemy).
+void TakePlace(uint32_t actor, int player, const Wanted& w) {
+  if (!w.has_place || !guest_memory::Readable(actor + 0x2C, 4)) return;
+  const uint32_t m = Read32(actor + 0x2C);
+  if (!m || !guest_memory::Readable(m, 64)) return;
+  const float s = std::sin(w.yaw), c = std::cos(w.yaw);
+  WriteF32Be(m + 0, c), WriteF32Be(m + 4, 0.0f), WriteF32Be(m + 8, -s);
+  WriteF32Be(m + 32, s), WriteF32Be(m + 36, 0.0f), WriteF32Be(m + 40, c);
+  {
+    std::lock_guard lock(g_mutex);
+    if (g_facing.size() > 256) g_facing.clear();  // actors come and go
+    g_facing[actor] = {w.yaw, std::chrono::steady_clock::now()};
+  }
+  const float dx = w.pos[0] - ReadF32Be(m + 48), dy = w.pos[1] - ReadF32Be(m + 52), dz = w.pos[2] - ReadF32Be(m + 56);
+  const float off = std::sqrt(dx * dx + dy * dy + dz * dz);
+  if (off <= kPlaceJump || std::chrono::steady_clock::now() - w.received > kStateBurstWindow) return;
+  if (player >= 0) {
+    net::NoteCopyDig(player);  // its next physics update jumps to the owner's spot
+  } else {
+    net::world_sync::JumpToHost(actor);
+  }
+  if (Trace()) {
+    REXLOG_INFO("OnlineTrace: {} copy is {:.1f} units from where it enters state {}: it jumps there",
+                player >= 0 ? "P" + std::to_string(player + 1) : std::string("enemy"), off, w.node);
+  }
+}
+
 // Put a copy's tree into an owner's state, the game's own way (the owner's
 // exit + variants answered to the picker); `who` names it in the trace.
 void ForceState(PPCContext& ctx, uint8_t* base, uint32_t tree, const Wanted& w, const std::string& who) {
@@ -357,6 +446,7 @@ void OnStateEntered(uint32_t tree, uint32_t exit, bool with_slave) {
     for (int i = 0; i < 4; ++i) msg[1 + i] = uint8_t(net_id >> (8 * i));
     msg[17] = with_slave ? 1 : 0;
     PutState(msg, 9, tree, enode, exit);
+    PutPlace(msg, 22, Read32(tree + kTreeActor));
     std::lock_guard lock(g_mutex);
     const uint32_t seq = ++g_enemy_seq;
     for (int i = 0; i < 4; ++i) msg[5 + i] = uint8_t(seq >> (8 * i));
@@ -387,6 +477,7 @@ void OnStateEntered(uint32_t tree, uint32_t exit, bool with_slave) {
   const int variant2 = std::max(0, NodeNumber(Read32(tree + kTreeVariant2)));
   msg[14] = uint8_t(variant2);
   msg[15] = uint8_t(variant2 >> 8);
+  PutPlace(msg, 16, Read32(tree + kTreeActor));
   g_outgoing.push_back(std::move(msg));
   if (Trace()) {
     REXLOG_INFO("OnlineTrace: P{} {} state {} variant {} exit {} sent (#{})", local + 1,
@@ -446,6 +537,19 @@ bool BlockStateChange(uint32_t tree) {
   return true;
 }
 
+bool HeldFacing(uint32_t actor, float& yaw) {
+  std::lock_guard lock(g_mutex);
+  const auto it = g_facing.find(actor);
+  if (it == g_facing.end()) return false;
+  const float off = std::remainder(yaw - it->second.yaw, 6.2831853f);
+  if (std::fabs(off) < kFacingMet || std::chrono::steady_clock::now() - it->second.since > kFacingHeld) {
+    g_facing.erase(it);
+    return false;
+  }
+  yaw = it->second.yaw;
+  return true;
+}
+
 void FreeEnemyCopy(uint32_t actor, int ms) {
   if (!actor) return;
   std::lock_guard lock(g_mutex);
@@ -487,6 +591,7 @@ void OnReceive(const uint8_t* data, size_t size) {
   in.body = data[2];
   in.with_slave = data[3] == 1;
   in.variant2 = data[14] | data[15] << 8;
+  ReadPlace(data + 16, in);
   in.received = std::chrono::steady_clock::now();
   std::lock_guard lock(g_mutex);
   QueueState(g_player_states[p][in.body], in);
@@ -508,6 +613,7 @@ void OnReceiveEnemy(const uint8_t* data, size_t size) {
   in.variant = data[11] | data[12] << 8;
   in.exit = data[13] | data[14] << 8;
   in.variant2 = data[15] | data[16] << 8;
+  ReadPlace(data + 22, in);
   in.with_slave = data[17] == 1;
   in.received = std::chrono::steady_clock::now();
   std::lock_guard lock(g_mutex);
@@ -530,6 +636,7 @@ void ForgetEnemies(uint32_t epoch) {
   g_enemy_states.clear();
   g_enemy_applied.clear();
   g_enemy_free_until.clear();
+  g_facing.clear();
   std::erase_if(g_outgoing, [](const auto& msg) { return !msg.empty() && msg[0] == kMsgEnemyState; });
 }
 
@@ -540,6 +647,7 @@ void Reset() {
   g_enemy_applied.clear();
   g_master_of.clear();
   g_enemy_free_until.clear();
+  g_facing.clear();
   g_slave_since.clear();
   g_free_until = {};
   g_outgoing.clear();
@@ -653,6 +761,7 @@ extern "C" REX_FUNC(sub_820C1170) {
         std::lock_guard lock(g_mutex);
         g_enemy_applied[actor] = ew.seq;
       }
+      TakePlace(actor, -1, ew);
       ForceState(ctx, base, tree, ew, "enemy " + std::to_string(enemy_id));
     }
   }
@@ -700,6 +809,7 @@ extern "C" REX_FUNC(sub_820C1170) {
           !leave_as_owner) {
         if (Trace()) REXLOG_INFO("OnlineTrace: P{} mask state {} left to the mask switch", p + 1, w.node);
       } else {
+        TakePlace(Read32(tree + kTreeActor), p, w);
         ForceState(ctx, base, tree, w, "P" + std::to_string(p + 1));
       }
     }

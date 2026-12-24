@@ -3,6 +3,7 @@
 // (see session_start.h for the plan and the wire format)
 // =============================================================================
 
+#include "session_sync.h"
 #include "session_start.h"
 
 #include <algorithm>
@@ -92,6 +93,7 @@ void TakeFile(std::vector<uint8_t> file, uint16_t start) {
     }
   }
   REXLOG_INFO("Online: the host's save arrived (start {}, {} bytes): loading it", start, file.size());
+  session_sync::BeginStart(start);
   SetLast(fmt::format("start {}: host's save received ({} bytes), loading", start, file.size()));
   quick_load::LoadFromMainMenu(save_files::kOnlineSessionNumber);
 }
@@ -133,6 +135,7 @@ static void SendSave(int number, const char* how) {
     start = ++g_sent;
     if (start == 0) start = g_sent = 1;  // 0 = "none" on the guests
   }
+  session_sync::BeginStart(start);
   // Every chunk on the reliable channel, in order.
   std::vector<uint8_t> packet(kHeader + kChunk);
   for (size_t offset = 0; offset < file.size(); offset += kChunk) {

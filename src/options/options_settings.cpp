@@ -22,7 +22,6 @@
 #include <rex/logging.h>
 #include <rex/ppc/func.h>
 
-#include "../version_overlay.h"
 #include "../app_restart.h"
 #include "../audio/sound_out.h"
 #include "../frame_rate.h"
@@ -45,6 +44,7 @@
 #include "global_options.h"
 #include "options_menu.h"
 #include "../system/command_ring.h"
+#include "../net/lobby.h"  // Session Settings: who can join, how many
 #include "../net/state_sync.h"
 
 REXCVAR_DECLARE(int32_t, fps_cap);
@@ -377,27 +377,6 @@ Row FpsCounterRow() {
       case 1: return tr(u"Frames per second.");
       case 2: return tr(u"Also the average and the slowest 1 %.");
       default: return tr(u"Also how long a frame takes, and where the time goes.");
-    }
-  };
-  return r;
-}
-
-// VERSION (version_overlay.h): the port's version, or also the PC, in the
-// bottom right corner. The flag's default (-1) is "only in experimental
-// builds": the row shows what that means here.
-Row VersionOverlayRow() {
-  Row r;
-  r.label = tr(u"Version");
-  r.values = [](Env&) {
-    return std::vector<std::u16string>{tr(u"Off"), tr(u"On"), tr(u"With PC Details")};
-  };
-  r.get = [](Env&) { return std::clamp(version_overlay::Shown(), 0, 2); };
-  r.set = [](Env&, int i) { SetFlag("version_overlay", std::to_string(i)); };
-  r.describe = [](Env&, int i) -> std::u16string {
-    switch (i) {
-      case 0: return std::u16string();
-      case 1: return tr(u"Shows the port's version in the corner. Handy in screenshots of a problem.");
-      default: return tr(u"Also shows your graphics card, processor, memory and system.");
     }
   };
   return r;
@@ -1294,24 +1273,95 @@ std::vector<Row> ControlsRows() {
 // ---------------------------------------------------------------------------
 
 // A rule of the online session (net/lobby.h THE SESSION'S RULES) greys its
-// row out while a session is open: the host learns where to change it, a
-// guest that only the host can (empty text = not online, row usable).
+// row out while a session is open: the host learns where it was set, a
+// guest that only the host could (empty text = not online, row usable).
 std::u16string SessionRuleReason() {
   if (!net::Active()) return std::u16string();
   // TR: Options, a greyed row during an online session, seen by the HOST:
-  // TR: "Rules" = the online lobby's Rules panel (same word as there).
-  if (net::IsHost()) return std::u16string(tr(u"Changeable in the lobby's Rules."));
+  // TR: "Session Settings" = Play Online -> Host Game -> Session Settings (same words as there).
+  if (net::IsHost()) return std::u16string(tr(u"Set in Session Settings before hosting."));
   // TR: Options, a greyed row during an online session, seen by a GUEST.
   return std::u16string(tr(u"Only the host can change this setting."));
 }
 
+// The two rows Gameplay and the online Session Settings share.
+Row FriendlyFireRow() {
+  return OnOffRow(tr(u"Friendly Fire"), "friendly_fire", tr(u"On"), tr(u"Off"),
+                  tr(u"Players' attacks hurt each other."),
+                  tr(u"A partner's hits do nothing."));
+}
+Row PartnerHitsRow() {
+  return OnOffRow(tr(u"Partner Hits"), "friendly_hits_break_combo", tr(u"End Combos"), tr(u"Keep Combos"),
+                  tr(u"A partner's hit ends your combo."),
+                  std::u16string());
+}
+
+// SESSION SETTINGS (options_settings.h HostTabs).
+std::vector<Row> HostRows() {
+  Row access;
+  // TR: Online Session Settings: who can join the host's session.
+  access.label = tr(u"Who Can Join");
+  // On Direct IP there is nothing to choose: no friends list, whoever has the
+  // address can join. The row says that, greyed out; the Steam choice is kept.
+  access.values = [](Env&) {
+    if (net::lobby::WhoCanJoin() == net::lobby::kAnyone) {
+      return std::vector<std::u16string>{net::lobby::AccessName(net::lobby::kAnyone)};
+    }
+    std::vector<std::u16string> names;
+    for (int a = 0; a < net::lobby::kAccessChoices; ++a) names.push_back(net::lobby::AccessName(a));
+    return names;
+  };
+  access.get = [](Env&) {
+    const int now = net::lobby::WhoCanJoin();
+    return now == net::lobby::kAnyone ? 0 : now;
+  };
+  access.set = [](Env&, int i) { SetFlag("online_access", std::to_string(i)); };
+  access.describe = [](Env&, int i) -> std::u16string {
+    if (net::lobby::WhoCanJoin() == net::lobby::kAnyone) return {};
+    switch (i) {
+      // TR: Online Session Settings, Who Can Join = Friends Only.
+      case net::lobby::kFriendsOnly: return tr(u"Your Steam friends see your lobby in Join Game and can join it.");
+      // TR: Online Session Settings, Who Can Join = Friends of Friends.
+      case net::lobby::kFriendsOfFriends:
+        return tr(u"Steam friends of any player in the lobby can join it too, without being your friend.");
+      // TR: Online Session Settings, Who Can Join = Invite Only.
+      default: return tr(u"Only players invited through Steam can join. Nobody else sees the lobby.");
+    }
+  };
+  access.unavailable = [](Env&) {
+    return net::lobby::WhoCanJoin() == net::lobby::kAnyone
+               // TR: Online Session Settings, Who Can Join, greyed out: the network is Direct IP.
+               ? std::u16string(tr(u"On Direct IP, anyone with your address can join."))
+               : std::u16string();
+  };
+  Row players;
+  // TR: Online Session Settings and the lobby: the most players in the session, the host included.
+  players.label = tr(u"Max Players");
+  players.values = [](Env&) { return std::vector<std::u16string>{u"1", u"2", u"3", u"4"}; };
+  players.get = [](Env&) { return net::lobby::MaxPlayers() - 1; };
+  players.set = [](Env&, int i) { SetFlag("online_max_players", std::to_string(i + 1)); };
+  players.describe = [](Env&, int i) {
+    // TR: Online Session Settings, Max Players = 1.
+    return i == 0 ? std::u16string(tr(u"You play alone: nobody can join."))
+                  // TR: Online Session Settings, Max Players = 2 to 4. {0} = the number.
+                  : trf(tr(u"Up to {0} players, you included."), {Utf16(std::to_string(i + 1))});
+  };
+  Row partner_hits = PartnerHitsRow();
+  partner_hits.unavailable = [](Env&) {
+    return rex::cvar::Query<bool>("friendly_fire") ? std::u16string()
+                                                   : std::u16string(tr(u"Friendly Fire is off: partners can't hit you."));
+  };
+  Row cheats = OnOffRow(tr(u"Allow Cheats"), "online_allow_cheats", tr(u"On"), tr(u"Off"),
+                        // TR: Online Session Settings, Allow Cheats = On.
+                        tr(u"Every player can use the cheat menu. Using it turns achievements off for everyone."),
+                        // TR: Online Session Settings, Allow Cheats = Off.
+                        tr(u"Nobody can use the cheat menu in this session."), /*off_first=*/true);
+  return {access, players, Heading(tr(u"Rules")), FriendlyFireRow(), partner_hits, cheats};
+}
+
 std::vector<Row> GameplayRows() {
-  Row friendly_fire = OnOffRow(tr(u"Friendly Fire"), "friendly_fire", tr(u"On"), tr(u"Off"),
-                               tr(u"Players' attacks hurt each other."),
-                               tr(u"A partner's hits do nothing."));
-  Row partner_hits = OnOffRow(tr(u"Partner Hits"), "friendly_hits_break_combo", tr(u"End Combos"), tr(u"Keep Combos"),
-                              tr(u"A partner's hit ends your combo."),
-                              std::u16string());
+  Row friendly_fire = FriendlyFireRow();
+  Row partner_hits = PartnerHitsRow();
   // ONLINE (2026-12-19): both are rules of the session (net/lobby.h THE
   // SESSION'S RULES): the host picks them in the lobby, a guest plays with the
   // host's. Changed in a session, PCs would play by different rules (a
@@ -1895,7 +1945,6 @@ std::vector<Tab> Build() {
   tabs.push_back({tr(u"Display"),
                   {WindowModeRow(), MonitorRow(), AspectRatioRow(), BrightnessRow(),
                    Heading(tr(u"Frame Rate")), FrameRateRow(), VsyncRow(), FpsCounterRow(), FpsPositionRow(),
-                   VersionOverlayRow(),
                    Heading(tr(u"Movies")), MovieSidesRow()}});
   // Renderer first: it decides which rows under it are greyed out.
   tabs.push_back({tr(u"Graphics"),
@@ -1962,6 +2011,12 @@ std::string TomlValue(const rex::cvar::FlagEntry& flag, const std::string& value
 
 const std::vector<Tab>& Tabs() {
   static const std::vector<Tab> tabs = Build();
+  return tabs;
+}
+
+const std::vector<Tab>& HostTabs() {
+  // TR: Play Online, Host Game: the screen with who can join, how many players and the session's rules.
+  static const std::vector<Tab> tabs = {{tr(u"Session Settings"), HostRows()}};
   return tabs;
 }
 

@@ -47,6 +47,8 @@ namespace net::mask_sync {
 // [4..7] u32 LE sequence (per owner).
 // The state byte's top bit (0x80) = "dying right now" (sub-state 7), since
 // protocol 9: a copy left DYING after a checkpoint restart is put right by it.
+// The next bit (0x40) = "dead": their own game's alive byte for them is 0 (what
+// the level's death rules read), since protocol 15.
 constexpr uint8_t kMsgMask = 18;
 constexpr size_t kMaskSize = 8;
 
@@ -66,6 +68,12 @@ bool IsMaskTransitionNode(int node);
 // Player p's owner's newest word is "on foot" (co-op state 2). False when
 // nothing was heard yet, or they said out (0), a mask (1) or entering (3).
 bool OwnerSaysOnFoot(int p);
+// Player p's own PC said they died a moment ago, and the level's death rule here
+// hasn't taken it yet. ONCE per death: `take` = the rule reads it now (true for
+// half a second more, so that every requirement of the rule can pass; the rule
+// itself then waits a second and starts the fight over, and must not find the
+// same death again).
+bool OwnerDied(int p, bool take = false);
 // Player p's copy is a mask on this PC right now (co-op state 1).
 bool CopyIsMask(int p);
 // Player p's PC left: their announcement no longer holds (the copy is

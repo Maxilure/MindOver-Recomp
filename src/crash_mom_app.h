@@ -71,6 +71,7 @@
 #include "ui/crash_window.h"
 #include "debug/slow_load_sampler.h"
 #include "debug/memory_survey.h"
+#include "debug/use_trace.h"
 #include "debug/write_watchpoints.h"
 #include "input/name_typing.h"
 #include "input/controls_menu.h"
@@ -206,6 +207,7 @@ class CrashMomApp : public rex::ReXApp {
     slow_load_sampler::Install();
     // The game's heaps + guest memory: console `memory`, "Memory:" log lines,
     // refused allocations named (src/debug/memory_survey.h).
+    use_trace::Install();  // log line: why a press of B did nothing (debug/use_trace.h)
     memory_survey::Install();
     // Debug screenshots, only with --debug_capture_dir (see
     // debug_frame_capture.h). The presenter is the SDK object that holds
@@ -484,6 +486,11 @@ class CrashMomApp : public rex::ReXApp {
 
   // Our ImGui overlay windows, drawn over the main window's picture.
   void OnCreateDialogs(rex::ui::ImGuiDrawer* drawer) override {
+    // The window's title: the port's name and version instead of the SDK's
+    // "crash_mom" + build stamp. Here = right after the SDK opened the window
+    // and before OnPostSetup hands the title to window_mode, which finds the
+    // main window by it.
+    if (window()) window()->SetTitle(version_overlay::WindowTitle());
     // The short message shown when the renderer / second window switch (overlay_banner.h).
     overlay_banner::Create(drawer);
     // The frame-rate counter over the picture, in a plain system font (fps_overlay.h).

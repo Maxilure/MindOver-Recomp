@@ -22,7 +22,10 @@ bool Experimental() {
 
 std::string Label() {
   std::string label = Version();
-  if (*Commit()) label += std::string(" (") + Commit() + ")";
+  if (MOR_BUILD_LOCAL) {
+    if (MOR_BUILD_NEXT_EXP > 0) label += kMark + std::to_string(MOR_BUILD_NEXT_EXP);
+    label += " (local build)";
+  }
   return label;
 }
 

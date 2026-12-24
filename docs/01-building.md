@@ -409,6 +409,11 @@ holds the feed the launcher reads.
   `tools/experimental_build.py` works it out, together with who gets the update: a change to one system's launcher is an
   update for that system only, docs are an update for nobody. After a stable
   release, raise `NEXT` in that script (`0.3.1-alpha`); nothing else.
+* **What's new**: the commits since the build before. For a build worth
+  explaining, write `tools/release/notes/v<version>.md` (the version `plan`
+  answers, e.g. `v0.3.0-alpha-exp-2.md`): the release page and the launchers
+  show it above the commits. Bold labels instead of headings (the launcher
+  stops at a `#` line; the script refuses one).
 * **No disc files are involved.** GitHub can't build the game (that needs
   `default.xex`), so a download holds the source and the build kit below; the launcher builds the game on the player's PC and, on an
   update, compiles only what changed.
@@ -424,7 +429,10 @@ holds the feed the launcher reads.
   version is kept: a failed update puts it back and that build isn't tried
   again (the next one is).
 * **In the game** the build number is in the bottom right corner
-  (`src/version_overlay.*`, Options > Display > Version). Online co-op
+  (`src/version_overlay.*`), always, with the PC under it, and in the window's
+  title. A build made from a clone shows the experimental build it is on the
+  way to, marked "(local build)": one after the newest `-exp-` tag git knows
+  there (`git fetch` after a build went out). Online co-op
   compares the last build that changed the *game*, so Windows and Linux
   players still match when only one of them got an update.
 

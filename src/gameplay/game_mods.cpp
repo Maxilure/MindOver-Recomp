@@ -6,6 +6,7 @@
 #include "../cheats/cheats.h"
 #include "../net/session_sync.h"
 #include "../net/state_sync.h"
+#include "../net/hit_sync.h"
 #include "../net/world_sync.h"
 #include "game_bugs/breakable_protection.h"
 
@@ -324,12 +325,12 @@ extern "C" REX_FUNC(sub_82132FF8) {
   // Enemy damage still uses the existing host/guest hit scope below. A
   // partner's contact has one authority, the player whose body was hit.
   std::optional<net::OnlineHitScope> online_hit;
+  std::optional<net::hit_sync::WholeHitScope> whole_hit;
   if (net::Active() && type == kMsgDamage &&
       (subtype == kDamageHit || subtype == kDamageChange || subtype == kDamageBreakCombo)) {
     // A breakable's native hit includes the strength and collision needed
     // to select its stage. The host evaluates it for every player (findings/72 s.15).
     const bool breakable = net::world_sync::IsBreakable(base, ctx.r3.u32);
-    if (breakable && !net::IsHost()) return;
     const int hurt_online = PlayerOf(ctx, base, victim);
     const uint32_t record = Read32(base, message + kMsgData);
     const uint32_t hit_rec = record && guest_memory::Readable(record + 4, 4) ? Read32(base, record + 4) : 0;
@@ -337,6 +338,25 @@ extern "C" REX_FUNC(sub_82132FF8) {
     const uint32_t from_actor = rec_ok ? Read32(base, hit_rec + kHitFrom) : 0;
     int by = PlayerOf(ctx, base, from_actor);
     if (by < 0 && rec_ok) by = PlayerOf(ctx, base, Read32(base, hit_rec + kHitScorer));
+    if (breakable) {
+      if (subtype == kDamageHit && by >= 0 && rec_ok && !net::hit_sync::OnPropContact(from_actor, victim, hit_rec, by)) {
+        return;  // made already from the report of the PC whose player it is
+      }
+      if (!net::IsHost()) {
+        // A guest: the hit's flash and sound only. The game's routine runs
+        // (it judges the strength: the flash of a hit or of a "clonk"), its
+        // health change is refused (world_sync), and the prop itself hears
+        // nothing of it: messages to an actor marked "gone" (+0x34 bit 0x40)
+        // are dropped by the game, so it is marked for the length of this.
+        if (subtype != kDamageHit || !guest_memory::Readable(victim + 0x34, 1)) return;
+        uint8_t* const flags = GuestPtr(base, victim + 0x34);
+        const bool gone = *flags & 0x40;
+        *flags |= 0x40;
+        __imp__sub_82132FF8(ctx, base);
+        if (!gone) *flags &= uint8_t(~0x40);
+        return;
+      }
+    }
     const int local = net::LocalSlot();
     const bool pvp = hurt_online >= 0 && by >= 0 && by != hurt_online;
     if (pvp && local >= 0) {
@@ -348,6 +368,23 @@ extern "C" REX_FUNC(sub_82132FF8) {
       const char* ignored = hurt_online != local ? "copy" :
                             !friendly_fire ? "friendly fire off" :
                             net::IsPlayerInMenu(local, base) ? "menu" : nullptr;
+      // A real punch between two players (friendly fire on, nobody in a menu).
+      const bool lands = friendly_fire && !net::IsPlayerInMenu(hurt_online, base);
+      // Made here already from another PC's report (net/hit_sync.h)?
+      if (lands && subtype == kDamageHit && rec_ok &&
+          !net::hit_sync::OnContact(from_actor, victim, hit_rec, by, hurt_online)) {
+        return;
+      }
+      if (lands && hurt_online != local && subtype == kDamageHit) {
+        // Another PC's player: what the hit LOOKS and SOUNDS like happens here
+        // too; what it DOES (health, hurt move, combo) is theirs alone.
+        const net::ShownHitScope only_shown;
+        __imp__sub_82132FF8(ctx, base);
+        if (trace) {
+          REXLOG_INFO("OnlineTrace: partner contact P{} -> P{} subtype {} shown (copy)", by + 1, hurt_online + 1, subtype);
+        }
+        return;
+      }
       if (ignored) {
         if (trace) {
           REXLOG_INFO("OnlineTrace: partner contact P{} -> P{} subtype {} ignored ({})",
@@ -368,7 +405,16 @@ extern "C" REX_FUNC(sub_82132FF8) {
       }
       return;
     }
-    const bool remote_hitter_on_enemy = net::IsHost() && !breakable && hurt_online < 0 && by >= 0 && by != local;
+    // A guest's hit on an enemy is one whole hit, counted on the host
+    // (net/hit_sync.h).
+    bool whole = false;
+    if (subtype == kDamageHit && hurt_online < 0 && !breakable && by >= 0 && rec_ok) {
+      const auto hit = net::hit_sync::OnEnemyContact(from_actor, victim, hit_rec, by);
+      if (hit == net::hit_sync::EnemyHit::kDrop) return;
+      whole = hit == net::hit_sync::EnemyHit::kWhole;
+      if (whole) whole_hit.emplace();
+    }
+    const bool remote_hitter_on_enemy = !whole && net::IsHost() && !breakable && hurt_online < 0 && by >= 0 && by != local;
     const int remote_victim = hurt_online >= 0 && hurt_online != local ? hurt_online : -1;
     // With online_guest_enemy_ai every PC's enemies attack that PC's own
     // player there (a real hit), so the host forwards nothing (double).

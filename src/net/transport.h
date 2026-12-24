@@ -10,8 +10,10 @@
 //      lightweight reliable-channel ACK layer. Zero external dependencies.
 //   2. SteamTransport (net/steam_transport.cpp) -- Steam's networking, loaded
 //      at run time (net/steam_api.h): peers by Steam ID, Valve's relay = no
-//      port forwarding. Joined by a friend's Steam name in Join Game.
-//   3. HostTransport (same file) -- a host opens BOTH: UDP and Steam.
+//      port forwarding. Joined from Join Game's list of open lobbies.
+//   A host opens ONE of them, the network picked in Play Online. (Until
+//   2026-12-24 a Steam host opened its UDP port too: anyone with the address
+//   could then walk into a lobby that says "Invite Only".)
 //
 // THREADING: callers drive Poll() from the game's main loop (non-blocking),
 // so no background threads touch guest memory or race with the game.
@@ -73,10 +75,21 @@ class ITransport {
   // packets, and times out silent peers. Invokes `cb` for every event.
   virtual void Poll(const EventCallback& cb) = 0;
 
-  // Send a payload (up to ~1200 bytes) to one peer or all connected peers.
+  // A HOST's peers start as strangers: they can be answered (Send), but
+  // Broadcast leaves them out until the session gives them a place. (Someone
+  // refused, or still waiting for the answer, would else get everything the
+  // players get, the host's save at Start included, and act on it.) A guest's
+  // host needs no Admit.
+  virtual void Admit(PeerId peer, bool in) = 0;
+
+  // Send a payload (up to ~1200 bytes) to one peer, or to every admitted one.
   virtual bool Send(PeerId peer, const uint8_t* data, size_t size, bool reliable) = 0;
   virtual void Broadcast(const uint8_t* data, size_t size, bool reliable,
                          PeerId exclude = kInvalidPeer) = 0;
+
+  // The Steam ID of a peer that came over Steam, 0 for any other (net/lobby.h
+  // CheckAccess: friends only, invite only).
+  virtual uint64_t PeerSteamId(PeerId peer) const { (void)peer; return 0; }
 
   // Last error message if Host() or Connect() returned false.
   virtual std::string LastError() const = 0;
@@ -89,11 +102,8 @@ std::unique_ptr<ITransport> CreateUdpTransport();
 // Steam ID in decimal; fails when Steam isn't available (net/steam_api.h).
 std::unique_ptr<ITransport> CreateSteamTransport();
 
-// What a host opens: UDP on its port AND Steam when available (either alone
-// is enough). Peer ids from 0x10000000 up are Steam guests.
-std::unique_ptr<ITransport> CreateHostTransport();
-
-// --online_join / Join Game addresses that start with this go over Steam:
+// --online_join addresses that start with this go over Steam (as Join Game's
+// list does):
 // "steam:76561198000000000".
 inline constexpr std::string_view kSteamAddressPrefix = "steam:";
 

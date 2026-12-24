@@ -20,6 +20,13 @@
 // player am I?" (a closed session = local play = the copies of the other
 // players would be "players without a controller").
 //
+// WHAT THE PLAYER SEES (2026-12-24; before, the level was cut to the title
+// screen in 0.3 s without a word): the level fades to black (the front end's
+// own fade), the quit runs behind the black picture, then the message screen
+// says why (`reason`; net/online_menu.h ShowSessionEnded) and its Continue
+// opens the main menu: the title screen is skipped. A player's own quit has
+// no reason to tell: it goes the way a local quit does.
+//
 // THE PAUSE MENU GIVES WAY to the host box: while the host link is bad, an
 // open pause menu (this PC's) closes itself (its unpause exit), so the box can
 // show (it doesn't over a menu).
@@ -28,8 +35,7 @@
 
 #include <cstddef>
 #include <cstdint>
-
-#include <cstdint>
+#include <string>
 
 struct PPCContext;
 
@@ -39,7 +45,8 @@ namespace net::leave_session {
 // `keep_session` (2026-12-05, the lobby): the session stays open and the main
 // menu opens its lobby again (the HOST quit its level: everyone comes back to
 // the lobby with it, BackToLobby); else the session closes once the level is gone.
-void Request(const char* why, bool keep_session = false);
+// `reason` = the words for the message screen (empty: none is shown).
+void Request(const char* why, std::u16string reason = {}, bool keep_session = false);
 
 // THE HOST QUIT ITS LEVEL (2026-12-05, design rule: the game depends on the
 // host, so its quit is everyone's): the host's pause-menu quit (exits 875 /
@@ -65,5 +72,8 @@ int32_t PauseExit(int32_t game_exit, bool no_save);
 // Every front-end update (players/more_players_frontend.cpp sub_82261C40):
 // the level is gone -> the session closes.
 void FrontEndFrame();
+// The menus are up: the black picture of a leave fades back in (nothing if
+// there was none).
+void FadeBackIn();
 
 }  // namespace net::leave_session

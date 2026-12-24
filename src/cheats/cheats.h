@@ -134,6 +134,11 @@ bool PlayerHealth(int player, float& hitpoints, float& max_hitpoints);
 // (sub_821349E0's original: health bar, knockdown, death all follow), past the
 // online "remote players take no damage here" filter in our wrapper.
 void SetPlayerHealthFromNetwork(PPCContext& ctx, uint8_t* base, int player, float hitpoints);
+// Any actor's hitpoints. SetPocketedHealth writes them down as they are (never
+// 0): for the titan in the pocket (net/titan_sync), which is out of the world,
+// so no hit, stagger or death may come of it.
+bool ActorHealth(uint32_t actor, float& hitpoints, float& max_hitpoints);
+void SetPocketedHealth(uint32_t actor, float hitpoints);
 // Kills what the player is on now: in a titan the titan dies (Crash is thrown
 // out), on foot Crash dies (the game's death: back at the checkpoint).
 // Works with god mode on.

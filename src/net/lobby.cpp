@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
+#include <map>
 #include <mutex>
 #include <random>
 #include <set>
@@ -26,6 +27,17 @@ REXCVAR_DEFINE_STRING(online_name, "", "CrashMoM",
 REXCVAR_DEFINE_STRING(online_client_id, "", "CrashMoM",
                       "Online: this install's own random number (made the first time it plays "
                       "online): a host that removed this player refuses it for the session");
+
+// WHO CAN JOIN and HOW MANY (lobby.h): the host's choices, kept for next time
+// (Play Online -> Host Game -> Session Settings).
+REXCVAR_DEFINE_INT32(online_access, 0, "CrashMoM",
+                     "Online, hosting on Steam: who can join: 0 = friends, 1 = friends of friends (a friend of "
+                     "any player in the lobby), 2 = only those invited through Steam");
+REXCVAR_DEFINE_INT32(online_max_players, 4, "CrashMoM",
+                     "Online, hosting: the most players in the session, the host included (1 = alone, up to 4)");
+// Network tests join a level that already runs; players never can.
+REXCVAR_DEFINE_BOOL(debug_online_late_join, false, "CrashMoM",
+                    "Online, for tests: let players join after the host started the game");
 
 namespace net {
 // state_sync.cpp's senders (as session_sync.cpp declares them).
@@ -55,6 +67,30 @@ Clock::time_point g_last_sent{};
 // more_players.cpp.)
 constexpr const char* kRuleFlags[kRuleCount] = {"friendly_fire", "friendly_hits_break_combo",
                                                 "online_allow_cheats"};
+// THE DOOR.
+bool g_started = false;                // HOST: Start was pressed; GUEST: the host said so
+int g_host_access = kAnyone;           // GUEST: the host's
+int g_host_limit = 4;                  // GUEST: the host's
+uint64_t g_room_tried = 0;             // GUEST: ... already asked to enter
+uint64_t g_host_room = 0;              // GUEST: the host's Steam lobby (steam_api.h ROOM)
+struct Vouch {                         // HOST: a stranger the guests were asked about
+  Clock::time_point asked{};
+  uint32_t asked_mask = 0;             // the guests asked
+  uint32_t answered_mask = 0;
+  bool yes = false;
+};
+std::map<uint64_t, Vouch> g_vouches;
+constexpr auto kVouchTime = std::chrono::seconds(3);        // no answer by then = no
+constexpr auto kVouchAskAgain = std::chrono::seconds(10);   // a later try asks afresh
+void PutId(std::vector<uint8_t>& out, uint64_t id) {
+  for (int i = 0; i < 8; ++i) out.push_back(uint8_t(id >> (8 * i)));
+}
+uint64_t GetId(const uint8_t* d) {
+  uint64_t id = 0;
+  for (int i = 0; i < 8; ++i) id |= uint64_t(d[i]) << (8 * i);
+  return id;
+}
+
 uint8_t g_host_rules = 0;          // GUEST: the host's bits
 bool g_rules_known = false;        // GUEST: a lobby state came
 std::array<int, kRuleCount> g_own_rules{-1, -1, -1};  // GUEST: its own values, while the host's apply
@@ -153,8 +189,8 @@ std::string AccountName() {
 }  // namespace
 
 std::string OwnName() {
-  // On Steam the name IS the Steam name (Play Online hides Change Name then):
-  // the friend who joins by typing it sees the same one on the card.
+  // On Steam the name IS the Steam name (Play Online shows no name item then):
+  // the one friends see in Join Game's list.
   std::string name = steam::Available() ? steam::MyName() : REXCVAR_GET(online_name);
   if (name.empty()) name = AccountName();
   // At most 16 characters (the game's name screen's room), never cut in a
@@ -241,6 +277,123 @@ bool AllReady() {
   return true;
 }
 
+int WhoCanJoin() {
+  if (Active() && !IsHost()) {
+    std::lock_guard lock(g_mutex);
+    return g_host_access;
+  }
+  return steam::Available() ? std::clamp(REXCVAR_GET(online_access), 0, kAccessChoices - 1) : int(kAnyone);
+}
+
+std::u16string AccessName(int access) {
+  switch (access) {
+    // TR: Online session, who can join: only the host's Steam friends.
+    case kFriendsOnly: return tr(u"Friends Only");
+    // TR: Online session, who can join: Steam friends of any player who is in the lobby.
+    case kFriendsOfFriends: return tr(u"Friends of Friends");
+    // TR: Online session, who can join: only players invited through Steam.
+    case kInviteOnly: return tr(u"Invite Only");
+    // TR: Online session, who can join, on Direct IP: anyone who has the host's address.
+    default: return tr(u"Anyone");
+  }
+}
+
+int MaxPlayers() {
+  if (Active() && !IsHost()) {
+    std::lock_guard lock(g_mutex);
+    return g_host_limit;
+  }
+  return std::clamp(REXCVAR_GET(online_max_players), 1, 4);
+}
+
+bool Started() {
+  std::lock_guard lock(g_mutex);
+  return g_started;
+}
+
+void SetStarted(bool started) {
+  if (!IsHost()) return;
+  std::lock_guard lock(g_mutex);
+  if (g_started == started) return;
+  g_started = started;
+  g_dirty = true;
+  REXLOG_INFO("Online lobby: {}", started ? "the game started: nobody else can join"
+                                          : "back in the lobby: players can join again");
+}
+
+Door CheckAccess(uint64_t steam_id) {
+  std::vector<uint8_t> ask;
+  Door door = Door::kOpen;
+  {
+    std::lock_guard lock(g_mutex);
+    if (g_started && !REXCVAR_GET(debug_online_late_join)) return Door::kStarted;
+    // A direct IP peer: whoever has the address (this host opened UDP alone).
+    if (!steam_id) return Door::kOpen;
+    const int access = WhoCanJoin();
+    if (access == kInviteOnly) {
+      // Invited = in the session's private Steam lobby (nobody gets in there
+      // without an invite). Their Hello can be quicker than Steam's news that
+      // they entered: a moment's patience before the no.
+      if (steam::InRoom(steam_id)) return Door::kOpen;
+      const auto now = Clock::now();
+      auto [it, fresh] = g_vouches.try_emplace(steam_id);
+      if (fresh || now - it->second.asked >= kVouchAskAgain) it->second = Vouch{now};
+      return now - it->second.asked < kVouchTime ? Door::kWait : Door::kNotInvited;
+    }
+    if (steam::IsFriend(steam_id)) return Door::kOpen;
+    if (access == kFriendsOnly) return Door::kNotFriend;
+    // FRIENDS OF FRIENDS: do the guests know them?
+    const auto now = Clock::now();
+    const uint32_t guests = ConnectedMask() & ~1u;
+    auto [it, fresh] = g_vouches.try_emplace(steam_id);
+    Vouch& v = it->second;
+    if (v.yes) return Door::kOpen;
+    if (fresh || (guests & ~v.asked_mask) || now - v.asked >= kVouchAskAgain) {
+      v = Vouch{now, guests, 0, false};
+      ask.push_back(kMsgVouchAsk);
+      PutId(ask, steam_id);
+    }
+    door = (v.asked_mask & ~v.answered_mask) && now - v.asked < kVouchTime ? Door::kWait : Door::kNotFriend;
+  }
+  if (!ask.empty()) BroadcastFromHost(ask.data(), ask.size(), /*reliable=*/true);
+  return door;
+}
+
+// This lobby as our Steam friends see it (steam_api.h Advertise): the host
+// says it while anyone but the invited may come; in a "friends of friends"
+// lobby the guests pass it on, so THEIR friends see it too. Nothing once the
+// game started: it wouldn't let them in.
+static void AdvertiseLobby() {
+  const int access = WhoCanJoin();
+  // Steam's own lobby behind the session: what makes Steam's friends list
+  // offer "Invite to Game" (steam_api.h ROOM). The host's stays open while the
+  // game runs; in a "friends of friends" session the guests are in it too.
+  if (IsHost()) {
+    steam::KeepRoom(access == kInviteOnly);
+  } else if (access == kFriendsOfFriends && g_host_room && g_host_room != g_room_tried && !steam::RoomId()) {
+    g_room_tried = g_host_room;  // (once: Steam may say no)
+    steam::EnterRoom(g_host_room);
+  }
+  const uint64_t host = IsHost() ? steam::MySteamId() : steam::ExpectedHost();
+  const bool shown = steam::Available() && host && !Started() &&
+                     (access == kFriendsOfFriends || (IsHost() && access == kFriendsOnly));
+  if (!shown) {
+    steam::Advertise(nullptr);
+    return;
+  }
+  const auto players = Players();
+  steam::Lobby lobby;
+  lobby.host = host;
+  lobby.host_name = players[0].name;
+  lobby.game = Utf8(Game());
+  lobby.players = 0;
+  for (const Player& p : players) lobby.players += p.here ? 1 : 0;
+  lobby.limit = MaxPlayers();
+  lobby.access = access;
+  for (int i = 0; i < kRuleCount; ++i) lobby.rules |= RuleValue(i) ? uint8_t(1u << i) : 0;
+  steam::Advertise(&lobby);
+}
+
 bool Kick(int slot) {
   if (!IsHost() || slot < 1 || slot > 3) return false;
   uint64_t id;
@@ -292,6 +445,9 @@ void Tick(double rtt_ms) {
     static bool was_in_game = false;
     const bool in_game = more_players::InPlay();
     if (in_game != was_in_game) g_dirty = true;
+    // (However the host got into a level: Start, the console, a test's
+    // --load_save. The lobby screen opening again is what ends it.)
+    if (IsHost() && in_game && !g_started) SetStarted(true);
     // A guest back from a level (its own quit or the host's) is Not Ready
     // again: the next start waits for its A.
     if (was_in_game && !in_game && !IsHost() && g_ready) {
@@ -303,10 +459,15 @@ void Tick(double rtt_ms) {
     if (!IsHost() && LocalSlot() < 0) return;  // not welcomed yet
     g_dirty = false;
     g_last_sent = now;
+    AdvertiseLobby();
     if (IsHost()) {
       msg.push_back(kMsgLobbyState);
       PutName(msg, Utf8(g_game.substr(0, 60)));  // (the game's line: same length rule)
       msg.push_back(OwnBits());
+      msg.push_back(uint8_t(WhoCanJoin()));
+      msg.push_back(uint8_t(MaxPlayers()));
+      msg.push_back(g_started ? 1 : 0);
+      PutId(msg, steam::RoomId());
       const std::array<Player, 4> players = [&] {
         std::array<Player, 4> out = g_players;
         out[0] = Player{true, true, g_own_picture, 0, OwnName(), in_game};
@@ -345,6 +506,26 @@ void Tick(double rtt_ms) {
 
 void OnReceive(const uint8_t* d, size_t size, int slot) {
   if (size < 1) return;
+  // "Is this your friend?" / the answer (CheckAccess).
+  if (d[0] == kMsgVouchAsk && !IsHost()) {
+    if (size < 9) return;
+    const uint64_t id = GetId(d + 1);
+    std::vector<uint8_t> answer = {kMsgVouch};
+    PutId(answer, id);
+    answer.push_back(steam::IsFriend(id) ? 1 : 0);
+    SendToHost(answer.data(), answer.size(), /*reliable=*/true);
+    return;
+  }
+  if (d[0] == kMsgVouch && IsHost()) {
+    if (size < 10 || slot < 1 || slot > 3) return;
+    std::lock_guard lock(g_mutex);
+    const auto it = g_vouches.find(GetId(d + 1));
+    if (it == g_vouches.end()) return;
+    it->second.answered_mask |= 1u << slot;
+    if (d[9]) it->second.yes = true;
+    REXLOG_INFO("Online lobby: player {} says the newcomer is {}", slot + 1, d[9] ? "a friend" : "nobody they know");
+    return;
+  }
   std::lock_guard lock(g_mutex);
   if (d[0] == kMsgLobbyInfo && IsHost()) {
     if (slot < 1 || slot > 3 || size < 6) return;
@@ -375,6 +556,12 @@ void OnReceive(const uint8_t* d, size_t size, int slot) {
     g_host_rules = d[at++];
     g_rules_known = true;
     ApplyHostRules(g_host_rules);
+    if (at + 11 > size) return;
+    g_host_access = std::clamp(int(d[at]), 0, int(kAnyone));
+    g_host_limit = std::clamp(int(d[at + 1]), 1, 4);
+    g_started = d[at + 2] != 0;
+    g_host_room = GetId(d + at + 3);
+    at += 11;
     for (int s = 0; s < 4; ++s) {
       if (at + 5 > size) return;
       Player p;
@@ -399,6 +586,12 @@ void Reset() {
   g_ids = {};
   g_game.clear();
   g_kicked.clear();
+  g_started = false;
+  g_host_access = kAnyone;
+  g_host_limit = 4;
+  g_host_room = g_room_tried = 0;
+  g_vouches.clear();
+  steam::Advertise(nullptr);
   g_ready = false;
   g_dirty = true;
 }
@@ -420,34 +613,11 @@ bool ReadHelloTail(const uint8_t* d, size_t size, uint64_t* client_id, std::stri
   return GetName(d, size, at, name);
 }
 
-std::u16string RuleName(int i) {
-  switch (i) {
-    // TR: Online lobby, a session rule: players' attacks hurt each other.
-    case 0: return tr(u"Friendly Fire");
-    // TR: Online lobby, a session rule: a partner's hit ends your combo.
-    case 1: return tr(u"Partner Hits Break Combos");
-    // TR: Online lobby, a session rule: the cheat menu works (no achievements then).
-    case kRuleCheats: return tr(u"Allow Cheats");
-    default: return u"";
-  }
-}
-
 bool RuleValue(int i) {
   if (i < 0 || i >= kRuleCount) return false;
   std::lock_guard lock(g_mutex);
   if (IsHost() || !g_rules_known) return IsHost() ? Own(i) : (i == kRuleCheats ? CheatsAllowed() : Own(i));
   return (g_host_rules >> i) & 1;
-}
-
-void ToggleRule(int i) {
-  if (!IsHost() || i < 0 || i >= kRuleCount) return;
-  const bool now = !Own(i);
-  options_settings::SetFlagToSave(kRuleFlags[i], now ? "true" : "false");
-  options_settings::SaveChanged();
-  if (i == kRuleCheats) HostRulesChanged();  // the cheat rule rides on the session info too
-  std::lock_guard lock(g_mutex);
-  g_dirty = true;
-  REXLOG_INFO("Online lobby: rule {} = {}", kRuleFlags[i], now);
 }
 
 }  // namespace net::lobby

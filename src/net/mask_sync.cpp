@@ -72,6 +72,9 @@ struct Wanted {           // the newest co-op state an owner announced
   bool drop_asked = false;  // state 0: the copy's drop out was asked and taken (Follow)
   Clock::time_point drop_retry{};  // refused: not asked again before this
   bool dying = false;              // their own PC: sub-state DYING right now
+  bool dead = false;               // their own PC: the alive byte is 0 right now
+  Clock::time_point died_at{};     // when it began to say so; {} = taken / none (OwnerDied)
+  Clock::time_point death_taken{};  // when the level's rule here first read it
   Clock::time_point dying_since{};  // the copy is DYING here though they aren't (ClearStaleDying)
   // Out of step AFTER done (OUT OF STEP FOR GOOD, Follow): since when.
   Clock::time_point off_since{};
@@ -88,6 +91,10 @@ constexpr auto kRepairAfter = std::chrono::seconds(3);
 constexpr auto kDropRetry = std::chrono::seconds(1);
 // The announced state byte: the co-op state, plus this bit while DYING.
 constexpr uint8_t kDyingBit = 0x80;
+constexpr uint8_t kDeadBit = 0x40;  // ... and this one while dead (the alive byte)
+constexpr uint32_t kAliveBytes = 0x825B002C;  // game object +36: a byte per player, 0 = dead
+constexpr auto kDeathNews = std::chrono::seconds(3);           // a death no rule took is old news
+constexpr auto kDeathTaken = std::chrono::milliseconds(500);  // read once: true this much longer
 constexpr auto kStaleDying = std::chrono::seconds(1);  // longer than the two PCs' deaths are apart
 
 std::mutex g_mutex;
@@ -96,6 +103,7 @@ std::array<Wanted, kPlayers> g_wanted{};
 uint32_t g_sent_state = ~0u;
 int g_sent_host = -2;
 bool g_sent_dying = false;
+bool g_sent_dead = false;
 uint32_t g_seq = 0;
 // Said again every kRepeat even without a change: a PC that connected later
 // (or reset) learns where we stand; repeats are harmless (newest wins).
@@ -110,13 +118,19 @@ void SendOurChanges(int local) {
   const uint32_t state = CoOp(local);
   const int host = state == 1 ? more_players::MaskHostOf(local) : -1;
   const bool dying = Sub(local) == kSubDying;
+  const bool dead = state == 2 && *Guest(kAliveBytes + uint32_t(local)) == 0;
   const auto now = Clock::now();
-  if (state == g_sent_state && host == g_sent_host && dying == g_sent_dying && now - g_sent_at < kRepeat) return;
+  if (state == g_sent_state && host == g_sent_host && dying == g_sent_dying && dead == g_sent_dead &&
+      now - g_sent_at < kRepeat) {
+    return;
+  }
   const bool changed = state != g_sent_state || host != g_sent_host;
   g_sent_at = now;
   g_sent_state = state;
   g_sent_host = host;
   g_sent_dying = dying;
+  if (dead && !g_sent_dead) REXLOG_INFO("Online: we died here: the others' level rules are told");
+  g_sent_dead = dead;
   // State 0 too (2026-12-18): a player who DIED (the scripts' death rule drops
   // them out) or dropped out is "not joined" on their own PC at once, but their
   // copies stayed standing on every other PC until they came back as a mask
@@ -125,7 +139,7 @@ void SendOurChanges(int local) {
   std::vector<uint8_t> msg(kMaskSize, 0);
   msg[0] = kMsgMask;
   msg[1] = uint8_t(local);
-  msg[2] = uint8_t(state) | (dying ? kDyingBit : 0);
+  msg[2] = uint8_t(state) | (dying ? kDyingBit : 0) | (dead ? kDeadBit : 0);
   msg[3] = host >= 0 ? uint8_t(host) : kNoHost;
   uint32_t seq;
   {
@@ -220,7 +234,8 @@ void Follow(PPCContext& ctx, uint8_t* base, int p, Wanted& w) {
     if (here == 2) {
       // The game's forced switch: the copy's tree takes CoOpBecomeMask itself.
       // Not over a drop out / a death already under way (6 / 7).
-      if (sub != kSubForcedIntoMask && sub != kSubDroppedOut && sub != kSubDying) {
+      // And not with nobody to ride (TWO MASKS OF EACH OTHER below): it waits.
+      if (sub != kSubForcedIntoMask && sub != kSubDroppedOut && sub != kSubDying && more_players::SomeoneCanCarry(p)) {
         Write32(kSubState + 4 * uint32_t(p), kSubForcedIntoMask);
         if (Trace()) REXLOG_INFO("OnlineTrace: P{} copy forced into a mask (owner's #{})", p + 1, w.seq);
       }
@@ -276,18 +291,27 @@ void Follow(PPCContext& ctx, uint8_t* base, int p, Wanted& w) {
 // (A lone player's death isn't this: their PC knows they are the last one and
 // restarts at the checkpoint, never announcing "out".)
 constexpr auto kNobodyOnFoot = std::chrono::milliseconds(1500);  // well over the announcements' delay
+// TWO MASKS OF EACH OTHER (2026-12-24): B pressed by both players within the
+// network's delay. On each PC the other was still on foot, so both went, and
+// each copy was then forced into a mask of a mask: the pair carried each other
+// off into the sky, one died, the other hung in the air on nobody and could do
+// nothing. Now a copy only becomes a mask where somebody can carry it (Follow),
+// and everybody being a mask is settled sooner than a death: it is never on
+// the way to something else.
+constexpr auto kEverybodyAMask = std::chrono::milliseconds(300);
 Clock::time_point g_nobody_since{};
 
 void KeepSomeoneOnFoot(int local, const std::array<Wanted, kPlayers>& wanted) {
   const uint32_t connected = net::ConnectedMask() | (1u << local);
   int pick = -1;
-  bool on_foot = false;
+  bool on_foot = false, all_masks = true;
   for (int p = 0; p < kPlayers; ++p) {
     if (!((connected >> p) & 1)) continue;
     if (p != local && !wanted[p].valid) return;  // not heard from yet: can't tell
     const uint32_t state = p == local ? CoOp(p) : wanted[p].state;
     on_foot |= state == 2;
-    if (state == 1 && pick < 0) pick = p;
+    all_masks &= state == 1 || state == 3;
+    if ((state == 1 || state == 3) && pick < 0) pick = p;
   }
   const auto now = Clock::now();
   if (on_foot || pick < 0) {
@@ -295,7 +319,8 @@ void KeepSomeoneOnFoot(int local, const std::array<Wanted, kPlayers>& wanted) {
     return;
   }
   if (g_nobody_since == Clock::time_point{}) g_nobody_since = now;
-  if (now - g_nobody_since < kNobodyOnFoot) return;
+  if (now - g_nobody_since < (all_masks ? kEverybodyAMask : kNobodyOnFoot)) return;
+  if (pick == local && CoOp(local) == 3) return;  // still turning into one: right after that
   g_nobody_since = now;  // (asked again after the same wait, should it not work)
   if (pick != local || Sub(local) == kSubForcedOutOfMask) return;
   REXLOG_INFO("Online: nobody is on foot on their own PC: player {} (here) comes out of the mask", local + 1);
@@ -361,8 +386,11 @@ void OnReceive(const uint8_t* data, size_t size) {
   Wanted& w = g_wanted[p];
   if (w.valid && int32_t(seq - w.seq) <= 0) return;  // older than what we have
   const uint8_t host = data[3] < kPlayers ? data[3] : kNoHost;
-  const uint8_t state = data[2] & uint8_t(~kDyingBit);
+  const uint8_t state = data[2] & uint8_t(~(kDyingBit | kDeadBit));
   w.dying = (data[2] & kDyingBit) != 0;  // (no change of state: only noted)
+  const bool dead = (data[2] & kDeadBit) != 0;
+  if (dead && !w.dead) w.died_at = Clock::now(), w.death_taken = {};
+  w.dead = dead;
   const bool changed = !w.valid || w.state != state || w.host != host;
   w.valid = true;
   w.seq = seq;
@@ -400,6 +428,24 @@ bool OwnerSaysOnFoot(int p) {
   return g_wanted[p].valid && g_wanted[p].state == 2;
 }
 
+bool OwnerDied(int p, bool take) {
+  if (p < 0 || p >= kPlayers || !On()) return false;
+  std::lock_guard lock(g_mutex);
+  Wanted& w = g_wanted[p];
+  if (!w.valid || w.died_at == Clock::time_point{}) return false;
+  const auto now = Clock::now();
+  const bool taken = w.death_taken != Clock::time_point{};
+  if (taken ? now - w.death_taken > kDeathTaken : now - w.died_at > kDeathNews) {
+    w.died_at = {};
+    return false;
+  }
+  if (take && !taken) {
+    w.death_taken = now;
+    REXLOG_INFO("Online: P{} died on their PC and nobody else is on foot: the level starts over here too", p + 1);
+  }
+  return true;
+}
+
 bool CopyIsMask(int p) {
   return p >= 0 && p < kPlayers && On() && CoOp(p) == 1;
 }
@@ -420,6 +466,7 @@ void Reset() {
   g_sent_state = ~0u;
   g_sent_host = -2;
   g_sent_dying = false;
+  g_sent_dead = false;
   g_sent_at = {};
 }
 

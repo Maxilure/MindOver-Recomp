@@ -21,10 +21,9 @@
 #include "session_log.h"
 #include "ui/imgui_fonts.h"
 
-REXCVAR_DEFINE_INT32(version_overlay, -1, "CrashMoM",
-                     "The port's version in the bottom right corner: -1 automatic (shown in "
-                     "experimental builds), 0 off, 1 version, 2 version and the PC's parts")
-    .range(-1, 2);
+REXCVAR_DEFINE_STRING(debug_window_label, "", "CrashMoM",
+                      "Extra words for this copy's window title and version corner, to tell several copies "
+                      "on one PC apart");
 
 namespace version_overlay {
 namespace {
@@ -86,18 +85,18 @@ class VersionDialog : public rex::ui::ImGuiDialog {
 
  protected:
   void OnDraw(ImGuiIO& io) override {
-    const int shown = Shown();
-    if (shown <= 0 || io.DisplaySize.x <= 0 || io.DisplaySize.y <= 0) return;
-    if (title_.empty()) title_ = "Mind over Recomp " + build_version::Label();
-    if (shown >= 2) {
-      bool changed;
-      {
-        std::lock_guard lock(g_mutex);
-        changed = g_changed;
-        g_changed = false;
-      }
-      if (changed) pc_ = PcLine();
+    if (io.DisplaySize.x <= 0 || io.DisplaySize.y <= 0) return;
+    if (title_.empty()) {
+      const std::string label = REXCVAR_GET(debug_window_label);
+      title_ = (label.empty() ? "" : label + "\n") + "Mind over Recomp " + build_version::Label();
     }
+    bool changed;
+    {
+      std::lock_guard lock(g_mutex);
+      changed = g_changed;
+      g_changed = false;
+    }
+    if (changed) pc_ = PcLine();
     // The picture's own corner (as the counter: the game's middle 16:9, or
     // the whole wide picture when the HUD is at the screen's edges).
     const widescreen::Rect pic = rex::cvar::Query<int32_t>("widescreen_hud") == 1
@@ -107,7 +106,7 @@ class VersionDialog : public rex::ui::ImGuiDialog {
     ImFont* font = imgui_fonts::CounterFont();
     if (!font) font = ImGui::GetFont();
     const float size = std::max(kSmallest, std::round(kTextHeight * unit));  // whole pixels = sharp
-    const std::string text = shown >= 2 && !pc_.empty() ? title_ + "\n" + pc_ : title_;
+    const std::string text = !pc_.empty() ? title_ + "\n" + pc_ : title_;
     const ImVec2 area = font->CalcTextSizeA(size, 1e9f, 0.0f, text.c_str());
     const float pad_x = std::round(kPadX * unit), pad_y = std::round(kPadY * unit);
     const ImVec2 b(std::round(pic.x + pic.w - kMargin * unit), std::round(Bottom(pic, unit)));
@@ -146,9 +145,9 @@ VersionDialog* g_dialog = nullptr;  // kept for the whole session, like the coun
 
 }  // namespace
 
-int Shown() {
-  const int value = REXCVAR_GET(version_overlay);
-  return value >= 0 ? value : build_version::Experimental() ? 1 : 0;
+std::string WindowTitle() {
+  const std::string label = REXCVAR_GET(debug_window_label);
+  return (label.empty() ? "" : label + " - ") + "Mind over Recomp " + build_version::Label();
 }
 
 void SetGraphicsCard(const std::string& name) {

@@ -416,16 +416,9 @@ void AddLobby(const Parts& p, std::vector<Node>& elements) {
   const std::string panel_glass(kCardSprites[2]);
   const int panel_h = kLobPanelTop - kLobPanelBottom;
   picture("LobPanelP", {panel_glass}, kLobPlayersX, kLobPanelBottom, kLobPlayersW, panel_h, kLobPanelColour);
-  picture("LobPanelR", {panel_glass}, kLobRulesX, kLobPanelBottom, kLobRulesW, panel_h, kLobPanelColour);
   auto text = [&](std::string name, int x, int y, int w, uint32_t justify, uint32_t colour) {
     elements.push_back(MakeText(p.label, p.empty, std::move(name), x, y, w, kLineHeight, justify, colour));
   };
-  // Connection card on the same page. Welcome swaps it for the lobby
-  // without another menu wipe. The glass uses its authored size (findings/31 s.14).
-  picture("JoinGlass", {glass}, 60, 158, 520, 164, kLobRowColour);
-  text("JoinTitle", 100, 262, 440, kCentre, kYellow);
-  text("JoinHost", 20, 222, 600, kCentre, kCyan);
-  text("JoinDetail", -80, 182, 800, kCentre, kYellow);
   text("LobGame", 320 - 400, kLobGameY - kLineHeight, 800, kCentre, kYellow);
   text("LobLine", 320 - 400, kLobLineY - kLineHeight, 800, kCentre, kCyan);
   const int px = kLobPlayersX + kLobRowInset, pw = kLobPlayersW - 2 * kLobRowInset;
@@ -439,22 +432,20 @@ void AddLobby(const Parts& p, std::vector<Node>& elements) {
     text(fmt::format("LobSub{}", k), px + 52, bottom - 4, pw - 200, kLeft, kCyan);
     text(fmt::format("LobTag{}", k), px + pw - 160, bottom + (kLobRowH - kLineHeight) / 2, 148, kRight, kGreen);
   }
-  const int rx = kLobRulesX + kLobRowInset, rw = kLobRulesW - 2 * kLobRowInset;
-  text("LobRulesHead", rx, kLobHeadTop - kLineHeight, 120, kLeft, kCyan);
-  text("LobRulesNote", rx + rw - 140, kLobHeadTop - kLineHeight, 140, kRight, kCyan);
+  // The settings' rows (in a level, the second tab), in the same panel.
   for (int i = 0; i < kLobRuleRows; ++i) {
-    const int top = kLobRuleTop - kLobRuleStep * i, bottom = top - kLobRuleH;
-    picture(fmt::format("LobRule{}", i), {glass}, rx, bottom, rw, kLobRuleH, kLobRowColour);
-    text(fmt::format("LobRuleName{}", i), rx + 8, bottom, rw - 60, kLeft, kCyan);
-    text(fmt::format("LobRuleValue{}", i), rx + rw - 58, bottom, 50, kRight, kYellow);
+    const int bottom = kLobRuleTop - kLobRuleStep * i - kLobRuleH;
+    picture(fmt::format("LobRule{}", i), {glass}, px, bottom, pw, kLobRuleH, kLobRowColour);
+    text(fmt::format("LobRuleName{}", i), px + 8, bottom, pw / 2, kLeft, kCyan);
+    text(fmt::format("LobRuleValue{}", i), px + pw / 2, bottom, pw / 2 - 8, kRight, kYellow);
   }
-  // The selection rings, one per row shape (options_menu.cpp moves the one in
-  // use onto the selected row: a picture keeps the size it was made with,
-  // only its place changes at run time).
-  picture("LobRing", players_setup::RingFrames(), px - kPlyRingMargin, kLobRowsTop - kLobRowH - kPlyRingMargin,
-          pw + 2 * kPlyRingMargin, kLobRowH + 2 * kPlyRingMargin, 0xFFFFFFFF);
-  picture("LobRuleRing", players_setup::RingFrames(), rx - kPlyRingMargin, kLobRuleTop - kLobRuleH - kPlyRingMargin,
-          rw + 2 * kPlyRingMargin, kLobRuleH + 2 * kPlyRingMargin, 0xFFFFFFFF);
+  text("LobNote", px, kLobRowsTop - 3 * kLobRowStep - kLobRowH, pw, kLeft, kCyan);
+  // The tabs' line: LB  Players  Settings  RB.
+  const int tab_y = kLobGameY - kLineHeight;
+  text("LobTabLB", 90, tab_y, 60, kCentre, kCyan);
+  text("LobTab0", 140, tab_y, 180, kCentre, kYellow);
+  text("LobTab1", 320, tab_y, 180, kCentre, kCyan);
+  text("LobTabRB", 490, tab_y, 60, kCentre, kCyan);
 }
 
 // The in-game Options page's parts (`page` = InGame_Options_XENON.pag,

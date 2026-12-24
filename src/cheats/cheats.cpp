@@ -343,6 +343,20 @@ uint32_t DamageableOf(uint32_t actor) {
   const auto it = g_damageable_of.find(actor);
   return it == g_damageable_of.end() ? 0 : ObjectWithVtable(it->second, kDamageableVtable, 80);
 }
+// The same for an actor whose damageable never ran an Update (a titan that
+// came out of the save straight into the pocket): behaviours lie in their
+// actor's own memory and point back at it (+0x1C), so it is looked for there.
+uint32_t FindDamageableOf(uint32_t actor) {
+  if (!actor) return 0;
+  if (const uint32_t known = DamageableOf(actor)) return known;
+  for (uint32_t a = actor; a < actor + 0x4000; a += 4) {
+    if ((a == actor || (a & 0xFFF) == 0) && !Readable(a, 4)) return 0;
+    if (Read32(a) != kDamageableVtable || !Readable(a, 80) || Read32(a + 0x1C) != actor) continue;
+    g_damageable_of[actor] = a;
+    return a;
+  }
+  return 0;
+}
 bool StepDone(uint32_t upg, int step) {
   return *Guest(upg + kUpgSteps + 16 * uint32_t(step) + 12) != 0;
 }
@@ -852,6 +866,25 @@ bool PlayerHealth(int player, float& hitpoints, float& max_hitpoints) {
   return std::isfinite(hitpoints) && std::isfinite(max_hitpoints);
 }
 
+bool ActorHealth(uint32_t actor, float& hitpoints, float& max_hitpoints) {
+  const uint32_t dmg = FindDamageableOf(actor);
+  if (!dmg) return false;
+  const uint32_t hp = Read32(dmg + kDmgHitpoints), max = Read32(dmg + kDmgMaxHitpoints);
+  if (!Readable(hp, 4) || !Readable(max, 4)) return false;
+  hitpoints = ReadFloat(hp);
+  max_hitpoints = ReadFloat(max);
+  return std::isfinite(hitpoints) && std::isfinite(max_hitpoints);
+}
+
+void SetPocketedHealth(uint32_t actor, float hitpoints) {
+  float now = 0.0f, max = 0.0f;
+  if (!ActorHealth(actor, now, max)) return;
+  const float target = std::clamp(hitpoints, 1.0f, std::max(1.0f, max));
+  uint32_t word;
+  std::memcpy(&word, &target, 4);
+  Write32(Read32(FindDamageableOf(actor) + kDmgHitpoints), word);
+}
+
 void SetPlayerHealthFromNetwork(PPCContext& ctx, uint8_t* base, int player, float hitpoints) {
   float now = 0.0f, max = 0.0f;
   if (!PlayerHealth(player, now, max)) return;
@@ -1294,6 +1327,9 @@ extern "C" REX_FUNC(sub_821349E0) {
   if (g_god.load() && ctx.f1.f64 < 0.0 && g_player_damageables.count(ctx.r3.u32)) {
     return;
   }
+  // A partner's hit on another PC's player, shown here only (game_mods.cpp):
+  // their own PC decides what it costs them.
+  if (net::Active() && net::HitOnlyShown() && g_player_damageables.count(ctx.r3.u32)) return;
   // Online co-op: remote players are owner-authoritative for their own health
   // and deaths. (A player in a menu used to be invulnerable here to EVERYTHING;
   // since 2026-11-27 only other players' hits are kept off them, in

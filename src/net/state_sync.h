@@ -82,6 +82,8 @@ bool GetRemoteOwnerPosition(int player, float out[3]);
 
 // Bitmask of currently connected player slots (bit p = slot p connected).
 uint32_t ConnectedMask();
+// The measured time there and back, in ms (host: the guests' average; 0 = not yet).
+double RttMs();
 
 // True if `user` (0..3) should appear as a connected virtual controller to the
 // game's XInputGetCapabilities (sub_824742E8) and PlayerAssignment::PresentMask.
@@ -177,7 +179,18 @@ class OnlineHitScope {
   OnlineHitScope(const OnlineHitScope&) = delete;
   OnlineHitScope& operator=(const OnlineHitScope&) = delete;
 };
+// While one of these lives, a hit on another PC's player is only SHOWN here
+// (game_mods.cpp): the game's hit routine runs, but takes no health.
+class ShownHitScope {
+ public:
+  ShownHitScope();
+  ~ShownHitScope();
+  ShownHitScope(const ShownHitScope&) = delete;
+  ShownHitScope& operator=(const ShownHitScope&) = delete;
+};
+bool HitOnlyShown();
 bool HitByRemotePlayerOnEnemy();          // inside a scope of that kind
+bool HitByLocalOnThisPc();                // inside a scope whose hitter is our player
 bool HitByNonLocalOnThisPc();             // inside a scope whose hitter isn't our player
 void NoteRemotePlayerDamage(float delta);  // a remote victim's damage (before the "for show" clamp)
 
@@ -223,12 +236,16 @@ bool SessionCheatsUsed();
 // THE LOBBY (net/lobby.h): the host removes the guest in `slot` (told with a
 // refusal, then dropped like a guest who left).
 void HostKickSlot(int slot);
-// HOST: its online_allow_cheats changed (the lobby's rules): re-read, told to everyone.
-void HostRulesChanged();
+// The network's turn while a level loads (more_players_loading.cpp).
+void PollWhileLoading(uint8_t* base);
+// ... or for never finishing a level load (loading_sync.h).
+void HostKickSlow(int slot);
 // The refusal that closed this PC's last session as a guest (the host's
-// version check, a full session, a kick), once; "" = none. The main menu
-// says it (net/online_menu.h).
-std::u16string TakeLastRefusal();
+// version check, a full session, a kick, the game already started), once; "" =
+// none. The main menu says it (net/online_menu.h). `reason` = its number;
+// kRefusedStarted gets the full-screen message.
+constexpr int kRefusedStarted = 6;
+std::u16string TakeLastRefusal(int* reason = nullptr);
 
 // The port's version line the version check compares (VERSION.txt).
 const char* PortVersion();

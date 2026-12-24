@@ -24,8 +24,8 @@
   0.3.0-alpha comes after 0.2.2-alpha (branch release-0.2.2): every fix of
   0.2.2 is in 0.3.0 too, so they are NOT listed again here (one line points
   at 0.2.2's page). Changelog: the previous line's first release (0.2.0)
-  plus 0.2.2 (what 0.3.0 builds on). Bump VERSION.txt to 0.3.0-alpha when
-  releasing.
+  plus 0.2.2 (what 0.3.0 builds on). VERSION.txt already says
+  0.3.0-alpha (experimental builds count towards it).
 -->
 
 **Mind over Recomp** is an unofficial, fan-made native PC port of the Xbox 360

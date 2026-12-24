@@ -17,6 +17,7 @@
 #include "../native/guest.h"
 #include "../players/more_players.h"
 #include "state_sync.h"
+#include "objective_sync.h"
 #include "world_sync.h"
 
 extern "C" REX_FUNC(__imp__sub_8229BEE8);  // CActionSpawnEnemy slot 1: ready?
@@ -34,10 +35,8 @@ namespace {
 namespace guest = native::guest;
 using Event = std::pair<uint64_t, uint32_t>;
 using MessageKey = std::tuple<uint8_t, uint64_t, uint32_t>;
-constexpr size_t kPacketSize = 21;  // type, epoch, objective name, event index, outcome
-constexpr uint32_t kObjectiveVtable = 0x8203EC98;
-constexpr uint32_t kIfThenElseVtable = 0x820414B8;
-constexpr uint32_t kMaxEvents = 4096;  // bound the walk if a chain is cyclic
+constexpr size_t kPacketSize = 25;  // type, epoch, objective name, event index, outcome, round
+constexpr uint32_t kMaxEvents = 4096;
 constexpr uint32_t kUberGlobal = 0x8259B190, kFrontEnd = 52;  // CUberManager front end
 // CRequirementLaunchMiniGame compares these two words to its configured
 // game type and selected level, then consumes both (sub_822A2CA8).
@@ -48,30 +47,20 @@ uint32_t g_next_epoch = 0;
 std::map<MessageKey, std::deque<uint32_t>> g_pending;
 std::map<MessageKey, std::deque<uint32_t>> g_next;
 
-bool FindEvent(uint8_t* base, uint32_t node, uint32_t wanted, uint32_t& index, unsigned depth = 0) {
-  if (depth > 16) return false;
-  for (; index < kMaxEvents && guest_memory::Readable(node, 8); node = guest::Load32(base, node + 4)) {
-    if (node == wanted) return true;
-    ++index;
-    // The arena's enemy actions live in the IF's own THEN/ELSE chains.
-    // The native runner sub_822A7640 resumes at +0x18, which varies per
-    // peer. Index the static branch heads at +0x10 and +0x14 instead.
-    if (guest::Load32(base, node) == kIfThenElseVtable && guest_memory::Readable(node, 0x18)) {
-      if (FindEvent(base, guest::Load32(base, node + 0x10), wanted, index, depth + 1) ||
-          FindEvent(base, guest::Load32(base, node + 0x14), wanted, index, depth + 1)) return true;
-    }
-  }
-  return false;
-}
+// The enemy each spawn step made on the host, and in which round of its script
+// (objective_sync.h). KEPT, not used up: a guest's script that runs its round
+// again (its own player's checkpoint) makes the same enemy again.
+struct Made {
+  uint32_t round = 0, id = 0;
+};
+std::map<Event, Made> g_made, g_next_made;
 
+// (The numbering is objective_sync's: the static chain with an IF's branches
+// inside it. The arena's enemy actions live in such branches, and the runner
+// resumes at a step that differs between PCs.)
 Event EventOf(uint8_t* base, uint32_t objective, uint32_t event) {
-  if (!guest_memory::Readable(objective, 0x20) || !guest_memory::Readable(event, 0x14) ||
-      guest::Load32(base, objective) != kObjectiveVtable) return {};
-  // Pure3D entity name at +8/+12 and the objective's first event at +0x10.
-  const uint64_t name = uint64_t(guest::Load32(base, objective + 8)) << 32 |
-                        guest::Load32(base, objective + 12);
-  uint32_t index = 0;
-  return name && FindEvent(base, guest::Load32(base, objective + 0x10), event, index) ? Event{name, index} : Event{};
+  const auto place = objective_sync::PlaceOf(base, objective, event);
+  return {place.name, place.index};
 }
 
 uint32_t ReadLE(const uint8_t* p) {
@@ -96,13 +85,14 @@ void Consume(uint8_t type, const Event& event, uint32_t outcome) {
   if (it->second.empty()) g_pending.erase(it);
 }
 
-void Announce(uint8_t type, const Event& event, uint32_t outcome) {
+void Announce(uint8_t type, const Event& event, uint32_t outcome, uint32_t round = 0) {
   uint8_t packet[kPacketSize] = {type};
   WriteLE(packet + 1, world_sync::Epoch());
   WriteLE(packet + 5, uint32_t(event.first >> 32));
   WriteLE(packet + 9, uint32_t(event.first));
   WriteLE(packet + 13, event.second);
   WriteLE(packet + 17, outcome);
+  WriteLE(packet + 21, round);
   BroadcastFromHost(packet, sizeof(packet), /*reliable=*/true);
 }
 
@@ -129,23 +119,36 @@ void OnReceive(const uint8_t* data, size_t size) {
   const MessageKey key{type, name, index};
   std::lock_guard lock(g_mutex);
   const uint32_t epoch = ReadLE(data + 1);
-  if (epoch == g_epoch) g_pending[key].push_back(value);
-  else if (g_next_epoch && epoch == g_next_epoch) g_next[key].push_back(value);
+  const bool now = epoch == g_epoch, next = g_next_epoch && epoch == g_next_epoch;
+  if (!now && !next) return;
+  if (type == kMsgSpawn) (now ? g_made : g_next_made)[{name, index}] = {ReadLE(data + 21), value};
+  else (now ? g_pending : g_next)[key].push_back(value);
+}
+
+bool SpawnKnown(uint64_t name, uint32_t index, uint32_t round, uint32_t& id) {
+  std::lock_guard lock(g_mutex);
+  const auto it = g_made.find({name, index});
+  if (it == g_made.end() || it->second.round != round) return false;
+  id = it->second.id;
+  return true;
 }
 
 void ExpectArea(uint32_t epoch) {
   std::lock_guard lock(g_mutex);
   g_next_epoch = epoch;
   g_next.clear();
+  g_next_made.clear();
 }
 
 void Reset(uint32_t epoch) {
   std::lock_guard lock(g_mutex);
   g_epoch = epoch;
   g_pending.clear();
-  if (epoch != 0 && epoch == g_next_epoch) g_pending.swap(g_next);
+  g_made.clear();
+  if (epoch != 0 && epoch == g_next_epoch) g_pending.swap(g_next), g_made.swap(g_next_made);
   g_next_epoch = 0;
   g_next.clear();
+  g_next_made.clear();
 }
 
 }  // namespace net::wave_sync
@@ -161,7 +164,8 @@ extern "C" REX_FUNC(sub_8229BEE8) {
     __imp__sub_8229BEE8(ctx, base);
     return;
   }
-  if (!Pending(kMsgSpawn, event)) {
+  uint32_t id = 0;
+  if (!SpawnKnown(event.first, event.second, net::objective_sync::RoundOf(ctx.r4.u32), id)) {
     // A zero keeps the native objective on this event. Check the area's
     // local asset readiness once the host has actually spawned this enemy.
     ctx.r3.u64 = 0;
@@ -177,7 +181,9 @@ extern "C" REX_FUNC(sub_8229BF40) {
   const uint32_t action = ctx.r3.u32;
   const Event event = net::Active() && more_players::InPlay() ? EventOf(base, ctx.r4.u32, action) : Event{};
   const uint32_t before = event.first ? native::guest::Load32(base, action + 16) : 0;
-  const uint32_t host_id = event.first && !net::IsHost() ? Pending(kMsgSpawn, event) : 0;
+  const uint32_t round = event.first ? net::objective_sync::RoundOf(ctx.r4.u32) : 0;
+  uint32_t host_id = 0;
+  if (event.first && !net::IsHost()) SpawnKnown(event.first, event.second, round, host_id);
   __imp__sub_8229BF40(ctx, base);
   if (!event.first) return;
   const uint32_t actor = native::guest::Load32(base, action + 16);  // CActionSpawnActor result
@@ -185,14 +191,13 @@ extern "C" REX_FUNC(sub_8229BF40) {
   const uint32_t id = net::world_sync::RegisterScriptedEnemy(base, actor, host_id);
   if (!id) return;
   if (net::IsHost()) {
-    Announce(kMsgSpawn, event, id);
+    Announce(kMsgSpawn, event, id, round);
     if (net::DebugTraceOn()) {
-      REXLOG_INFO("OnlineTrace: wave TX objective {:016X} event {} entity {}", event.first, event.second, id);
+      REXLOG_INFO("OnlineTrace: wave TX objective {:016X} event {} entity {} (round {})", event.first, event.second, id, round);
     }
   } else {
-    Consume(kMsgSpawn, event, id);
     if (net::DebugTraceOn()) {
-      REXLOG_INFO("OnlineTrace: wave RX objective {:016X} event {} entity {}", event.first, event.second, id);
+      REXLOG_INFO("OnlineTrace: wave RX objective {:016X} event {} entity {} (round {})", event.first, event.second, id, round);
     }
   }
 }

@@ -6,6 +6,9 @@
 #include "../data/fight_tree.h"
 
 #include <atomic>
+#include <bit>
+#include <chrono>
+#include <mutex>
 
 #include <rex/logging.h>
 #include <rex/system/kernel_state.h>
@@ -13,8 +16,10 @@
 
 #include "../guest_memory.h"
 
+#include "../language/texts.h"
 #include "../players/more_players.h"
 #include "../saves/quick_load.h"
+#include "online_menu.h"
 #include "state_sync.h"
 
 namespace net {
@@ -62,6 +67,50 @@ std::atomic<bool> g_saw_level_go{false};
 // session closes, and the game goes on to its title as a local quit does.
 std::atomic<bool> g_close_after_level{false};
 
+// The message for the player (any thread writes it, the game's main thread
+// takes it once the level is gone).
+std::mutex g_reason_mutex;
+std::u16string g_reason;
+
+// THE FADE (front end +140 = its speed per second: +2 to black, -2 back, as
+// the game's own cutscene ends use it; +144 = how black, 0..1; findings/29
+// s.2 for the reading). Started once per leave; the level's quit waits until
+// the picture is black, at most kFadeAtMost (a fade nobody runs must not
+// keep the player here).
+constexpr uint32_t kFadeSpeed = 140, kFadeNow = 144;
+constexpr auto kFadeAtMost = std::chrono::milliseconds(1500);
+using Clock = std::chrono::steady_clock;
+Clock::time_point g_fade_began{};  // zero = no fade of ours
+uint8_t* FrontEndField(uint32_t offset) {
+  uint8_t* base = rex::system::kernel_memory()->TranslateVirtual<uint8_t*>(0);
+  const uint8_t* g = GuestPtr(base, kGameGlobal);
+  const uint32_t game = uint32_t(g[0]) << 24 | uint32_t(g[1]) << 16 | uint32_t(g[2]) << 8 | g[3];
+  if (!game) return nullptr;
+  const uint8_t* f = GuestPtr(base, game + kFrontEnd);
+  const uint32_t fe = uint32_t(f[0]) << 24 | uint32_t(f[1]) << 16 | uint32_t(f[2]) << 8 | f[3];
+  return fe ? GuestPtr(base, fe + offset) : nullptr;
+}
+void WriteFadeSpeed(float speed) {
+  uint8_t* p = FrontEndField(kFadeSpeed);
+  if (!p) return;
+  const uint32_t v = std::bit_cast<uint32_t>(speed);
+  p[0] = uint8_t(v >> 24); p[1] = uint8_t(v >> 16); p[2] = uint8_t(v >> 8); p[3] = uint8_t(v);
+}
+// True once the picture is black (starts the fade the first time).
+bool FadedOut() {
+  const auto now = Clock::now();
+  if (g_fade_began == Clock::time_point{}) {
+    g_fade_began = now;
+    WriteFadeSpeed(2.0f);
+    REXLOG_INFO("Online: leaving: the picture fades to black");
+    return false;
+  }
+  if (now - g_fade_began >= kFadeAtMost) return true;
+  const uint8_t* p = FrontEndField(kFadeNow);
+  if (!p) return true;
+  return std::bit_cast<float>(uint32_t(p[0]) << 24 | uint32_t(p[1]) << 16 | uint32_t(p[2]) << 8 | p[3]) >= 1.0f;
+}
+
 bool HostLinkBad() {
   const HostLink link = GetHostLink();
   return link == HostLink::kSilent || link == HostLink::kGone || link == HostLink::kEnded ||
@@ -70,8 +119,12 @@ bool HostLinkBad() {
 
 }  // namespace
 
-void Request(const char* why, bool keep_session) {
+void Request(const char* why, std::u16string reason, bool keep_session) {
   if (g_wanted.exchange(true)) return;
+  {
+    std::lock_guard lock(g_reason_mutex);
+    g_reason = std::move(reason);
+  }
   g_keep_session = keep_session;
   g_saw_level_go = false;
   REXLOG_INFO("Online: back to the {} ({})", keep_session ? "lobby" : "main menu", why);
@@ -82,12 +135,14 @@ bool Wanted() { return g_wanted.load(); }
 int32_t GameRunningExit(int32_t game_exit) {
   if (!g_wanted.load() || game_exit != kStay) return game_exit;
   if (!more_players::InPlay() || more_players::Loading()) return game_exit;
+  if (!FadedOut()) return kStay;
   REXLOG_INFO("Online: leaving: pause screen first (the game's own way out)");
   return kExitPause;
 }
 
 int32_t PauseExit(int32_t game_exit, bool no_save) {
   if (g_wanted.load()) {
+    if (!FadedOut()) return kStay;  // (already black when we came through 489)
     REXLOG_INFO("Online: leaving: the pause screen's quit exit (as player {})", LocalSlot() + 1);
     SetOwnerToUs();
     return no_save ? kExitQuitNoSave : kExitQuit;
@@ -102,13 +157,72 @@ int32_t PauseExit(int32_t game_exit, bool no_save) {
   return game_exit;
 }
 
+void FadeBackIn() {
+  if (g_fade_began == Clock::time_point{}) return;
+  g_fade_began = {};
+  WriteFadeSpeed(-2.0f);
+}
+
+// The level is gone: the message screen gets the reason (none = nothing).
+static void TellThePlayer() {
+  std::u16string reason;
+  {
+    std::lock_guard lock(g_reason_mutex);
+    reason.swap(g_reason);
+  }
+  if (!reason.empty()) online_menu::ShowSessionEnded(std::move(reason));
+}
+
+// A SCREEN OPENED FROM THE PAUSE MENU OR IN CRASH'S HOUSE (2026-12-24): only
+// GameRunning and the pause menus asked the two functions above, so a guest
+// with e.g. Players open stayed there after the host was gone, until they
+// backed out themselves. Each such screen has the exit its B takes; that one
+// is taken for them, to the pause menu / the game, which then leave as usual.
+// (The screens that save aren't here: never out of a save halfway.)
+struct Screen {
+  int32_t state, back;
+  bool from_pause;  // gives way to the "Waiting for the host..." box too
+};
+constexpr Screen kScreens[] = {
+    {927, 928, true},    // MapScreen: ExitToPauseScreen
+    {931, 932, true},    // TutorialScreen: ExitToPauseScreen
+    {956, 961, true},    // InGameOptions (Options, Players, Achievements): ExitBack
+    {386, 443, false},   // GameSlotScreen (the list, nothing being saved yet): ExitBack
+    {847, 852, false},   // SkinSelectionScreen (the outfit chest): ExitBack
+    {854, 856, false},   // CrashStatsScreen: ExitBack
+    {860, 861, false},   // EnemyInfoScreen: ExitDone
+    {865, 866, false},   // ConceptArtScreen: ExitDone
+    {970, 972, false},   // MiniGameScreen: Exit
+    {988, 991, false},   // MovieSelectionScreen: ExitBack
+};
+static int32_t ScreenWayOut(int32_t state) {
+  if (!Active()) return kStay;
+  const bool leaving = g_wanted.load();
+  if (!leaving && !HostLinkBad()) return kStay;
+  for (const Screen& s : kScreens) {
+    if (s.state != state) continue;
+    if (!leaving && !s.from_pause) return kStay;
+    if (leaving && !FadedOut()) return kStay;
+    REXLOG_INFO("Online: the screen of state {} closes ({})", state, leaving ? "leaving" : "the host link is bad");
+    return s.back;
+  }
+  return kStay;
+}
+
 void FrontEndFrame() {
+  // Normally online_menu's title decision ends the black; should the menus
+  // come another way, it ends by itself.
+  if (g_fade_began != Clock::time_point{} && !more_players::InPlay() &&
+      Clock::now() - g_fade_began >= std::chrono::seconds(5)) {
+    FadeBackIn();
+  }
   if (g_close_after_level.load() && !more_players::InPlay()) {
     g_close_after_level = false;
     g_wanted = false;
-    REXLOG_INFO("Online: this player quit: the level is gone, the session closes (out of the lobby too)");
+    REXLOG_INFO("Online: the level is gone, the session closes (out of the lobby too)");
     quick_load::ForgetMainMenuLoad("the online session closed");
     net::Leave();
+    TellThePlayer();
     return;
   }
   if (!g_wanted.load()) return;
@@ -120,9 +234,11 @@ void FrontEndFrame() {
   }
   REXLOG_INFO("Online: the level is gone: closing the session");
   net::Leave();
+  TellThePlayer();
 }
 
 void Install() {
+  fight_tree::SetFrontEndWayOut(ScreenWayOut);
   // The host's own quit from its pause menu (875 / 907, after "Quit Game" ->
   // Yes): every guest's game quits its level too.
   fight_tree::AddFrontEndExitListener([](PPCContext&, uint8_t*, int32_t from, int32_t exit) {
@@ -143,7 +259,7 @@ void Install() {
 void OnReceive(const uint8_t* data, size_t size) {
   (void)data;
   if (size < 1 || IsHost() || !more_players::InPlay()) return;
-  Request("the host ended the game");
+  Request("the host ended the game", std::u16string(tr(u"The host ended the session.")));
 }
 
 }  // namespace net::leave_session

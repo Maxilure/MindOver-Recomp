@@ -4,8 +4,10 @@
 
 #include "online_menu.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <iterator>
 #include <string>
 
@@ -25,12 +27,15 @@
 #include "../saves/rename_screen.h"
 #include "../saves/save_files.h"
 #include "join_address.h"
+#include "leave_session.h"
 #include "steam_api.h"
 #include "transport.h"  // kSteamAddressPrefix
 #include "lobby.h"
 #include "../data/fight_tree.h"
 #include "state_sync.h"
-#include "../input_record.h"  // LastRead: B leaves the notice screen
+#include "../input_record.h"  // LastRead: B leaves the message screen
+#include "../input/keyboard_mouse.h"  // a click on the message screen's word
+#include "../input/mouse_menus.h"
 #include "../ui/scrooby.h"
 
 extern "C" REX_FUNC(__imp__sub_8211AF40);  // the front end's decision dispatcher (the game's table)
@@ -95,17 +100,19 @@ Start g_start = Start::kIdle;
 enum class Keyboard { kAddress, kName };
 Keyboard g_keyboard = Keyboard::kAddress;
 // NAMES (design rule, 2026-12-05): chosen only BEFORE hosting / joining,
-// never in a lobby or a game (a name changing mid-session can cause issues).
-// Play Online's "Change Name" item, and the first Host / Join asks once
-// (setting online_name still empty).
-// On Steam the Steam name is used: nothing to ask.
-bool NameNeeded() { return !steam::Available() && REXCVAR_GET(online_name).empty(); }
+// never in a lobby or a game (a name changing mid-session can cause issues):
+// Play Online's "Name: ..." item. It shows the name, so nobody goes online
+// under one they haven't seen. (Until 2026-12-24 the first Host / Join asked
+// for it once: the same typing screen as Join Game's address, so "Join Game"
+// looked like it changed the name.) On Steam the Steam name is used.
 
-// NETWORK (2026-12-20, Play Online's fourth item; setting online_network):
-// Steam (0) or Direct IP (1), picked before hosting / joining. Steam = friends
-// join by Steam name, the name is the Steam name; Direct IP = addresses and
-// Change Name, Steam never started.
-bool OnSteam() { return steam::Wanted(); }
+// NETWORK (Play Online's last item; setting online_network): what online play
+// REALLY uses now. Steam = it's picked AND usable; everything else is Direct
+// IP. (2026-12-24: the item used to show the setting alone. With Steam's file
+// gone it said "Steam" next to Direct IP's name item, and Join Game asked for
+// Steam names.) The setting stays as picked: Steam is back by itself once it
+// can be used (Opened tries again).
+bool OnSteam() { return steam::Available(); }
 
 // Why Steam can't be used, in the player's words (the log has Steam's own).
 std::u16string SteamProblem() {
@@ -138,35 +145,55 @@ Mode CurrentMode() {
   return LocalSlot() < 0 ? Mode::kJoining : Mode::kJoined;
 }
 
-// The menu owns the card even when no socket opened. The transport
-// publishes its result through LocalSlot, GetHostLink and TakeLastRefusal.
-std::u16string g_join_target, g_join_error;
-// THE NOTICE SCREEN (2026-12-20: Steam can't be used, hosting failed): the
-// game's own full-screen storage message, the one Load Game shows for "no
-// game data" (state 263 NoGameDataScreen: page FE_TRG_Message_Frontend, its
-// "Message" text, the purple frame dimmed behind; its A = exit 265 -> the
-// main menu, 68). Play Online takes that state's own way in (exit 262
-// ExitLoadMode -> 263: an exit node can be taken from any state, as
-// saves/rename_screen.cpp's address route is), our words go over the
-// message, and A (the state's own decision) or B goes back. (The message
-// bar's cards only show in a level; the Quit box was a smaller panel.)
-constexpr int32_t kIntoNoticeScreen = 262;   // ExitLoadMode -> 263
-constexpr int32_t kNoticeScreen = 263;       // NoGameDataScreen
-constexpr int32_t kNoticeScreenBack = 265;   // its ExitAccept -> 68
-std::u16string g_notice;          // the words, while the screen is ours
-bool g_notice_wanted = false;     // set: the next main-menu decision goes there
-int g_notice_frames = 0;          // frames our words were written (its track writes its own first)
-bool g_notice_b_down = true;      // B held at entry must be let go first
-// After the notice: the cursor back on Network.
-std::atomic<bool> g_select_network{false};
+// THE MESSAGE SCREEN: the game's own full-screen message, the one it uses for
+// "do not turn off your Xbox 360" and for Load Game's "no game data" (state 263
+// NoGameDataScreen: page FE_TRG_Message_Frontend, its "Message" text, the
+// purple frame dimmed behind, one button "Continue"; its A = exit 265 -> the
+// main menu, 68). EVERYTHING Play Online has to say goes there (2026-12-24;
+// a glass card of our own said part of it before): connecting to a host, why
+// that failed, a session that ended, Steam that can't be used, a port taken.
+// Its way in is exit 262 (ExitLoadMode -> 263): an exit node can be taken from
+// any state, as saves/rename_screen.cpp's address route is. Our words go over
+// the message; A (the state's own decision) or B closes it. While CONNECTING
+// its button says Cancel, and the host's Welcome opens the lobby from there.
+// (The message bar's cards only show in a level.)
+constexpr int32_t kIntoMessageScreen = 262;  // ExitLoadMode -> 263
+constexpr int32_t kMessageScreen = 263;      // NoGameDataScreen
+constexpr int32_t kMessageScreenBack = 265;  // its ExitAccept -> 68
+// Connecting is often quicker than reading: the message stays at least this
+// long, so it can't blink by.
+constexpr auto kConnectingAtLeast = std::chrono::milliseconds(700);
+struct Message {
+  std::u16string text;        // empty = nothing to say
+  bool connecting = false;    // waiting for the host
+  int item = -1;              // the main menu item the cursor goes back to (-1 = as it is)
+  bool open = false;          // the screen is up with it
+  std::u16string written;     // what its page shows now
+  int frames = 0;             // frames it was up (its track writes the game's own words first)
+  bool cancel = false;        // its button says Cancel (put back at the end)
+  bool b_down = true;         // B held at entry must be let go first
+  Clock::time_point since{};  // when it opened
+  Clock::time_point joined{}; // the host let us in: the words fade out, then the lobby
+};
+Message g_message;
+// Back from the message (and the other screens Play Online opens): the item
+// the cursor goes to (TakeSelectItem; -1 = none).
+std::atomic<int> g_select_item{-1};
+Clock::time_point g_join_started{};  // the attempt running (16 s at most: WatchSession)
+bool g_entering_room = false;        // ... is still at Steam's door (steam_api.h EnterRoom)
 
 std::string Utf8(const std::u16string& s);  // (below)
-void ShowMenuNotice(std::u16string text) {
-  g_notice = std::move(text);
-  g_notice_wanted = true;
-  g_notice_frames = 0;
-  g_notice_b_down = true;
-  REXLOG_INFO("Online menu: notice screen: {}", Utf8(g_notice));
+void ShowMessage(std::u16string text, int item_after, bool connecting = false) {
+  g_message.text = std::move(text);
+  g_message.item = item_after;
+  g_message.connecting = connecting;
+  REXLOG_INFO("Online menu: message screen: {}", Utf8(g_message.text));
+}
+void ShowConnecting(const std::u16string& host) {
+  g_join_started = Clock::now();
+  // TR: Joining an online session, full-screen message with a Cancel button. {0} = the host's name or address.
+  ShowMessage(host.empty() ? std::u16string(tr(u"Connecting...")) : trf(tr(u"Connecting to {0}..."), {host}),
+              options_page::kMainMenuJoinItem, /*connecting=*/true);
 }
 
 bool AnyB() {
@@ -178,42 +205,132 @@ bool AnyB() {
   return false;
 }
 
-// State 263's decision: the game's own unless the screen is ours.
-int32_t NoticeDecision(PPCContext& ctx, uint8_t* base) {
-  if (g_notice.empty()) {
+constexpr const char* kMessagePage = "FE_TRG_Message_Frontend";
+
+// The message page's button: the text of MessageMenu's one item (a menu item
+// holds its text at +140, main_menu_extras.cpp).
+uint32_t MessageButton(PPCContext& ctx, uint8_t* base, uint32_t page) {
+  const uint32_t menu = scrooby::FindMenu(ctx, base, page, "MessageMenu");
+  const uint32_t item = menu ? scrooby::Item(base, menu, 0) : 0;
+  if (!item) return 0;
+  const uint8_t* p = GuestPtr(base, item + 140);
+  return uint32_t(p[0]) << 24 | uint32_t(p[1]) << 16 | uint32_t(p[2]) << 8 | p[3];
+}
+
+// Our words on the page (again whenever they change: connecting -> why not).
+void WriteMessage(PPCContext& ctx, uint8_t* base) {
+  if (++g_message.frames > 10 && g_message.written == g_message.text) return;
+  const uint32_t page = scrooby::FindPage(ctx, base, kMessagePage);
+  if (!page) return;
+  scrooby::SetText(ctx, base, scrooby::FindTextElement(ctx, base, page, "Message"), g_message.text);
+  if (const uint32_t button = MessageButton(ctx, base, page)) {
+    if (g_message.connecting) {
+      scrooby::SetText(ctx, base, button, tr(u"Cancel"));
+    } else if (g_message.cancel) {
+      scrooby::ResetText(ctx, base, button);  // "Continue"
+    }
+    g_message.cancel = g_message.connecting;
+  }
+  g_message.written = g_message.text;
+}
+
+// The words fade in, pulse a little while waiting for the host (something is
+// going on), and fade out before the lobby slides in (2026-12-24: the screen
+// came and went without any movement).
+constexpr float kMessageFade = 0.25f;  // seconds
+void FadeMessage(PPCContext& ctx, uint8_t* base, float alpha) {
+  const uint32_t page = scrooby::FindPage(ctx, base, kMessagePage);
+  if (!page) return;
+  const float t = std::chrono::duration<float>(Clock::now() - g_message.since).count();
+  const float pulse = g_message.connecting ? 0.8f + 0.2f * std::cos(t * 2 * 3.14159265f / 1.2f) : 1.0f;
+  scrooby::SetAlpha(ctx, base, scrooby::FindTextElement(ctx, base, page, "Message"),
+                    uint8_t(std::lround(255 * alpha * pulse)));
+  if (const uint32_t button = MessageButton(ctx, base, page)) {
+    scrooby::SetAlpha(ctx, base, button, uint8_t(std::lround(255 * alpha)));
+  }
+}
+
+// The message is over: the page's button gets the game's own word back (the
+// save screens share the page).
+void CloseMessage(PPCContext& ctx, uint8_t* base) {
+  const uint32_t page = scrooby::FindPage(ctx, base, kMessagePage);
+  g_message.connecting = false;
+  FadeMessage(ctx, base, 1.0f);  // (the save screens share the page)
+  if (page && g_message.cancel) scrooby::ResetText(ctx, base, MessageButton(ctx, base, page));
+  REXLOG_INFO("Online menu: message screen closed");
+  g_message = Message{};
+}
+
+// The attempt to join ends here (Cancel, a failure).
+void StopJoining() {
+  g_join_started = {};
+  g_entering_room = false;
+  if (Active()) Leave();
+  steam::LeaveRoom();
+}
+
+// A mouse click on the screen's word (Continue, our Cancel) presses A, as one
+// on the corner's "Select" prompt does. The game doesn't run this screen's
+// one-item menu the way it runs its lists, so the mouse (input/mouse_menus.h)
+// found only that prompt (2026-12-24).
+void ClickWord(PPCContext& ctx, uint8_t* base) {
+  kbm::KeyboardMouseDriver* driver = kbm::KeyboardMouseDriver::Get();
+  if (!driver || !driver->PeekMenuClick()) return;
+  const uint32_t page = scrooby::FindPage(ctx, base, kMessagePage);
+  const uint32_t button = page ? MessageButton(ctx, base, page) : 0;
+  if (button && mouse_menus::TakeClickOver(base, button, page)) driver->Pulse(rex::input::X_INPUT_GAMEPAD_A);
+}
+
+// State 263's decision: the game's own unless the message is ours.
+int32_t MessageDecision(PPCContext& ctx, uint8_t* base) {
+  ClickWord(ctx, base);
+  if (g_message.text.empty()) {  // the game's own message in this state
     __imp__sub_8211AF40(ctx, base);
     return int32_t(ctx.r3.u32);
   }
-  if (g_notice_frames < 10) {  // over the state's own text (set as it opens)
-    ++g_notice_frames;
-    const uint32_t page = scrooby::FindPage(ctx, base, "FE_TRG_Message_Frontend");
-    if (const uint32_t text = page ? scrooby::FindTextElement(ctx, base, page, "Message") : 0) {
-      scrooby::SetText(ctx, base, text, g_notice);
-    }
+  if (!g_message.open) {
+    g_message.open = true;
+    g_message.since = Clock::now();
+  }
+  WriteMessage(ctx, base);
+  {
+    const auto since = [](Clock::time_point t) { return std::chrono::duration<float>(Clock::now() - t).count(); };
+    float alpha = std::min(1.0f, since(g_message.since) / kMessageFade);
+    if (g_message.joined != Clock::time_point{}) alpha = std::max(0.0f, 1.0f - since(g_message.joined) / kMessageFade);
+    FadeMessage(ctx, base, alpha);
   }
   __imp__sub_8211AF40(ctx, base);  // A: its own exit (keys and clicks too)
   int32_t exit = int32_t(ctx.r3.u32);
   const bool b = AnyB();
-  if (exit < 0 && b && !g_notice_b_down) exit = kNoticeScreenBack;
-  g_notice_b_down = b;
+  if (exit < 0 && b && !g_message.b_down) exit = kMessageScreenBack;
+  g_message.b_down = b;
   if (exit >= 0) {
-    REXLOG_INFO("Online menu: notice screen closed");
-    g_notice.clear();
-    g_select_network = true;
+    if (g_message.connecting) {
+      REXLOG_INFO("Online menu: joining cancelled");
+      StopJoining();
+    }
+    g_select_item = g_message.item;
+    CloseMessage(ctx, base);
+    return exit;
+  }
+  // The host let us in: straight into the lobby.
+  if (g_message.connecting && CurrentMode() == Mode::kJoined &&
+      Clock::now() - g_message.since >= kConnectingAtLeast) {
+    if (g_message.joined == Clock::time_point{}) g_message.joined = Clock::now();
+    if (std::chrono::duration<float>(Clock::now() - g_message.joined).count() < kMessageFade) return exit;
+    g_join_started = {};
+    CloseMessage(ctx, base);
+    players_setup::OpenNext();
+    return kExitOptions;
   }
   return exit;
 }
-Clock::time_point g_join_started{};
-bool g_joined = false;  // remains true through a disconnect until Back
 
-// A session's end or a failure the player must hear about (kicked, refused,
-// the host gone, a port taken): the game's message bar card (the same card as
-// "Player 2 joined the game"). (A status line under the main menu's list came
-// first: the playtest found it odd and not needed, 2026-12-05.)
-void SayForAWhile(std::u16string text) {
-  // TR: The heading of the message bar card for online session news.
-  achievements::ShowNotice(tr(u"Online"), std::move(text));
-}
+// JOIN GAME ON STEAM: the list of friends' open lobbies is up (the lobby's
+// screen, options_menu.cpp; no session yet).
+bool g_browsing = false;
+// Host Game -> Session Settings picked: the next Options screen shows them.
+bool g_open_host_settings = false;
 
 std::u16string Utf16(const std::string& s) {
   std::u16string out;
@@ -320,11 +437,6 @@ void RemoveKeys(uint8_t* base) {
   g_keys_added = false;
 }
 
-// Back from the address screen: the cursor on Join Game again (the menu comes
-// back on its set's first item, Host Game: one more A hosted, 2026-12-05 test).
-std::atomic<bool> g_select_join{false};
-
-
 // The picked save's description for the lobby: its name, how far, difficulty
 // (the save block: +20 name UTF-16 BE x 32, +92 percent, +96 difficulty
 // 0-2; saves/save_files.h).
@@ -348,35 +460,58 @@ std::u16string DescribeSave(int number) {
 
 // A session's end seen from the MENUS (in a level the game's own boxes say
 // it: players/lost_controller.cpp, net/leave_session.h): a guest the host
-// turned away / lost / removed closes its half and the card says why.
+// turned away / lost / removed closes its half and the message screen says why.
 void WatchSession() {
   if (more_players::InPlay()) return;
   if (const std::u16string refusal = TakeLastRefusal(); !refusal.empty()) {
-    // Refusal closes the socket before this frame. Keep the reason visible.
-    g_join_error = refusal;
+    StopJoining();  // (the socket closed by itself before this frame)
+    ShowMessage(refusal, options_page::kMainMenuJoinItem);
     return;
+  }
+  // Steam's door first (a Steam invite: the lobby behind it says who hosts).
+  if (g_entering_room) {
+    uint64_t host = 0;
+    const steam::RoomState room = steam::Room(&host);
+    if (room == steam::RoomState::kIn) {
+      g_entering_room = false;
+      REXLOG_INFO("Online menu: joining Steam ID {} (a Steam invite)", host);
+      if (!StartJoin(std::string(kSteamAddressPrefix) + std::to_string(host), 0)) {
+        StopJoining();
+        ShowMessage(tr(u"Couldn't start Steam's networking."), options_page::kMainMenuJoinItem);
+      }
+      return;
+    }
+    if (room == steam::RoomState::kFailed) {  // nobody hosts behind that invite any more
+      StopJoining();
+      ShowMessage(tr(u"The host ended the session."), options_page::kMainMenuJoinItem);
+      return;
+    }
   }
   const Mode mode = CurrentMode();
-  if (mode != Mode::kJoining && mode != Mode::kJoined) return;
-  const HostLink link = GetHostLink();
   // The transport's silence timer can restart on traffic even when no
   // Welcome arrives. Bound the entire menu attempt independently.
-  const bool expired = mode == Mode::kJoining && g_join_started != Clock::time_point{} &&
+  const bool expired = (mode == Mode::kJoining || g_entering_room) && g_join_started != Clock::time_point{} &&
                        Clock::now() - g_join_started >= std::chrono::seconds(16);
-  if (link == HostLink::kEnded) {
-    g_join_error = tr(u"The host ended the session.");
-  } else if (link == HostLink::kGone || expired) {
-    g_join_error = tr(u"The host isn't responding.");
-  } else {
-    if (mode == Mode::kJoined) {
-      g_join_started = {};
-      g_joined = true;
-    }
-    return;
-  }
+  if (!expired && mode != Mode::kJoining && mode != Mode::kJoined) return;
+  const HostLink link = GetHostLink();
+  if (link != HostLink::kEnded && link != HostLink::kGone && !expired) return;
   REXLOG_INFO("Online menu: the session is over ({}): leaving it",
               link == HostLink::kEnded ? "ended" : "host gone");
-  Leave();
+  StopJoining();
+  ShowMessage(link == HostLink::kEnded ? tr(u"The host ended the session.") : tr(u"The host isn't responding."),
+              options_page::kMainMenuJoinItem);
+}
+
+// Joins the host behind a Steam ID (a lobby picked in the list).
+void JoinSteam(uint64_t id, const std::string& name) {
+  g_choosing = false;
+  g_browsing = false;
+  if (StartJoin(std::string(kSteamAddressPrefix) + std::to_string(id), 0)) {
+    REXLOG_INFO("Online menu: joining Steam ID {} (from the list)", id);
+    ShowConnecting(Utf16(name));
+  } else {
+    ShowMessage(tr(u"Couldn't start Steam's networking."), options_page::kMainMenuJoinItem);
+  }
 }
 
 // The host's session closed (Stop Hosting, Leave in the lobby): back to the
@@ -423,13 +558,15 @@ std::u16string ItemWords(int index) {
     case options_page::kMainMenuJoinItem:
       // TR: Main menu, Play Online, after Host Game: host one of this player's saves (the game's own Load Game).
       if (mode == Mode::kChoosing) return tr(u"Load Game");
-      // TR: Main menu, Play Online: type a host's address and join their game.
+      // TR: Main menu, Play Online: join another player's game (a friend's lobby, or a typed address).
       return tr(u"Join Game");
     case options_page::kMainMenuOnlineThirdItem:
-      // TR: Main menu, Play Online: the name the other players see (only before hosting / joining).
-      return tr(u"Change Name");
+      // TR: Main menu, Play Online, after Host Game: who can join, how many players, the session's rules.
+      if (mode == Mode::kChoosing) return tr(u"Session Settings");
+      // TR: Main menu, Play Online: the name the other players see; A changes it. {0} = the name.
+      return trf(tr(u"Name: {0}"), {Utf16(lobby::OwnName())});
     case options_page::kMainMenuOnlineFourthItem:
-      // TR: Main menu, Play Online: which network online play uses; A switches. Steam = through Steam (friends join by Steam name).
+      // TR: Main menu, Play Online: which network online play uses; A switches. Steam = through Steam (friends' lobbies, invites).
       if (OnSteam()) return tr(u"Network: Steam");
       // TR: Main menu, Play Online: which network online play uses; A switches. Direct IP = by typing the host's IP address.
       return tr(u"Network: Direct IP");
@@ -440,48 +577,69 @@ std::u16string ItemWords(int index) {
 bool ItemShown(int index) {
   const Mode mode = CurrentMode();
   if (index == options_page::kMainMenuJoinItem) return mode == Mode::kNone || mode == Mode::kChoosing;
-  // Change Name: not on Steam (the Steam name is used) unless Steam can't start.
-  if (index == options_page::kMainMenuOnlineThirdItem) return mode == Mode::kNone && !steam::Available();
+  if (index == options_page::kMainMenuOnlineThirdItem) {
+    // Session Settings while picking the game to host; else the name (not on
+    // Steam: there it's the Steam name).
+    return mode == Mode::kChoosing || (mode == Mode::kNone && !OnSteam());
+  }
   if (index == options_page::kMainMenuOnlineFourthItem) return mode == Mode::kNone;  // Network
   return true;
 }
 
-bool StayInOnlineSet() { return LobbyOpen() || g_choosing; }
+bool PassingThrough() {
+  return !g_message.text.empty() || g_picking != Pick::kNone || (LobbyOpen() && !quick_load::Pending() && g_start == Start::kIdle) ||
+         (g_game.kind != Pick::kNone && !Active() && g_start == Start::kIdle) || g_start == Start::kNewFromMenu;
+}
+
+bool StayInOnlineSet() { return Active() || g_browsing || g_choosing || !g_message.text.empty(); }
 
 bool OnBack() {
   if (g_choosing && !Active()) {
     g_choosing = false;
+    g_select_item = -1;
     REXLOG_INFO("Online menu: Host Game -> back");
     return true;
   }
   return false;
 }
 
+void Opened() {
+  // Steam may have been opened, or its file put back, since the last try.
+  if (!Active() && steam::Wanted() && !steam::Available()) steam::Init();
+}
+
 bool OnPick(PPCContext& ctx, uint8_t* base, int index) {
   (void)ctx;
   (void)base;
   const Mode mode = CurrentMode();
-  // No name yet: the name screen first (MainMenuExit), then the pick again.
-  if (mode == Mode::kNone && NameNeeded() && rename_screen::AddressAvailable() &&
-      (index == options_page::kMainMenuHostItem || index == options_page::kMainMenuJoinItem)) {
-    return true;
+  if (index == options_page::kMainMenuOnlineThirdItem) {
+    if (mode == Mode::kChoosing) return true;  // Session Settings
+    return mode == Mode::kNone && rename_screen::AddressAvailable();  // the name
   }
-  if (index == options_page::kMainMenuOnlineThirdItem) return mode == Mode::kNone && rename_screen::AddressAvailable();
   if (index == options_page::kMainMenuOnlineFourthItem) {
     if (mode != Mode::kNone) return false;
-    // Switch, saved at once. Picking Steam starts it now, so a problem shows
-    // here and not only at Host / Join.
-    options_settings::SetFlagToSave("online_network", OnSteam() ? "1" : "0");
-    options_settings::SaveChanged();
-    REXLOG_INFO("Online menu: network = {}", OnSteam() ? "Steam" : "direct IP");
-    if (OnSteam() && !steam::Init()) {
-      // The notice screen (MainMenuExit takes its way in). Picking Network
-      // again (Direct IP) is the way out; nothing else changes.
-      // TR: Play Online, Network switched to Steam but it can't be used: the notice's first line; the reason follows.
-      ShowMenuNotice(tr(u"Steam can't be used.") + u"\n" + SteamProblem());
-      return true;
+    auto save = [](const char* value) {
+      options_settings::SetFlagToSave("online_network", value);
+      options_settings::SaveChanged();
+    };
+    if (OnSteam()) {
+      save("1");
+      REXLOG_INFO("Online menu: network = direct IP");
+      return false;
     }
-    return false;
+    // To Steam: started right now, so a problem shows here and not at Host /
+    // Join. It can't be used = the message screen says why, and the setting
+    // stays what it was (the item goes on saying Direct IP, which is true).
+    const bool was_picked = steam::Wanted();
+    if (!was_picked) save("0");
+    if (steam::Init()) {
+      REXLOG_INFO("Online menu: network = Steam");
+      return false;
+    }
+    // TR: Play Online, Network switched to Steam but it can't be used: the message's first line; the reason follows.
+    ShowMessage(tr(u"Steam can't be used.") + u"\n" + SteamProblem(), options_page::kMainMenuOnlineFourthItem);
+    if (!was_picked) save("1");
+    return true;
   }
   if (index == options_page::kMainMenuHostItem) {
     if (mode == Mode::kNone) {
@@ -496,7 +654,10 @@ bool OnPick(PPCContext& ctx, uint8_t* base, int index) {
   }
   if (index == options_page::kMainMenuJoinItem) {
     if (mode == Mode::kChoosing) return true;  // Load Game: the game's own list
-    return mode == Mode::kNone && rename_screen::AddressAvailable();  // the address screen
+    if (mode != Mode::kNone) return false;
+    // Steam: the list of open lobbies (the lobby's screen). Direct IP: the
+    // address screen.
+    return OnSteam() ? options_page::PlayersCardsAvailable() : rename_screen::AddressAvailable();
   }
   return false;
 }
@@ -504,20 +665,14 @@ bool OnPick(PPCContext& ctx, uint8_t* base, int index) {
 int32_t MainMenuExit(PPCContext& ctx, uint8_t* base, int index) {
   (void)ctx;
   const Mode mode = CurrentMode();
-  // The player's NAME: Change Name, or the first Host / Join with none yet.
-  if (mode == Mode::kNone && rename_screen::AddressAvailable() &&
-      (index == options_page::kMainMenuOnlineThirdItem ||
-       (NameNeeded() && (index == options_page::kMainMenuHostItem || index == options_page::kMainMenuJoinItem)))) {
+  if (mode == Mode::kNone && index == options_page::kMainMenuOnlineThirdItem && rename_screen::AddressAvailable()) {
     g_keyboard = Keyboard::kName;
     g_buffer_before = ReadBuffer(base);
     WriteBuffer(base, Utf16(lobby::OwnName()));
     REXLOG_INFO("Online menu: the name screen for this player's name");
     return rename_screen::AddressExit();
   }
-  if (g_notice_wanted) {  // Network: Steam can't be used
-    g_notice_wanted = false;
-    return kIntoNoticeScreen;
-  }
+  if (!g_message.text.empty()) return kIntoMessageScreen;  // Network: Steam can't be used
   if (mode == Mode::kChoosing && index == options_page::kMainMenuHostItem) {
     g_picking = Pick::kNew;
     REXLOG_INFO("Online menu: picking a New Game to host (name, difficulty)");
@@ -527,6 +682,17 @@ int32_t MainMenuExit(PPCContext& ctx, uint8_t* base, int index) {
     g_picking = Pick::kLoad;
     REXLOG_INFO("Online menu: picking a save to host (the Load Game list)");
     return kExitLoadGame;
+  }
+  if (mode == Mode::kChoosing && index == options_page::kMainMenuOnlineThirdItem) {
+    g_open_host_settings = true;  // (TakeOpenHostSettings: the Options screen shows them)
+    REXLOG_INFO("Online menu: Host Game -> Session Settings");
+    return kExitOptions;
+  }
+  if (index == options_page::kMainMenuJoinItem && mode == Mode::kNone && OnSteam()) {
+    g_browsing = true;
+    players_setup::OpenNext();
+    REXLOG_INFO("Online menu: Join Game -> friends' open lobbies ({} now)", steam::OpenLobbies().size());
+    return kExitOptions;
   }
   if (index == options_page::kMainMenuJoinItem && mode == Mode::kNone && rename_screen::AddressAvailable()) {
     // The name screen shows the buffer: the last address instead of New
@@ -544,6 +710,10 @@ int32_t MainMenuExit(PPCContext& ctx, uint8_t* base, int index) {
 int32_t MainMenuDecision(PPCContext& ctx, uint8_t* base) {
   (void)ctx;
   ForgetIfHostSessionEnded();
+  // Something to say (the message screen), or an attempt to join that nobody
+  // announced (--online_join, the console).
+  if (g_message.text.empty() && CurrentMode() == Mode::kJoining && !quick_load::Pending()) ShowConnecting(u"");
+  if (!g_message.text.empty()) return kIntoMessageScreen;
   // Back from a pick route without a pick (the list's / name screen's Back).
   if (g_picking != Pick::kNone && g_game.kind == Pick::kNone) {
     g_picking = Pick::kNone;
@@ -554,17 +724,18 @@ int32_t MainMenuDecision(PPCContext& ctx, uint8_t* base) {
     const uint16_t port = uint16_t(REXCVAR_GET(online_port));
     if (StartHost(port)) {
       lobby::SetGame(g_game.description);
-      if (OnSteam() && !steam::Available()) {
-        REXLOG_WARN("Online menu: hosting with direct IP only: {}", steam::WhyNotAvailable());
+      if (OnSteam()) {
+        REXLOG_INFO("Online menu: hosting on Steam: {}", Utf8(g_game.description));
+      } else {
+        REXLOG_INFO("Online menu: hosting on UDP {}: {}", port, Utf8(g_game.description));
       }
-      REXLOG_INFO("Online menu: hosting on UDP {}: {}", port, Utf8(g_game.description));
     } else {
       // TR: Main menu, Play Online: hosting failed (the port is taken, ...). {0} = port number.
-      ShowMenuNotice(trf(tr(u"Couldn't host on port {0}."), {Utf16(std::to_string(port))}));
+      ShowMessage(trf(tr(u"Couldn't host on port {0}."), {Utf16(std::to_string(port))}),
+                  options_page::kMainMenuHostItem);
       REXLOG_WARN("Online menu: hosting on UDP {} failed", port);
       ForgetHostGame();
-      g_notice_wanted = false;
-      return kIntoNoticeScreen;
+      return kIntoMessageScreen;
     }
   }
   if (g_start == Start::kNewFromMenu) {  // Start with a New Game: its route, replayed
@@ -575,6 +746,8 @@ int32_t MainMenuDecision(PPCContext& ctx, uint8_t* base) {
   // In a session at the main menu = the lobby (the Players screen's cards in
   // their online mode: options_menu.cpp), unless the game is starting.
   if (LobbyOpen() && !quick_load::Pending() && g_start == Start::kIdle) {
+    // (A start that didn't happen, a load that failed: players can join again.)
+    if (IsHost()) lobby::SetStarted(false);
     players_setup::OpenNext();
     return kExitOptions;
   }
@@ -632,71 +805,72 @@ bool LobbyStart() {
   } else {
     g_start = Start::kNewFromMenu;
   }
+  lobby::SetStarted(true);  // the door closes (lobby.h STARTED)
   return true;
 }
 
 void LobbyLeave() {
   REXLOG_INFO("Online menu: leaving the lobby ({})", IsHost() ? "the session closes" : "a guest leaves");
-  if (!IsHost()) g_select_join = true;
-  if (Active()) Leave();
-  g_join_started = {};
-  g_joined = false;
-  g_join_target.clear();
-  g_join_error.clear();
+  if (!IsHost()) g_select_item = options_page::kMainMenuJoinItem;
+  g_browsing = false;
+  StopJoining();
   ForgetHostGame();
 }
 
-bool LobbyOpen() { return Active() || !g_join_error.empty(); }
-bool Connecting() { return CurrentMode() == Mode::kJoining; }
-// A normal end after Welcome is different from an unsuccessful attempt.
-std::u16string ConnectionTitle() {
-  if (g_join_error.empty()) return tr(u"Connecting...");
-  if (g_joined) return tr(u"Session ended");
-  return tr(u"Connection failed");
+bool LobbyOpen() { return g_browsing || (Active() && CurrentMode() != Mode::kJoining); }
+int32_t LobbyScreenExit(int32_t game_exit) {
+  return game_exit >= 0 && !g_message.text.empty() ? kIntoMessageScreen : game_exit;
 }
-const std::u16string& JoinError() { return g_join_error; }
-const std::u16string& JoinTarget() { return g_join_target; }
-
-bool LobbyClosing() { return !LobbyOpen() || quick_load::Pending() || g_start != Start::kIdle; }
+bool Browsing() { return g_browsing && !Active(); }
+void JoinLobby(uint64_t host, const std::string& name) {
+  if (Browsing()) JoinSteam(host, name);
+}
+bool TakeOpenHostSettings() {
+  const bool open = g_open_host_settings;
+  g_open_host_settings = false;
+  if (open) g_select_item = options_page::kMainMenuOnlineThirdItem;  // (back: the cursor on it again)
+  return open;
+}
+bool LobbyClosing() {
+  // (Something to say, "Connecting to..." first of all: its screen is next.)
+  return !g_message.text.empty() || !LobbyOpen() || quick_load::Pending() || g_start != Start::kIdle;
+}
 
 // A STEAM INVITE accepted, or "Join Game" clicked on a hosting friend in
-// Steam's friends list (net/steam_api.h TakeJoinRequest): the host waits here
-// until the main menu has input and no session is open, then it is joined the
-// same way as a typed Steam name (OnAddressEntered). In a level: one bar card
-// says where to go.
+// Steam's friends list (net/steam_api.h TakeInvite): it waits here until the
+// main menu has input and no session is open, then the Steam lobby behind it is
+// entered (WatchSession goes on from there: its host is joined). Join Game's
+// list being open counts too. In a level: one bar card says where to go.
 uint64_t g_steam_invite = 0;
 std::string g_steam_invite_name;
 void TakeSteamInvite(bool shown) {
   std::string name;
-  if (const uint64_t id = steam::TakeJoinRequest(&name)) {
-    if (Active()) {
-      REXLOG_INFO("Online menu: Steam invite from {} ignored: already in a session", id);
+  if (const uint64_t room = steam::TakeInvite(&name)) {
+    if (Active() || g_entering_room) {
+      REXLOG_INFO("Online menu: Steam invite from \"{}\" ignored: already in a session", name);
       // TR: bar card heading: a Steam invite arrived while already in an online session.
       achievements::ShowNotice(tr(u"Steam Invite"), tr(u"Leave this session first to join another."));
       return;
     }
-    g_steam_invite = id;
+    g_steam_invite = room;
     g_steam_invite_name = name;
-    REXLOG_INFO("Online menu: Steam invite from \"{}\" ({}): joins at the main menu", name, id);
-    if (!shown) {
+    REXLOG_INFO("Online menu: Steam invite from \"{}\": joins at the main menu", name);
+    if (!shown && more_players::InPlay()) {
       // TR: bar card for a Steam invite received during play; {0} = the friend's Steam name.
       achievements::ShowNotice(tr(u"Steam Invite"),
                                trf(tr(u"Quit to the main menu to join {0}."), {Utf16(name)}));
     }
   }
-  if (!g_steam_invite || !shown || Active() || quick_load::Pending() || g_start != Start::kIdle) return;
-  g_choosing = false;  // (picking a game to host: the invite wins)
-  const uint64_t id = g_steam_invite;
+  if (!g_steam_invite || !(shown || Browsing()) || Active() || quick_load::Pending() || g_start != Start::kIdle) return;
+  const uint64_t room = g_steam_invite;
   g_steam_invite = 0;
-  g_join_error.clear();
-  g_joined = false;
-  g_join_target = trf(tr(u"{0} (Steam)"), {Utf16(g_steam_invite_name)});
-  const std::string address = std::string(kSteamAddressPrefix) + std::to_string(id);
-  if (StartJoin(address, 0)) {
-    g_join_started = Clock::now();
-    REXLOG_INFO("Online menu: joining Steam ID {} from a Steam invite", id);
+  g_choosing = false;
+  g_browsing = false;
+  if (steam::EnterRoom(room)) {
+    g_entering_room = true;
+    ShowConnecting(Utf16(g_steam_invite_name));
   } else {
-    g_join_error = tr(u"Couldn't start Steam's networking.");
+    ShowMessage(tr(u"Couldn't start Steam's networking."), options_page::kMainMenuJoinItem);
   }
 }
 
@@ -720,99 +894,39 @@ void OnAddressEntered(uint8_t* base, bool done) {
       options_settings::SaveChanged();
       REXLOG_INFO("Online menu: name changed");
     }
+    g_select_item = options_page::kMainMenuOnlineThirdItem;
     return;
   }
-  g_select_join = true;
+  g_select_item = options_page::kMainMenuJoinItem;
   if (!done) return;
   // Never silently remove characters or fall back to another port. A
   // malformed address must not send a Hello (findings/31 s.14).
-  g_join_error.clear();
-  g_joined = false;
-  g_join_target = typed;
-  // STEAM FIRST (net/steam_api.h): a friend's Steam name, a 17-digit Steam ID,
-  // or nothing at all when exactly one friend is hosting. Text with a dot or a
-  // colon is an address and never a name; a name no hosting friend has falls
-  // through to the address rules below (so "localhost" still works).
   const std::string text = Utf8(typed);
-  // Steam picked but not started yet (Steam opened after the game): try again.
-  if (OnSteam() && !steam::Available()) steam::Init();
-  // On Steam a plain word is a Steam name (only "localhost" stays an address):
-  // with Steam unusable that is said, not tried over direct IP as a computer
-  // name ("maxi" -> "Couldn't reach the host", 2026-12-20 test).
-  const bool plain_word = text.find_first_of(".:") == text.npos && text != "localhost";
-  if (OnSteam() && plain_word && !steam::Available()) {
-    // TR: Join Game: a name was typed on the Steam network but Steam can't be used. {0} = the reason.
-    g_join_error = trf(tr(u"Steam can't be used: {0}"), {SteamProblem()});
-    return;
-  }
-  if (steam::Available() && plain_word) {
-    uint64_t id = 0;
-    std::string friend_name;
-    switch (steam::FindHost(text, id, &friend_name)) {
-      case steam::FindResult::kFound: {
-        options_settings::SetFlagToSave("online_last_address", text);
-        options_settings::SaveChanged();
-        // TR: Join Game over Steam: the friend being joined ({} = their Steam name).
-        g_join_target = trf(tr(u"{0} (Steam)"), {Utf16(friend_name)});
-        const std::string address = std::string(kSteamAddressPrefix) + std::to_string(id);
-        if (StartJoin(address, 0)) {
-          g_join_started = Clock::now();
-          REXLOG_INFO("Online menu: joining Steam ID {} over Steam", id);
-        } else {
-          g_join_error = tr(u"Couldn't start Steam's networking.");
-        }
-        return;
-      }
-      case steam::FindResult::kSeveral:
-        // TR: Join Game over Steam: the typed name fits more than one hosting friend (or none typed).
-        g_join_error = tr(u"More than one Steam friend is hosting. Type more of the name.");
-        return;
-      case steam::FindResult::kNoFriendHosting:
-        if (text.empty()) {
-          // TR: Join Game over Steam, nothing typed and no friend is hosting.
-          g_join_error = tr(u"None of your Steam friends is hosting right now.");
-          return;
-        }
-        break;  // maybe a host name ("localhost"): the address rules decide
-      case steam::FindResult::kNoMatch:
-        break;
-    }
-  }
   JoinAddress address;
   switch (ParseJoinAddress(text, REXCVAR_GET(online_port), address)) {
     case AddressError::kHost:
-      if (steam::Available()) {
-        // TR: Join Game, nothing matched: neither a hosting Steam friend's name nor an address.
-        g_join_error = tr(u"No hosting Steam friend has that name. Or enter an IP address like 192.168.1.2.");
-        return;
-      }
       // TR: Join Game, invalid host. An example of a complete IPv4 address.
-      g_join_error = tr(u"Enter a host name or a full IP address like 192.168.1.2.");
+      ShowMessage(tr(u"Enter a host name or a full IP address like 192.168.1.2."), options_page::kMainMenuJoinItem);
       return;
     case AddressError::kPort:
-      g_join_error = tr(u"Enter a port from 1 to 65535.");
+      ShowMessage(tr(u"Enter a port from 1 to 65535."), options_page::kMainMenuJoinItem);
       return;
     case AddressError::kNone:
       break;
   }
   options_settings::SetFlagToSave("online_last_address", Utf8(typed));
   options_settings::SaveChanged();
-  g_join_target = Utf16(fmt::format("{}:{}", address.host, address.port));
   if (StartJoin(address.host, address.port)) {
-    g_join_started = Clock::now();
     REXLOG_INFO("Online menu: joining {}:{}", address.host, address.port);
+    ShowConnecting(Utf16(fmt::format("{}:{}", address.host, address.port)));
   } else {
-    g_join_error = tr(u"Couldn't reach the host. Check the address.");
+    ShowMessage(tr(u"Couldn't reach the host. Check the address."), options_page::kMainMenuJoinItem);
   }
 }
 
-int TakeSelectItem() {
-  if (g_select_network.exchange(false)) {
-    g_select_join = false;
-    return options_page::kMainMenuOnlineFourthItem;
-  }
-  return g_select_join.exchange(false) ? options_page::kMainMenuJoinItem : -1;
-}
+void ShowSessionEnded(std::u16string why) { ShowMessage(std::move(why), options_page::kMainMenuJoinItem); }
+
+int TakeSelectItem() { return g_select_item.exchange(-1); }
 
 // The title screen's START for the controller that was playing (game +352,
 // the main player's controller; controller 1 when none): player 1's controller
@@ -851,7 +965,13 @@ static void PressStartForTitle(PPCContext& ctx, uint8_t* base) {
 }
 
 void Install() {
-  fight_tree::SetFrontEndDecision(kNoticeScreen, NoticeDecision);  // the notice screen (above)
+  // On the way into the message screen its words go invisible: the screen is
+  // drawn once with the game's own ("No Crash: Mind Over Mutant save data
+  // present.") before our first WriteMessage (one frame, seen in a capture).
+  fight_tree::AddFrontEndExitListener([](PPCContext& ctx, uint8_t* base, int32_t, int32_t exit) {
+    if (exit == kIntoMessageScreen && !g_message.text.empty()) FadeMessage(ctx, base, 0.0f);
+  });
+  fight_tree::SetFrontEndDecision(kMessageScreen, MessageDecision);  // the message screen (above)
   // THE TITLE SCREEN IN A SESSION (state 55, "Press Any Button"): skipped
   // (its accept exit 63 -> the main menu, which opens the lobby): a level quit
   // in a session goes back to the lobby (design, 2026-12-05), and the game's own
@@ -859,6 +979,14 @@ void Install() {
   constexpr int32_t kTitleState = 55, kTitleAccept = 63;
   fight_tree::SetFrontEndDecision(kTitleState, [](PPCContext& ctx, uint8_t* base) -> int32_t {
     __imp__sub_8211AF40(ctx, base);
+    // A LEVEL LEFT BECAUSE THE SESSION ENDED (net/leave_session.h): not the
+    // title but the message that says why; its Continue opens the main menu.
+    if (!g_message.text.empty() && int32_t(ctx.r3.u32) < 0) {
+      PressStartForTitle(ctx, base);
+      leave_session::FadeBackIn();
+      REXLOG_INFO("Online menu: the title screen skipped (the session ended): the message screen");
+      return kIntoMessageScreen;
+    }
     if (Active() && int32_t(ctx.r3.u32) < 0) {
       // The title's START, done here (as quick_load.cpp does): a level quit
       // cleared "player 1 plays on controller N" (front end +8524 = -1) and

@@ -45,6 +45,8 @@ set(CRASHMOM_SOURCES
     src/debug/write_watchpoints.cpp  # debug console `who`: which code writes a memory range
     src/debug/xbox_calls.cpp     # the Xbox calls meter: which Xbox services the game calls (Linux)
     src/debug/tree_probe.cpp     # research: force a fight tree state (console `tree`)
+    src/debug/objective_list.cpp # console `objectives`: the level scripts and the step each stands at
+    src/debug/use_trace.cpp      # log line: why a press of B near a usable thing did nothing
     src/debug/memory_survey.cpp  # console `memory` + "Memory:" log: the game's heaps, guest physical memory
     src/system/game_memory.cpp   # the game's main heap in virtual memory (native) + refused allocations named
     src/system/guest_pool.cpp    # the port's own memory pool in guest virtual memory (full heaps grow into it)
@@ -150,7 +152,12 @@ set(CRASHMOM_SOURCES
     src/net/achievement_sync.cpp # online: an earned achievement is shared, each record stays local (achievement_sync.h)
     src/net/titan_sync.cpp    # online titans: the owner announces ridden + pocketed, copies follow
     src/net/world_sync.cpp      # online co-op: host-authoritative enemies, titans & combat (Phase 2)
+    src/net/loading_sync.cpp   # one loading screen for everyone online
+    src/net/objective_sync.cpp   # level scripts: the host's decide, the guests' follow
     src/net/wave_sync.cpp        # native objective enemy spawn outcomes
+    src/net/hit_sync.cpp         # one player's punch on another: on every screen, once
+    src/net/trigger_sync.cpp     # which story spots a guest's player stands in
+    src/net/orb_sync.cpp         # mojo and health: one roll per drop, a pickup names its orb
     src/net/enemy_input.cpp     # online co-op: guests' enemies driven by the host's AI inputs (puppets)
     src/net/session_sync.cpp    # online co-op: non-pausing menus, pickups, saves, areas & pocketed titans
     src/players/outfits.cpp     # every player picks an outfit at the chest (findings/46)

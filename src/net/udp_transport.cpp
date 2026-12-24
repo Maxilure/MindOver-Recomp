@@ -158,6 +158,7 @@ struct Peer {
   size_t in_flight = 0;
   std::deque<PendingReliable> pending;
   std::map<uint16_t, std::vector<uint8_t>> received;
+  bool admitted = false;  // Broadcast reaches it (transport.h Admit)
 };
 
 bool SameAddr(const sockaddr_in& a, const sockaddr_in& b) {
@@ -275,10 +276,16 @@ class UdpTransport final : public ITransport {
     return SendToPeer(*peer, data, size, reliable);
   }
 
+  void Admit(PeerId peer_id, bool in) override {
+    for (Peer& peer : peers_) {
+      if (peer.id == peer_id) peer.admitted = in;
+    }
+  }
+
   void Broadcast(const uint8_t* data, size_t size, bool reliable, PeerId exclude) override {
     if (sock_ == kInvalidSocket || size > kMaxDatagram - kHeaderSize) return;
     for (Peer& peer : peers_) {
-      if (peer.id == exclude) continue;
+      if (peer.id == exclude || !peer.admitted) continue;
       SendToPeer(peer, data, size, reliable);
     }
   }

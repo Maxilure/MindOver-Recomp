@@ -1896,7 +1896,9 @@ extern "C" REX_FUNC(sub_824742F0) {
   // Steam's callbacks once a frame, in an online session or not: friends'
   // "hosting" for Join Game, session requests, the console's self-test
   // (net/steam_api.h; nothing when Steam isn't running).
-  if (user == 0) net::steam::Tick();
+  if (user == 0) {
+    net::steam::Tick();
+  }
   if (state && net::Active()) {
     uint32_t res = ctx.r3.u32;
     net::FilterControllerState(user, GuestPtr(base, state + 4), res, base);

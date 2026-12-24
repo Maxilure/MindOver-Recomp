@@ -87,6 +87,8 @@ std::array<int, kPlayers> g_force{-1, -1, -1, -1};  // queued node per player
 std::atomic<bool> g_trace{false};
 std::atomic<uint32_t> g_watch_actor{0};  // `tree actor <addr>`: one more actor traced (an NPC)
 
+std::atomic<int> g_force_actor{0};       // `tree actor <addr> <node>`: queued node for it
+
 int PlayerOfActor(uint32_t actor) {
   if (!actor) return -1;
   for (int p = 0; p < kPlayers; ++p) {
@@ -102,6 +104,9 @@ std::string Command(const std::vector<std::string_view>& w) {
   std::lock_guard lock(g_mutex);
   if (w.size() >= 3 && w[1] == "actor") {
     g_watch_actor = uint32_t(std::strtoul(std::string(w[2]).c_str(), nullptr, 0));
+    // `tree actor <addr> <node>`: and put it in that state at its next update
+    // (an enemy's attack at will: its own AI picks it only now and then).
+    if (w.size() >= 4) g_force_actor = std::atoi(std::string(w[3]).c_str());
     return fmt::format("tree: also tracing actor {:08X}\n", g_watch_actor.load());
   }
   if (w.size() >= 3 && w[1] == "trace") {
@@ -136,12 +141,14 @@ void BeforeUpdate(PPCContext& ctx, uint8_t* base, uint32_t tree) {
     g_tree[p] = tree;
     force = g_force[p];
     g_force[p] = -1;
+  } else if (g_force_actor && Read32(tree + kTreeActor) == g_watch_actor) {
+    force = g_force_actor.exchange(0);
   }
   if (force <= 0) return;
   const uint32_t node = Read32(Read32(Read32(tree + kTreeNodes)) + 4 * uint32_t(force));
   const int before = NodeNumber(Read32(tree + kTreeState));
   if (NodeNumber(node) != force) {
-    REXLOG_WARN("Tree probe: P{} node {} not found (array gave {:08X} = number {})", p + 1, force, node,
+    REXLOG_WARN("Tree probe: P{} (0 = the watched actor) node {} not found (array gave {:08X} = number {})", p + 1, force, node,
                 NodeNumber(node));
     return;
   }

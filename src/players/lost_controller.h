@@ -94,6 +94,9 @@ bool CanDropOut(int p);
 // a guest's roster lost the slot). Network thread; any thread. The next
 // TickOnline drops p's copy out the way the normal game's Drop Out does.
 void NetworkLeft(int p);
+// True: only players of PCs that left are in the game, this PC's own is out. Its
+// START is then pressed for it (state_sync.cpp), and the others can drop out.
+bool LocalPlayerWanted();
 
 // Online, once per game frame in a level (the game's controller check is
 // switched off online): drops out the players whose PC left (NetworkLeft)

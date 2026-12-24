@@ -55,6 +55,11 @@
 #include "enemy_input.h"
 #include "world_sync.h"
 #include "wave_sync.h"
+#include "objective_sync.h"
+#include "loading_sync.h"
+#include "hit_sync.h"
+#include "orb_sync.h"
+#include "trigger_sync.h"
 #include "action_sync.h"
 #include "mask_sync.h"
 #include "titan_sync.h"
@@ -122,7 +127,7 @@ enum MsgType : uint8_t {
   kMsgCheatsUsed = 31,   // C -> H (reliable): a cheat was used on that PC
 };
 
-// Wire layout for kMsgPlayerState (74 bytes):
+// Wire layout for kMsgPlayerState (78 bytes):
 //   +0  u8       type = kMsgPlayerState
 //   +1  u8       slot (0..3)
 //   +2  u8       coop_state (0..4)
@@ -141,7 +146,8 @@ enum MsgType : uint8_t {
 //   +64 u8       combo level (the multiplier step, meter +3136)
 //   +65 u8       flags2 (bit 0 = has combo)
 //   +66 u64      owner snapshot time in steady-clock microseconds (LE)
-constexpr size_t kPlayerStateWireSize = 74;
+//   +74 f32      the most hitpoints that body can have = which body it is about
+constexpr size_t kPlayerStateWireSize = 78;
 constexpr uint8_t kFlag2HasCombo = 1u << 0;
 constexpr int32_t kFrontEndGameRunning = 489;  // Frontend.bfig "GameRunning"
 constexpr uint32_t kDiggingFlagTable = 0x8259B124;
@@ -175,12 +181,18 @@ constexpr uint8_t kFlagHasHealth = 1u << 7;
 // Version 7 adds area-scoped enemy state and native prop outcomes
 // (findings/72 s.15). Version 6 adds the owner's capture timestamp to motion snapshots
 // (findings/72 s.14). Version 5 introduced defender-authoritative partner hits.
-constexpr uint16_t kProtocolVersion = 10;  // 10: kMsgTalkSkip, only the talker is held; 9: kMsgMask state byte carries "dying"
+// Version 11 adds who can join, the player limit and "started" to the lobby
+// state, and the friends-of-friends question (lobby.h, findings/72 s.22).
+constexpr uint16_t kProtocolVersion = 15;  // 15: a left titan's number, the pocketed one's health (titan_sync); 14: one roll per drop, a pickup names its orb (orb_sync); 13: one loading screen (kMsgLoading); 12: level scripts follow the host, enemies removed, spawn rounds; 10: kMsgTalkSkip, only the talker is held; 9: kMsgMask state byte carries "dying"
 constexpr uint32_t kCodeStart = 0x820B0000, kCodeEnd = 0x824D0000;
 // kRefuseKicked: the host removed this player (net/lobby.h Kick); sent to a
 // guest who is IN the session too, and to its later Hellos (by client id).
+// kRefuseStarted: the host's game runs already (lobby.h STARTED);
+// kRefuseNotFriend / kRefuseNotInvited: who can join (lobby.h CheckAccess).
 enum RefuseReason : uint8_t {
-  kRefuseFull = 1, kRefuseVersion = 2, kRefuseProtocol = 3, kRefuseDisc = 4, kRefuseKicked = 5
+  kRefuseFull = 1, kRefuseVersion = 2, kRefuseProtocol = 3, kRefuseDisc = 4, kRefuseKicked = 5,
+  kRefuseStarted = kRefusedStarted, kRefuseNotFriend = 7, kRefuseNotInvited = 8,
+  kRefuseTooSlow = 9  // a level load the others waited for too long (loading_sync.h)
 };
 
 // HOST LINK timings (notes/online-coop.md s.16.6): the transport's own peer
@@ -210,7 +222,8 @@ struct PlayerSnapshot {
   uint8_t flags = 0;
   int8_t level_id = -1;
   uint8_t digging_byte = 0;
-  float hitpoints = 0.0f;  // with kFlagHasHealth
+  float hitpoints = 0.0f;      // with kFlagHasHealth
+  float max_hitpoints = 0.0f;  // ...
   uint8_t flags2 = 0;
   uint16_t combo_hits = 0;   // with kFlag2HasCombo
   uint8_t combo_level = 0;
@@ -264,6 +277,7 @@ struct RemoteSlot {
   MotionClock motion_clock;
   uint32_t join_pulse_frames = 0;
   std::chrono::steady_clock::time_point out_since{};  // copy not joined here since (see JoinPulseDue)
+  bool copy_out = false;                              // ... and it still isn't
   uint32_t mask_pulse_frames = 0;
   bool pending_spin = false;
   // Titan pocket/swap presses the owner's game accepted, not yet used by the
@@ -304,9 +318,12 @@ struct SessionState {
 
   // HOST LINK (guest only): when the host was last heard, and how it ended.
   Clock::time_point last_host_heard{};
+  Clock::time_point last_poll{};  // TickNetworkLocked ran (PollWhileLoading)
   std::atomic<int> host_end{0};  // 0 = not ended, else HostLink (kGone / kEnded / kRefused)
   std::u16string refused_reason;  // under `mutex`
   std::u16string last_refusal;    // the refusal that closed the last session (TakeLastRefusal)
+  uint8_t refused_code = 0;       // ... its RefuseReason
+  uint8_t last_refusal_code = 0;
   // Session rules (kMsgSessionInfo): the host's values, guests' copy.
   std::atomic<bool> cheats_allowed{false};
   std::atomic<bool> cheats_used{false};
@@ -428,6 +445,7 @@ void SerializePlayerState(uint8_t* out, uint8_t slot, const PlayerSnapshot& snap
   out[64] = snap.combo_level;
   out[65] = snap.flags2;
   PutLE64(out + 66, uint64_t(snap.sample_us));
+  PutF32(out + 74, snap.max_hitpoints);
 }
 
 bool DeserializePlayerState(const uint8_t* data, size_t size, uint8_t& slot, PlayerSnapshot& out) {
@@ -455,7 +473,8 @@ bool DeserializePlayerState(const uint8_t* data, size_t size, uint8_t& slot, Pla
   out.level_id = int8_t(data[56]);
   out.digging_byte = data[57];
   out.hitpoints = GetF32(data + 58);
-  if (!std::isfinite(out.hitpoints)) out.flags &= ~kFlagHasHealth;
+  out.max_hitpoints = GetF32(data + 74);
+  if (!std::isfinite(out.hitpoints) || !std::isfinite(out.max_hitpoints)) out.flags &= ~kFlagHasHealth;
   out.combo_hits = uint16_t(data[62] | data[63] << 8);
   out.combo_level = data[64];
   out.flags2 = data[65];
@@ -550,6 +569,14 @@ std::u16string RefuseText(uint8_t reason, const std::string& host_version) {
     case kRefuseDisc: return tr(u"The host's game disc is different from yours (another region or revision).");
     // TR: Online: the host removed this player from the session (lobby or game).
     case kRefuseKicked: return tr(u"The host removed you from the session.");
+    // TR: Online: this player's PC hadn't loaded the level after two minutes; the others went on (full-screen message).
+    case kRefuseTooSlow: return tr(u"Your game took too long to load.");
+    // TR: Online: joining a session whose game is already running (full-screen message; nobody can join mid-game).
+    case kRefuseStarted: return tr(u"The host has started the session.");
+    // TR: Online over Steam: the session only takes the host's friends (or friends of its players).
+    case kRefuseNotFriend: return tr(u"This session is for friends only.");
+    // TR: Online over Steam: the session only takes players invited through Steam.
+    case kRefuseNotInvited: return tr(u"This session is invite only.");
   }
   return tr(u"The host turned the connection down.");
 }
@@ -599,6 +626,10 @@ void HandlePacketLocked(const PeerEvent& ev, Clock::time_point now) {
   g_net.packets_recv++;
   if (!g_net.is_host && ev.peer == g_net.host_peer) g_net.last_host_heard = now;  // HOST LINK
   const uint8_t msg_type = ev.data[0];
+  // A STRANGER (no place in the session): only its Hello counts. Since the
+  // host's Steam door hears everyone (steam_api.cpp OnSessionRequest), nothing
+  // else they send may touch the game.
+  if (g_net.is_host && msg_type != kMsgHello && HostFindSlotByPeerLocked(ev.peer) < 0) return;
 
   switch (msg_type) {
     case kMsgHello: {
@@ -627,27 +658,47 @@ void HandlePacketLocked(const PeerEvent& ev, Clock::time_point now) {
           lobby::ReadHelloTail(ev.data + after_version, ev.size - after_version, &client_id, &hello_name);
         }
       }
-      if (slot < 0 && lobby::Refused(client_id)) {  // removed by the host this session
-        uint8_t msg[3] = {kMsgRefuse, kRefuseKicked, 0};
-        g_net.transport->Send(ev.peer, msg, sizeof(msg), /*reliable=*/true);
-        break;
-      }
+      // THE DOOR, for a newcomer (a guest who has a place just gets its
+      // Welcome again): removed by the host? started? full? may they join?
       if (slot < 0) {
-        for (int s = 1; s < kMaxPlayers; ++s) {
-          if (!g_net.slots[s].connected) {
-            slot = s;
-            break;
+        uint8_t why = 0;
+        const char* log = "";
+        lobby::Door door = lobby::Door::kOpen;
+        int taken = 1;
+        for (int s = 1; s < kMaxPlayers; ++s) taken += g_net.slots[s].connected ? 1 : 0;
+        if (lobby::Refused(client_id)) {
+          why = kRefuseKicked, log = "removed by the host this session";
+        } else {
+          door = lobby::CheckAccess(g_net.transport->PeerSteamId(ev.peer));
+          if (door == lobby::Door::kWait) break;  // the guests are asked; the Hello comes again
+          if (door == lobby::Door::kStarted) {
+            why = kRefuseStarted, log = "the game has started";
+          } else if (taken >= lobby::MaxPlayers()) {
+            why = kRefuseFull, log = "session full";
+          } else if (door == lobby::Door::kNotFriend) {
+            why = kRefuseNotFriend, log = "not a friend";
+          } else if (door == lobby::Door::kNotInvited) {
+            why = kRefuseNotInvited, log = "not invited";
           }
         }
-      }
-      if (slot < 0) {
-        REXLOG_WARN("Online: rejected peer {} (session full)", ev.peer);
-        uint8_t msg[3] = {kMsgRefuse, kRefuseFull, 0};
-        g_net.transport->Send(ev.peer, msg, sizeof(msg), /*reliable=*/true);
-        break;
+        if (why) {
+          uint8_t msg[3] = {kMsgRefuse, why, 0};
+          g_net.transport->Send(ev.peer, msg, sizeof(msg), /*reliable=*/true);
+          static Clock::time_point last_log{};
+          if (now - last_log > std::chrono::seconds(2)) {
+            last_log = now;
+            REXLOG_INFO("Online: refused peer {} ('{}'): {}", ev.peer, hello_name, log);
+          }
+          break;
+        }
+        for (int s = 1; s < kMaxPlayers && slot < 0; ++s) {
+          if (!g_net.slots[s].connected) slot = s;
+        }
+        if (slot < 0) break;  // (taken < limit <= 4: there is one)
       }
       g_net.slots[slot].connected = true;
       g_net.slots[slot].peer = ev.peer;
+      g_net.transport->Admit(ev.peer, true);
       lobby::NoteHello(slot, client_id, hello_name);
       // Only the joining guest sees its reservation. Everyone else sees
       // it once the guest answers (findings/31 s.14).
@@ -663,10 +714,11 @@ void HandlePacketLocked(const PeerEvent& ev, Clock::time_point now) {
     case kMsgRefuse: {
       // (A refusal only counts before the welcome, except a KICK: anytime.)
       if (g_net.is_host || ev.size < 3 || g_net.host_end.load()) break;
-      if (g_net.local_slot >= 0 && ev.data[1] != kRefuseKicked) break;
+      if (g_net.local_slot >= 0 && ev.data[1] != kRefuseKicked && ev.data[1] != kRefuseTooSlow) break;
       const size_t len = std::min<size_t>(ev.data[2], ev.size - 3);
       const std::string host_version(reinterpret_cast<const char*>(ev.data + 3), len);
       g_net.refused_reason = RefuseText(ev.data[1], host_version);
+      g_net.refused_code = ev.data[1];
       g_net.host_end = int(HostLink::kRefused);
       REXLOG_WARN("Online: the host refused us: {}", ToUtf8(g_net.refused_reason));
       break;
@@ -950,6 +1002,18 @@ void HandlePacketLocked(const PeerEvent& ev, Clock::time_point now) {
       break;
     }
 
+    case titan_sync::kMsgTitanLeft:  // the host's word about a left / the pocketed titan (titan_sync.h)
+    case titan_sync::kMsgPocketHealth:
+    case titan_sync::kMsgTitanTimeUp:
+      if (!g_net.is_host) titan_sync::OnHostWord(ev.data, ev.size);
+      break;
+    case titan_sync::kMsgTitanJacking:
+      if (g_net.is_host && ev.size > 1 && ev.data[1] > 0 && ev.data[1] < kMaxPlayers &&
+          g_net.slots[ev.data[1]].peer == ev.peer) {
+        titan_sync::OnGuestJack(ev.data, ev.size);
+      }
+      break;
+
     case action_sync::kMsgTreeState: {  // an owner's fight-tree state (action_sync.h)
       if (ev.size < action_sync::kTreeStateSize) break;
       const uint8_t slot = ev.data[1];
@@ -968,6 +1032,8 @@ void HandlePacketLocked(const PeerEvent& ev, Clock::time_point now) {
       break;
     }
 
+    case lobby::kMsgVouchAsk:
+    case lobby::kMsgVouch:
     case lobby::kMsgLobbyInfo:
     case lobby::kMsgLobbyState: {  // the lobby's cards (lobby.h)
       const int slot = g_net.is_host ? HostFindSlotByPeerLocked(ev.peer) : -1;
@@ -977,6 +1043,7 @@ void HandlePacketLocked(const PeerEvent& ev, Clock::time_point now) {
         g_net.slots[slot].confirmed = true;
         HostBroadcastRosterLocked();
         world_sync::SendChangedProps(ev.peer);
+        objective_sync::SendAll();
         PlayerCard(slot, more_players::InPlay() ? u"is waiting in the lobby" : u"joined the game");
       }
       lobby::OnReceive(ev.data, ev.size, slot);
@@ -995,6 +1062,27 @@ void HandlePacketLocked(const PeerEvent& ev, Clock::time_point now) {
       break;
     }
 
+    case objective_sync::kMsgObjective: {  // the host's level scripts (objective_sync.h)
+      if (!g_net.is_host) objective_sync::OnReceive(ev.data, ev.size);
+      break;
+    }
+
+    case loading_sync::kMsgLoading:  // who has loaded the level (loading_sync.h)
+      loading_sync::OnReceive(ev.data, ev.size);
+      break;
+    case trigger_sync::kMsgInVolume:  // a guest's player stands in a story spot (trigger_sync.h)
+      if (g_net.is_host) trigger_sync::OnReceive(ev.data, ev.size, HostFindSlotByPeerLocked(ev.peer));
+      break;
+    case hit_sync::kMsgHit:           // one player's punch on another (hit_sync.h)
+      if (g_net.is_host && HostFindSlotByPeerLocked(ev.peer) != int(ev.size > 3 ? ev.data[3] : 255)) break;
+      hit_sync::OnReceive(ev.data, ev.size, g_net.is_host);
+      break;
+    case orb_sync::kMsgDrop:      // what broke or died drops, and who took what (orb_sync.h)
+    case orb_sync::kMsgOrbTaken:
+      if (msg_type == orb_sync::kMsgOrbTaken && g_net.is_host && HostFindSlotByPeerLocked(ev.peer) < 0) break;
+      orb_sync::OnReceive(ev.data, ev.size, g_net.is_host);
+      break;
+    case world_sync::kMsgEntityGone:
     case kMsgWorldSnapshot:
     case kMsgDamageReq:
     case kMsgEntityHp:
@@ -1189,13 +1277,16 @@ void SyncCheckLocked(uint8_t* base, Clock::time_point now) {
     }
     // STUCK BEHIND SOLID GROUND OR A WALL: a copy on foot that has stayed
     // more than 3 units off its owner (who stands on the ground) for a whole
-    // second isn't catching up by walking; it jumps there (the next physics
+    // 0.35 s isn't catching up by walking; it jumps there (the next physics
     // update's jump path, NoteCopyDig's window). Seen 2026-12-23: after a
     // dig out the copy stayed 6.7 units under the ground for good, where the
     // underground's "dead?" checks found it.
     // (asked every frame while it lasts: the copy's physics may be off, as
     // underground, and the jump comes at its next update)
-    if (now - w.since >= std::chrono::seconds(1) && here_state == 2 && last.coop_state == 2 &&
+    // (It was a whole second until 2026-12-24: a titan's copy that ran into an
+    // enemy its rider had gone around then fought from up to 10 units away.
+    // A copy that isn't held up closes 3 units in 0.1 s, kBlendRate.)
+    if (now - w.since >= std::chrono::milliseconds(350) && here_state == 2 && last.coop_state == 2 &&
         (last.flags & kFlagOnGround)) {
       NoteCopyDig(p);
       if (!w.jump_asked) REXLOG_INFO("Online: P{}'s copy is stuck: it jumps to its owner's spot", p + 1);
@@ -1310,6 +1401,7 @@ void SendLocalSnapshotLocked(uint8_t* base, Clock::time_point now, uint32_t upda
       float hp = 0.0f, max_hp = 0.0f;
       if (cheats::PlayerHealth(g_net.local_slot, hp, max_hp)) {
         snap.hitpoints = hp;
+        snap.max_hitpoints = max_hp;
         snap.flags |= kFlagHasHealth;
       }
       // COMBO (2026-11-28 playtest: "the combo multiplier isn't synced"): our
@@ -1363,8 +1455,9 @@ void TickNetworkLocked(uint8_t* base) {
        // own way first (lost_controller TickNetworkBox -> leave_session), the
        // session closes once it is gone. Closing now left a solo level with a
        // "Player 2's controller disconnected" box (4-PC test).
-       (g_net.refused_reason == RefuseText(kRefuseKicked, "") && !more_players::InPlay()))) {
+       ((g_net.refused_code == kRefuseKicked || g_net.refused_code == kRefuseTooSlow) && !more_players::InPlay()))) {
     g_net.last_refusal = g_net.refused_reason;
+    g_net.last_refusal_code = g_net.refused_code;
     REXLOG_INFO("Online: refused ({}): leaving", ToUtf8(g_net.refused_reason));
     Leave();
     return;
@@ -1455,6 +1548,7 @@ void Install() {
   // "hosting" shows up by the time Join Game asks (net/steam_api.h).
   steam::Init();
   session_start::Install();
+  loading_sync::Install();
   online_menu::Install();
   leave_session::Install();
   const uint16_t port = uint16_t(std::clamp(REXCVAR_GET(online_port), 1024, 65535));
@@ -1480,9 +1574,10 @@ bool StartHost(uint16_t port) {
     g_net.last_send_time = {};
     g_net.next_send_time = {};
     g_net.last_local_physics_time = {};
-    // Play Online -> Network: Steam = UDP on `port` + Steam when it's running
-    // (net/steam_transport.cpp); Direct IP = UDP alone.
-    g_net.transport = steam::Wanted() ? CreateHostTransport() : CreateUdpTransport();
+    // ONE network: Steam when it's picked and usable (Play Online -> Network),
+    // else UDP on `port`. Not both (2026-12-24): a typed address walked past
+    // "Friends Only" / "Invite Only" (net/lobby.h).
+    g_net.transport = steam::Available() ? CreateSteamTransport() : CreateUdpTransport();
     if (!g_net.transport->Host(port)) {
       REXLOG_ERROR("Online: failed to host on port {}: {}", port, g_net.transport->LastError());
       g_net.transport.reset();
@@ -1502,6 +1597,9 @@ bool StartHost(uint16_t port) {
     g_net.packets_recv = 0;
     g_net.remote_physics_applied = 0;
     world_sync::Reset();
+    orb_sync::Reset();
+    trigger_sync::Reset();
+    hit_sync::Reset();
     action_sync::Reset();
     enemy_input::Reset();
     session_sync::Reset();
@@ -1522,7 +1620,7 @@ bool StartJoin(std::string_view address, uint16_t port) {
     g_net.last_send_time = {};
     g_net.next_send_time = {};
     g_net.last_local_physics_time = {};
-    // "steam:<Steam ID>" = over Steam (a friend picked by name in Join Game,
+    // "steam:<Steam ID>" = over Steam (a lobby picked in Join Game, an invite:
     // online_menu.cpp), anything else = direct IP over UDP.
     if (address.substr(0, kSteamAddressPrefix.size()) == kSteamAddressPrefix) {
       address.remove_prefix(kSteamAddressPrefix.size());
@@ -1543,6 +1641,7 @@ bool StartJoin(std::string_view address, uint16_t port) {
     g_net.connected_mask = 0;
     g_net.host_end = 0;
     g_net.refused_reason.clear();
+    g_net.refused_code = 0;
     g_net.last_host_heard = Clock::now();
     g_net.cheats_allowed = false;  // until the host's kMsgSessionInfo
     g_net.cheats_used = false;
@@ -1552,6 +1651,9 @@ bool StartJoin(std::string_view address, uint16_t port) {
     g_net.packets_recv = 0;
     g_net.remote_physics_applied = 0;
     world_sync::Reset();
+    orb_sync::Reset();
+    trigger_sync::Reset();
+    hit_sync::Reset();
     action_sync::Reset();
     enemy_input::Reset();
     session_sync::Reset();
@@ -1577,6 +1679,9 @@ void Leave() {
     g_net.connected_mask = 0;
     g_net.slots = {};
     world_sync::Reset();
+    orb_sync::Reset();
+    trigger_sync::Reset();
+    hit_sync::Reset();
     action_sync::Reset();
     aim_sync::Reset();
     mask_sync::Reset();
@@ -1584,6 +1689,7 @@ void Leave() {
     enemy_input::Reset();
     session_sync::Reset();
     session_start::Reset();
+    loading_sync::Reset();
     lobby::Reset();
   }
   // Immediately restore normal local multi-controller routing (P1..P4) on leave!
@@ -1654,6 +1760,11 @@ int LocalSlot() {
              : -1;
 }
 
+double RttMs() {
+  std::lock_guard lock(g_net.mutex);
+  return g_net.rtt_ms;
+}
+
 uint32_t ConnectedMask() {
   return g_net.active.load(std::memory_order_relaxed)
              ? g_net.connected_mask.load(std::memory_order_relaxed)
@@ -1709,6 +1820,17 @@ bool JoinPulsing(int p) {
   return std::chrono::steady_clock::now() - then < std::chrono::milliseconds(300);
 }
 
+// WHILE A LEVEL LOADS the game hardly asks for controllers, and never once it
+// has loaded and waits for the others (loading_sync.h): the loading screen's
+// update calls this instead. Without it nobody was heard for as long as the
+// load took, and a load of 16 s would have looked like a lost connection.
+void PollWhileLoading(uint8_t* base) {
+  std::lock_guard lock(g_net.mutex);
+  if (!g_net.active || Clock::now() - g_net.last_poll < std::chrono::milliseconds(15)) return;
+  g_net.last_poll = Clock::now();
+  TickNetworkLocked(base);
+}
+
 void FilterControllerState(uint32_t user, uint8_t* gamepad_be12, uint32_t& xinput_result,
                            uint8_t* base) {
   if (user >= kMaxPlayers || !gamepad_be12) return;
@@ -1722,6 +1844,7 @@ void FilterControllerState(uint32_t user, uint8_t* gamepad_be12, uint32_t& xinpu
 
   // Drive network poll + snapshot send once per frame (on socket 0).
   if (user == 0) {
+    g_net.last_poll = Clock::now();
     TickNetworkLocked(base);
   }
 
@@ -1744,8 +1867,9 @@ void FilterControllerState(uint32_t user, uint8_t* gamepad_be12, uint32_t& xinpu
     xinput_result = kXErrorSuccess;
     // On a client (slot 1..3), if our Crash hasn't joined this level yet,
     // pulse START automatically so our player spawns into the world.
-    if (g_net.local_slot > 0 && ReadCoOpState(base, g_net.local_slot) == 0 &&
-        !more_players::Loading()) {
+    // (The host's own only when nobody but a lost PC's player is left in.)
+    if ((g_net.local_slot > 0 || lost_controller::LocalPlayerWanted()) &&
+        ReadCoOpState(base, g_net.local_slot) == 0 && !more_players::Loading()) {
       if (g_net.local_join_pulse_frames++ == 0) g_net.local_out_since = std::chrono::steady_clock::now();
       if (JoinPulseDue(g_net.local_out_since) && (g_net.local_join_pulse_frames % 16) < 4) {
         SetBeButtons(gamepad_be12, GetBeButtons(gamepad_be12) | kBtnStart);
@@ -1771,6 +1895,16 @@ void FilterControllerState(uint32_t user, uint8_t* gamepad_be12, uint32_t& xinpu
   // If the remote peer is in-game (mask or on foot) and hasn't joined on this
   // PC yet, pulse START so Radical's co-op system spawns their character.
   const uint32_t local_state = ReadCoOpState(base, int(user));
+  // Out since when: from the moment the COPY is out (JOIN PULSES WAIT 1 S is
+  // about the copy's own death frame). Until 2026-12-24 the second started
+  // when the owner was heard to be in, so at every level start a guest was in
+  // the game (as a mask) more than a second before the others saw them.
+  if (local_state != 0) {
+    rs.copy_out = false;
+  } else if (!rs.copy_out) {
+    rs.copy_out = true;
+    rs.out_since = std::chrono::steady_clock::now();
+  }
   if (rs.has_snapshot && !rs.history.empty()) {
     const PlayerSnapshot& latest = rs.history.back();
     // Player 1 too (was `user > 0`): the host's player 1 who died or dropped
@@ -1778,7 +1912,7 @@ void FilterControllerState(uint32_t user, uint8_t* gamepad_be12, uint32_t& xinpu
     // (2026-11-27 test: "P1 says co-op state 1" heard, copy stayed not joined).
     // START from a not-joined socket 0 is the game's own rejoin (findings/26 s.31).
     if (local_state == 0 && latest.coop_state >= 1 && !more_players::Loading()) {
-      if (rs.join_pulse_frames++ == 0) rs.out_since = std::chrono::steady_clock::now();
+      ++rs.join_pulse_frames;
       if (JoinPulseDue(rs.out_since) && (rs.join_pulse_frames % 16) < 4) {
         SetBeButtons(gamepad_be12, kBtnStart);
         NoteJoinPulse(user);
@@ -1796,6 +1930,8 @@ void FilterControllerState(uint32_t user, uint8_t* gamepad_be12, uint32_t& xinpu
     // Authoritative alive confirmation: if the remote player's own PC reports
     // them alive in gameplay (coop_state == 2), keep their alive byte at
     // 0x825B0008 + 36 + user set to 1 so local desyncs never trigger death rules.
+    // (A death the level's rule has to see here is shown to it during its own
+    // question only, by the owner's word: more_players RemoteAliveForCheck.)
     if (latest.coop_state == 2 && base && guest_memory::Readable(0x825B0008u + 36u + user, 1)) {
       *GuestPtr(base, 0x825B0008u + 36u + user) = 1;
     }
@@ -2144,6 +2280,8 @@ void FinishRemotePhysics(uint8_t* base, uint32_t physics_behaviour) {
     return;
   }
 
+  action_sync::HeldFacing(actor, target_yaw);  // a fight state begins: its own facing first
+
   // Apply owner facing yaw to the actor's 4x4 world matrix (rows 0 & 2).
   if (REXCVAR_GET(debug_online_movement)) {
     TraceMovementBody(base, "copy", remote_slot, latest.seq);
@@ -2282,7 +2420,7 @@ void ApplyRemoteCombos(PPCContext& ctx, uint8_t* base) {
 void ApplyRemoteHealth(PPCContext& ctx, uint8_t* base) {
   struct Want {
     int player;
-    float hitpoints;
+    float hitpoints, max_hitpoints;
   };
   Want wants[kMaxPlayers];
   int count = 0;
@@ -2309,7 +2447,7 @@ void ApplyRemoteHealth(PPCContext& ctx, uint8_t* base) {
       const bool rides_here = more_players::TitanOfPlayer(p) != 0;
       if (rides_here != ((last.flags & kFlagRidingTitan) != 0)) continue;
       if (ReadCoOpState(base, p) != 2 || last.coop_state != 2) continue;  // on foot / riding only
-      wants[count++] = {p, last.hitpoints};
+      wants[count++] = {p, last.hitpoints, last.max_hitpoints};
     }
   }
   if (session_sync::InTransitionOrCutsceneGrace()) return;
@@ -2324,6 +2462,12 @@ void ApplyRemoteHealth(PPCContext& ctx, uint8_t* base) {
   }
   // Outside the lock: the game's routine runs our hooks (and maybe a death).
   for (int i = 0; i < count; ++i) {
+    // Riding on both PCs, but not the same titan: right after a swap their PC
+    // already speaks of the one that came out while our copy still sits on the
+    // other, which got the new one's health and took it into the pocket (seen:
+    // 70 of 70 there, 60 here, for the rest of the session).
+    float here = 0.0f, max = 0.0f;
+    if (!cheats::PlayerHealth(wants[i].player, here, max) || std::fabs(max - wants[i].max_hitpoints) > 0.5f) continue;
     cheats::SetPlayerHealthFromNetwork(ctx, base, wants[i].player, wants[i].hitpoints);
   }
 }
@@ -2368,7 +2512,15 @@ OnlineHitScope::~OnlineHitScope() {
   }
 }
 
+namespace {
+thread_local int t_shown_hits = 0;
+}
+ShownHitScope::ShownHitScope() { ++t_shown_hits; }
+ShownHitScope::~ShownHitScope() { --t_shown_hits; }
+bool HitOnlyShown() { return t_shown_hits > 0; }
+
 bool HitByRemotePlayerOnEnemy() { return t_hit_depth > 0 && t_remote_hitter_on_enemy; }
+bool HitByLocalOnThisPc() { return t_hit_depth > 0 && t_by == g_net.local_slot; }
 bool HitByNonLocalOnThisPc() { return t_hit_depth > 0 && t_by != g_net.local_slot; }
 
 void NoteRemotePlayerDamage(float delta) {
@@ -2563,6 +2715,10 @@ std::string DebugStatus(uint8_t* base) {
     }
   }
   out += world_sync::DebugStatus();
+  out += objective_sync::DebugStatus();
+  out += loading_sync::DebugStatus();
+  out += orb_sync::DebugStatus();
+  out += "  " + hit_sync::DebugStatus() + "\n";
   out += enemy_input::DebugStatus();
   out += session_sync::DebugStatus() + "\n";
   return out;
@@ -2570,30 +2726,35 @@ std::string DebugStatus(uint8_t* base) {
 
 // THE LOBBY'S KICK (net/lobby.h Kick): the guest is told (a refusal it obeys
 // even while in the session) and its slot dropped like a guest who left.
-void HostKickSlot(int slot) {
+static void HostRemoveSlot(int slot, uint8_t reason) {
   std::lock_guard lock(g_net.mutex);
   if (!g_net.is_host || !g_net.transport || slot < 1 || slot >= kMaxPlayers || !g_net.slots[slot].connected) return;
   const PeerId peer = g_net.slots[slot].peer;
-  uint8_t msg[3] = {kMsgRefuse, kRefuseKicked, 0};
+  const uint8_t msg[3] = {kMsgRefuse, reason, 0};
   g_net.transport->Send(peer, msg, sizeof(msg), /*reliable=*/true);
+  g_net.transport->Admit(peer, false);
   ClearRemoteSlotLocked(slot);
   lost_controller::NetworkLeft(slot);
   HostBroadcastRosterLocked(slot, kRosterLeft);
-  // TR: Online: a card on the message bar when the host removed a player.
-  PlayerCard(slot, u"was removed from the session");
+  if (reason == kRefuseTooSlow) {
+    // TR: Online: a card on the message bar: that player's PC never finished loading, the others play on.
+    PlayerCard(slot, u"took too long to load");
+  } else {
+    // TR: Online: a card on the message bar when the host removed a player.
+    PlayerCard(slot, u"was removed from the session");
+  }
+}
+void HostKickSlot(int slot) { HostRemoveSlot(slot, kRefuseKicked); }
+void HostKickSlow(int slot) {
+  HostRemoveSlot(slot, kRefuseTooSlow);
+  lobby::Forget(slot);
 }
 
-void HostRulesChanged() {
-  std::lock_guard lock(g_net.mutex);
-  if (!g_net.is_host || !g_net.transport) return;
-  g_net.cheats_allowed = REXCVAR_GET(online_allow_cheats);
-  HostSendSessionInfoLocked(kInvalidPeer);
-}
-
-std::u16string TakeLastRefusal() {
+std::u16string TakeLastRefusal(int* reason) {
   std::lock_guard lock(g_net.mutex);
   std::u16string out;
   out.swap(g_net.last_refusal);
+  if (reason) *reason = g_net.last_refusal_code;
   return out;
 }
 

@@ -67,6 +67,11 @@
 #include "../saves/save_files.h"
 #include "state_sync.h"
 #include "world_sync.h"
+#include "objective_sync.h"
+#include "loading_sync.h"
+#include "hit_sync.h"
+#include "orb_sync.h"
+#include "trigger_sync.h"
 #include "action_sync.h"
 #include "mask_sync.h"
 #include "titan_sync.h"
@@ -85,7 +90,6 @@ extern "C" REX_FUNC(__imp__sub_82293D70);  // CActionChangeLevel::Run (door/port
 extern "C" REX_FUNC(__imp__sub_822975A8);  // CActionExitLevel::Run (hub/area exit transition)
 extern "C" REX_FUNC(__imp__sub_8229CB78);  // StorePlayersBeforeLevelChange()
 extern "C" REX_FUNC(__imp__sub_820B3430);  // CMasterCinematicAction: notify all players/titans
-extern "C" REX_FUNC(__imp__sub_821991B0);  // Collectable::SetState(collectable, actor, new_state)
 extern "C" REX_FUNC(__imp__sub_8225A7D0);  // CSaveGameManager::PackSaveBuffer(save_mgr)
 extern "C" REX_FUNC(__imp__sub_8214A080);  // (see below)
 extern "C" REX_FUNC(__imp__sub_82175708);  // is actor r4 inside trigger volume r3?  // handle -> object (requirement +8)
@@ -124,8 +128,18 @@ namespace {
 
 using Clock = std::chrono::steady_clock;
 // An accepted titan pocket press stays "yes" this long: a fight tree may ask the
-// same event more than once in one frame (the hook in CheckInputEvent below).
+// same event more than once (the hook in CheckInputEvent below)...
 constexpr auto kPocketSameFrame = std::chrono::milliseconds(40);
+// ... but only while the titans are still as they were when it said yes. A
+// swap takes ONE game frame, and the titan that comes out asks the same
+// question right away: with the time alone it heard the old titan's press
+// within those 40 ms and swapped straight back (above 30 fps: two swaps per
+// press on the owner's PC, four on the others' copies, so nothing seemed to
+// happen; findings/72 s.25).
+struct PocketYes {
+  std::chrono::steady_clock::time_point until{};
+  uint32_t ridden = 0, pocket = 0;  // the titans at the yes
+};
 
 // Guest layout constants.
 constexpr uint32_t kUberGlobal = 0x8259B190;
@@ -188,7 +202,7 @@ constexpr uint32_t kUpgLevelStat = 48;
 enum PickupKind : uint8_t {
   kPickupStatSet = 0,          // client stat increased -> host adopts max/delta
   kPickupUnlockItem = 1,       // unlock list [id_or_list >> 8] item [id_or_list & 0xFF]
-  kPickupCollectableTaken = 2, // world Collectable (mojo/doll/powerup) picked up at pos
+  // 2 was: a collectable picked up at a place (now net/orb_sync.h)
   kPickupFreeJack = 3,         // Free Jack power-up activated on player `slot`
   kPickupCoco = 4,             // Coco unlocked
 };
@@ -199,35 +213,6 @@ struct PendingTransition {
   int8_t entry = 0;
   uint32_t epoch = 0;
 };
-
-struct PendingCollectableHide {
-  uint32_t hash = 0;
-  float pos[3] = {};
-  Clock::time_point expires;
-};
-
-// LIVE COLLECTABLES (2026-12-23 playtest: a voodoo doll counted twice). A
-// partner's "taken" message only put the item on the hidden list, which hides
-// it the next time it switches state; an item already lying there (a voodoo
-// doll waits for good) stayed on this screen, so this PC's player picked the
-// same doll up again and the shared count rose twice. Every collectable that
-// switches to an active state (Collectable::SetState, sub_821991B0) is noted
-// here with its actor and vtable; a "taken" message switches the matching one
-// off AT ONCE (HideTakenCollectables). Game main thread only; cleared out of
-// play (zones and their objects go away with a level).
-struct LiveCollectable {
-  uint32_t actor = 0;
-  uint32_t vtable = 0;
-};
-std::unordered_map<uint32_t, LiveCollectable> g_live_collectables;
-// Where a collectable sat when it started flying to its collector (state 4):
-// the "taken" message carries THIS spot. At state 0 it has flown to the
-// collector, units away from where it still sits on the other PCs, and the
-// 3-unit match there failed (2026-12-23: the guest's doll stayed on the host).
-struct ReachSpot {
-  float pos[3] = {};
-};
-std::unordered_map<uint32_t, ReachSpot> g_reach_spot;
 
 struct PendingPickup {
   uint8_t slot = 0;
@@ -315,7 +300,6 @@ struct State {
   uint8_t rx_coco = 0;
   Clock::time_point last_stats_broadcast{};
   std::vector<PendingPickup> host_pickup_queue;
-  std::vector<PendingCollectableHide> hidden_collectables;
 
   // Titan ownership, pocket sync & 1.25 s swap debounce.
   std::array<PlayerTitanState, kMaxPlayers> titans{};
@@ -325,12 +309,13 @@ struct State {
   Clock::time_point next_pocket_allowed{};
   // An accepted pocket press keeps answering yes this long (same frame asks
   // twice): [0] = riding event 37, [1] = on-foot event 14. Local + per remote.
-  std::array<Clock::time_point, 4> pocket_yes_until{};
-  std::array<std::array<Clock::time_point, 4>, kMaxPlayers> remote_pocket_yes_until{};
+  std::array<PocketYes, 4> pocket_yes{};
+  std::array<std::array<PocketYes, 4>, kMaxPlayers> remote_pocket_yes{};
   uint32_t dismounting_titan = 0;
   Clock::time_point dismount_until{};
   uint32_t pending_mount_player = ~0u;
   std::string pending_mount_template;
+  uint32_t pending_mount_id = 0;  // the owner's titan id it stands for (0 = none)
 
   // Online outfit sync.
   int local_last_outfit = -1;
@@ -668,52 +653,6 @@ void ServiceHostSaveRequests(PPCContext& ctx, uint8_t* base) {
               kSaveBlockBytes, seq, peers.size());
 }
 
-// LIVE COLLECTABLES (above): every partner pickup on the hidden list switches
-// the matching live item here off (same name hash, within 3 units), once.
-void HideTakenCollectables(PPCContext& ctx, uint8_t* base) {
-  if (!more_players::InPlay() || more_players::Loading()) {
-    g_live_collectables.clear();
-    g_reach_spot.clear();
-    return;
-  }
-  std::vector<PendingCollectableHide> hides;
-  {
-    std::lock_guard lock(g_ss.mutex);
-    hides = g_ss.hidden_collectables;
-  }
-  if (hides.empty() || g_live_collectables.empty()) return;
-  for (auto it = g_live_collectables.begin(); it != g_live_collectables.end();) {
-    const uint32_t c = it->first, actor = it->second.actor;
-    // Still the same object, still active? (memory reused = forget it)
-    if (!guest_memory::Readable(c, 204) || ReadU32(base, c) != it->second.vtable ||
-        ReadU32(base, c + 200) == 0 || !guest_memory::Readable(actor + kActorMatrix, 4)) {
-      it = g_live_collectables.erase(it);
-      continue;
-    }
-    const uint32_t mat = ReadU32(base, actor + kActorMatrix);
-    if (!mat || !guest_memory::Readable(mat + 48, 12)) {
-      ++it;
-      continue;
-    }
-    const uint32_t hash = ReadU32(base, actor + kActorNameHash);
-    const float px = ReadF32(base, mat + 48), py = ReadF32(base, mat + 52), pz = ReadF32(base, mat + 56);
-    bool taken = false;
-    for (const PendingCollectableHide& h : hides) {
-      const float dx = h.pos[0] - px, dy = h.pos[1] - py, dz = h.pos[2] - pz;
-      if (h.hash == hash && dx * dx + dy * dy + dz * dz < 9.0f) taken = true;
-    }
-    if (!taken) {
-      ++it;
-      continue;
-    }
-    CallGame(__imp__sub_820B0C58, ctx, base, actor, 0);
-    WriteU32(base, c + 200, 0);
-    REXLOG_INFO("Online: a partner took collectable {:08X} (hash {:08X}) at ({:.1f}, {:.1f}, {:.1f}): gone here too",
-                c, hash, px, py, pz);
-    it = g_live_collectables.erase(it);
-  }
-}
-
 void TickStatsAndPickups(PPCContext& ctx, uint8_t* base, const Clock::time_point& now) {
   const uint32_t uber = ReadU32(base, kUberGlobal);
   const uint32_t stats = uber ? ReadU32(base, uber + kUberStats) : 0;
@@ -940,10 +879,15 @@ void TickTitanOwnership(PPCContext& ctx, uint8_t* base, const Clock::time_point&
     const int p = int(g_ss.pending_mount_player);
     const uint32_t spawned = spawn::LastSpawned();
     const uint32_t crash = more_players::CharacterOfPlayer(p);
-    if (spawned && crash && !more_players::TitanOfPlayer(p)) {
+    // (Given up after 5 s, or once they ride something here again.)
+    if (more_players::TitanOfPlayer(p) || now - g_ss.titans[size_t(p)].last_spawn_attempt > std::chrono::seconds(5)) {
+      g_ss.pending_mount_player = ~0u;
+      g_ss.pending_mount_template.clear();
+    } else if (spawned && crash) {
       const std::string sp_tmpl = QueryActorTemplate(ctx, base, spawned);
       if (sp_tmpl == g_ss.pending_mount_template) {
         NativeMountPlayerOnTitan(ctx, base, crash, spawned);
+        if (g_ss.pending_mount_id) net::world_sync::NameTitan(spawned, g_ss.pending_mount_id);
         g_ss.pending_mount_player = ~0u;
         g_ss.pending_mount_template.clear();
       }
@@ -1373,7 +1317,6 @@ void Reset() {
   g_ss.stats_baseline_valid = false;
   g_ss.pending_stats_apply = false;
   g_ss.host_pickup_queue.clear();
-  g_ss.hidden_collectables.clear();
   for (auto& t : g_ss.titans) t = PlayerTitanState{};
   g_ss.local_last_ridden.clear();
   g_ss.local_last_pocket.clear();
@@ -1402,14 +1345,84 @@ void ChangeLevelLikeTheGame(PPCContext& ctx, uint8_t* base, uint32_t uber, int8_
   *GuestPtr(base, kGameObject + 0x110) &= uint8_t(~0x40u);
 }
 
+// THE RIDER WHOSE TITAN HAS NO NUMBER HERE (titan_sync.cpp, a mount): the
+// nearest free one of the kind their PC says they ride, within reach of a jack
+// (the longest is 9 units; the copies may stand a few apart).
+uint32_t FreeTitanBy(PPCContext& ctx, uint8_t* base, int p, uint32_t id) {
+  if (p < 0 || p >= kMaxPlayers) return 0;
+  std::string kind;
+  {
+    std::lock_guard lock(g_ss.mutex);
+    if (g_ss.titans[size_t(p)].known) kind = g_ss.titans[size_t(p)].ridden_template;
+  }
+  const uint32_t crash = more_players::CharacterOfPlayer(p);
+  const uint32_t mat = crash ? ReadU32(base, crash + kActorMatrix) : 0;
+  if (kind.empty() || !mat || !guest_memory::Readable(mat + 48, 12)) return 0;
+  const float at[3] = {ReadF32(base, mat + 48), ReadF32(base, mat + 52), ReadF32(base, mat + 56)};
+  for (const uint32_t actor : world_sync::EnemiesNear(at, 15.0f)) {  // nearest first
+    if (QueryActorTemplate(ctx, base, actor) != kind) continue;
+    REXLOG_INFO("Online: P{} got on a '{}' numbered {}, which isn't known here: the one next to them ({:08X})", p + 1,
+                kind, id, actor);
+    if (id) world_sync::NameTitan(actor, id);
+    return actor;
+  }
+  return 0;
+}
+
+// THE RIDER WHOSE TITAN ISN'T HERE (titan_sync.cpp's late check): player p
+// rides on their own PC, and this PC has no copy of that titan (it died or was
+// never made here). Their copy stood on foot, frozen in riding states it
+// can't play. Now a titan of the same kind is made where they stand, takes the
+// owner's titan id, and they get on (above: "complete any pending mount").
+bool SpawnTitanFor(uint8_t* base, int p, uint32_t id) {
+  if (p < 0 || p >= kMaxPlayers || g_ss.pending_mount_player < uint32_t(kMaxPlayers)) return false;
+  std::string kind;
+  const auto now = Clock::now();
+  {
+    std::lock_guard lock(g_ss.mutex);
+    auto& t = g_ss.titans[size_t(p)];
+    if (!t.known || t.ridden_template.empty() || now - t.last_spawn_attempt < std::chrono::seconds(4)) return false;
+    t.last_spawn_attempt = now;
+    kind = t.ridden_template;
+  }
+  const uint32_t crash = more_players::CharacterOfPlayer(p);
+  const uint32_t mat = crash ? ReadU32(base, crash + kActorMatrix) : 0;
+  if (!mat || !guest_memory::Readable(mat + 48, 12)) return false;
+  const float at[3] = {ReadF32(base, mat + 48), ReadF32(base, mat + 52) + 0.3f, ReadF32(base, mat + 56)};
+  g_ss.pending_mount_player = uint32_t(p);
+  g_ss.pending_mount_template = kind;
+  g_ss.pending_mount_id = id;
+  spawn::Request(kind, p, 1, /*knocked_out=*/false, at, /*as_cheat=*/false);
+  REXLOG_WARN("Online: P{} rides a '{}' (id {}) that doesn't exist here: making one for them", p + 1, kind, id);
+  return true;
+}
+
+// A game started from the lobby (session_start.h): its area epochs begin at
+// start * 65536, so nothing of the game before (same level, same save) counts.
+void BeginStart(uint16_t start) {
+  const uint32_t epoch = uint32_t(start) << 16;
+  {
+    std::lock_guard lock(g_ss.mutex);
+    g_ss.transition_epoch = epoch;
+  }
+  world_sync::Reset(epoch);
+}
+
 void TickFrame(PPCContext& ctx, uint8_t* base) {
   EnsureFrontEndHooksRegistered();
   if (!net::Active()) {
     net::talk_sync::Tick(ctx, base);  // (the session ended: back to the offline rules)
+    net::loading_sync::Offline(ctx, base);
     return;
   }
+  net::loading_sync::Tick(ctx, base);  // one loading screen for everyone
   net::ApplyRemoteHealth(ctx, base);  // other players' health, as their own PCs say
   net::ApplyRemoteCombos(ctx, base);  // ... and their combo meters
+  net::world_sync::TickGone(ctx, base);      // enemies removed on the host go here too
+  net::orb_sync::Tick(ctx, base);            // mojo: the host's roll, partners' pickups
+  net::hit_sync::Tick(ctx, base);            // punches between players only another PC saw
+  net::trigger_sync::Tick();                 // which story spots our player stands in
+  net::objective_sync::Tick(ctx, base);      // level scripts: the host's decide
   net::mask_sync::Tick(ctx, base);    // masks: announce ours, copies follow theirs
   net::titan_sync::Tick(ctx, base);   // titans: announce ours, copies follow theirs
   net::talk_sync::Tick(ctx, base);    // villager talks: only the talker is held
@@ -1612,16 +1625,6 @@ void TickFrame(PPCContext& ctx, uint8_t* base) {
   if (net::IsHost()) {
     ServiceHostSaveRequests(ctx, base);
   }
-
-  // A partner's pickups: the item off this screen now (LIVE COLLECTABLES).
-  HideTakenCollectables(ctx, base);
-
-  // Prune expired collectable-hide entries.
-  {
-    std::lock_guard lock(g_ss.mutex);
-    std::erase_if(g_ss.hidden_collectables,
-                  [&](const PendingCollectableHide& h) { return now > h.expires; });
-  }
 }
 
 void HandlePacket(const uint8_t* data, size_t size, bool is_host, uint32_t sender_peer) {
@@ -1761,24 +1764,11 @@ void HandlePacket(const uint8_t* data, size_t size, bool is_host, uint32_t sende
       for (int k = 0; k < 3; ++k) ev.pos[k] = GetWireF32(data + 13 + 4 * k);
 
       if (is_host) {
-        // Relay CollectableTaken & FreeJack to other clients; stats/unlocks go into
-        // Host's authoritative queue and broadcast via kMsgStatsSync.
-        if (ev.kind == kPickupCollectableTaken || ev.kind == kPickupFreeJack) {
-          BroadcastFromHost(data, size, /*reliable=*/true);
-        }
+        // FreeJack goes on to the other guests; stats/unlocks into the Host's
+        // authoritative queue (they come back to all with kMsgStatsSync).
+        if (ev.kind == kPickupFreeJack) BroadcastFromHost(data, size, /*reliable=*/true);
         std::lock_guard lock(g_ss.mutex);
-        if (ev.kind == kPickupCollectableTaken) {
-          g_ss.hidden_collectables.push_back(
-              {ev.hash, {ev.pos[0], ev.pos[1], ev.pos[2]}, Clock::now() + std::chrono::seconds(5)});
-        } else {
-          g_ss.host_pickup_queue.push_back(ev);
-        }
-      } else {
-        if (ev.kind == kPickupCollectableTaken && int(ev.slot) != net::LocalSlot()) {
-          std::lock_guard lock(g_ss.mutex);
-          g_ss.hidden_collectables.push_back(
-              {ev.hash, {ev.pos[0], ev.pos[1], ev.pos[2]}, Clock::now() + std::chrono::seconds(5)});
-        }
+        g_ss.host_pickup_queue.push_back(ev);
       }
       break;
     }
@@ -2560,6 +2550,11 @@ bool OwnPlayerInVolume(uint8_t* base, uint32_t volume) {
 }
 
 void AnswerTriggerVolume(PPCContext& ctx, uint8_t* base, uint32_t req) {
+  // A guest's player in it, by their own PC's word (net/trigger_sync.h).
+  if (req && net::Active()) {
+    net::trigger_sync::AfterCheck(ctx, req, (ctx.r3.u32 & 0xFF) != 0 &&
+                                                OwnPlayerInVolume(base, net::session_sync::ReadU32(base, req + 8)));
+  }
   if (req && (ctx.r3.u32 & 0xFF) != 0 && net::Active() && more_players::InPlay()) {
     const uint32_t objective = split_screen::RunningObjective();
     if (objective >= 0x40000000 && ObjectiveTeaches(base, objective) &&
@@ -2644,133 +2639,7 @@ extern "C" REX_FUNC(sub_820B3430) {
   __imp__sub_820B3430(ctx, base);
 }
 
-// 6. Collectable::SetState (sub_821991B0, r3 = collectable, r4 = actor, r5 = new_state):
-//    State 0 = collected/hidden! When collected locally, broadcast kPickupCollectableTaken
-//    so the orb/voodoo doll/power-up disappears on remote screens; and if already
-//    collected by a peer at this spot, hide duplicate orbs smoothly.
-extern "C" REX_FUNC(sub_821991B0) {
-  const uint32_t collectable = ctx.r3.u32;
-  const uint32_t actor = ctx.r4.u32;
-  const uint32_t new_state = ctx.r5.u32;
-  const uint32_t old_state = collectable ? net::session_sync::ReadU32(base, collectable + 200) : 0;
-
-  // A PARTNER'S COPY COLLECTS NOTHING HERE (2026-12-23 test: one voodoo doll
-  // counted twice). The guest took the doll on their PC; on the host the
-  // guest's copy walked into the same doll and the host collected it too
-  // (both PCs: state 3 -> 4 -> 0 at the same moment, "1/13"), then the guest's
-  // +1 reached the host on top of its own: "2/13" on both for one doll. A
-  // collectable starts flying to its collector at state 4 (state 3 = in reach);
-  // online, when the nearest player then is another PC's copy (and this PC's
-  // own player isn't about as close), the switch is refused here: the
-  // owner's PC collects it, and its "taken" message switches it off here
-  // (HideTakenCollectables). Mojo orbs alike.
-  if (net::Active() && more_players::InPlay() && new_state == 4 && old_state != 4 && actor) {
-    const uint32_t mat = net::session_sync::ReadU32(base, actor + net::session_sync::kActorMatrix);
-    if (mat && guest_memory::Readable(mat + 48, 12)) {
-      const float at[3] = {net::session_sync::ReadF32(base, mat + 48), net::session_sync::ReadF32(base, mat + 52),
-                           net::session_sync::ReadF32(base, mat + 56)};
-      const int me = net::LocalSlot();
-      float mine = 1e30f, nearest = 1e30f;
-      int who = -1;
-      for (int p = 0; p < 4; ++p) {
-        const uint32_t t = more_players::TitanOfPlayer(p);
-        const uint32_t body = t ? t : more_players::CharacterOfPlayer(p);
-        if (!body || net::session_sync::ReadU32(base, 0x8259B11C + 4 * uint32_t(p)) != 2) continue;
-        const uint32_t bm = net::session_sync::ReadU32(base, body + net::session_sync::kActorMatrix);
-        if (!bm || !guest_memory::Readable(bm + 48, 12)) continue;
-        float d2 = 0;
-        for (int i = 0; i < 3; ++i) {
-          const float d = net::session_sync::ReadF32(base, bm + 48 + 4 * uint32_t(i)) - at[i];
-          d2 += d * d;
-        }
-        if (p == me) mine = d2;
-        if (d2 < nearest) nearest = d2, who = p;
-      }
-      if (who >= 0 && who != me && std::sqrt(mine) > std::sqrt(nearest) + 0.75f) {
-        static int told = 0;
-        if (told++ < 30 && net::DebugTraceOn()) {
-          REXLOG_INFO("OnlineTrace: collectable {:08X} reached by P{}'s copy: theirs to collect, not here",
-                      collectable, who + 1);
-        }
-        return;
-      }
-    }
-  }
-
-  if (net::Active() && new_state == 4 && old_state != 4 && actor) {
-    const uint32_t mat = net::session_sync::ReadU32(base, actor + net::session_sync::kActorMatrix);
-    if (mat && guest_memory::Readable(mat + 48, 12)) {
-      auto& spot = net::session_sync::g_reach_spot[collectable];
-      for (int i = 0; i < 3; ++i) spot.pos[i] = net::session_sync::ReadF32(base, mat + 48 + 4 * uint32_t(i));
-    }
-  }
-
-  __imp__sub_821991B0(ctx, base);
-
-  if (!net::Active() || !more_players::InPlay() || more_players::Loading() || !actor) return;
-  if (net::DebugTraceOn()) {
-    REXLOG_INFO("OnlineTrace: collectable {:08X} (actor {:08X}, hash {:08X}) state {} -> {}", collectable, actor,
-                net::session_sync::ReadU32(base, actor + net::session_sync::kActorNameHash), old_state, new_state);
-  }
-
-  if (new_state == 0) net::session_sync::g_live_collectables.erase(collectable);
-  // Transition from flying-to-player (4) or active (1/2) -> collected/disabled (0):
-  if (new_state == 0 && old_state != 0) {
-    const uint32_t mat = net::session_sync::ReadU32(base, actor + net::session_sync::kActorMatrix);
-    if (!mat || !guest_memory::Readable(mat + 48, 12)) return;
-    const uint32_t hash = net::session_sync::ReadU32(base, actor + net::session_sync::kActorNameHash);
-    float px = net::session_sync::ReadF32(base, mat + 48);
-    float py = net::session_sync::ReadF32(base, mat + 52);
-    float pz = net::session_sync::ReadF32(base, mat + 56);
-    // Where it sat when it was reached (ReachSpot above), if known.
-    if (const auto r = net::session_sync::g_reach_spot.find(collectable); r != net::session_sync::g_reach_spot.end()) {
-      px = r->second.pos[0], py = r->second.pos[1], pz = r->second.pos[2];
-      net::session_sync::g_reach_spot.erase(r);
-    }
-
-    // Check if this was suppressed by a remote peer's pickup event (avoid echo).
-    {
-      std::lock_guard lock(net::session_sync::g_ss.mutex);
-      for (const auto& h : net::session_sync::g_ss.hidden_collectables) {
-        const float dx = h.pos[0] - px, dy = h.pos[1] - py, dz = h.pos[2] - pz;
-        if (h.hash == hash && (dx * dx + dy * dy + dz * dz) < 9.0f) return;
-      }
-    }
-
-    net::session_sync::PendingPickup ev{};
-    ev.slot = uint8_t(std::max(0, net::LocalSlot()));
-    ev.kind = net::session_sync::kPickupCollectableTaken;
-    ev.hash = hash;
-    ev.pos[0] = px;
-    ev.pos[1] = py;
-    ev.pos[2] = pz;
-    net::session_sync::SendPickupToHostOrBroadcast(ev);
-  } else if (new_state != 0) {
-    net::session_sync::g_live_collectables[collectable] = {actor, net::session_sync::ReadU32(base, collectable)};
-    // Active collectable: if a remote player already picked up this exact item, hide it!
-    const uint32_t mat = net::session_sync::ReadU32(base, actor + net::session_sync::kActorMatrix);
-    if (!mat || !guest_memory::Readable(mat + 48, 12)) return;
-    const uint32_t hash = net::session_sync::ReadU32(base, actor + net::session_sync::kActorNameHash);
-    const float px = net::session_sync::ReadF32(base, mat + 48);
-    const float py = net::session_sync::ReadF32(base, mat + 52);
-    const float pz = net::session_sync::ReadF32(base, mat + 56);
-    bool hide = false;
-    {
-      std::lock_guard lock(net::session_sync::g_ss.mutex);
-      for (const auto& h : net::session_sync::g_ss.hidden_collectables) {
-        const float dx = h.pos[0] - px, dy = h.pos[1] - py, dz = h.pos[2] - pz;
-        if (h.hash == hash && (dx * dx + dy * dy + dz * dz) < 4.0f) {
-          hide = true;
-          break;
-        }
-      }
-    }
-    if (hide) {
-      net::session_sync::CallGame(__imp__sub_820B0C58, ctx, base, actor, 0);
-      net::session_sync::WriteU32(base, collectable + 200, 0);
-    }
-  }
-}
+// 6. Mojo and other collectables: net/orb_sync.cpp.
 
 namespace {
 // Which player slot (0..3) `controller` belongs to: walk up to its root
@@ -2878,8 +2747,9 @@ extern "C" REX_FUNC(sub_82272338) {
     // the cooldown only existed on the owner's PC (2026-11-27 playtest: "rapidly
     // swapping on other screens while spam clicking"). Now the puppet's raw RB
     // is never heard for these two: the event answers "yes" once per kMsgPocket.
-    // A "yes" stays yes for kPocketSameFrame, so a fight tree that asks the same
-    // event twice in one frame hears the same answer both times.
+    // A "yes" stays yes for kPocketSameFrame while the titans stay the same, so a
+    // fight tree that asks the same event twice hears the same answer both times
+    // (and the titan a swap brings out doesn't: PocketYes).
     // (test trace, 2026-11-27: which events does our player's game ACCEPT
     // while riding / jacking; each distinct pair once a second at most)
     if (net::DebugTraceOn() && map_type >= 4 && IsLocalOnlineController(base, ctx.r3.u32)) {
@@ -2915,6 +2785,7 @@ extern "C" REX_FUNC(sub_82272338) {
       if (pressed) {
         if (const uint32_t target = prompt_icons::JackTarget(base, asker)) {
           net::action_sync::FreeEnemyCopy(target, 3000);
+          net::titan_sync::NoteOurJack(target);  // the host's titan waits for us (its time may be up)
           if (net::DebugTraceOn()) REXLOG_INFO("OnlineTrace: our B jacks {:08X}: its copy decides itself", target);
         }
       }
@@ -2927,8 +2798,14 @@ extern "C" REX_FUNC(sub_82272338) {
       const auto now = net::session_sync::Clock::now();
       auto& ss = net::session_sync::g_ss;
       const size_t e = size_t(std::max(0, net::PocketKind(uint8_t(event_id))));
+      const uint32_t ridden = slot >= 0 && slot < 4 ? more_players::TitanOfPlayer(slot) : 0;
+      const uint32_t pocket = net::session_sync::ReadU32(base, net::session_sync::kGameObject + 32);
+      const auto still_yes = [&](const net::session_sync::PocketYes& y) {
+        return now < y.until && y.ridden == ridden && y.pocket == pocket;
+      };
+      const net::session_sync::PocketYes yes_now{now + net::session_sync::kPocketSameFrame, ridden, pocket};
       if (slot >= 0 && slot == net::LocalSlot()) {
-        if (now < ss.pocket_yes_until[e]) {
+        if (still_yes(ss.pocket_yes[e])) {
           ctx.r3.u64 = 1;
           return;
         }
@@ -2941,18 +2818,21 @@ extern "C" REX_FUNC(sub_82272338) {
         __imp__sub_82272338(ctx, base);
         if ((ctx.r3.u32 & 0xFFu) != 0) {
           if (!riding_b) ss.next_pocket_allowed = now + std::chrono::milliseconds(1250);
-          ss.pocket_yes_until[e] = now + net::session_sync::kPocketSameFrame;
+          ss.pocket_yes[e] = yes_now;
+          if (riding_b && !net::IsHost()) {  // from titan to titan: the same
+            if (const uint32_t target = prompt_icons::JackTarget(base, slot)) net::titan_sync::NoteOurJack(target);
+          }
           net::NoteLocalPocket(slot, uint8_t(event_id));
         }
         return;
       }
       if (slot >= 0 && slot < 4) {
-        if (now < ss.remote_pocket_yes_until[size_t(slot)][e]) {
+        if (still_yes(ss.remote_pocket_yes[size_t(slot)][e])) {
           ctx.r3.u64 = 1;
           return;
         }
         const bool yes = net::TakeRemotePocket(slot, uint8_t(event_id));
-        if (yes) ss.remote_pocket_yes_until[size_t(slot)][e] = now + net::session_sync::kPocketSameFrame;
+        if (yes) ss.remote_pocket_yes[size_t(slot)][e] = yes_now;
         ctx.r3.u64 = yes ? 1 : 0;
         return;
       }
@@ -2968,6 +2848,10 @@ extern "C" REX_FUNC(sub_82272338) {
 //    at 0x820D0B88..0x820D1200) read the sticks normally, while returning 0.0f
 //    to all gameplay locomotion, aiming, and spin callers for our local player!
 extern "C" REX_FUNC(sub_82271D08) {
+  if (more_players_loading::RemotePawStick(ctx.r3.u32)) {  // a paw trail of another PC's player
+    ctx.f1.f64 = 0.0;
+    return;
+  }
   if (net::Active() && more_players::InPlay() && net::session_sync::IsLocalMenuOpen(base)) {
     const uint32_t lr = uint32_t(ctx.lr);
     const bool front_end_caller =

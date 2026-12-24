@@ -51,6 +51,8 @@
 #include "../system/game_memory.h"
 #include "../system/guest_pool.h"
 #include "../net/state_sync.h"
+#include "../net/objective_sync.h"
+#include "../net/world_sync.h"
 #include "../debug/memory_survey.h"
 
 REXCVAR_DECLARE(bool, coop_camera);  // players/coop_camera.cpp
@@ -1563,6 +1565,7 @@ void DropBlankRecords(uint32_t self) {
 }  // namespace
 }  // namespace split_screen
 
+REXCVAR_DECLARE(bool, debug_camera_message_trace);  // (below)
 extern "C" REX_FUNC(sub_82109EE0);  // volume camera: wanted size class from its records
 extern "C" REX_FUNC(__imp__sub_82106C38);
 // =============================================================================
@@ -1596,11 +1599,40 @@ void RunOnlineCamera(PPCContext& ctx, uint8_t* base, uint32_t self) {
   const uint32_t body = titan ? titan : more_players::CharacterOfPlayer(follow);
   const uint32_t rb = Read32(self + kRecordsBegin), re = Read32(self + kRecordsEnd);
   const uint32_t own = body ? OwnRecord(self, body) : 0;
+  if (REXCVAR_GET(debug_camera_message_trace)) {  // the list, whenever it changes
+    static std::string told;
+    std::string now = fmt::format("follow {} state {} body {:08X} own {} room {}:", follow + 1,
+                                  Read32(kCoopState + 4 * uint32_t(follow)), body, own ? int((own - rb) / kRecordSize) : -1,
+                                  (Read32(self + kRecordsRoom) - rb) / kRecordSize);
+    for (uint32_t a = rb; a < re && re - rb < 0x1000; a += kRecordSize) {
+      const uint32_t i = Read32(a + kRecordInterestAt);
+      now += fmt::format(" [{:08X} interest {:08X} of {:08X} flags {:02X}]", Read32(a), i, i >= 0x40000000 ? Read32(i + 28) : 0,
+                         i >= 0x40000000 ? *Guest(i + 56) : 0);
+    }
+    if (now != told) REXLOG_INFO("Online camera list {:08X}: {}", self, now);
+    told = now;
+  }
   // One record (or none of ours): nothing to hide, the original as it is.
   if (!own || re <= rb || re - rb >= 0x1000 || re - rb <= kRecordSize) {
     __imp__sub_82106C38(ctx, base);
     return;
   }
+  // THE FOCUS IS THIS PLAYER TOO (2026-12-24 playtest: player 2's camera stopped
+  // following them once they left their mask). The camera's target step
+  // sub_82107290 takes the record of the game's FOCUS player (sub_82109770:
+  // the focus list +492, game object +40), which is player 1 on every PC. With
+  // only our own record in the list it found none and left the target where it
+  // was: a guest's camera stood still for good from the moment they were on
+  // foot (as a mask it follows its carrier, mostly player 1 = the focus, so it
+  // looked fine). Same as a split-screen run (THE SOLO CAMERA'S FOCUS): for
+  // the run both name our player, then they come back.
+  uint8_t focus_saved[12];
+  std::memcpy(focus_saved, Guest(self + kFocusList), sizeof(focus_saved));
+  const uint32_t focus_player_saved = Read32(kGameObject + kGameFocus);
+  Write32(self + kFocusList, body);
+  Write32(self + kFocusList + 4, 0);
+  Write32(self + kFocusList + 8, self + kFocusList + 4);  // end pointer: one entry
+  Write32(kGameObject + kGameFocus, uint32_t(follow));
   const std::vector<uint8_t> all(Guest(rb), Guest(rb) + (re - rb));
   const size_t own_at = own - rb;
   if (own != rb) std::memcpy(Guest(rb), all.data() + own_at, kRecordSize);
@@ -1612,6 +1644,8 @@ void RunOnlineCamera(PPCContext& ctx, uint8_t* base, uint32_t self) {
     ctx = before;
   }
   __imp__sub_82106C38(ctx, base);
+  std::memcpy(Guest(self + kFocusList), focus_saved, sizeof(focus_saved));
+  Write32(kGameObject + kGameFocus, focus_player_saved);
   // The list back (as after a split-screen run): the others as they were, our
   // record as the run left it (if it's still there), records the run added.
   const uint32_t now_end = Read32(self + kRecordsEnd);
@@ -3704,7 +3738,10 @@ extern "C" REX_FUNC(sub_82281F80) {
   // objective's "keep going" bit +0x1C 0x10 cleared (the runner stops after
   // the current event) and its current event +0x14 = the first.
   const uint32_t from = static_cast<uint32_t>(ctx.lr);
-  if (ctx.r4.u32 == 1 && (from == 0x82281D68u || from == 0x82297D90u)) {
+  const uint32_t restarted = ctx.r3.u32;
+  // (net::objective_sync::Mirroring: a guest repeating the host's restart; the
+  // host already asked the question below.)
+  if (ctx.r4.u32 == 1 && !net::objective_sync::Mirroring() && (from == 0x82281D68u || from == 0x82297D90u)) {
     const uint32_t objective = ctx.r3.u32;
     if (const uint32_t actor = split_screen::ObjectiveActorInUse(objective)) {
       static int told = 0;
@@ -3728,7 +3765,8 @@ extern "C" REX_FUNC(sub_82281F80) {
   // ONLINE: a partner walking into the villagers' area (or stepping off a
   // titan there) runs its "somebody came in" script, which restarts every
   // villager's script: a conversation going on broke off (gameplay/talk_skip.h).
-  if (from == 0x82297D90u && ctx.r3.u32 != split_screen::g_restart_runner && talk_skip::KeepsRunning(ctx.r3.u32)) {
+  if (from == 0x82297D90u && !net::objective_sync::Mirroring() &&
+      ctx.r3.u32 != split_screen::g_restart_runner && talk_skip::KeepsRunning(ctx.r3.u32)) {
     REXLOG_INFO("Co-op: objective {:08X} not restarted: a player is in its conversation", ctx.r3.u32);
     return;
   }
@@ -3747,12 +3785,22 @@ extern "C" REX_FUNC(sub_82281F80) {
     REXLOG_INFO("Objective restart: {:08X} words {:08X} {:08X} {:08X} r4 {} events (vtables, * = current):{} from{}", obj,
                 Read32(obj + 4), Read32(obj + 8), Read32(obj + 12), ctx.r4.u32, events, chain);
   }
+  // ONLINE (net/objective_sync.h): the host tells the guests which step this
+  // round ended at (the script's own restart step, if that's what asks).
+  net::objective_sync::BeforeRestart(
+      restarted, from == 0x82297D90u && restarted == split_screen::g_restart_runner ? split_screen::g_restart_event : 0);
   __imp__sub_82281F80(ctx, base);
+  net::objective_sync::AfterRestart(restarted);
 }
 // (debug) Every actor destroyed (sub_820B0C58, r3 = the actor), with its zone
 // (+40), position and the game's callers, while debug_objective_trace is on.
 extern "C" REX_FUNC(__imp__sub_820B0C58);
 extern "C" REX_FUNC(sub_820B0C58) {
+  // ONLINE: an enemy that goes on the host goes on every PC (net/world_sync.h).
+  if (ctx.r4.u32 == 0) {
+    net::world_sync::HostActorGone(base, ctx.r3.u32);
+    net::world_sync::GuestActorGone(base, ctx.r3.u32);
+  }
   if (REXCVAR_GET(debug_objective_trace)) {
     using namespace split_screen;
     const uint32_t a = ctx.r3.u32;
@@ -3901,14 +3949,49 @@ uint32_t ObjectiveActorInUse(uint32_t objective) {
   }
   return 0;
 }
+// =============================================================================
+// A CUTSCENE'S CLEAN-UP ALWAYS HAPPENS (2026-12-24, report: two Yuktopuses in
+// a cutscene, the world's own beside the scene's).
+// The rule above (AN AREA IN USE IS NOT CLEARED) is meant for the areas'
+// housekeeping scripts. The same action is also how a story script takes the
+// world's actors away right before a cutscene that brings its own copies:
+//   .., CActionPreSpawnActor x2, CRequirementTriggerVolume,
+//   CActionClearSpawnGroup, CRequirementPlayCinematic, ..
+// With a partner still near those actors the clean-up was refused, on every
+// PC (online) and in split screen alike, and both copies were in the picture.
+// It showed only when the players were apart: the group's zone (the drummer's
+// ledge) isn't next to the zone the cutscene starts in, but is next to the
+// one where the partner waits.
+// Now: a script that plays a cutscene further on clears its groups like the
+// original. Nobody is robbed of an area in use: a cutscene is everybody's.
+// =============================================================================
+bool CutsceneFollows(uint32_t event) {
+  constexpr uint32_t kPlayCinematic = 0x8204103C;  // CRequirementPlayCinematic
+  int n = 0;
+  for (uint32_t e = event; e >= 0x40000000 && n < 256; ++n) {
+    if (!guest_memory::Readable(e, 8)) return false;
+    if (Read32(e) == kPlayCinematic) return true;
+    e = Read32(e + 4);  // the script's next step
+  }
+  return false;
+}
+// "Clear all groups" (below) doesn't hand its event on: noted here.
+uint32_t g_clear_all_event = 0;
 }  // namespace split_screen
+
+extern "C" REX_FUNC(__imp__sub_82293E68);
+extern "C" REX_FUNC(sub_82293E68) {
+  split_screen::g_clear_all_event = ctx.r3.u32;
+  __imp__sub_82293E68(ctx, base);
+  split_screen::g_clear_all_event = 0;
+}
 
 extern "C" REX_FUNC(__imp__sub_82293FF0);
 extern "C" REX_FUNC(sub_82293FF0) {
   using namespace split_screen;
   const uint32_t ev = ctx.r3.u32;
   const uint32_t name = ev >= 0x40000000 ? Read32(ev + 8) : 0;
-  if (REXCVAR_GET(coop_keep_used_spawn_groups) && name && PlayersInGame() >= 2) {
+  if (REXCVAR_GET(coop_keep_used_spawn_groups) && name && PlayersInGame() >= 2 && !CutsceneFollows(ev)) {
     if (const uint32_t actor = GroupActorInUse(name, ZonesInUse())) {
       static int told = 0;
       if (told < 40 || REXCVAR_GET(debug_objective_trace)) {
@@ -3940,7 +4023,7 @@ extern "C" REX_FUNC(sub_8229AF00);
 extern "C" REX_FUNC(__imp__sub_8229B198);
 extern "C" REX_FUNC(sub_8229B198) {
   using namespace split_screen;
-  if (!REXCVAR_GET(coop_keep_used_spawn_groups) || PlayersInGame() < 2) {
+  if (!REXCVAR_GET(coop_keep_used_spawn_groups) || PlayersInGame() < 2 || CutsceneFollows(g_clear_all_event)) {
     __imp__sub_8229B198(ctx, base);
     return;
   }

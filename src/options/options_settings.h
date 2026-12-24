@@ -112,6 +112,12 @@ struct Tab {
 
 // The tabs, built once.
 const std::vector<Tab>& Tabs();
+// SESSION SETTINGS (Play Online -> Host Game -> Session Settings, 2026-12-24):
+// the same screen with this ONE tab: who can join, how many players, the
+// session's rules (net/lobby.h). Kept in settings.toml like every row, so the
+// next session starts with them; the lobby's right panel changes the same
+// settings later.
+const std::vector<Tab>& HostTabs();
 
 // The keys of a keyboard / mouse action as a row shows them ("Left Mouse,
 // J"; "None"), and the action's name as the rows write it ("Light Attack").

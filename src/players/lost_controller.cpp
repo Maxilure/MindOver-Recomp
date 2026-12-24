@@ -699,6 +699,9 @@ std::array<std::atomic<bool>, kMaxPlayers> g_net_gone{};
 std::array<int, kMaxPlayers> g_net_stepin{-1, -1, -1, -1};  // gone player -> the rider stepping in
 std::array<std::chrono::steady_clock::time_point, kMaxPlayers> g_net_next_try{};
 constexpr auto kNetRetry = std::chrono::seconds(4);
+// Only bodies of PCs that left are in the game here, and this PC's player is
+// out (died just before): LocalPlayerWanted below.
+std::atomic<bool> g_local_wanted{false};
 
 void DropGonePlayer(PPCContext& ctx, uint8_t* base, int g) {
   const auto now = std::chrono::steady_clock::now();
@@ -721,7 +724,13 @@ void DropGonePlayer(PPCContext& ctx, uint8_t* base, int g) {
     DropOut(ctx, base, g, "their PC left the online game");
     return;
   }
-  if (!SomeoneElse(g)) return;  // nobody else in game here: nothing to hand over to
+  if (!SomeoneElse(g)) {  // nobody else in game here: nothing to hand over to yet
+    const int me = net::LocalSlot();
+    if (me >= 0 && !InGame(me) && !g_local_wanted.exchange(true)) {
+      REXLOG_INFO("Online: only player {}'s left behind body is in the game: player {} is called back in", g + 1, me + 1);
+    }
+    return;
+  }
   // The last Crash on foot: its lowest-numbered settled rider steps in.
   for (int q = 0; q < more_players::LocalPlayerCount(); ++q) {
     if (q == g || Read32(kCoOpState + 4 * q) != 1 || more_players::MaskHostOf(q) != g) continue;
@@ -737,6 +746,13 @@ void DropGonePlayer(PPCContext& ctx, uint8_t* base, int g) {
 }
 
 }  // namespace
+
+// The host comes back from a death by pressing a button (guests do so by
+// themselves), and the game takes its "Join Game" line away after a while. With
+// a lost player's body as the only one in the game that left the host in front
+// of somebody else's Crash that answers to nobody, with nothing on the screen
+// that says what to press (test, 2026-12-24).
+bool LocalPlayerWanted() { return g_local_wanted.load(); }
 
 void NetworkLeft(int p) {
   if (p >= 0 && p < kMaxPlayers) g_net_gone[p] = true;
@@ -844,9 +860,14 @@ bool TickNetworkBox(PPCContext& ctx, uint8_t* base, uint32_t fe) {
   if (link == net::HostLink::kEnded || link == net::HostLink::kRefused || link == net::HostLink::kGone) {
     if (g_phase.load() == kNetwork) CloseNetworkBox(ctx, base, fe, "the host is gone for good");
     if (!net::leave_session::Wanted()) {
-      net::leave_session::Request(link == net::HostLink::kRefused ? "removed from the session"
-                                  : link == net::HostLink::kEnded ? "the host ended the session"
-                                                                  : "the host stopped answering");
+      // (The message screen says it once the level is gone.)
+      if (link == net::HostLink::kRefused) {
+        net::leave_session::Request("removed from the session", net::RefusedReason());
+      } else if (link == net::HostLink::kEnded) {
+        net::leave_session::Request("the host ended the session", std::u16string(tr(u"The host ended the session.")));
+      } else {
+        net::leave_session::Request("the host stopped answering", std::u16string(tr(u"The host isn't responding.")));
+      }
     }
     return false;
   }
@@ -867,7 +888,7 @@ bool TickNetworkBox(PPCContext& ctx, uint8_t* base, uint32_t fe) {
     }
     if (pressed && link != net::HostLink::kSilent) {
       CloseNetworkBox(ctx, base, fe, "the player goes back to the main menu");
-      net::leave_session::Request("the host is gone");
+      net::leave_session::Request("the host is gone", std::u16string(tr(u"The host isn't responding.")));
     }
     return true;
   }
@@ -889,6 +910,7 @@ void TickOnline(PPCContext& ctx, uint8_t* base) {
     if (g_unjacking[p]) continue;  // (counts as dropping until it's off the titan)
     if (!InGame(p)) g_dropping[p] = false;
   }
+  if (net::LocalSlot() < 0 || InGame(net::LocalSlot())) g_local_wanted = false;
   TickUnjacking(ctx, base, fe);
   if (net::session_sync::InTransitionOrCutsceneGrace()) return;  // (the game moves everyone then)
   for (int g = 0; g < kMaxPlayers; ++g) {

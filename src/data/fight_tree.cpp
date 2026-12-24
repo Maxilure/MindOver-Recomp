@@ -51,6 +51,7 @@ size_t FindWord(const Bytes& record, size_t from, uint32_t value) {
 }
 
 std::mutex g_mutex;
+WayOut g_way_out = nullptr;  // asked when a state's decision says "stay"
 std::map<int32_t, Decision> g_decisions;  // front end node number -> ours
 std::map<std::string, int, std::less<>> g_node_counts;  // patched tree path -> its node count
 
@@ -63,6 +64,8 @@ constexpr uint32_t kBranchCountEntrySize = 36;
 constexpr uint32_t kBranchCountPathSize = 32;
 
 }  // namespace
+
+void SetFrontEndWayOut(WayOut ask) { g_way_out = ask; }
 
 bool Tree::Load(const Bytes& file) {
   file_ = file;
@@ -247,6 +250,7 @@ extern "C" REX_FUNC(sub_8211AF40) {
     } else {
       __imp__sub_8211AF40(ctx, base);
     }
+    if (g_way_out && int32_t(ctx.r3.u32) < 0) ctx.r3.u64 = uint32_t(g_way_out(number));
     g_fe_state = number;
     if (int32_t(ctx.r3.u32) >= 0) {
       g_fe_from = number;

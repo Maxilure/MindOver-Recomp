@@ -32,21 +32,27 @@
 #include <limits>
 #include <mutex>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include <fmt/format.h>
 #include <rex/logging.h>
 #include <rex/ppc/context.h>
 #include <rex/ppc/func.h>
+#include <rex/system/kernel_state.h>
+#include <rex/system/xmemory.h>
 
 #include "../cheats/spawn.h"
+#include "../cheats/cheats.h"  // RequestRezone
 #include "../guest_memory.h"
 #include "../players/more_players.h"
 #include "../world/breakable_hooks.h"
 #include "action_sync.h"
 #include "enemy_input.h"
+#include "hit_sync.h"
 #include "state_sync.h"
 #include "wave_sync.h"
+#include "objective_sync.h"
 
 // ENEMY STATES (2026-11-27 playtest, 5 Znus + titans): with every PC running
 // its own enemy AI (puppets or guest AI), enemies chased different players,
@@ -61,6 +67,7 @@
 
 
 extern "C" REX_FUNC(__imp__sub_821349E0);  // CDamageableBehaviour: change hitpoints by f1
+extern "C" REX_FUNC(sub_820B0C58);         // remove an actor (r4 = 0; players/split_screen.cpp)
 extern "C" REX_FUNC(__imp__sub_823807B8);  // StateProp: enter a state (r3 prop, r4 state)
 
 namespace net {
@@ -85,8 +92,8 @@ constexpr uint32_t kPhysicsStuckTimer = 0xDC;
 constexpr uint32_t kDmgHitpoints = 64;
 
 constexpr int kWorldSendHz = 20;
-constexpr size_t kMaxEntitiesPerPacket = 28;  // 28 * 37 + 10 = 1046 bytes (< 1200 MTU)
-constexpr size_t kEntityWireBytes = 37;       // ID, hash, position, velocity XZ, yaw, HP, scripted flag
+constexpr size_t kMaxEntitiesPerPacket = 28;  // 28 * 41 + 10 = 1158 bytes (< 1200 MTU)
+constexpr size_t kEntityWireBytes = 41;       // ID, hash, position, velocity XZ, yaw, HP, flags (scripted, stun state), stun meter
 constexpr float kSnapDistSq = 24.0f * 24.0f;  // smooth catch-up instead of snapping during titan sprints
 constexpr float kBlendRate = 18.0f;
 constexpr size_t kWorldHeader = 10;  // type, count, snapshot sequence, area epoch
@@ -216,12 +223,16 @@ struct LocalEntity {
   float vel[3] = {0, 0, 0};
   float yaw = 0.0f;
   float hp = 0.0f;
+  float stun = -1.0f;   // host: its stun meter (THE STUN METER), -1 = has none
+  uint8_t stun_state = 0;
   bool has_pos = false;
   bool scripted = false;
   bool died_sent = false;  // host: kMsgEntityHp sent for this death (AfterHitpointsChange)
   Clock::time_point last_seen{};
   // Client: since when this live AI enemy has matched nothing of the host's
   // (ONLY HERE, see the warning in OnDamageableUpdate), and whether it was said.
+  Clock::time_point behind_since{};  // client: over kHeldUp units off the host's since (0 = isn't)
+  bool jump = false;                 // client: JumpToHost asked
   Clock::time_point unbound_since{};
   bool unbound_warned = false;
 };
@@ -234,6 +245,8 @@ struct HostEntityState {
   float vel[2] = {0, 0};
   float yaw = 0.0f;
   float hp = 0.0f;
+  float stun = -1.0f;
+  uint8_t stun_state = 0;
   Clock::time_point recv_time{};
   uint32_t snapshot_seq = 0;
   uint32_t death_seq = 0;
@@ -289,6 +302,12 @@ struct WorldSyncState {
   // Client: authoritative entities from host, keyed by unique `net_id`.
   std::unordered_map<uint32_t, HostEntityState> remote_by_id;
   std::unordered_map<uint32_t, HostEntityState> next_deaths;
+  // Guest: ids removed on the host this area (and the announced next one);
+  // `gone_here` = those whose copy here still has to go.
+  std::unordered_set<uint32_t> gone, next_gone, gone_here;
+  // Guest: ids whose copy THIS PC's own game removed, and when (GuestActorGone).
+  std::unordered_map<uint32_t, Clock::time_point> removed_here;
+  std::unordered_map<uint32_t, uint32_t> jacking;     // actor -> its CJackingBehaviour (THE STUN METER)
   std::unordered_map<uint32_t, uint32_t> breakables;  // local damageable -> Breakable
   std::unordered_map<uint32_t, LocalProp> local_props;  // actor -> loaded prop and its placement
   std::unordered_map<uint32_t, PropState> props;     // host placement id -> last stage
@@ -325,6 +344,13 @@ void ApplyHitpointDelta(PPCContext& ctx, uint8_t* base, uint32_t dmg, float delt
   AfterHitpointsChange(base, dmg);
 }
 
+// Client: did our own game remove its copy of this one moments ago?
+// (GuestActorGone. An area that loads again later may bind to it once more.)
+bool RemovedHereLocked(uint32_t id, Clock::time_point now) {
+  const auto it = g_ws.removed_here.find(id);
+  return it != g_ws.removed_here.end() && now - it->second < std::chrono::seconds(3);
+}
+
 // Client helper: bind `ent` (currently unbound) to the nearest unbound HostEntityState
 // with the exact same `name_hash`. Called with g_ws.mutex held.
 void TryBindClientEntityLocked(LocalEntity& ent, Clock::time_point now) {
@@ -332,7 +358,7 @@ void TryBindClientEntityLocked(LocalEntity& ent, Clock::time_point now) {
   HostEntityState* best = nullptr;
   float best_dist_sq = std::numeric_limits<float>::max();
   for (auto& [id, hs] : g_ws.remote_by_id) {
-    if (hs.scripted || hs.bound_actor != 0 || hs.hash != ent.hash) continue;
+    if (hs.scripted || hs.bound_actor != 0 || hs.hash != ent.hash || RemovedHereLocked(id, now)) continue;
     if (now - hs.recv_time > kStaleAfter) continue;
     const float dx = hs.pos[0] - ent.pos[0];
     const float dy = hs.pos[1] - ent.pos[1];
@@ -353,7 +379,7 @@ void TryBindClientEntityLocked(LocalEntity& ent, Clock::time_point now) {
     constexpr uint32_t kFamilyDiff = 1024;     // a 1-2 character counter suffix
     constexpr float kFamilyReach = 80.0f * 80.0f;
     for (auto& [id, hs] : g_ws.remote_by_id) {
-      if (hs.scripted || hs.bound_actor != 0 || hs.hash == ent.hash) continue;
+      if (hs.scripted || hs.bound_actor != 0 || hs.hash == ent.hash || RemovedHereLocked(id, now)) continue;
       const uint32_t diff = hs.hash > ent.hash ? hs.hash - ent.hash : ent.hash - hs.hash;
       if (diff >= kFamilyDiff || now - hs.recv_time > kStaleAfter) continue;
       // Not one of our own local entities' exact twin (that one binds itself).
@@ -385,6 +411,7 @@ void TryBindClientEntityLocked(LocalEntity& ent, Clock::time_point now) {
 void Reset(uint32_t epoch) {
   action_sync::ForgetEnemies(epoch);
   wave_sync::Reset(epoch);
+  objective_sync::Reset(epoch);
   std::lock_guard lock(g_ws.mutex);
   g_ws.epoch = epoch;
   g_ws.next_net_id = 1;
@@ -397,14 +424,21 @@ void Reset(uint32_t epoch) {
   g_ws.breakables.clear();
   g_ws.local_props.clear();
   g_ws.props.clear();
+  g_ws.gone.clear();
+  g_ws.gone_here.clear();
+  g_ws.removed_here.clear();
   if (epoch != 0 && epoch == g_ws.next_epoch) {
     g_ws.remote_by_id.swap(g_ws.next_deaths);
+    g_ws.gone.swap(g_ws.next_gone);
+    g_ws.gone_here = g_ws.gone;
     g_ws.props.swap(g_ws.next_props);
   }
   g_ws.next_epoch = 0;
   g_ws.next_deaths.clear();
+  g_ws.next_gone.clear();
   g_ws.next_props.clear();
   g_ws.pending_damage.clear();
+  g_ws.jacking.clear();
   g_ws.player_titans.clear();
   g_ws.snapshot_seq = 0;
   g_ws.last_broadcast = {};
@@ -422,9 +456,11 @@ uint32_t Epoch() {
 
 void ExpectArea(uint32_t epoch) {
   wave_sync::ExpectArea(epoch);
+  objective_sync::ExpectArea(epoch);
   std::lock_guard lock(g_ws.mutex);
   g_ws.next_epoch = epoch;
   g_ws.next_deaths.clear();
+  g_ws.next_gone.clear();
   g_ws.next_props.clear();
 }
 
@@ -702,7 +738,11 @@ void OnDamageableUpdate(PPCContext& ctx, uint8_t* base, uint32_t dmg, uint32_t a
     const bool prev_died = ent.hash == hash && ent.died_sent && hp <= 0.0f;
     const auto prev_unbound_since = ent.unbound_since;
     const bool prev_unbound_warned = ent.unbound_warned;
+    const auto prev_behind_since = ent.behind_since;
+    const bool prev_jump = ent.jump;
     ent = sample;
+    ent.behind_since = prev_behind_since;
+    ent.jump = prev_jump;
     ent.net_id = prev_net_id;
     ent.died_sent = prev_died;
     ent.unbound_since = prev_unbound_since;
@@ -792,6 +832,109 @@ void OnDamageableUpdate(PPCContext& ctx, uint8_t* base, uint32_t dmg, uint32_t a
   }
 }
 
+namespace {
+constexpr uint32_t kActorState = 0x34;       // 0x20 = to be removed, 0x40 = removed (sub_820B0C58)
+constexpr uint8_t kActorRemoved = 0x40;
+
+// A player's own titan (ridden, in the pocket, just left) is its owner's
+// business (titan_sync.h). g_ws.mutex held.
+bool PlayersTitanLocked(uint8_t* base, uint32_t actor) {
+  uint32_t pocketed = 0;
+  ReadU32(base, kPocketSlot, pocketed);
+  if (IsPlayerActor(actor) || actor == pocketed) return true;
+  const auto it = g_ws.player_titans.find(actor);
+  return it != g_ws.player_titans.end() && Clock::now() - it->second < kOwnedGrace;
+}
+
+void ForgetActorLocked(uint32_t actor) {
+  const auto e = g_ws.local_by_actor.find(actor);
+  if (e != g_ws.local_by_actor.end()) {
+    g_ws.dmg_to_actor.erase(e->second.dmg);
+    g_ws.local_by_actor.erase(e);
+  }
+  g_ws.last_net_id.erase(actor);
+  g_ws.stable_ids.erase(actor);  // the address may be a new enemy's next
+  g_ws.scripted_actors.erase(actor);
+}
+}  // namespace
+
+// A GUEST'S OWN GAME REMOVED ONE (2026-12-24): a restart at the checkpoint, an
+// area that unloads. The entry stayed, and when the host's "that one is gone"
+// arrived a moment later, the same actor was removed a second time: by then its
+// memory held the enemy the restart had just made in its place, half set up.
+// The next frame crashed on it (both players dead in a fight, two of two tries).
+// So it is forgotten here at once, and nothing new is taken for it for a while:
+// the host's word about it is still on its way.
+void GuestActorGone(uint8_t* base, uint32_t actor) {
+  if (!net::Active() || net::IsHost()) return;
+  if (*GuestPtr(base, actor + kActorState) & kActorRemoved) return;
+  std::lock_guard lock(g_ws.mutex);
+  const auto e = g_ws.local_by_actor.find(actor);
+  if (e == g_ws.local_by_actor.end()) return;
+  const uint32_t id = e->second.net_id;
+  ForgetActorLocked(actor);
+  if (!id) return;
+  const auto h = g_ws.remote_by_id.find(id);
+  if (h != g_ws.remote_by_id.end() && h->second.bound_actor == actor) h->second.bound_actor = 0;
+  g_ws.gone_here.erase(id);
+  g_ws.removed_here[id] = Clock::now();
+  if (DebugTraceOn()) REXLOG_INFO("OnlineTrace: entity {} removed by this PC's own game", id);
+}
+
+void HostActorGone(uint8_t* base, uint32_t actor) {
+  if (!net::Active() || !net::IsHost() || !more_players::InPlay() || more_players::Loading()) return;
+  uint32_t id = 0, epoch = 0, hash = 0;
+  if (!ReadU32(base, actor + kActorNameHash, hash)) return;
+  if (*GuestPtr(base, actor + kActorState) & kActorRemoved) return;
+  {
+    std::lock_guard lock(g_ws.mutex);
+    const auto it = g_ws.stable_ids.find(actor);
+    if (it == g_ws.stable_ids.end() || it->second.first != hash || PlayersTitanLocked(base, actor)) return;
+    id = it->second.second;
+    epoch = g_ws.epoch;
+    ForgetActorLocked(actor);
+  }
+  uint8_t msg[9] = {kMsgEntityGone};
+  PutLE32(msg + 1, id);
+  PutLE32(msg + 5, epoch);
+  BroadcastFromHost(msg, sizeof(msg), /*reliable=*/true);
+  if (DebugTraceOn()) REXLOG_INFO("OnlineTrace: TX entity {} removed", id);
+}
+
+bool Gone(uint32_t net_id) {
+  std::lock_guard lock(g_ws.mutex);
+  return g_ws.gone.count(net_id) != 0;
+}
+
+void TickGone(PPCContext& ctx, uint8_t* base) {
+  if (!net::Active() || net::IsHost() || !more_players::InPlay() || more_players::Loading()) return;
+  std::vector<uint32_t> actors;
+  {
+    std::lock_guard lock(g_ws.mutex);
+    if (g_ws.gone_here.empty()) return;
+    for (const auto& [actor, e] : g_ws.local_by_actor) {
+      if (!e.net_id || !g_ws.gone_here.count(e.net_id)) continue;
+      uint32_t hash = 0;
+      if (PlayersTitanLocked(base, actor) || !ReadU32(base, actor + kActorNameHash, hash) || hash != e.hash) continue;
+      actors.push_back(actor);
+      if (DebugTraceOn()) REXLOG_INFO("OnlineTrace: entity {} removed as on the host", e.net_id);
+    }
+    for (const uint32_t actor : actors) {
+      const uint32_t id = g_ws.local_by_actor[actor].net_id;
+      g_ws.gone_here.erase(id);
+      g_ws.remote_by_id.erase(id);
+      ForgetActorLocked(actor);
+    }
+  }
+  for (const uint32_t actor : actors) {
+    const PPCContext saved = ctx;
+    ctx.r3.u64 = actor;
+    ctx.r4.u64 = 0;
+    sub_820B0C58(ctx, base);
+    ctx = saved;
+  }
+}
+
 bool IsSyncedEnemy(uint32_t actor) {
   if (!actor) return false;
   std::lock_guard lock(g_ws.mutex);
@@ -808,6 +951,62 @@ bool GuestEnemiesAttack() {
   return true;  // enemy states: every PC's copies attack (see above)
 }
 
+namespace {
+// The placement a loaded breakable was noted with, if this actor is one.
+bool PlacedPropLocked(uint32_t actor, const LocalProp& p, PropState& placed) {
+  uint32_t hash = 0;
+  uint8_t* base = rex::system::kernel_memory()->virtual_membase();
+  if (!p.hash || !ReadU32(base, actor + kActorNameHash, hash) || hash != p.hash) return false;
+  placed.hash = p.hash;
+  std::copy_n(p.placement, 3, placed.pos);
+  return true;
+}
+}  // namespace
+
+bool PropIdOf(uint32_t actor, uint32_t& id) {
+  std::lock_guard lock(g_ws.mutex);
+  const auto it = g_ws.local_props.find(actor);
+  PropState placed;
+  id = 0;
+  if (it == g_ws.local_props.end() || !PlacedPropLocked(actor, it->second, placed)) return false;
+  id = it->second.id ? it->second.id : FindPropLocked(placed);
+  return true;
+}
+
+uint32_t ActorOfProp(uint32_t id) {
+  std::lock_guard lock(g_ws.mutex);
+  const auto prop = g_ws.props.find(id);
+  if (!id || prop == g_ws.props.end()) return 0;
+  for (const auto& [actor, p] : g_ws.local_props) {
+    PropState placed;
+    if (PlacedPropLocked(actor, p, placed) && PropDistanceSq(placed, prop->second) < kPropMatchDistanceSq) return actor;
+  }
+  return 0;
+}
+
+bool PropPlacement(uint32_t actor, uint32_t& hash, float place[3]) {
+  std::lock_guard lock(g_ws.mutex);
+  const auto it = g_ws.local_props.find(actor);
+  PropState placed;
+  if (it == g_ws.local_props.end() || !PlacedPropLocked(actor, it->second, placed)) return false;
+  hash = placed.hash;
+  std::copy_n(placed.pos, 3, place);
+  return true;
+}
+
+uint32_t ActorOfPlacement(uint32_t hash, const float place[3]) {
+  PropState wanted;
+  wanted.hash = hash;
+  std::copy_n(place, 3, wanted.pos);
+  std::lock_guard lock(g_ws.mutex);
+  for (const auto& [actor, p] : g_ws.local_props) {
+    PropState placed;
+    if (p.hash == hash && PlacedPropLocked(actor, p, placed) &&
+        PropDistanceSq(placed, wanted) < kPropMatchDistanceSq) return actor;
+  }
+  return 0;
+}
+
 uint32_t LastNetIdOf(uint32_t actor) {
   if (!actor) return 0;
   std::lock_guard lock(g_ws.mutex);
@@ -822,9 +1021,75 @@ uint32_t ActorOfNetId(uint32_t net_id) {
     if (e.net_id == net_id) return actor;
   }
   for (const auto& [actor, id] : g_ws.last_net_id) {
-    if (id == net_id) return actor;
+    // (An actor the game removed since is no copy of anything.)
+    if (id == net_id && guest_memory::Readable(actor + 0x34, 4) &&
+        !(*rex::system::kernel_memory()->TranslateVirtual<uint8_t*>(actor + 0x34) & 0x40)) return actor;
   }
   return 0;
+}
+
+void NameTitan(uint32_t actor, uint32_t net_id) {
+  if (!actor || !net_id) return;
+  std::lock_guard lock(g_ws.mutex);
+  for (auto it = g_ws.last_net_id.begin(); it != g_ws.last_net_id.end();) {
+    it = it->second == net_id ? g_ws.last_net_id.erase(it) : std::next(it);
+  }
+  g_ws.last_net_id[actor] = net_id;
+}
+
+// (world_sync.h says why.) The titan keeps the number it had as an enemy: its
+// NAME changes when it is jacked, and by name alone the host gave it a new
+// number a guest could only guess.
+uint32_t LinkLeftTitan(uint8_t* base, uint32_t actor, uint32_t host_id) {
+  uint32_t hash = 0;
+  if (!actor || !guest_memory::Readable(actor, 64) || !ReadU32(base, actor + kActorNameHash, hash) || !hash) return 0;
+  uint32_t id = host_id;
+  {
+    std::lock_guard lock(g_ws.mutex);
+    if (!id) {
+      if (const auto it = g_ws.last_net_id.find(actor); it != g_ws.last_net_id.end()) id = it->second;
+    }
+    if (net::IsHost()) {
+      if (!id) id = g_ws.next_net_id++;
+      g_ws.stable_ids[actor] = {hash, id};
+    }
+    if (!id) return 0;
+    g_ws.scripted_actors[actor] = {hash, id};  // (an exact link, as a scripted enemy's)
+    g_ws.removed_here.erase(id);
+    // Whatever else was taken for that enemy here isn't it.
+    for (auto& [other, e] : g_ws.local_by_actor) {
+      if (other == actor || e.net_id != id) continue;
+      e.net_id = 0;
+      if (const auto s = g_ws.scripted_actors.find(other); s != g_ws.scripted_actors.end() && s->second.second == id) {
+        g_ws.scripted_actors.erase(s);
+      }
+    }
+    if (const auto e = g_ws.local_by_actor.find(actor); e != g_ws.local_by_actor.end() && e->second.net_id != id) {
+      if (const auto was = g_ws.remote_by_id.find(e->second.net_id);
+          was != g_ws.remote_by_id.end() && was->second.bound_actor == actor) {
+        was->second.bound_actor = 0;
+      }
+      e->second.net_id = id;
+    }
+  }
+  NameTitan(actor, id);
+  return id;
+}
+
+std::vector<uint32_t> EnemiesNear(const float at[3], float reach) {
+  std::vector<std::pair<float, uint32_t>> found;
+  const auto now = Clock::now();
+  std::lock_guard lock(g_ws.mutex);
+  for (const auto& [actor, e] : g_ws.local_by_actor) {
+    if (!e.has_pos || e.hp <= 0.0f || now - e.last_seen > std::chrono::seconds(1)) continue;
+    const float dx = e.pos[0] - at[0], dy = e.pos[1] - at[1], dz = e.pos[2] - at[2];
+    const float d2 = dx * dx + dy * dy + dz * dz;
+    if (d2 <= reach * reach) found.emplace_back(d2, actor);
+  }
+  std::sort(found.begin(), found.end());
+  std::vector<uint32_t> actors;
+  for (const auto& f : found) actors.push_back(f.second);
+  return actors;
 }
 
 uint32_t NetIdOfActor(uint32_t actor) {
@@ -903,13 +1168,27 @@ bool InterceptHitpointsChange(uint8_t* base, uint32_t dmg, float delta) {
     if (it_a == g_ws.dmg_to_actor.end()) return false;
     const auto it_e = g_ws.local_by_actor.find(it_a->second);
     if (it_e == g_ws.local_by_actor.end() || it_e->second.net_id == 0) return false;
+    // An enemy until a player jacked it. OnDamageableUpdate forgets those, but
+    // the game doesn't update a ridden titan's health part: it stayed "the
+    // host's" here, every hit on it was refused, and nothing could hurt a
+    // guest's own titan (2026-12-24).
+    if (PlayersTitanLocked(base, it_a->second)) {
+      const uint32_t actor = it_a->second;  // (a copy: the entry goes)
+      ForgetActorLocked(actor);
+      return false;
+    }
     net_id = it_e->second.net_id;
   }
 
   // Only OUR player's hits go to the host. Another player's copy hitting it
   // here (their real hit is sent by their own PC), an enemy or the world:
   // the host decides those; here they change nothing (else double damage).
-  if (delta < -1e-4f && !net::HitByNonLocalOnThisPc()) {
+  // (A hit that is reported whole, net/hit_sync.h, does its damage there.)
+  // And only a HIT: a copy also loses health by the moves the host puts it in
+  // (a titan being knocked down costs it 31 by itself). Sent as damage too,
+  // the host counted that loss twice, and a titan a guest knocked down was
+  // dead before anybody could jack it (2026-12-24).
+  if (delta < -1e-4f && net::HitByLocalOnThisPc() && !hit_sync::WholeHit()) {
     uint8_t msg[13];
     msg[0] = kMsgDamageReq;
     PutLE32(msg + 1, net_id);
@@ -939,6 +1218,7 @@ void AfterHitpointsChange(uint8_t* base, uint32_t dmg) {
     if (it_a == g_ws.dmg_to_actor.end()) return;
     const auto it_e = g_ws.local_by_actor.find(it_a->second);
     if (it_e == g_ws.local_by_actor.end() || it_e->second.net_id == 0) return;
+    if (PlayersTitanLocked(base, it_a->second)) return;  // a player's: its owner tells
     LocalEntity& e = it_e->second;
     if (e.died_sent) return;  // once per death
     e.died_sent = true;
@@ -1009,7 +1289,35 @@ void PrepareRemoteEntityPhysics(uint8_t* base, uint32_t physics_behaviour, float
     const float dy = target.pos[1] - cur_pos[1];
     const float dz = target.pos[2] - cur_pos[2];
     const float dist_sq = dx * dx + dy * dy + dz * dz;
-    if (dist_sq < kSnapDistSq) {
+    // HELD UP (JumpToHost, .h): a copy that walks closes any gap in a few
+    // frames; one still this far off after 0.4 s stands against something.
+    bool jump = false;
+    {
+      constexpr float kHeldUp = 2.5f;
+      const auto now = Clock::now();
+      std::lock_guard lock(g_ws.mutex);
+      const auto it = g_ws.local_by_actor.find(actor);
+      if (it != g_ws.local_by_actor.end()) {
+        LocalEntity& e = it->second;
+        if (dist_sq < kHeldUp * kHeldUp) {
+          e.behind_since = {};
+        } else if (e.behind_since == Clock::time_point{}) {
+          e.behind_since = now;
+        }
+        jump = dist_sq >= kHeldUp * kHeldUp && (e.jump || now - e.behind_since > std::chrono::milliseconds(400));
+        if (jump) e.behind_since = {};
+        e.jump = false;
+      }
+    }
+    uint32_t mat = 0;
+    if (jump && ReadU32(base, actor + kActorMatrix, mat) && mat) {
+      // The matrix too: the collision sweep starts there (as a player's copy,
+      // state_sync.cpp "A REAL JUMP").
+      for (int i = 0; i < 3; ++i) WriteF32(base, mat + 48 + 4 * i, new_pos[i]);
+      cheats::RequestRezone(actor);
+      if (DebugTraceOn()) REXLOG_INFO("OnlineTrace: enemy {} copy was held up {:.1f} units off: it jumps",
+                                      target.net_id, std::sqrt(dist_sq));
+    } else if (dist_sq < kSnapDistSq) {
       const float clamped_dt = std::clamp(dt, 0.001f, 0.1f);
       const float dist = std::sqrt(dist_sq);
       const float adaptive_rate = kBlendRate + std::clamp((dist - 1.5f) * 1.2f, 0.0f, 18.0f);
@@ -1031,6 +1339,12 @@ void PrepareRemoteEntityPhysics(uint8_t* base, uint32_t physics_behaviour, float
   g_ws.entity_physics_applied++;
 }
 
+void JumpToHost(uint32_t actor) {
+  std::lock_guard lock(g_ws.mutex);
+  const auto it = g_ws.local_by_actor.find(actor);
+  if (it != g_ws.local_by_actor.end()) it->second.jump = true;
+}
+
 void FinishRemoteEntityPhysics(uint8_t* base, uint32_t physics_behaviour) {
   if (!net::Active() || net::IsHost() || !more_players::InPlay() || more_players::Loading()) {
     return;
@@ -1050,6 +1364,7 @@ void FinishRemoteEntityPhysics(uint8_t* base, uint32_t physics_behaviour) {
     if (Clock::now() - it_h->second.recv_time > kStaleAfter) return;
     yaw = it_h->second.yaw;
   }
+  action_sync::HeldFacing(actor, yaw);  // a fight state begins: its own facing first
 
   WriteF32(base, physics_behaviour + kPhysicsStuckTimer, 0.0f);
   uint32_t mat = 0;
@@ -1065,7 +1380,92 @@ void FinishRemoteEntityPhysics(uint8_t* base, uint32_t physics_behaviour) {
   }
 }
 
-void TickHostBroadcast(uint8_t* /*base*/) {
+// THE STUN METER (2026-12-24 playtest: the meter filling over a titan's head
+// before it can be jacked wasn't the same on both screens). CJackingBehaviour
+// (vtable 0x8202EF0C, actor +0x1C): +0x28 -> the meter, +0x2C -> its full
+// value (-1 = none), +0x450 state (0 as it is, 1 filling up again, 2 empty =
+// STUNNED: the next hit knocks it down and it can be jacked), +0x454 seconds
+// until it fills up again. Every hit sends its victim message 37 "stun", which
+// drains the meter (sub_8214EBF8): each PC drained its own by the hits it
+// happened to see, so a titan was stunned on one screen and had a full meter
+// (and no jack button) on the other.
+// Now the host's meter counts: value and state go out with every snapshot, a
+// guest's copy shows them (the behaviour's Update, below) and a hit drains
+// nothing there. The guest's own hits reach the host's meter as whole hits
+// (net/hit_sync.h).
+namespace {
+constexpr uint32_t kJackingVtable = 0x8202EF0C, kJackingActor = 0x1C;
+constexpr uint32_t kJackingMeter = 0x28, kJackingState = 0x450;
+
+void ReadStunLocked(uint8_t* base, LocalEntity& e) {
+  e.stun = -1.0f;
+  const auto it = g_ws.jacking.find(e.actor);
+  uint32_t vtable = 0, actor = 0, meter = 0, state = 0;
+  if (it == g_ws.jacking.end()) return;
+  if (!ReadU32(base, it->second, vtable) || vtable != kJackingVtable ||
+      !ReadU32(base, it->second + kJackingActor, actor) || actor != e.actor) {
+    g_ws.jacking.erase(it);
+    return;
+  }
+  float value = 0.0f;
+  if (!ReadU32(base, it->second + kJackingMeter, meter) || !ReadF32(base, meter, value) ||
+      !ReadU32(base, it->second + kJackingState, state)) return;
+  e.stun = std::max(0.0f, value);
+  e.stun_state = uint8_t(state & 3);
+}
+
+// Where that meter is (tests: `write <it> f32 0.5` = one hit away from down).
+uint32_t StunAddress(uint32_t actor) {
+  const auto it = g_ws.jacking.find(actor);
+  uint32_t meter = 0;
+  if (it != g_ws.jacking.end()) ReadU32(rex::system::kernel_memory()->virtual_membase(), it->second + kJackingMeter, meter);
+  return meter;
+}
+
+// The host's word on this actor's meter, if a fresh one is known (guests).
+bool HostStun(uint32_t actor, float& value, uint32_t& state) {
+  if (!net::Active() || net::IsHost() || !more_players::InPlay() || more_players::Loading()) return false;
+  std::lock_guard lock(g_ws.mutex);
+  const auto e = g_ws.local_by_actor.find(actor);
+  if (e == g_ws.local_by_actor.end() || !e->second.net_id) return false;
+  const auto h = g_ws.remote_by_id.find(e->second.net_id);
+  if (h == g_ws.remote_by_id.end() || h->second.stun < 0.0f || Clock::now() - h->second.recv_time > kStaleAfter) {
+    return false;
+  }
+  value = h->second.stun, state = h->second.stun_state;
+  return true;
+}
+}  // namespace
+
+void ShowHostStun(uint8_t* base, uint32_t jacking) {
+  uint32_t actor = 0, meter = 0;
+  if (!net::Active() || !ReadU32(base, jacking + kJackingActor, actor) || !actor) return;
+  {
+    std::lock_guard lock(g_ws.mutex);
+    g_ws.jacking[actor] = jacking;
+  }
+  float value = 0.0f;
+  uint32_t state = 0;
+  if (!HostStun(actor, value, state) || !ReadU32(base, jacking + kJackingMeter, meter)) return;
+  WriteF32(base, meter, value);
+  uint8_t* p = GuestPtr(base, jacking + kJackingState);
+  p[0] = p[1] = p[2] = 0, p[3] = uint8_t(state);
+}
+
+bool StunIsTheHosts(uint8_t* base, uint32_t jacking) {
+  uint32_t actor = 0, state = 0;
+  float value = 0.0f;
+  return net::Active() && !net::IsHost() && ReadU32(base, jacking + kJackingActor, actor) &&
+         HostStun(actor, value, state);
+}
+
+void QueueDamage(uint32_t net_id, float delta) {
+  if (!net_id || !(delta < 0.0f)) return;
+  std::lock_guard lock(g_ws.mutex);
+  g_ws.pending_damage.push_back({net_id, delta, Clock::now()});
+}
+
+void TickHostBroadcast(uint8_t* base) {
   if (!net::Active() || !net::IsHost() || !more_players::InPlay() || more_players::Loading()) {
     return;
   }
@@ -1084,7 +1484,10 @@ void TickHostBroadcast(uint8_t* /*base*/) {
         g_ws.dmg_to_actor.erase(it->second.dmg);
         it = g_ws.local_by_actor.erase(it);
       } else {
-        if (it->second.has_pos && it->second.net_id != 0) active.push_back(it->second);
+        if (it->second.has_pos && it->second.net_id != 0) {
+          ReadStunLocked(base, it->second);
+          active.push_back(it->second);
+        }
         ++it;
       }
     }
@@ -1113,7 +1516,8 @@ void TickHostBroadcast(uint8_t* /*base*/) {
       PutF32(w + 24, e.vel[2]);
       PutF32(w + 28, e.yaw);
       PutF32(w + 32, e.hp);
-      w[36] = e.scripted ? 1 : 0;
+      w[36] = uint8_t((e.scripted ? 1 : 0) | e.stun_state << 1);
+      PutF32(w + 37, e.stun);
     }
     BroadcastFromHost(pkt.data(), pkt.size(), /*reliable=*/false);
   }
@@ -1148,7 +1552,10 @@ void HandlePacket(const uint8_t* data, size_t size, bool is_host) {
       st.snapshot_seq = seq;
       st.net_id = net_id;
       st.hash = hash;
-      st.scripted = r[36] != 0;
+      st.scripted = (r[36] & 1) != 0;
+      st.stun_state = uint8_t(r[36] >> 1 & 3);
+      const float stun = GetF32(r + 37);
+      st.stun = std::isfinite(stun) ? stun : -1.0f;
       st.pos[0] = px;
       st.pos[1] = py;
       st.pos[2] = pz;
@@ -1185,6 +1592,15 @@ void HandlePacket(const uint8_t* data, size_t size, bool is_host) {
     st.death_seq = seq;
     st.has_death = true;  // retain even if identity/position has not arrived yet
     if (DebugTraceOn()) REXLOG_INFO("OnlineTrace: RX entity {} died (hp {:.1f})", net_id, hp);
+    return;
+  }
+
+  if (type == kMsgEntityGone && !is_host) {
+    if (size < 9) return;
+    const uint32_t net_id = GetLE32(data + 1), epoch = GetLE32(data + 5);
+    std::lock_guard lock(g_ws.mutex);
+    if (net_id && epoch == g_ws.epoch) g_ws.gone.insert(net_id), g_ws.gone_here.insert(net_id);
+    else if (net_id && g_ws.next_epoch && epoch == g_ws.next_epoch) g_ws.next_gone.insert(net_id);
     return;
   }
 
@@ -1282,8 +1698,31 @@ std::string EnemyList() {
   const auto now = Clock::now();
   for (const auto& [actor, e] : g_ws.local_by_actor) {
     if (now - e.last_seen > std::chrono::seconds(1)) continue;
-    out += fmt::format("    enemy {:08X} net_id={} hash={:08X} hp={:.1f} at ({:.1f}, {:.1f}, {:.1f})\n", actor,
-                       e.net_id, e.hash, e.hp, e.pos[0], e.pos[1], e.pos[2]);
+    LocalEntity now_here = e;
+    ReadStunLocked(rex::system::kernel_memory()->virtual_membase(), now_here);
+    out += fmt::format("    enemy {:08X} net_id={} hash={:08X} hp={:.1f} at ({:.1f}, {:.1f}, {:.1f}){}\n", actor,
+                       e.net_id, e.hash, e.hp, e.pos[0], e.pos[1], e.pos[2],
+                       now_here.stun < 0.0f ? "" : fmt::format(" stun meter {:.1f} state {} (at {:08X})", now_here.stun,
+                                                              now_here.stun_state, StunAddress(now_here.actor)));
+  }
+  return out;
+}
+
+// `online props`: every breakable loaded here, its stage and its health
+// (tests: the same crate on two PCs).
+std::string PropList(uint8_t* base) {
+  std::string out;
+  std::lock_guard lock(g_ws.mutex);
+  for (const auto& [actor, p] : g_ws.local_props) {
+    uint32_t vtable = 0, state = 0;
+    if (!ReadU32(base, p.entity, vtable) || vtable != kStatePropVtable || !ReadU32(base, p.entity + 0x5C, state)) continue;
+    float hp = -1.0f;
+    for (const auto& [dmg, prop] : g_ws.breakables) {
+      uint32_t a = 0;
+      if (ReadU32(base, dmg + 0x1C, a) && a == actor) ReadDamageableHP(base, dmg, hp);
+    }
+    out += fmt::format("prop {:08X} hash {:08X} stage {} hp {:.1f} at ({:.1f}, {:.1f}, {:.1f})\n", actor, p.hash,
+                       state >> 24, hp, p.placement[0], p.placement[1], p.placement[2]);
   }
   return out;
 }
@@ -1304,6 +1743,20 @@ std::string DebugStatus() {
 
 }  // namespace world_sync
 }  // namespace net
+
+// The jacking behaviour's two game functions (THE STUN METER above).
+extern "C" REX_FUNC(__imp__sub_8214CE30);  // CJackingBehaviour: Update (r3 it, f1 dt)
+extern "C" REX_FUNC(sub_8214CE30) {
+  const uint32_t jacking = ctx.r3.u32;
+  net::world_sync::ShowHostStun(base, jacking);
+  __imp__sub_8214CE30(ctx, base);
+  net::world_sync::ShowHostStun(base, jacking);  // it may have begun to fill it up by itself
+}
+extern "C" REX_FUNC(__imp__sub_8214EBF8);  // ... change the meter (r3 it, f1 by how much)
+extern "C" REX_FUNC(sub_8214EBF8) {
+  if (net::world_sync::StunIsTheHosts(base, ctx.r3.u32)) return;
+  __imp__sub_8214EBF8(ctx, base);
+}
 
 // The Breakable class's two game functions (world/breakable_hooks.h: one owner
 // for every feature): note each breakable when its protection is applied; a

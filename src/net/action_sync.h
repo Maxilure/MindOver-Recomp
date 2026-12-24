@@ -48,7 +48,14 @@ constexpr uint8_t kMsgTreeState = 14;  // Owner -> Host -> others (reliable):
 // compiled test of the character's situation (tree +0x2C via sub_820C0ED8): the
 // copy, put in "Jump" from wherever it stood, picked the LEDGE jump; the exit's
 // own actions (blend time, effects) ran only on the owner (spin effects missing).
-constexpr size_t kTreeStateSize = 16;
+// [16..31] THE PLACE the body entered it at: f32 LE yaw, x, y, z.
+// (Playtesting showed a guest's attack going another way on the host's screen
+// than on their own. Facing and place came with the 30 Hz snapshots, smoothed a little
+// behind the owner, while a fight state is put on at once: a copy that hadn't
+// finished turning, or was held up by something its owner had walked around,
+// began the attack from its old facing or spot, and what an attack throws or
+// spreads keeps the direction it began with.)
+constexpr size_t kTreeStateSize = 32;
 
 // ENEMIES (online_enemy_states, world_sync.h): host -> guests (reliable):
 // [0] 17, [1..4] u32 LE host net id, [5..8] u32 LE sequence (host-wide),
@@ -57,7 +64,12 @@ constexpr size_t kTreeStateSize = 16;
 // Guests' enemy AI is off (cheats.cpp sub_820B8688); each enemy copy is put
 // into the host's states and makes no decisions (like a player's copy).
 constexpr uint8_t kMsgEnemyState = 17;
-constexpr size_t kEnemyStateSize = 22;
+// [22..37] the place it entered the state at (as [16..31] of kMsgTreeState).
+constexpr size_t kEnemyStateSize = 38;
+// The facing a copy's fight state began with holds until the snapshots' own
+// path has turned that far (they run a little behind it): true = use `yaw`
+// (which comes in as the snapshots' facing). Asked by both physics writers.
+bool HeldFacing(uint32_t actor, float& yaw);
 void OnReceiveEnemy(const uint8_t* data, size_t size);
 
 // --- game thread (fight tree hooks) -----------------------------------------

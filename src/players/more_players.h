@@ -147,6 +147,13 @@ int MoveMasks(PPCContext& ctx, uint8_t* base, int from, int to);
 // The player whose Crash carries player p's mask, -1 = none / not known
 // (the "who rides whom" record, kept by player number; online mask_sync).
 int MaskHostOf(int p);
+// ONLINE: another PC's player p died just now and nobody else is on foot (masks
+// don't count: they ride somebody): the level's own death rule must see it here
+// too and restart at the checkpoint on every PC.
+// `take` = the rule reads it now (net/mask_sync.h OwnerDied: once per death).
+bool LastOnFootDied(int p, bool take = false);
+// Is another player on foot here with room for player p's mask?
+bool SomeoneCanCarry(int p);
 
 // Moves ONE mask (player `rider`) from the Crash carrying it onto player `to`'s
 // (on foot), the same detach + attach messages as MoveMasks. Online: a copy's
@@ -179,6 +186,15 @@ int HostPlayerOf(int p);
 // p + shift on THIS thread until set back to 0 (the loading screen's paws run
 // the game's own two-player update a second time for players 3-4).
 void ShiftControllerLookup(int shift);
+}  // namespace more_players
+// The loading screen's paws ask "controller of player p?" while the game
+// updates / draws them; online the session answers (true + the answer), and the
+// other PCs' players' sticks aren't read (more_players_loading.cpp).
+namespace more_players_loading {
+bool AnswersLookup(int player, int32_t* controller);
+bool RemotePawStick(uint32_t controller);
+}  // namespace more_players_loading
+namespace more_players {
 
 }  // namespace more_players
 
