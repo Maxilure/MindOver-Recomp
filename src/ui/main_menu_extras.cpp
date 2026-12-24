@@ -268,6 +268,15 @@ void FrontEndFrame(PPCContext& ctx, uint8_t* base) {
     Word(ctx, base, menu, i, net::online_menu::ItemWords(i));
   }
   // An open session keeps the menu on the Online set (net/online_menu.h).
+  if (shown && !net::online_menu::StayInOnlineSet() && net::online_menu::TakeFirstList()) {
+    // Out of a session: the first items (online_menu.cpp WatchForTheEnd).
+    if (g_set != 0) {
+      g_set = 0;
+      g_swap_start = {};
+      scrooby::Select(ctx, base, menu, options_page::kMainMenuSetFirst[0]);
+      REXLOG_INFO("Main menu: the first items (a session is over)");
+    }
+  }
   if (net::online_menu::StayInOnlineSet() && g_set != 2) {
     g_set = 2;
     REXLOG_INFO("Main menu: a session is open: the Play Online items");

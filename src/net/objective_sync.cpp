@@ -50,6 +50,7 @@ extern "C" REX_FUNC(__imp__sub_82281B88);  // CObjective's destructor body
 
 namespace net {
 void BroadcastFromHost(const uint8_t* data, size_t size, bool reliable);
+void SendToHost(const uint8_t* data, size_t size, bool reliable);
 }
 
 namespace net::objective_sync {
@@ -66,6 +67,10 @@ constexpr uint32_t kMaxSteps = 4096;     // a broken chain never loops us
 constexpr uint32_t kFinished = 0xFFFF;   // "step" of a script that is over
 constexpr size_t kHeader = 6, kEntry = 23, kPerPacket = 45;
 constexpr uint8_t kEndedAtLoad = 1;
+constexpr size_t kWarpBytes = 14;
+// After a warp its script rests this long (the slowest PC may wait ~2 s for the
+// destination's zone before its player and so its copy here arrives).
+constexpr auto kWarpRest = std::chrono::seconds(5);
 
 // What a step answers besides the game's 0..3.
 constexpr uint32_t kSkip = 4;            // the original's own "go on without running it"
@@ -85,6 +90,8 @@ struct Script {
   std::vector<uint32_t> ifs;                     // the IFs, in number order
   // Guest: when it restarted by itself, ahead of the host's round.
   Clock::time_point early_since{};
+  uint32_t warp = 0;           // OWN: its warp step (0 = none)
+  Clock::time_point warped{};  // when it last warped, here or on a partner's word
   uint32_t used_serial = 0;  // CATCH UP: host news up to here doesn't count any more
 };
 
@@ -102,6 +109,7 @@ struct Stand {
 
 std::unordered_map<uint32_t, Script> g_scripts;  // objective address -> (game main thread only)
 std::unordered_map<uint64_t, uint32_t> g_by_name;
+std::unordered_set<uint32_t> g_story_flags;  // lasting flags the level's story scripts set
 bool g_mirroring = false;
 bool g_scan = true;  // look through the manager's lists once (a new level)
 std::atomic<bool> g_leaving{false};  // Reset (any thread): the scripts known now are the old area's
@@ -110,6 +118,7 @@ std::mutex g_mutex;  // the maps below: network and game thread
 uint32_t g_epoch = 0, g_next_epoch = 0, g_serial = 0;
 std::unordered_map<uint64_t, Stand> g_stand, g_next_stand;  // host: as sent; guest: as received
 std::vector<uint64_t> g_news;                               // names whose stand changed
+std::vector<std::pair<uint64_t, int>> g_warps;              // partners' warps: script, whose
 uint64_t g_sent = 0, g_received = 0, g_yes = 0, g_mirrored = 0, g_skipped_spawns = 0;
 
 uint8_t* Host(uint32_t a) { return rex::system::kernel_memory()->TranslateVirtual<uint8_t*>(a); }
@@ -132,6 +141,31 @@ uint32_t Get32(const uint8_t* p) { return Get16(p) | uint32_t(Get16(p + 2)) << 1
 
 bool OneOf(std::string_view name, std::initializer_list<std::string_view> list) {
   return std::find(list.begin(), list.end(), name) != list.end();
+}
+// STORY steps (2026-12-24, findings/72 s.27): what the game remembers for
+// everybody. A script with one of them that runs ONCE (no "start me again" of
+// itself) follows the host even when it also shows a hint or a mission text.
+// Before, one hint made it OWN: the host took the bridge's first capacitron,
+// the guest's script went on waiting for ITS player to take one, and its
+// screen said "Talk to Coco" for the rest of the level.
+bool Story(std::string_view n) {
+  return OneOf(n, {"CActionSetCurrentMission", "CActionSetMissionStatus", "CActionDisplayNewMission",
+                   "CActionDisplayMissionComplete", "CActionMissionMessage", "CActionAddMission",
+                   "CActionAddCollectableCounter", "CActionModifyCollectableCounterCurrentValue",
+                   "CRequirementUniqueCollectableCollected", "CActionPlayMovie", "CRequirementPlayCinematic",
+                   "CActionUnlockMove", "CActionForceReward", "CActionUnlockSkin", "CActionUnlockConceptArt",
+                   "CActionUnlockEnemyInfo", "CActionSpawnVillager", "CActionSpawnActor", "CActionSpawnCollectable",
+                   "CActionClearSpawnGroup"});
+}
+// ... unless one of these is in it: an exit, a dig spot, a screen or a
+// checkpoint is one PC's business whatever else the script does (exits are
+// session_sync's, warps: WarpStarts below).
+bool OnePcOnly(std::string_view n) {
+  return OneOf(n, {"CActionGoToFEScreenFromIngame", "CActionDisplaySavePrompt", "CActionForceEnterBackpack",
+                   "CActionSetMIPUnStoreActive", "CActionBeginChangeLevel", "CActionChangeLevel",
+                   "CActionRegisterCheckPoint", "CActionResetPlayer", "CRequirementDisplayGameCompleteScreen",
+                   "CRequirementDisplayMiniGameMenu", "CRequirementLaunchMiniGame", "CRequirementTimedChallenge",
+                   "CRequirementControllerInput"});
 }
 // Steps that belong to one player or one PC: a script with one of them is OWN.
 bool Personal(std::string_view n) {
@@ -176,6 +210,9 @@ Kind KindOf(uint32_t step, int depth = 0) {
 
 struct Seen {
   bool enemy = false, personal = false, shared = false;
+  bool story = false, one_pc = false, talk = false, loops = false, game = false, dig = false;
+  uint32_t warp = 0;               // the first CActionTeleportActor
+  std::vector<uint32_t> flags;     // the lasting level flags it sets (CActionSetNamedFlag +8 name, +0xC bit 0x20)
 };
 void NoteName(uint32_t step, Seen& seen, int depth = 0) {
   const char* name = objective_steps::NameOf(Read(step));
@@ -183,6 +220,18 @@ void NoteName(uint32_t step, Seen& seen, int depth = 0) {
   if (Read(step) == kSpawnEnemy) seen.enemy = true;
   if (Personal(name)) seen.personal = true;
   if (Shared(name)) seen.shared = true;
+  if (Story(name)) seen.story = true;
+  if (OnePcOnly(name)) seen.one_pc = true;
+  const std::string_view what = name;
+  if (what == "CActionPlayVillagerDialog") seen.talk = true;
+  if (what == "CActionForceEnterBackpack") seen.dig = true;  // a dig spot's: more_players.cpp
+  if (OneOf(what, {"CRequirementDisplayMiniGameMenu", "CRequirementLaunchMiniGame", "CRequirementTimedChallenge"})) {
+    seen.game = true;
+  }
+  // (+8 / +0xC = the script to start again, 0 0 = this one)
+  if (what == "CActionRestartObjective" && !Read(step + 8) && !Read(step + 12)) seen.loops = true;
+  if (what == "CActionTeleportActor" && !seen.warp) seen.warp = step;
+  if (what == "CActionSetNamedFlag" && (Read(step + 12) >> 24 & 0x20)) seen.flags.push_back(Read(step + 8));
   if (!std::string_view(name).starts_with("CBoolean") || depth > 8) return;
   for (const uint32_t w : {8u, 12u}) {
     const uint32_t inner = Read(step + w);
@@ -210,7 +259,7 @@ void Number(uint32_t step, uint32_t& n, Script& s, Seen& seen, int depth) {
 Script* Find(uint32_t objective) {
   if (g_leaving.exchange(false)) {
     for (auto& [address, s] : g_scripts) s.old = true;
-    g_by_name.clear();
+    g_by_name.clear();  // (g_story_flags stays: flags are the game's, not a level's)
     g_scan = true;
   }
   if (objective < 0x40000000 || !guest_memory::Readable(objective, 0x20)) return nullptr;
@@ -225,7 +274,21 @@ Script* Find(uint32_t objective) {
   Seen seen;
   Number(first, n, s, seen, 0);
   // An enemy script is never personal (looked through: 45 of 45 in one level).
-  s.mode = !name ? Mode::kOwn : seen.enemy ? Mode::kFollow : seen.shared && !seen.personal ? Mode::kCatchUp : Mode::kOwn;
+  // The story rule was looked through in six levels (~2,000 scripts): 81 more
+  // follow the host; dig spots, warps, exits, side prompts, music and camera
+  // spots, checkpoints and minigames stay as they were.
+  const bool story = seen.story && !seen.loops && !seen.one_pc;
+  s.mode = !name                                              ? Mode::kOwn
+           : seen.enemy                                       ? Mode::kFollow
+           : (seen.shared && !seen.personal) || story         ? Mode::kCatchUp
+                                                              : Mode::kOwn;
+  // A warp of its own ("whoever comes here: everybody goes there").
+  if (s.mode == Mode::kOwn && seen.warp && !seen.game && !seen.dig) s.warp = seen.warp;
+  // Flags that are the story's (progress_sync shares them); a tutorial's "I
+  // told them" belongs to the player who heard it.
+  if (!seen.dig && (s.mode != Mode::kOwn || seen.story || seen.talk)) {
+    g_story_flags.insert(seen.flags.begin(), seen.flags.end());
+  }
   Script& kept = g_scripts[objective] = std::move(s);
   if (name) g_by_name[name] = objective;
   return &kept;
@@ -527,6 +590,9 @@ bool Run(PPCContext& ctx, uint8_t* base) {
     g_scan = false;
     Scan();
   }
+  // A warp everybody just took: the script is back at "is somebody here?" and
+  // a partner's copy may still stand there until its owner has arrived.
+  if (s && s->warp && !s->old && Read(objective + kCurrent) == s->first && Clock::now() - s->warped < kWarpRest) return true;
   if (net::IsHost()) return false;
   if (!s || s->mode == Mode::kOwn || s->old || !Read(objective + kCurrent)) return false;
   const PPCContext saved = ctx;
@@ -563,8 +629,68 @@ void AfterRestart(uint32_t objective) {
 
 bool Mirroring() { return g_mirroring; }
 
+// WARPS (2026-12-24, findings/72 s.27). "Somebody is in this spot -> move the
+// players there" (cave doors, shafts; 19 on Wumpa Island) is a script of its
+// own on every PC. The PC whose player walks in moves everybody at once, its
+// copies too; the other PCs saw that player's copy at most for a moment inside
+// the spot, usually not at all, and their player stayed behind. So the PC
+// whose script reaches the warp says so, and the others' script goes straight
+// to that step (its fade, its wait for the destination's zone, the move).
+bool WarpStarts(uint32_t objective, uint32_t step) {
+  if (!Session()) return false;
+  Script* s = Find(objective);
+  if (!s || s->old || s->warp != step) return false;
+  const auto now = Clock::now();
+  const bool known = now - s->warped < kWarpRest;  // on a partner's word
+  s->warped = now;
+  if (known) return true;
+  uint8_t m[kWarpBytes] = {kMsgWarp, uint8_t(std::max(0, net::LocalSlot()))};
+  Put32(m + 2, uint32_t(s->name >> 32)), Put32(m + 6, uint32_t(s->name)), Put32(m + 10, world_sync::Epoch());
+  net::IsHost() ? BroadcastFromHost(m, sizeof(m), true) : SendToHost(m, sizeof(m), true);
+  REXLOG_INFO("Online: a warp for everybody starts here (script {:016X})", s->name);
+  return true;
+}
+
+void OnWarp(const uint8_t* data, size_t size, bool is_host) {
+  if (size < kWarpBytes || Get32(data + 10) != world_sync::Epoch()) return;
+  if (is_host) BroadcastFromHost(data, size, true);  // the other guests (the sender skips its own)
+  if (int(data[1]) == net::LocalSlot()) return;
+  std::lock_guard lock(g_mutex);
+  g_warps.emplace_back(uint64_t(Get32(data + 2)) << 32 | Get32(data + 6), int(data[1]));
+}
+
+const std::unordered_set<uint32_t>& StoryFlags() { return g_story_flags; }
+
+namespace {
+void TakeWarps() {
+  std::vector<std::pair<uint64_t, int>> warps;
+  {
+    std::lock_guard lock(g_mutex);
+    warps.swap(g_warps);
+  }
+  for (const auto& [name, slot] : warps) {
+    const auto at = g_by_name.find(name);
+    Script* s = at == g_by_name.end() ? nullptr : Find(at->second);
+    const char* why = nullptr;
+    if (!s || s->old || !s->warp) why = "no such warp here";
+    else if (Clock::now() - s->warped < kWarpRest) why = "already on its way here";
+    else if (Read(at->second + kCurrent) != s->first) why = "that script is under way here by itself";
+    if (why) {
+      REXLOG_INFO("Online: P{}'s warp (script {:016X}): {}", slot + 1, name, why);
+      continue;
+    }
+    s->warped = Clock::now();
+    Write(at->second + kCurrent, s->warp);
+    uint8_t* state = Host(s->warp + 0x14);  // the step's own state (u16), 0 = not begun
+    state[0] = state[1] = 0;
+    REXLOG_INFO("Online: P{} takes everybody along to another place (script {:016X})", slot + 1, name);
+  }
+}
+}  // namespace
+
 void Tick(PPCContext& ctx, uint8_t* base) {
   if (!Session()) return;
+  TakeWarps();
   if (net::IsHost()) {
     Send();
     return;
@@ -625,6 +751,7 @@ void Reset(uint32_t epoch) {
   g_epoch = epoch;
   g_stand.clear();
   g_news.clear();
+  g_warps.clear();
   if (epoch != 0 && epoch == g_next_epoch) {
     g_stand.swap(g_next_stand);
     for (const auto& [name, s] : g_stand) g_news.push_back(name);

@@ -44,6 +44,7 @@
 #include "../guest_memory.h"
 #include "../input/players.h"
 #include "../players/coop_camera.h"
+#include "../players/split_screen.h"
 #include "../players/more_players.h"
 #include "leave_session.h"
 #include "lobby.h"
@@ -56,6 +57,7 @@
 #include "world_sync.h"
 #include "wave_sync.h"
 #include "objective_sync.h"
+#include "progress_sync.h"
 #include "loading_sync.h"
 #include "hit_sync.h"
 #include "orb_sync.h"
@@ -143,11 +145,14 @@ enum MsgType : uint8_t {
 //   +57 u8       digging_byte (0x8259B124 + slot per-player digging flag)
 //   +58 f32      hitpoints of the owner's body (valid with kFlagHasHealth)
 //   +62 u16      combo hits of the owner's combo meter (2026-11-28, with kFlag2HasCombo)
+//   +78 3 x i16  the owner's camera from their player, 1/256 units (2026-12-24, kFlag2HasCamera)
+//   +84 3 x i16  its forward x 32767: what their stick is meant in
 //   +64 u8       combo level (the multiplier step, meter +3136)
 //   +65 u8       flags2 (bit 0 = has combo)
 //   +66 u64      owner snapshot time in steady-clock microseconds (LE)
 //   +74 f32      the most hitpoints that body can have = which body it is about
-constexpr size_t kPlayerStateWireSize = 78;
+constexpr size_t kPlayerStateWireSize = 90;
+constexpr uint8_t kFlag2HasCamera = 1u << 1;
 constexpr uint8_t kFlag2HasCombo = 1u << 0;
 constexpr int32_t kFrontEndGameRunning = 489;  // Frontend.bfig "GameRunning"
 constexpr uint32_t kDiggingFlagTable = 0x8259B124;
@@ -183,7 +188,7 @@ constexpr uint8_t kFlagHasHealth = 1u << 7;
 // (findings/72 s.14). Version 5 introduced defender-authoritative partner hits.
 // Version 11 adds who can join, the player limit and "started" to the lobby
 // state, and the friends-of-friends question (lobby.h, findings/72 s.22).
-constexpr uint16_t kProtocolVersion = 15;  // 15: a left titan's number, the pocketed one's health (titan_sync); 14: one roll per drop, a pickup names its orb (orb_sync); 13: one loading screen (kMsgLoading); 12: level scripts follow the host, enemies removed, spawn rounds; 10: kMsgTalkSkip, only the talker is held; 9: kMsgMask state byte carries "dying"
+constexpr uint16_t kProtocolVersion = 16;  // 16: items, story flags and missions are everybody's (progress_sync), warps take everybody (kMsgWarp), scripts' additions with the numbers, stick directions in world space; 15: a left titan's number, the pocketed one's health (titan_sync); 14: one roll per drop, a pickup names its orb (orb_sync); 13: one loading screen (kMsgLoading); 12: level scripts follow the host, enemies removed, spawn rounds; 10: kMsgTalkSkip, only the talker is held; 9: kMsgMask state byte carries "dying"
 constexpr uint32_t kCodeStart = 0x820B0000, kCodeEnd = 0x824D0000;
 // kRefuseKicked: the host removed this player (net/lobby.h Kick); sent to a
 // guest who is IN the session too, and to its later Hellos (by client id).
@@ -233,6 +238,10 @@ struct PlayerSnapshot {
   uint8_t gamepad[12] = {};
   float reticle_x = 320.0f;
   float reticle_y = 240.0f;
+  // Their camera (with kFlag2HasCamera): from the player to it in 1/256 units
+  // and its forward x 32767. What their stick is meant in.
+  int16_t camera_offset[3] = {};
+  int16_t camera_forward[3] = {};
   int64_t sample_us = 0;          // owner's clock, never used for receive timeouts
   Clock::time_point recv_time;
 };
@@ -368,6 +377,8 @@ void WriteGuestF32(uint8_t* base, uint32_t addr, float value) {
 }
 
 // Little-endian wire helpers.
+void PutLE16(uint8_t* p, uint16_t v) { p[0] = uint8_t(v), p[1] = uint8_t(v >> 8); }
+uint16_t GetLE16(const uint8_t* p) { return uint16_t(p[0] | p[1] << 8); }
 void PutLE32(uint8_t* p, uint32_t v) {
   p[0] = uint8_t(v & 0xFFu);
   p[1] = uint8_t((v >> 8) & 0xFFu);
@@ -446,6 +457,10 @@ void SerializePlayerState(uint8_t* out, uint8_t slot, const PlayerSnapshot& snap
   out[65] = snap.flags2;
   PutLE64(out + 66, uint64_t(snap.sample_us));
   PutF32(out + 74, snap.max_hitpoints);
+  for (int i = 0; i < 3; ++i) {
+    PutLE16(out + 78 + 2 * i, uint16_t(snap.camera_offset[i]));
+    PutLE16(out + 84 + 2 * i, uint16_t(snap.camera_forward[i]));
+  }
 }
 
 bool DeserializePlayerState(const uint8_t* data, size_t size, uint8_t& slot, PlayerSnapshot& out) {
@@ -482,6 +497,10 @@ bool DeserializePlayerState(const uint8_t* data, size_t size, uint8_t& slot, Pla
   // Keep elapsed-time and clock-offset arithmetic in signed range.
   if (sample > uint64_t(INT64_MAX / 4)) return false;
   out.sample_us = int64_t(sample);
+  for (int i = 0; i < 3; ++i) {
+    out.camera_offset[i] = int16_t(GetLE16(data + 78 + 2 * i));
+    out.camera_forward[i] = int16_t(GetLE16(data + 84 + 2 * i));
+  }
   return true;
 }
 
@@ -1067,6 +1086,14 @@ void HandlePacketLocked(const PeerEvent& ev, Clock::time_point now) {
       break;
     }
 
+    case progress_sync::kMsgProgress:  // items, story flags, missions (progress_sync.h)
+      if (g_net.is_host && HostFindSlotByPeerLocked(ev.peer) != int(ev.size > 1 ? ev.data[1] : 255)) break;
+      progress_sync::OnReceive(ev.data, ev.size, g_net.is_host);
+      break;
+    case objective_sync::kMsgWarp:  // somebody's player takes everybody along (objective_sync.h)
+      if (g_net.is_host && HostFindSlotByPeerLocked(ev.peer) != int(ev.size > 1 ? ev.data[1] : 255)) break;
+      objective_sync::OnWarp(ev.data, ev.size, g_net.is_host);
+      break;
     case loading_sync::kMsgLoading:  // who has loaded the level (loading_sync.h)
       loading_sync::OnReceive(ev.data, ev.size);
       break;
@@ -1412,6 +1439,15 @@ void SendLocalSnapshotLocked(uint8_t* base, Clock::time_point now, uint32_t upda
         snap.combo_level = uint8_t(std::clamp(level, 0, 255));
         snap.flags2 |= kFlag2HasCombo;
       }
+      // The camera our stick is meant in (the game's own of this frame).
+      float eye[3], forward[3];
+      if (got_pos && split_screen::GameCamera(eye, forward)) {
+        for (int i = 0; i < 3; ++i) {
+          snap.camera_offset[i] = int16_t(std::lround(std::clamp((eye[i] - snap.pos[i]) * 256.0f, -32767.0f, 32767.0f)));
+          snap.camera_forward[i] = int16_t(std::lround(std::clamp(forward[i], -1.0f, 1.0f) * 32767.0f));
+        }
+        snap.flags2 |= kFlag2HasCamera;
+      }
     }
   }
 
@@ -1599,6 +1635,7 @@ bool StartHost(uint16_t port) {
     world_sync::Reset();
     orb_sync::Reset();
     trigger_sync::Reset();
+    progress_sync::Reset();
     hit_sync::Reset();
     action_sync::Reset();
     enemy_input::Reset();
@@ -1653,6 +1690,7 @@ bool StartJoin(std::string_view address, uint16_t port) {
     world_sync::Reset();
     orb_sync::Reset();
     trigger_sync::Reset();
+    progress_sync::Reset();
     hit_sync::Reset();
     action_sync::Reset();
     enemy_input::Reset();
@@ -1681,6 +1719,7 @@ void Leave() {
     world_sync::Reset();
     orb_sync::Reset();
     trigger_sync::Reset();
+    progress_sync::Reset();
     hit_sync::Reset();
     action_sync::Reset();
     aim_sync::Reset();
@@ -1943,62 +1982,16 @@ void FilterControllerState(uint32_t user, uint8_t* gamepad_be12, uint32_t& xinpu
       std::memset(gamepad_be12, 0, 12);
       return;
     }
-    // Align remote left-stick direction to THIS PC's independent camera so
-    // Crash and ridden titans accelerate straight along their real world
-    // velocity at full stick magnitude (full run animation instead of fighting
-    // a rotated camera and getting stuck in slow walk/turn blend).
-    if (local_state == 2 && latest.coop_state == 2) {
-      const int16_t raw_lx =
-          int16_t((uint16_t(gamepad_be12[4]) << 8) | uint16_t(gamepad_be12[5]));
-      const int16_t raw_ly =
-          int16_t((uint16_t(gamepad_be12[6]) << 8) | uint16_t(gamepad_be12[7]));
-      const float raw_mag =
-          std::min(1.0f, std::hypot(float(raw_lx) / 32767.0f, float(raw_ly) / 32767.0f));
-      const float horiz_speed = std::hypot(latest.vel[0], latest.vel[2]);
-      // Boost stick extent past Radical's 0.25 deadzone when moving fast or
-      // riding a titan so the fight tree plays the full-speed run animation!
-      const float speed_mag = (latest.flags & kFlagRidingTitan)
-                                  ? std::clamp(horiz_speed / 4.5f, 0.0f, 1.0f)
-                                  : std::clamp(horiz_speed / 6.0f, 0.0f, 1.0f);
-      const float mag = (raw_mag > 0.65f) ? 1.0f : std::max(raw_mag, speed_mag);
-      float cam_fx = 0.0f, cam_fz = 1.0f;
-      bool have_cam = coop_camera::GetForwardXZ(cam_fx, cam_fz);
-      if (!have_cam && base) {
-        // Fallback: read active camera forward directly from *(*(0x8259B190)+76)+444
-        // (+228 = fwd.x, +236 = fwd.z), identical to sub_822718E8.
-        uint32_t uber = 0, cam_mgr = 0, active_cam = 0;
-        float fx = 0.0f, fz = 0.0f;
-        if (ReadGuestU32(base, 0x8259B190u, uber) && uber &&
-            ReadGuestU32(base, uber + 76, cam_mgr) && cam_mgr &&
-            ReadGuestU32(base, cam_mgr + 444, active_cam) && active_cam &&
-            ReadGuestF32(base, active_cam + 228, fx) &&
-            ReadGuestF32(base, active_cam + 236, fz)) {
-          const float len = std::hypot(fx, fz);
-          if (len > 1e-4f) {
-            cam_fx = fx / len;
-            cam_fz = fz / len;
-            have_cam = true;
-          }
-        }
-      }
-      if (mag > 0.12f && have_cam) {
-        float mx = std::sin(latest.yaw);
-        float mz = std::cos(latest.yaw);
-        if (horiz_speed > 0.5f) {
-          mx = latest.vel[0] / horiz_speed;
-          mz = latest.vel[2] / horiz_speed;
-        }
-        // Radical left-handed XZ: screen right = Cross((0,1,0), (cam_fx,0,cam_fz)) = (cam_fz, -cam_fx).
-        const float new_lx = std::clamp((mx * cam_fz - mz * cam_fx) * mag, -1.0f, 1.0f);
-        const float new_ly = std::clamp((mx * cam_fx + mz * cam_fz) * mag, -1.0f, 1.0f);
-        const int16_t out_lx = int16_t(std::lround(new_lx * 32767.0f));
-        const int16_t out_ly = int16_t(std::lround(new_ly * 32767.0f));
-        gamepad_be12[4] = uint8_t(uint16_t(out_lx) >> 8);
-        gamepad_be12[5] = uint8_t(uint16_t(out_lx) & 0xFFu);
-        gamepad_be12[6] = uint8_t(uint16_t(out_ly) >> 8);
-        gamepad_be12[7] = uint8_t(uint16_t(out_ly) & 0xFFu);
-      }
-    }
+    // THEIR STICK AS IT IS, MEANT IN THEIR CAMERA (2026-12-24, findings/72
+    // s.27). A stick means "that way in my picture", and every PC has its own
+    // picture. Until now the stick was REPLACED here by one that pushed along
+    // the copy's speed (or, standing still, its facing) in this PC's camera.
+    // That lost what the player really did: hanging on a ledge they face the
+    // wall, so it said "up" whichever way they moved (their hands froze on one
+    // frame), and an attack to the side went where they were running. Now the
+    // game's own readers of "which way is that?" get the owner's camera for
+    // the owner's copy (split_screen.cpp PARTNERS' CAMERAS), the same answer
+    // as split screen's: every player's stick in their own view.
     uint16_t btns = GetBeButtons(gamepad_be12) & ~uint16_t(kBtnStart | kBtnBack);
     if (mask_sync::On()) {
       // MASKS BY ANNOUNCEMENT (mask_sync.h): no B for other players' copies at
@@ -2093,6 +2086,16 @@ bool AnyPlayerInMenu(uint8_t* base) {
   return false;
 }
 
+// A PC that has been SILENT for over a second (lost, frozen, loading) says
+// nothing about where its player is NOW: their body here stays where it is.
+// Test 2026-12-24 (findings/72 s.27): a guest's PC lost 0.35 s into a teleport.
+// Its last known spot was inside the teleport's trigger, so the body was put
+// back there after each trip and sent EVERYBODY off again every 5 s, until
+// the connection timed out.
+bool SilentLocked(const RemoteSlot& rs) {
+  return Clock::now() - rs.history.back().recv_time > std::chrono::seconds(1);
+}
+
 void PrepareRemotePhysics(uint8_t* base, uint32_t physics_behaviour, float dt) {
   std::lock_guard lock(g_net.mutex);
   if (!g_net.active || g_net.local_slot < 0 || !more_players::InPlay() || more_players::Loading()) {
@@ -2122,6 +2125,10 @@ void PrepareRemotePhysics(uint8_t* base, uint32_t physics_behaviour, float dt) {
   const RemoteSlot& rs = g_net.slots[remote_slot];
   if (local_state != 2 || !rs.has_snapshot || rs.history.empty() ||
       rs.history.back().coop_state != 2) {
+    return;
+  }
+  if (SilentLocked(rs)) {
+    WriteGuestF32(base, physics_behaviour + kPhysicsStuckTimer, 0.0f);  // (nor respawned as "stuck in the air")
     return;
   }
 
@@ -2258,6 +2265,10 @@ void FinishRemotePhysics(uint8_t* base, uint32_t physics_behaviour) {
   const RemoteSlot& rs = g_net.slots[remote_slot];
   if (local_state != 2 || !rs.has_snapshot || rs.history.empty() ||
       rs.history.back().coop_state != 2) {
+    return;
+  }
+  if (SilentLocked(rs)) {
+    WriteGuestF32(base, physics_behaviour + kPhysicsStuckTimer, 0.0f);  // (nor respawned as "stuck in the air")
     return;
   }
 
@@ -2571,6 +2582,22 @@ bool GetRemoteOwnerPosition(int player, float out[3]) {
   return std::isfinite(out[0]) && std::isfinite(out[1]) && std::isfinite(out[2]);
 }
 
+bool GetRemoteCamera(int player, float eye[3], float forward[3]) {
+  if (player < 0 || player >= kMaxPlayers) return false;
+  std::lock_guard lock(g_net.mutex);
+  if (!g_net.active || player == g_net.local_slot) return false;
+  const RemoteSlot& rs = g_net.slots[player];
+  if (!rs.connected || !rs.has_snapshot || rs.history.empty()) return false;
+  const PlayerSnapshot& latest = rs.history.back();
+  if (!(latest.flags2 & kFlag2HasCamera)) return false;
+  for (int i = 0; i < 3; ++i) {
+    eye[i] = latest.pos[i] + float(latest.camera_offset[i]) / 256.0f;
+    forward[i] = float(latest.camera_forward[i]) / 32767.0f;
+  }
+  return std::isfinite(eye[0]) && std::isfinite(eye[1]) && std::isfinite(eye[2]) &&
+         forward[0] * forward[0] + forward[1] * forward[1] + forward[2] * forward[2] > 0.5f;
+}
+
 bool GetRemoteReticle(int player, float& out_x, float& out_y) {
   if (player < 0 || player >= kMaxPlayers) return false;
   std::lock_guard lock(g_net.mutex);
@@ -2716,6 +2743,7 @@ std::string DebugStatus(uint8_t* base) {
   }
   out += world_sync::DebugStatus();
   out += objective_sync::DebugStatus();
+  out += progress_sync::DebugStatus();
   out += loading_sync::DebugStatus();
   out += orb_sync::DebugStatus();
   out += "  " + hit_sync::DebugStatus() + "\n";

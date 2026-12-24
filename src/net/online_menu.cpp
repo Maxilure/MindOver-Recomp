@@ -10,6 +10,7 @@
 #include <cmath>
 #include <iterator>
 #include <string>
+#include <utility>
 
 #include <fmt/format.h>
 #include <rex/logging.h>
@@ -179,6 +180,7 @@ Message g_message;
 // Back from the message (and the other screens Play Online opens): the item
 // the cursor goes to (TakeSelectItem; -1 = none).
 std::atomic<int> g_select_item{-1};
+bool g_first_list = false;  // a session is over: the main menu's first list (WatchForTheEnd)
 Clock::time_point g_join_started{};  // the attempt running (16 s at most: WatchSession)
 bool g_entering_room = false;        // ... is still at Steam's door (steam_api.h EnterRoom)
 
@@ -309,7 +311,7 @@ int32_t MessageDecision(PPCContext& ctx, uint8_t* base) {
       REXLOG_INFO("Online menu: joining cancelled");
       StopJoining();
     }
-    g_select_item = g_message.item;
+    if (!g_first_list) g_select_item = g_message.item;
     CloseMessage(ctx, base);
     return exit;
   }
@@ -874,7 +876,30 @@ void TakeSteamInvite(bool shown) {
   }
 }
 
+// OUT OF A SESSION = THE FIRST THING IN THE MAIN MENU (2026-12-24). After
+// being removed, leaving or losing the host, a player landed on the Host Game /
+// Join Game list instead. The main menu remembers which list it showed (Play
+// Online's, where the session was opened) and came back on it after the level,
+// the title and the message. So: whoever WAS in a session (hosting, or let in
+// by a host) and isn't any more gets the first list, the cursor on its first
+// item, however it ended. An attempt to join that never got in stays in Play
+// Online, where it was made.
+bool g_was_in_session = false;
+void WatchForTheEnd() {
+  const bool in = Active() && (IsHost() || LocalSlot() >= 0);
+  if (g_was_in_session && !in) {
+    g_first_list = true;
+    g_select_item = -1;
+    g_message.item = -1;
+    REXLOG_INFO("Online menu: out of the session: the main menu opens on its first items");
+  }
+  if (in) g_first_list = false;
+  g_was_in_session = in;
+}
+bool TakeFirstList() { return std::exchange(g_first_list, false); }
+
 void FrontEndFrame(bool shown) {
+  WatchForTheEnd();
   ForgetIfHostSessionEnded();
   TakeSteamInvite(shown);
   WatchSession();

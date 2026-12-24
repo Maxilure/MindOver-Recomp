@@ -162,6 +162,9 @@ uint32_t PuppetChannelOf(uint32_t net_id, int index);
 // the guests, once per entity (not a player's titan, not a level unloading).
 constexpr uint8_t kMsgEntityGone = 45;  // Host -> guests (reliable): [1..4] net id, [5..8] epoch (LE)
 void HostActorGone(uint8_t* base, uint32_t actor);
+// The game is destroying EVERY actor: the level goes away on this PC
+// (sub_820B2D10, wrapped in world_sync.cpp). Nothing "went" in the world then.
+bool LevelGoesAway();
 // Guest, from the same place: our own game removed it; forgotten at once.
 void GuestActorGone(uint8_t* base, uint32_t actor);
 // Guest, once a frame: remove our copies of them, the game's own way.

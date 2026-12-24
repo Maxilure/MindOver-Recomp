@@ -808,7 +808,7 @@ extern "C" REX_FUNC(sub_8225F2B8) {
 // it pulses one of these texts: the mojo count when mojo is collected
 // (0x822684F4), the multiplier and its effect (0x82269364 / 0x822692F0). So
 // the first mojo picked up dropped player 3-4's count back under the
-// portrait (a playtest report: "sometimes it doesn't happen"; found
+// portrait (only now and then in a playtest; found
 // 2026-10-05 by listing the callers of the reset in CHealthDisplay's code).
 // Only the set-up writes the position, so this move stays.
 constexpr uint32_t kElementY = 96;

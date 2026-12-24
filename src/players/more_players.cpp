@@ -1,6 +1,7 @@
 // =============================================================================
 // players/more_players.cpp -- see more_players.h (and findings/26)
 // =============================================================================
+#include "debug/guest_stack.h"
 #include "more_players.h"
 #include "../net/objective_sync.h"
 #include "../guest_memory.h"
@@ -12,6 +13,7 @@
 #include "../input/players.h"
 
 #include <algorithm>
+#include <bit>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -625,7 +627,11 @@ extern "C" REX_FUNC(sub_82266150) {
     ctx.r5.u64 = uint32_t(player);
   }
   if (REXCVAR_GET(debug_coop_trace)) {
-    REXLOG_INFO("Co-op: player {} controller = {}", player + 1, int32_t(ctx.r5.u32));
+    uint32_t from[4] = {};
+    const int n = guest_stack::Callers(ctx.r1.u32, from, 4);
+    std::string who = fmt::format("{:08X}", uint32_t(ctx.lr));
+    for (int i = 0; i < n; ++i) who += fmt::format(" {:08X}", from[i]);
+    REXLOG_INFO("Co-op: player {} controller = {} (asked from {})", player + 1, int32_t(ctx.r5.u32), who);
   }
   if (player >= 2 && player < kMaxPlayers) {
     g_controllers[player - 2] = int32_t(ctx.r5.u32);
@@ -903,13 +909,21 @@ struct HeldSpawn {
 HeldSpawn g_held_spawn[kMaxPlayers];
 
 bool WantsCharacter(int p) {
-  if (p < 2 || REXCVAR_GET(coop_spawn_players_without_controller)) return true;
+  if (p < 2) return true;
   if (Read32(g_block + kBlockStartState + 4 * p) != 0 || Read32(kState + 4 * p) != 0) return true;
   // ONLINE (merge of main into multiplayer, 2026-12-17): players 3-4 of an
   // online session play on OTHER PCs, so no controller here is theirs; a
   // slot connected in the session counts as one (net::ConnectedMask: bit p,
   // the host is bit 0). Else their Crash would never spawn on this PC.
-  if (net::Active() && ((net::ConnectedMask() >> p) & 1u)) return true;
+  // ONLY the session (2026-12-24, findings/72 s.27): this PC's own spare
+  // controllers (a second pad, the dummy players of the tools menu) are
+  // nobody's here, one player per PC. They still counted, so one PC had two
+  // hidden characters more than the others, and in Crash's house one of them
+  // came in as a "player 3" that existed on no other PC.
+  // Asked BEFORE the switch below: with coop_spawn_players_without_controller
+  // on (a settings.toml of a tester) players 3-4 came back on that PC alone.
+  if (net::Active()) return ((net::ConnectedMask() >> p) & 1u) != 0;
+  if (REXCVAR_GET(coop_spawn_players_without_controller)) return true;
   const kbm::PlayerAssignment* assignment = kbm::PlayerAssignment::Get();
   return !assignment || assignment->HasDeviceFor(p);
 }
@@ -2697,6 +2711,54 @@ int more_players::MaskHostOf(int p) {
   return g_host_player[p];
 }
 
+// ONE VIEW PER PC (2026-12-24, findings/72 s.27). In a playtest a dead
+// host watched a piece of ground instead of the guest, and cameras followed
+// other PCs' players. Each place that needs "the" player had its own
+// rule: the camera's target, its interest record, the listener, the drawn zone
+// and the game's focus player (player 1 on every PC). They disagreed exactly
+// when it mattered: dead (the camera stayed with the dead body for the 16 s of
+// the countdown), a partner far away (the world was drawn from HIS zone, heard
+// with HIS ears).
+int more_players::OnlineViewPlayer() {
+  const int local = net::LocalSlot();
+  if (local < 0 || local >= kMaxPlayers) return -1;
+  static int watched = -1;
+  auto on_foot = [](int p) { return p >= 0 && p < kMaxPlayers && Read32(kState + 4 * p) == 2 && CharacterOf(p); };
+  const uint32_t state = Read32(kState + 4 * local);
+  int pick = local;
+  if (state == 1) {
+    const int host = MaskHostOf(local);
+    if (host >= 0 && host != local && CharacterOf(host)) pick = host;
+  } else if (state == 0) {
+    // Out. The start of a level looks the same for a moment: only once
+    // somebody else is in the game is there anybody to watch.
+    if (on_foot(watched) && watched != local) {
+      pick = watched;
+    } else {
+      auto place = [](int p, float at[3]) {
+        const uint32_t crash = CharacterOf(p), m = crash ? Read32(crash + 44) : 0;
+        if (m < 0x40000000) return false;
+        for (int i = 0; i < 3; ++i) at[i] = std::bit_cast<float>(Read32(m + 48 + 4 * i));
+        return true;
+      };
+      float mine[3], theirs[3], best = 1e30f;
+      const bool known = place(local, mine);
+      for (int p = 0; p < kMaxPlayers; ++p) {
+        if (p == local || !on_foot(p) || !place(p, theirs)) continue;
+        float d = 0;
+        for (int i = 0; known && i < 3; ++i) d += (theirs[i] - mine[i]) * (theirs[i] - mine[i]);
+        if (d < best) best = d, pick = p;
+      }
+    }
+  }
+  if (pick != watched) {
+    REXLOG_INFO("Online: this PC's view (camera, ears, drawn area) follows player {} (ours is {}, state {})", pick + 1,
+                local + 1, state);
+    watched = pick;
+  }
+  return pick;
+}
+
 bool more_players::MoveMaskTo(PPCContext& ctx, uint8_t* base, int rider, int to) {
   const int from = MaskHostOf(rider);
   if (from < 0 || from == to || rider == to) return false;
@@ -2804,6 +2866,7 @@ constexpr int16_t kNodeUndergroundFirst = 827, kNodeUndergroundLast = 831;
 int g_dig_trigger = -1;                                       // player who just dug in / out
 std::chrono::steady_clock::time_point g_dig_trigger_at;
 int g_last_digger = -1;  // the same, kept (RecentDigPlayer: the dig's teleport asks, before or after the event)
+bool g_last_dig_out = false;  // ... and it was digging OUT (node 832)
 std::chrono::steady_clock::time_point g_last_digger_at;
 // A player's Crash entered "take the titan out of the pocket" (Crash.bfig 517,
 // the on-foot pocket press; seen in online traces as 517 -> the ride): when.
@@ -2824,8 +2887,11 @@ bool TakingTitanOut() {
          std::chrono::steady_clock::now() - g_titan_out_at < std::chrono::seconds(4);
 }
 
+// The dig spot's script runs in the same frame as the digger's tree node, so
+// this only has to outlast one long frame (100 ms was too short for a hitch:
+// "nobody dug" then, and the original's rule moved everybody).
 int RecentDigPlayer() {
-  if (g_last_digger < 0 || std::chrono::steady_clock::now() - g_last_digger_at > std::chrono::milliseconds(100)) {
+  if (g_last_digger < 0 || std::chrono::steady_clock::now() - g_last_digger_at > std::chrono::milliseconds(400)) {
     return -1;
   }
   return g_last_digger;
@@ -2877,11 +2943,15 @@ extern "C" REX_FUNC(sub_820C1578) {
                     number);
       }
       if ((number == kNodeDigSuccess || number == kNodeDigExit) && !DigSpotForThisPc(p)) net::NoteCopyDig(p);
-      if (number == kNodeDigSuccess || number == kNodeDigExit) {
+      // (Online only this PC's own player digs here: another player's copy
+      // replaying its owner's dig must not answer for a dig spot, nor hide our
+      // own dig of the same moment. DIG SPOTS FOR ANY NUMBER OF DIGGERS below.)
+      if ((number == kNodeDigSuccess || number == kNodeDigExit) && DigSpotForThisPc(p)) {
         g_dig_trigger = p;
         g_dig_trigger_at = std::chrono::steady_clock::now();
         g_last_digger = p;
         g_last_digger_at = g_dig_trigger_at;
+        g_last_dig_out = number == kNodeDigExit;
       }
     }
   }
@@ -2990,11 +3060,12 @@ constexpr uint32_t kStepWait = 0x820413DC, kRequirementFlag = 0x82040BF0;
 std::set<uint32_t> g_dig_objectives_seen;  // objectives looked at this level
 std::set<uint32_t> g_dig_flag_checks;      // their flag requirements (vt 0x82040BF0)
 std::set<uint32_t> g_dig_messages;         // their step 4s (vt 0x8203FFDC)
+std::set<uint32_t> g_dig_objectives;       // the objectives themselves
 uint32_t g_dig_scan_sets = 0;              // PlayerSetsMade() of the scans
 
 void NoteDigObjective(uint32_t objective) {
   if (g_dig_scan_sets != PlayerSetsMade()) {
-    g_dig_objectives_seen.clear(), g_dig_flag_checks.clear(), g_dig_messages.clear();
+    g_dig_objectives_seen.clear(), g_dig_flag_checks.clear(), g_dig_messages.clear(), g_dig_objectives.clear();
     g_dig_scan_sets = PlayerSetsMade();
   }
   if (objective < 0x40000000 || !g_dig_objectives_seen.insert(objective).second) return;
@@ -3014,6 +3085,7 @@ void NoteDigObjective(uint32_t objective) {
     }
   }
   if (!teleport || !backpack) return;
+  g_dig_objectives.insert(objective);
   if (flag_check) g_dig_flag_checks.insert(flag_check);
   if (message) g_dig_messages.insert(message);
 }
@@ -3021,10 +3093,12 @@ void NoteDigObjective(uint32_t objective) {
 // The player who dug in (827) / out (832) this moment, and which.
 int DigNow(bool& out) {
   const int p = RecentDigPlayer();
-  out = p >= 0 && g_tree_node[p] == kNodeDigExit;
+  out = p >= 0 && g_last_dig_out;
   return p;
 }
 }  // namespace
+
+bool IsDigObjective(uint32_t objective) { return objective && g_dig_objectives.count(objective) != 0; }
 }  // namespace more_players
 
 // The objective runner (r3 = the objective): its chain noted once per level.
@@ -3049,7 +3123,17 @@ extern "C" REX_FUNC(sub_822A0AD8) {
   if (!DigAloneRules() || !g_dig_flag_checks.count(check)) return;
   bool out = false;
   const int p = DigNow(out);
-  if (p < 0) return;  // no dig this moment: the original's answer (no interaction either)
+  if (p < 0) {
+    // No dig this moment. Offline: the original's answer (nobody is using the
+    // spot either). ONLINE: NO, always. A partner's dig arrives as two things,
+    // the use of the spot and the copy's tree entering 827 / 832, some ms
+    // apart; in the gap the level flag alone said yes and the original's
+    // teleport pulled EVERYBODY into the ground on the other PC (2026-12-24
+    // playtest, 9 of 10 digs; the partner was then lost under the ground and
+    // both cameras with them, findings/72 s.27).
+    if (net::Active()) ctx.r3.u64 = 0;
+    return;
+  }
   const bool wants_under = (*Guest(check + 16) & 0x40) != 0;  // a dig-OUT objective
   // ONLINE: another PC's player = never here. Its copy's tree replays its
   // owner's dig (net/action_sync.h) and its position comes from that PC; this

@@ -881,7 +881,24 @@ void GuestActorGone(uint8_t* base, uint32_t actor) {
   if (DebugTraceOn()) REXLOG_INFO("OnlineTrace: entity {} removed by this PC's own game", id);
 }
 
+// THE HOST'S LEVEL GOING AWAY IS NOT THE WORLD'S (2026-12-24, findings/72 s.27).
+// The enemy pictures in Crash's house (the stone face) need the memory: the game
+// takes the whole level down behind that screen and loads it again after it. The
+// host's game destroyed every actor of the house, each one was told to the guests
+// as "gone", and their houses lost everything that can be used (six of six on two
+// copies; the playtest's host used the face at that moment). All of them come
+// through one function: "destroy all actors", sub_820B2D10.
+static bool g_level_goes_away = false;  // (the game's main thread only)
+bool LevelGoesAway() { return g_level_goes_away; }
+
 void HostActorGone(uint8_t* base, uint32_t actor) {
+  if (g_level_goes_away) {  // this PC's copy of the level only: forgotten here, told to nobody
+    if (net::Active() && net::IsHost()) {
+      std::lock_guard lock(g_ws.mutex);
+      ForgetActorLocked(actor);
+    }
+    return;
+  }
   if (!net::Active() || !net::IsHost() || !more_players::InPlay() || more_players::Loading()) return;
   uint32_t id = 0, epoch = 0, hash = 0;
   if (!ReadU32(base, actor + kActorNameHash, hash)) return;
@@ -1775,3 +1792,12 @@ const breakable_hooks::Register kNoteBreakable(&breakable_hooks::AfterApply, &No
 const breakable_hooks::Register kGuestStage(&breakable_hooks::BeforeUpdate, &GuestStageFirst);
 const breakable_hooks::Register kHostStage(&breakable_hooks::AfterUpdate, &HostStageAfter);
 }  // namespace
+
+// "Destroy all actors" (called once, by the level's take-down 0x8227C234): see
+// LevelGoesAway above.
+extern "C" REX_FUNC(__imp__sub_820B2D10);
+extern "C" REX_FUNC(sub_820B2D10) {
+  net::world_sync::g_level_goes_away = true;
+  __imp__sub_820B2D10(ctx, base);
+  net::world_sync::g_level_goes_away = false;
+}

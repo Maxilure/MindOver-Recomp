@@ -1445,3 +1445,132 @@ working there.
 controller settings it made put back" in the log). With an ignore list set
 before the start, as Steam would: still respected. Not tested: Windows, and a
 real start from Steam with its virtual controller.
+
+## 27. Ten problems from a playtest: one view per PC, and what split screen had already solved (2026-12-24)
+
+A long online session between Linux and Windows brought ten reports. Most of
+them had one root: the original game knows **one** screen, so it has one
+camera, one listener, one "focus player" and one area it draws. Split screen
+([70](70-split-screen.md)) had to give each player their own of all of these.
+Online, each PC still ran the original's version, and that follows player 1.
+
+| What the original has once | Split screen | Online, now |
+|---|---|---|
+| Camera | one state per player, swapped in and out | this PC's player only (`RunOnlineCamera`) |
+| Focus player (game object +40: drawn area, zones, listener) | the view's player while it is drawn | always this PC's player (`KeepOnlineFocus`) |
+| Ears | the nearest view's listener | this PC's player (`CrashMomOnlineEars`, 0x822D68E0) |
+| "Which way is the stick?" | that player's camera | the owner's camera, sent along with their controls |
+| Dig spots | only the digger goes | only the digger goes |
+| Scene that moves everybody | one step for all | one step, announced to every PC |
+
+Protocol 16; messages 55 (warp) and 56 (progress). Sections 27.1-27.9 are the
+reports, 27.10 is what the tests found on top.
+
+### 27.1 The house empties itself
+
+One player used the face machine in Crash's house, and on the other PC every
+usable thing disappeared. That machine takes the user to another screen by
+**unloading their level**. The host's PC destroys its actors then, and
+`world_sync` told the guests "this one is gone" for each. Now the game's
+"destroy all actors" (`sub_820B2D10`) marks the time, and nothing destroyed in
+it is announced (`LevelGoesAway`).
+
+### 27.2 Digging takes everybody along
+
+The spot's script ran on every PC, because a use of an interactable is played
+again for the partners. Screens and dig spots now belong to the PC that used
+them (`InteractionOpensScreen`), the "force everybody into the backpack" step
+only hears the digger (`IsDigObjective`), and the teleport step moves one body.
+
+### 27.3 Ears
+
+The listener sat on the line from the camera to the first player in the
+camera's list = player 1 everywhere. Measured with two players 54 units apart:
+the guest's ears were 9 units from the host and 46 from their own player; now
+2.4 from their own.
+
+### 27.4 The story left a guest behind
+
+Three separate gaps: the "mission changed" steps ran only where the talk had
+happened (now STORY steps, the host's word); a collectible taken far away never
+counted for the others (`progress_sync`: flags, missions, the current mission);
+and a teleport ("somebody is in this spot -> move the players") moved only the
+PC whose player stood in it. Such a WARP is now announced and runs everywhere.
+
+### 27.5 Upgrades counted twice
+
+The partner's level-up arrived as a new total **and** the script's own "+1" ran
+here as well. The steps that add (`sub_822E0F98`, `sub_822E0FF0`) are answered
+once per event.
+
+### 27.6 One frozen frame while hanging or climbing
+
+A copy gets its owner's stick, but the game read it through *this* PC's camera:
+left could mean "into the wall", and the animation had no speed. The owner's
+camera now travels with the controls. The host moves sideways, both PCs watched:
+
+| | Host's PC | Guest's PC |
+|---|---|---|
+| Climbing wall, mean movement of the skeleton per frame, before | 0.63 | 0.17 |
+| Climbing wall, the same, now | 0.63 | 0.62 |
+| Ledge, frames in which the skeleton stands still, before | 0-1 % | 6-25 % |
+| Ledge, the same, now (10 moves) | 0 % | 0 % |
+
+A ledge is not marked in the level: it is every edge between a wall
+(normal y within 0.2756 of 0) and a floor (normal y over 0.7071) whose
+materials don't forbid it (`sub_8224D6F8`). A script over the loaded collision
+meshes listed all of them, which is how a test spot was found.
+
+### 27.7 Attacks facing the wrong way
+
+A copy holds its owner's facing for the start of a hit. It was let go only once
+the snapshots came within 7 degrees of it. In a half turn they step over that,
+and the copy kept the old way for 0.19 s longer. Of 19 attacks with a real turn,
+6 were wrong for 17-18 % of the hit, all of them turns of 135 or 180 degrees.
+Now none of 40 (half without delay, half with 50 ms and 2 % loss).
+
+### 27.8 Watching, and the reticle
+
+A dead player's PC follows the lowest partner on foot (`OnlineViewPlayer`),
+camera, ears and area together. Somebody back on foot no longer keeps the
+mask's reticle.
+
+### 27.9 Back to the first menu
+
+Left, removed, host gone or lost: the main menu opens on its first items. Tried
+through the lobby with three copies: a guest quits, the host quits, the host
+removes one, the host's PC is killed; then a second game in the same run.
+
+### 27.10 Found by the tests
+
+* **Loading for good.** Two players in a door at the same moment gave the area
+  change two numbers, and each PC waited for the other's. One door has one
+  number now, and a wait with no load behind it closes itself.
+* **Copies frozen after every small scene.** Other players' bodies are left
+  alone while a cutscene places everybody: 4-5 s from every "cinematic" step.
+  The game runs that step at a scene's *end* too. So after each scene the
+  partners stood still for 5 s, in the test 52 units from their owners. The wait
+  now ends with the scene: back in place after 0.4-0.7 s.
+* **A lost PC teleports everybody.** A guest's PC was killed 0.35 s into a
+  teleport. The last known spot lay inside the trigger, the body was put back
+  there after each trip, and everyone was sent off again every 5 s until the
+  connection timed out. A PC silent for over 1 s no longer moves its body.
+* **Two players wedged into each other** after some teleports, offline too:
+  [26](26-more-local-players.md) section 76.
+* **A frozen host** (once, while loading a second game) left a log that simply
+  stopped. Not reproduced in the same steps. `debug/hang_watch` now writes the
+  game's own call stack when the main loop stands still for 12 s, and again
+  after 30.
+
+### 27.11 Checks
+
+Two and three copies on one PC, about half of the runs with somebody lost, dead
+or leaving. Split screen against the build before, same input: 1,143 frames for
+two players, camera and bodies identical. Four players on one screen: dig,
+teleport, level-up, door.
+
+**Open:** a real network and Windows; the frozen host's cause. The build BEFORE
+this work ended itself once about a second after launch (the C library found
+damaged memory, in the sound thread). Both builds then ran clean under glibc's
+strict memory checker (start, a save, a walk through a door), so its cause is
+unknown and may still be in the game.

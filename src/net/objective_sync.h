@@ -20,12 +20,18 @@
 //                the host's script is past it, no while it is not. The guest
 //                never decides one itself.
 //       CATCH UP scripts that change the shared world (flags, barriers,
-//                props, cutscenes): the guest answers for itself, as before,
-//                but a question the host is already past is a yes. So such a
-//                script can be early, never stuck behind.
+//                props, cutscenes), and since 2026-12-24 the STORY's: missions,
+//                parts to collect, villagers' quests, upgrades, also when they
+//                show a hint on the way, as long as they run once. The guest
+//                answers for itself, as before, but a question the host is
+//                already past is a yes. So such a script can be early, never
+//                stuck behind.
 //       OWN      everything personal (tutorials, hints, side prompts, dig
-//                spots, save totems, exits, checkpoints, teleports, missions,
-//                challenge menus): not touched. They are per player on purpose.
+//                spots, save totems, exits, checkpoints, challenge menus):
+//                not touched. They are per player on purpose.
+//   * WARPS ("whoever walks in here: everybody goes there") are OWN scripts,
+//     but the PC whose player walked in tells the others, and theirs take the
+//     same step (WarpStarts).
 //   * ACTIONS are never skipped: a guest that is behind runs the same steps in
 //     the same order through the game's own code, only faster. Two exceptions:
 //     a spawn whose enemy is already dead on the host, and the rest of a round
@@ -42,6 +48,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <unordered_set>
 
 struct PPCContext;
 
@@ -54,6 +61,15 @@ namespace net::objective_sync {
 // then, 2 = else), those of the round before u32.
 constexpr uint8_t kMsgObjective = 44;
 void OnReceive(const uint8_t* data, size_t size);
+// Any PC -> host -> everybody (reliable): [1] whose (player slot), [2..9] the
+// script's name (two u32 LE), [10..13] area epoch: this script's warp begins.
+constexpr uint8_t kMsgWarp = 55;
+void OnWarp(const uint8_t* data, size_t size, bool is_host);
+// The warp step `step` of `objective` begins on this PC (victory_scenes.cpp owns
+// the step's override). True = a warp for everybody, said to the others.
+bool WarpStarts(uint32_t objective, uint32_t step);
+// The lasting level flags the story's scripts of this level set (progress_sync.h).
+const std::unordered_set<uint32_t>& StoryFlags();
 
 // The objective runner sub_82281CC8 (players/more_players.cpp owns the
 // override), r3 = the script, f1 = the frame's time. True = done here (a

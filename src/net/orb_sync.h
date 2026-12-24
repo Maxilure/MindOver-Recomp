@@ -3,8 +3,8 @@
 // (2026-12-24)
 // =============================================================================
 //
-// THE PROBLEM (report: "mojo usually isn't picked up on the other player's
-// screen; something breaks and only one player sees its mojo"). Three causes,
+// THE PROBLEM (mojo one player picked up often stayed on the other player's
+// screen, or only one player saw it at all). Three causes,
 // all measured with two PCs side by side:
 //
 //  1. EVERY PC ROLLED ITS OWN DICE. What a crate, plant or enemy leaves

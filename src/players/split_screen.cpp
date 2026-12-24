@@ -637,6 +637,12 @@ extern "C" REX_FUNC(sub_822E7A70) {
     ctx.r3.u64 = split_screen::g_view_zone;
     return;
   }
+  if (net::Active()) {  // (the focus player's character just left the level: nobody, as the original has it then)
+    const int32_t focus = int32_t(split_screen::Read32(split_screen::kGameObject + split_screen::kGameFocus));
+    if (focus >= 0 && focus < 4 && !more_players::CharacterOfPlayer(focus)) {
+      split_screen::Write32(split_screen::kGameObject + split_screen::kGameFocus, 0xFFFFFFFFu);
+    }
+  }
   __imp__sub_822E7A70(ctx, base);
 }
 
@@ -981,7 +987,9 @@ extern "C" REX_FUNC(sub_822B37D0) {
     // screen on, a cutscene is drawn from the zone of the player it is ABOUT
     // (CutsceneZone, above). Every player's area is kept loaded, so the
     // cutscene's is too.
-    if (split_screen::Wanted() && camera && Read32(camera) == kVectorCameraVtable && more_players::InPlay() &&
+    // (Online too since 2026-12-24: the focus player is each PC's own, and a
+    // cutscene a partner started may play in his area.)
+    if ((split_screen::Wanted() || net::Active()) && camera && Read32(camera) == kVectorCameraVtable && more_players::InPlay() &&
         InCinematic()) {
       g_view_zone = CutsceneZone(ctx, base, camera + kPosition);
       SwitchRenderZone(ctx, base, manager, g_view_zone);
@@ -1427,6 +1435,18 @@ namespace {
 // lens: the original's tests assume its full-screen picture), put back after.
 class RunCamera {
  public:
+  // ONLINE: a partner's camera (PARTNERS' CAMERAS below): position, forward, up.
+  explicit RunCamera(const float view[9]) {
+    const uint32_t game = Read32(kGameGlobalR);
+    const uint32_t holder = game ? Read32(game + 76) : 0;
+    const uint32_t camera = holder ? Read32(holder + kCameraOfRenderManager) : 0;
+    if (camera < 0x40000000 || Read32(camera) != kVectorCameraVtable) return;
+    camera_ = camera;
+    std::memcpy(saved_, Guest(camera + kMatricesCurrent), sizeof(saved_));
+    saved_fov_ = Read32(camera + 16);
+    for (int i = 0; i < 9; ++i) WriteFloat(camera + kPosition + 4 * i, view[i]);
+    *Guest(camera + kMatricesCurrent) = 0;
+  }
   RunCamera(int player) {
     const uint32_t game = Read32(kGameGlobalR);
     const uint32_t holder = game ? Read32(game + 76) : 0;
@@ -1567,6 +1587,9 @@ void DropBlankRecords(uint32_t self) {
 
 REXCVAR_DECLARE(bool, debug_camera_message_trace);  // (below)
 extern "C" REX_FUNC(sub_82109EE0);  // volume camera: wanted size class from its records
+namespace split_screen {
+void NotePartnerCameras(PPCContext& ctx, uint8_t* base);  // PARTNERS' CAMERAS (below)
+}
 extern "C" REX_FUNC(__imp__sub_82106C38);
 // =============================================================================
 // ONLINE: THE ONE-PLAYER CAMERA, ALWAYS (2026-12-23 playtest, 200+ ms: the
@@ -1585,16 +1608,29 @@ extern "C" REX_FUNC(__imp__sub_82106C38);
 // =============================================================================
 namespace split_screen {
 namespace {
+// THE FOCUS PLAYER IS THIS PC'S (2026-12-24, findings/72 s.27). The game has
+// one "focus player" (game object +40): the zone it draws the world from
+// (sub_822E7A70), the zones it keeps, the listener, the camera's record.
+// Online it was player 1 on every PC. Measured with two copies, the guest's
+// player 54 units from the host's: the guest's ears were 9 units from the HOST
+// and 46 from their own player; and in the playtest the guest's own area
+// vanished the moment the host was somewhere else. Now it is the player this
+// PC shows, for good, not only during the camera's step. (The game sets it
+// from the camera's focus list, sub_821099C0: answered below too.)
+void KeepOnlineFocus(uint32_t self, int follow) {
+  (void)self;
+  if (int32_t(Read32(kGameObject + kGameFocus)) == follow || !more_players::CharacterOfPlayer(follow)) return;
+  REXLOG_INFO("Online: the game's focus player is {} (was {})", follow + 1, int32_t(Read32(kGameObject + kGameFocus)) + 1);
+  Write32(kGameObject + kGameFocus, uint32_t(follow));
+}
+
 void RunOnlineCamera(PPCContext& ctx, uint8_t* base, uint32_t self) {
-  int follow = net::LocalSlot();
+  const int follow = more_players::OnlineViewPlayer();
   if (follow < 0 || follow >= 4) {
     __imp__sub_82106C38(ctx, base);
     return;
   }
-  if (Read32(kCoopState + 4 * uint32_t(follow)) == 1) {
-    const int host = more_players::MaskHostOf(follow);
-    if (host >= 0 && host < 4) follow = host;
-  }
+  KeepOnlineFocus(self, follow);
   const uint32_t titan = more_players::TitanOfPlayer(follow);
   const uint32_t body = titan ? titan : more_players::CharacterOfPlayer(follow);
   const uint32_t rb = Read32(self + kRecordsBegin), re = Read32(self + kRecordsEnd);
@@ -1628,7 +1664,6 @@ void RunOnlineCamera(PPCContext& ctx, uint8_t* base, uint32_t self) {
   // the run both name our player, then they come back.
   uint8_t focus_saved[12];
   std::memcpy(focus_saved, Guest(self + kFocusList), sizeof(focus_saved));
-  const uint32_t focus_player_saved = Read32(kGameObject + kGameFocus);
   Write32(self + kFocusList, body);
   Write32(self + kFocusList + 4, 0);
   Write32(self + kFocusList + 8, self + kFocusList + 4);  // end pointer: one entry
@@ -1645,7 +1680,7 @@ void RunOnlineCamera(PPCContext& ctx, uint8_t* base, uint32_t self) {
   }
   __imp__sub_82106C38(ctx, base);
   std::memcpy(Guest(self + kFocusList), focus_saved, sizeof(focus_saved));
-  Write32(kGameObject + kGameFocus, focus_player_saved);
+  // (The game's focus player stays ours: KeepOnlineFocus.)
   // The list back (as after a split-screen run): the others as they were, our
   // record as the run left it (if it's still there), records the run added.
   const uint32_t now_end = Read32(self + kRecordsEnd);
@@ -1685,6 +1720,7 @@ extern "C" REX_FUNC(sub_82106C38) {
     for (CameraOf& c : g_cameras) c.valid = false;  // start again from the shared camera
     NoteFacing(ctx, base, false, -1, nullptr);
     if (net::Active() && Read32(self) == kVolumeVtable) {
+      NotePartnerCameras(ctx, base);
       RunOnlineCamera(ctx, base, self);  // ONLINE: THE ONE-PLAYER CAMERA, ALWAYS (above)
     } else {
       __imp__sub_82106C38(ctx, base);
@@ -2491,9 +2527,10 @@ int PlayerOfController(uint32_t controller) {
   return -1;
 }
 
-// Player p's camera forward, when split screen gave them their own camera.
+// Player p's camera forward, when split screen gave them their own camera (or,
+// online, their own PC told us theirs: PARTNERS' CAMERAS).
 const float* FacingOf(int p) {
-  if (p < 0 || p > 3 || !g_facing_valid[p] || !Active()) return nullptr;
+  if (p < 0 || p > 3 || !g_facing_valid[p] || (!Active() && !net::Active())) return nullptr;
   const float* f = g_facing[p];
   return std::isfinite(f[0]) && std::isfinite(f[2]) && (f[0] != 0.0f || f[2] != 0.0f) ? f : nullptr;
 }
@@ -2512,6 +2549,58 @@ void NoteFacing(PPCContext& ctx, uint8_t* base, bool on, int p, const float* for
   }
   for (int i = 0; i < 3; ++i) g_facing[p][i] = forward[i];
   g_facing_valid[p] = true;
+}
+}  // namespace split_screen
+
+// =============================================================================
+// PARTNERS' CAMERAS, ONLINE (2026-12-24, findings/72 s.27). A partner moving
+// sideways on a ledge stood still in one frame, and some of their attacks went
+// the wrong way. The same problem as split screen's,
+// one PC further away: a copy gets its owner's stick, but the game reads it in
+// THIS PC's picture. Their PC sends its camera with the controls
+// (net::GetRemoteCamera), and the copy is handled exactly like a split-screen
+// player: the three stick readers above answer with that camera, and the
+// copy's own update (BeginActorUpdate) runs with it in the game camera (the
+// wall climb and others read it directly).
+// =============================================================================
+namespace split_screen {
+namespace {
+bool g_partner_valid[4] = {};
+float g_partner_view[4][9] = {};  // position, forward, up
+}  // namespace
+void NotePartnerCameras(PPCContext& ctx, uint8_t* base) {
+  RefreshRoots(ctx, base);
+  for (int p = 0; p < 4; ++p) {
+    float* v = g_partner_view[p];
+    g_partner_valid[p] = net::GetRemoteCamera(p, v, v + 3);
+    if (!g_partner_valid[p]) continue;
+    // Up: the world's, made square to the forward (this camera never rolls).
+    const float f[3] = {v[3], v[4], v[5]};
+    float up[3] = {-f[1] * f[0], 1.0f - f[1] * f[1], -f[1] * f[2]};
+    const float l = std::sqrt(up[0] * up[0] + up[1] * up[1] + up[2] * up[2]);
+    for (int i = 0; i < 3; ++i) v[6 + i] = l > 1e-3f ? up[i] / l : (i == 2 ? 1.0f : 0.0f);
+    for (int i = 0; i < 3; ++i) g_facing[p][i] = f[i];
+    g_facing_valid[p] = true;
+  }
+}
+// The partner whose copy (their Crash, their titan) this actor is, with a
+// camera of theirs known; -1 = none.
+int PartnerOfActor(uint32_t actor) {
+  for (int p = 0; p < 4; ++p) {
+    if (g_partner_valid[p] && actor && (actor == more_players::CharacterOfPlayer(p) || actor == more_players::TitanOfPlayer(p))) return p;
+  }
+  return -1;
+}
+bool GameCamera(float eye[3], float forward[3]) {
+  const uint32_t game = Read32(kGameGlobalR), holder = game ? Read32(game + 76) : 0;
+  const uint32_t camera = holder ? Read32(holder + kCameraOfRenderManager) : 0;
+  if (camera < 0x40000000 || Read32(camera) != kVectorCameraVtable) return false;
+  for (int i = 0; i < 3; ++i) {
+    eye[i] = ReadFloat(camera + kPosition + 4 * i);
+    forward[i] = ReadFloat(camera + kPosition + 12 + 4 * i);
+    if (!std::isfinite(eye[i]) || !std::isfinite(forward[i])) return false;
+  }
+  return true;
 }
 }  // namespace split_screen
 
@@ -3151,6 +3240,56 @@ extern "C" REX_FUNC(sub_8232CFC0) {
 
 
 // =============================================================================
+// ONLINE: EVERY PC HAS ITS OWN PLAYER'S EARS (2026-12-24, findings/72 s.27).
+// All players shared player 1's: far from him, a guest heard the world distant
+// and from one side. sub_822D6798 puts the listener on the line
+// from the camera to the first actor of ITS list (r29 +0x6C: positions of the
+// camera's players), which is player 1 on every PC. At 0x822D68E0 (`lfs
+// f11,0(r9)`, r9 = that position, read until 0x822D68F8 only) r9 becomes the
+// position of the player this PC shows. Split screen's distance cap too (4
+// units from them: a camera still flying over after a long jump).
+// Everything else that asks "how far from the listener?" (which sounds start,
+// voices, the mix) then agrees: they all read the one listener.
+// =============================================================================
+void CrashMomOnlineEars(PPCRegister& r9, PPCRegister& r8, PPCRegister& f0) {
+  using namespace split_screen;
+  if (!net::Active()) return;
+  const int p = more_players::OnlineViewPlayer();
+  Vec at;
+  if (p < 0 || !BodyOf(p, at)) return;
+  static uint32_t spot = 0;
+  if (!spot) spot = rex::system::kernel_memory()->SystemHeapAlloc(32);
+  if (!spot || r8.u32 < 0x40000000) return;
+  const Vec eye = {ReadFloat(r8.u32), ReadFloat(r8.u32 + 4), ReadFloat(r8.u32 + 8)};
+  const float t = float(f0.f64);
+  const float d = std::sqrt((eye.x - at.x) * (eye.x - at.x) + (eye.y - at.y) * (eye.y - at.y) + (eye.z - at.z) * (eye.z - at.z));
+  constexpr float kMaxEarsFromPlayer = 4.0f;
+  if (t > 0.05f && (1.0f - t) * d > kMaxEarsFromPlayer) {
+    // eye + t (spot - eye) = 4 units from the player, toward the camera.
+    const float k = (1.0f - kMaxEarsFromPlayer / d) / t;
+    at = {eye.x + (at.x - eye.x) * k, eye.y + (at.y - eye.y) * k, eye.z + (at.z - eye.z) * k};
+  }
+  WriteFloat(spot, at.x), WriteFloat(spot + 4, at.y), WriteFloat(spot + 8, at.z);
+  r9.u64 = spot;
+}
+
+// The game picks its focus player from the camera's focus list (r3 the camera,
+// r4 the actor; adding / removing a player calls it). Online: ours, always.
+extern "C" REX_FUNC(__imp__sub_821099C0);
+extern "C" REX_FUNC(sub_821099C0) {
+  // (No actor = the list just became empty: a level on its way out. Then the
+  // game wants "nobody" (-1), and gets it: a focus player whose character is
+  // gone was a null read in sub_822E7A70 at the first level change tested.)
+  if (net::Active() && more_players::InPlay() && ctx.r4.u32 != 0) {
+    const int p = more_players::OnlineViewPlayer();
+    const uint32_t titan = p >= 0 ? more_players::TitanOfPlayer(p) : 0;
+    const uint32_t body = titan ? titan : p >= 0 ? more_players::CharacterOfPlayer(p) : 0;
+    if (body) ctx.r4.u64 = body;
+  }
+  __imp__sub_821099C0(ctx, base);
+}
+
+// =============================================================================
 // SOUNDS NEAR A FAR PLAYER NEVER STARTED (2026-11-22, playtest: "player 2 went
 // far, I can't hear anything from their side at all"). Mixing per view (above)
 // was working for sounds that played (the log counted thousands of updates
@@ -3667,6 +3806,12 @@ int g_update_depth = 0;
 // place themselves around the player by the camera (findings/68 s.6f).
 // The first view's player's camera is the live one: nothing to swap then.
 bool BeginActorUpdate(uint32_t actor) {
+  if (net::Active()) {  // PARTNERS' CAMERAS, ONLINE (above)
+    const int p = g_update_depth < 8 ? PartnerOfActor(actor) : -1;
+    if (p < 0) return false;
+    g_update_cameras[g_update_depth++].emplace(g_partner_view[p]);
+    return true;
+  }
   if (g_view_count < 2 || actor < 0x40000000 || g_update_depth >= 8 || !On()) return false;
   int source = -1;
   for (int p = 0; p < 4 && source < 0; ++p) {

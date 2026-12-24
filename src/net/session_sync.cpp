@@ -68,6 +68,7 @@
 #include "state_sync.h"
 #include "world_sync.h"
 #include "objective_sync.h"
+#include "progress_sync.h"
 #include "loading_sync.h"
 #include "hit_sync.h"
 #include "orb_sync.h"
@@ -269,9 +270,14 @@ struct State {
   // Area, NPC interaction & cutscene sync.
   uint32_t transition_epoch = 0;
   PendingTransition pending_transition{};
+  // Host: the level change announced last (OneNumberPerDoor), and since when.
+  PendingTransition announced{};
+  Clock::time_point announced_at{};
+  bool announced_under_way = false;  // ... and not every PC is through it yet
   bool applying_transition = false;
   bool was_loading = false;
   std::atomic<int64_t> grace_until_ns{0};
+  std::atomic<int64_t> scene_until_ns{0};  // ... of a cutscene (SceneGrace)
   int active_interact_player = -1;
   int last_interact_player = -1;
   Clock::time_point last_interact_time{};
@@ -298,6 +304,13 @@ struct State {
   std::array<int32_t, kStatIntCount> rx_stats{};
   std::array<uint64_t, 4> rx_unlocks{};
   uint8_t rx_coco = 0;
+  // UPGRADES COUNTED ONCE (sub_822E0F98 below): what the level scripts added to
+  // each number in this area, on this PC and (guest) on the host as told with
+  // the host's numbers.
+  std::array<int32_t, kStatIntCount> script_adds{};
+  std::array<int32_t, kStatIntCount> rx_script_adds{};   // network thread (mutex)
+  std::array<int32_t, kStatIntCount> host_script_adds{};  // game thread
+  uint32_t script_adds_epoch = 0;
   Clock::time_point last_stats_broadcast{};
   std::vector<PendingPickup> host_pickup_queue;
 
@@ -449,6 +462,60 @@ void ExtendGrace(double seconds, const char* why) {
   }
 }
 
+// A CUTSCENE'S GRACE ends with the cutscene (2026-12-24, findings/72 s.27).
+// It used to be 4-5 fixed seconds from every "cinematic" step and every such
+// message, and the game runs that step at a scene's END too (seen in both
+// logs: "cinematic starts" 20 ms before the front end leaves the scene). So
+// after each little in-level scene every PC left the other players' bodies
+// alone for 5 s: they stood in one frozen frame, up to 52 units from where
+// their owner already played on. Now: at most `seconds`, but over 0.25 s after
+// the scene left the screen here, or after 1 s if none came at all.
+struct SceneWatch {  // game's main thread, but for `restart`
+  std::atomic<bool> restart{false};
+  bool seen = false;
+  Clock::time_point since{}, last_on{};
+};
+SceneWatch g_scene;
+
+void SceneGrace(double seconds, const char* why) {
+  const auto now = Clock::now();
+  const auto ns = [](Clock::time_point t) {
+    return int64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(t.time_since_epoch()).count());
+  };
+  if (net::DebugTraceOn() && g_ss.scene_until_ns.load() < ns(now)) {
+    REXLOG_INFO("OnlineTrace: grace of a cutscene, {:.1f} s at most ({}): other players' copies left alone",
+                seconds, why);
+  }
+  g_scene.restart = true;
+  g_ss.scene_until_ns = ns(now + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(seconds)));
+}
+
+// Once a frame (TickFrame).
+void TickSceneGrace() {
+  const auto now = Clock::now();
+  const bool on = net::cutscene_sync::InCutsceneOrMovie();
+  if (g_scene.restart.exchange(false)) {
+    // (Another PC's "scene over" step often comes just after ours ended: no
+    // new wait for that, the scene seen a moment ago is the one it means.)
+    g_scene.seen = on || now - g_scene.last_on < std::chrono::seconds(2);
+    g_scene.since = now;
+  }
+  if (on) {
+    g_scene.seen = true;
+    g_scene.last_on = now;
+    return;
+  }
+  if (!g_ss.scene_until_ns.load()) return;
+  const bool over = g_scene.seen ? now - g_scene.last_on > std::chrono::milliseconds(250)
+                                 : now - g_scene.since > std::chrono::seconds(1);
+  if (!over) return;
+  g_ss.scene_until_ns = 0;
+  if (net::DebugTraceOn()) {
+    REXLOG_INFO("OnlineTrace: grace over ({}): the copies follow their owners again",
+                g_scene.seen ? "the cutscene ended here" : "no cutscene came");
+  }
+}
+
 uint32_t EnsureScratch() {
   if (!g_ss.guest_scratch) {
     g_ss.guest_scratch = rex::system::kernel_memory()->SystemHeapAlloc(1024);
@@ -566,9 +633,18 @@ void SendPickupToHostOrBroadcast(const PendingPickup& ev) {
   }
 }
 
+// The scripts' additions belong to one area (they start again with the next).
+void ScriptAddsForThisArea() {
+  const uint32_t epoch = world_sync::Epoch();
+  if (g_ss.script_adds_epoch == epoch) return;
+  g_ss.script_adds_epoch = epoch;
+  g_ss.script_adds.fill(0);
+  g_ss.host_script_adds.fill(0);
+}
+
 void HostBroadcastFullStats(uint8_t* base, uint32_t stats) {
   if (!stats) return;
-  uint8_t pkt[770] = {};
+  uint8_t pkt[770 + 5 + 5 * 16] = {};
   pkt[0] = kMsgStatsSync;
   const uint32_t seq = ++g_ss.stats_seq;
   PutLE32(pkt + 1, seq);
@@ -582,7 +658,18 @@ void HostBroadcastFullStats(uint8_t* base, uint32_t stats) {
     PutLE32(pkt + 738 + 8 * u, uint32_t(bits & 0xFFFFFFFFu));
     PutLE32(pkt + 738 + 8 * u + 4, uint32_t(bits >> 32));
   }
-  BroadcastFromHost(pkt, sizeof(pkt), /*reliable=*/true);
+  // What the level scripts have added to these numbers here: area, count,
+  // count x (stat u8, sum s32). (Three stats at most: 1, 2 and 102.)
+  ScriptAddsForThisArea();
+  PutLE32(pkt + 770, g_ss.script_adds_epoch);
+  size_t size = 775;
+  for (int i = 0; i < kStatIntCount && pkt[774] < 16; ++i) {
+    if (!g_ss.script_adds[size_t(i)]) continue;
+    pkt[size] = uint8_t(i);
+    PutLE32(pkt + size + 1, uint32_t(g_ss.script_adds[size_t(i)]));
+    size += 5, ++pkt[774];
+  }
+  BroadcastFromHost(pkt, size, /*reliable=*/true);
 }
 
 // Pack Host's authoritative 20,174-byte save block on Host's main thread and
@@ -667,9 +754,28 @@ void TickStatsAndPickups(PPCContext& ctx, uint8_t* base, const Clock::time_point
     std::lock_guard lock(g_ss.mutex);
     if (!net::IsHost() && g_ss.pending_stats_apply) {
       g_ss.pending_stats_apply = false;
+      ScriptAddsForThisArea();
+      g_ss.host_script_adds = g_ss.rx_script_adds;
       for (int i = 0; i < kStatIntCount; ++i) {
-        WriteU32(base, stats + kStatIntsOffset + 4 * uint32_t(i), uint32_t(g_ss.rx_stats[size_t(i)]));
-        g_ss.prev_stats[size_t(i)] = g_ss.rx_stats[size_t(i)];
+        const uint32_t at = stats + kStatIntsOffset + 4 * uint32_t(i);
+        int32_t value = g_ss.rx_stats[size_t(i)];
+        // Our own player's gains since the last frame go to the host first.
+        // (Until 2026-12-24 the host's numbers were simply written over them:
+        // mojo taken in the same frame counted for nobody.)
+        const int32_t gain = g_ss.stats_baseline_valid ? int32_t(ReadU32(base, at)) - g_ss.prev_stats[size_t(i)] : 0;
+        if (gain > 0) {
+          PendingPickup ev{};
+          ev.slot = uint8_t(std::max(0, net::LocalSlot()));
+          ev.kind = kPickupStatSet;
+          ev.id = uint16_t(i);
+          ev.value = gain;
+          SendPickupToHostOrBroadcast(ev);
+          value += gain;
+        }
+        // Our scripts' additions the host's haven't made yet.
+        value += std::max(0, g_ss.script_adds[size_t(i)] - g_ss.host_script_adds[size_t(i)]);
+        WriteU32(base, at, uint32_t(value));
+        g_ss.prev_stats[size_t(i)] = value;
       }
       if (guest_memory::Readable(kCocoUnlockedByte, 1)) {
         *GuestPtr(base, kCocoUnlockedByte) = g_ss.rx_coco;
@@ -1084,7 +1190,7 @@ void EnsureFrontEndHooksRegistered() {
         const bool is_start = (from == 489 && (exit == 491 || exit == 767));
         const bool is_skip = from == 543 && exit == 544;
         if (!is_start && !is_skip) return;
-        ExtendGrace(5.0, "cutscene / movie start or skip");
+        SceneGrace(5.0, "cutscene / movie start or skip");
         uint8_t pkt[6] = {kMsgCutsceneSync, uint8_t(CurrentLevelId(base))};
         PutLE16(pkt + 2, uint16_t(from));
         PutLE16(pkt + 4, uint16_t(exit));
@@ -1159,6 +1265,43 @@ bool HoldExitForOpenMenu(uint8_t* base) {
 }
 
 // Guest: an exit request went to the host (resent by TickFrame until answered).
+// ONE DOOR, ONE NUMBER (2026-12-24, findings/72 s.27). Everybody who walks
+// through a door walks through it on EVERY PC (their copies do), so a guest's
+// game asks the host for the very change the host's own game is making. The
+// host gave that request a number of its own. What came of it hung on a few
+// milliseconds:
+//   * the request came before the host's load began: the guest loaded the level
+//     as number 2 while the host held its loading screen for number 1: both
+//     waited for each other for ever (caught on two copies at Crash's house);
+//   * it came later: number 2 for a level everybody was already in. No load
+//     ever ended that wait, and the next time the host's level was loaded
+//     again (the house's screens do that) it stood at "Waiting for ...".
+// So a request for the place the host goes to, or is in, is answered with the
+// number that place already has; one for somewhere else while a change is under
+// way too: the first door wins, everybody goes through that one.
+// Returns true = answered (nothing new to do). g_ss.mutex held.
+bool AnswerWithTheDoorUnderWayLocked(int8_t level, int8_t entry, uint8_t initiator) {
+  const PendingTransition& a = g_ss.announced;
+  if (!a.pending) return false;  // nothing announced since the start
+  const bool same = a.level == level && a.entry == entry;
+  if (!same && !g_ss.announced_under_way) return false;
+  uint8_t out[8] = {kMsgAreaTransition, uint8_t(a.level), uint8_t(a.entry), initiator};
+  PutLE32(out + 4, a.epoch);
+  BroadcastFromHost(out, sizeof(out), /*reliable=*/true);
+  REXLOG_INFO("Online: P{} asks for level {} entry {}: {} (number {})", int(initiator) + 1, int(level), int(entry),
+              same ? "that door is this one" : "another door was first, everybody takes that one", a.epoch);
+  return true;
+}
+
+// Host: a new number for a level change. g_ss.mutex held.
+uint32_t AnnounceLocked(int8_t level, int8_t entry) {
+  const uint32_t epoch = ++g_ss.transition_epoch;
+  g_ss.announced = {true, level, entry, epoch};
+  g_ss.announced_at = Clock::now();
+  g_ss.announced_under_way = true;
+  return epoch;
+}
+
 void NoteExitRequestSent(int8_t level, int8_t entry) {
   std::lock_guard lock(g_ss.mutex);
   g_ss.sent_request = {true, level, entry, 0};
@@ -1255,14 +1398,18 @@ void TickOutfitsAndRemoteInteracts(PPCContext& ctx, uint8_t* base, const Clock::
       last_at = now;
     }
     if (InteractionOpensScreen(ctx, base, best_obj)) {  // (a sender without that check)
-      REXLOG_INFO("Online: P{}'s interaction on {:08X} opens their own screen: not replayed",
+      REXLOG_INFO("Online: P{}'s use of {:08X} is their own (a screen or a dig spot): not replayed",
                   ev.slot + 1, best_obj);
       continue;
     }
 
     REXLOG_INFO("Online: replaying shared world interaction from P{} on object {:08X} (hash {:08X})",
                 ev.slot + 1, best_obj, ev.hash);
-    ExtendGrace(4.0, "replayed world interaction");
+    // (No grace window here since 2026-12-24: it stopped EVERY copy for 4 s
+    // after any use of anything by a partner, neither following its owner's
+    // place nor its moves: "DRIFTED ... back in step after 4.0 s", attacks and
+    // the way out of a dig spot never played. A talk's scene or a movie asks
+    // for its own window when it starts.)
     g_ss.replaying_remote_interact = true;
     g_ss.active_interact_player = int(ev.slot);
     g_ss.last_interact_player = int(ev.slot);
@@ -1298,6 +1445,8 @@ void Reset() {
   g_ss.prev_menu_open = false;
   g_ss.transition_epoch = 0;
   g_ss.pending_transition = {};
+  g_ss.announced = {};
+  g_ss.announced_under_way = false;
   g_ss.applying_transition = false;
   g_ss.exit_waiting_until = {};
   g_exit_requirements.clear();
@@ -1306,6 +1455,7 @@ void Reset() {
   g_ss.sent_request = {};
   g_ss.was_loading = false;
   g_ss.grace_until_ns = 0;
+  g_ss.scene_until_ns = 0;
   g_ss.active_interact_player = -1;
   g_ss.last_interact_player = -1;
   g_ss.local_interact_opened_menu = false;
@@ -1404,6 +1554,9 @@ void BeginStart(uint16_t start) {
   {
     std::lock_guard lock(g_ss.mutex);
     g_ss.transition_epoch = epoch;
+    g_ss.pending_transition = {};  // (doors of the game before)
+    g_ss.announced = {};
+    g_ss.announced_under_way = false;
   }
   world_sync::Reset(epoch);
 }
@@ -1421,6 +1574,7 @@ void TickFrame(PPCContext& ctx, uint8_t* base) {
   net::world_sync::TickGone(ctx, base);      // enemies removed on the host go here too
   net::orb_sync::Tick(ctx, base);            // mojo: the host's roll, partners' pickups
   net::hit_sync::Tick(ctx, base);            // punches between players only another PC saw
+  net::progress_sync::Tick(ctx, base);       // items, story flags, missions: everybody's
   net::trigger_sync::Tick();                 // which story spots our player stands in
   net::objective_sync::Tick(ctx, base);      // level scripts: the host's decide
   net::mask_sync::Tick(ctx, base);    // masks: announce ours, copies follow theirs
@@ -1515,6 +1669,16 @@ void TickFrame(PPCContext& ctx, uint8_t* base) {
     ExtendGrace(2.5, "loading");
   }
   g_ss.was_loading = loading;
+  TickSceneGrace();
+  if (net::IsHost()) {
+    // The announced change is behind us once its loading screen was let go for
+    // everyone, or no load came of it (we were there already) for 2 s.
+    std::lock_guard lock(g_ss.mutex);
+    if (g_ss.announced_under_way && !loading && !g_ss.pending_transition.pending &&
+        (loading_sync::IsLetGo(g_ss.announced.epoch) || now - g_ss.announced_at > std::chrono::seconds(2))) {
+      g_ss.announced_under_way = false;
+    }
+  }
 
   // 2. Execute any pending authoritative area/level transition from Host
   //    (waiting if any connected player currently has a menu open!).
@@ -1553,14 +1717,16 @@ void TickFrame(PPCContext& ctx, uint8_t* base) {
     if (net::IsHost() && g_ss.queued_request.pending) {
       const PendingTransition q = g_ss.queued_request;
       g_ss.queued_request.pending = false;
-      const uint32_t epoch = ++g_ss.transition_epoch;
-      g_ss.pending_transition = {true, q.level, q.entry, epoch};
-      uint8_t out[8] = {kMsgAreaTransition, uint8_t(q.level), uint8_t(q.entry),
-                        g_ss.queued_initiator};
-      PutLE32(out + 4, epoch);
-      BroadcastFromHost(out, sizeof(out), /*reliable=*/true);
-      REXLOG_INFO("Online: sent on P{}'s held exit -> level {} entry {}",
-                  int(g_ss.queued_initiator) + 1, int(q.level), int(q.entry));
+      if (!AnswerWithTheDoorUnderWayLocked(q.level, q.entry, g_ss.queued_initiator)) {
+        const uint32_t epoch = AnnounceLocked(q.level, q.entry);
+        g_ss.pending_transition = {true, q.level, q.entry, epoch};
+        uint8_t out[8] = {kMsgAreaTransition, uint8_t(q.level), uint8_t(q.entry),
+                          g_ss.queued_initiator};
+        PutLE32(out + 4, epoch);
+        BroadcastFromHost(out, sizeof(out), /*reliable=*/true);
+        REXLOG_INFO("Online: sent on P{}'s held exit -> level {} entry {}",
+                    int(g_ss.queued_initiator) + 1, int(q.level), int(q.entry));
+      }
     }
     if (!net::IsHost() && g_ss.sent_request.pending && net::LocalSlot() < 0) {
       // The host left after our ChangeLevel asked it (the run already returned,
@@ -1648,8 +1814,9 @@ void HandlePacket(const uint8_t* data, size_t size, bool is_host, uint32_t sende
           g_ss.queued_initiator = initiator;
           break;
         }
+        if (AnswerWithTheDoorUnderWayLocked(level, entry, initiator)) break;
         // Client walked into a door/area trigger: Host adopts & broadcasts to all!
-        epoch = ++g_ss.transition_epoch;
+        epoch = AnnounceLocked(level, entry);
         g_ss.pending_transition = {true, level, entry, epoch};
         uint8_t out[8] = {kMsgAreaTransition, uint8_t(level), uint8_t(entry), initiator};
         PutLE32(out + 4, epoch);
@@ -1657,7 +1824,10 @@ void HandlePacket(const uint8_t* data, size_t size, bool is_host, uint32_t sende
       } else {
         std::lock_guard lock(g_ss.mutex);
         g_ss.sent_request.pending = false;  // the host answered
-        if (epoch > g_ss.transition_epoch) {
+        // (The number we have already = the host's answer to a request of ours for
+        // that same door: TickFrame does nothing when we're there, and goes there
+        // when we aren't.)
+        if (epoch >= g_ss.transition_epoch) {
           g_ss.transition_epoch = epoch;
           g_ss.pending_transition = {true, level, entry, epoch};
           world_sync::ExpectArea(epoch);
@@ -1687,7 +1857,7 @@ void HandlePacket(const uint8_t* data, size_t size, bool is_host, uint32_t sende
         g_ss.remote_scene_skip_at = Clock::now();
         g_ss.remote_scene_skip = true;
       }
-      ExtendGrace(5.0, "remote cutscene skip");
+      SceneGrace(5.0, "another PC's cutscene step");
       break;
     }
 
@@ -1787,6 +1957,13 @@ void HandlePacket(const uint8_t* data, size_t size, bool is_host, uint32_t sende
         const uint64_t lo = GetLE32(data + 738 + 8 * u);
         const uint64_t hi = GetLE32(data + 738 + 8 * u + 4);
         g_ss.rx_unlocks[size_t(u)] = lo | (hi << 32);
+      }
+      g_ss.rx_script_adds.fill(0);
+      if (size >= 775 && size >= 775u + 5u * data[774] && GetLE32(data + 770) == world_sync::Epoch()) {
+        for (size_t k = 0; k < data[774]; ++k) {
+          const uint8_t* r = data + 775 + 5 * k;
+          if (r[0] < kStatIntCount) g_ss.rx_script_adds[r[0]] = int32_t(GetLE32(r + 1));
+        }
       }
       g_ss.pending_stats_apply = true;
       break;
@@ -1915,7 +2092,8 @@ int CurrentLevelId(uint8_t* base) {
 
 bool InTransitionOrCutsceneGrace() {
   if (more_players::Loading()) return true;
-  const int64_t until = g_ss.grace_until_ns.load(std::memory_order_relaxed);
+  const int64_t until = std::max(g_ss.grace_until_ns.load(std::memory_order_relaxed),
+                                 g_ss.scene_until_ns.load(std::memory_order_relaxed));
   if (until == 0) return false;
   const int64_t now_ns =
       std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now().time_since_epoch()).count();
@@ -2011,6 +2189,25 @@ constexpr uint32_t kObjectiveManagerSlot = 68;
 constexpr uint32_t kRequirementInteractionVt = 0x82040E2Cu;
 constexpr uint32_t kGoToFEScreenVt = 0x8203F96Cu;
 
+// Is the interactable `object` (its behaviour `behaviour`) the one that this
+// script step asks for, or one inside it (And / Not / Or: parts at +8, +0xC)?
+bool StepAsksForUse(PPCContext& ctx, uint8_t* base, uint32_t e, uint32_t object, uint32_t behaviour, int depth = 0) {
+  if (!e || depth > 6 || !guest_memory::Readable(e, 0x10)) return false;
+  const uint32_t vt = ReadU32(base, e);
+  if (vt == kRequirementInteractionVt) {
+    // The handle resolves to a part INSIDE the interactable (its +0x44:
+    // TV 42828070 -> 428280B4, seen with --debug_online_trace).
+    const uint32_t it = CallGame(__imp__sub_8214A080, ctx, base, e + 8);
+    return it && (it == object || (behaviour && it >= behaviour && it < behaviour + 0x100));
+  }
+  if (vt != 0x820413DCu && vt != 0x82041408u && vt != 0x82041434u) return false;
+  return StepAsksForUse(ctx, base, ReadU32(base, e + 8), object, behaviour, depth + 1) ||
+         StepAsksForUse(ctx, base, ReadU32(base, e + 0xC), object, behaviour, depth + 1);
+}
+
+// One PC's own business: a screen, or a DIG SPOT (2026-12-24, findings/72
+// s.27: a partner's use of one, played again here, ran the spot's script:
+// the original's teleport took everybody into the ground).
 bool InteractionOpensScreen(PPCContext& ctx, uint8_t* base, uint32_t object) {
   const uint32_t uber = ReadU32(base, kUberGlobal);
   const uint32_t mgr = uber ? ReadU32(base, uber + kObjectiveManagerSlot) : 0;
@@ -2031,13 +2228,9 @@ bool InteractionOpensScreen(PPCContext& ctx, uint8_t* base, uint32_t object) {
         // A screen of one player's own: house screens, the save totem's prompt
         // (CActionDisplaySavePrompt 0x8203F838: sent along, it asked EVERY PC "save?",
         // twice when the send was doubled), the map (CActionDisplayMapScreen 0x8203F6FC).
-        if (vt == kGoToFEScreenVt || vt == 0x8203F838u || vt == 0x8203F6FCu) screen = true;
-        if (vt == kRequirementInteractionVt && !ours) {
-          // The handle resolves to a part INSIDE the interactable (its +0x44:
-          // TV 42828070 -> 428280B4, seen with --debug_online_trace).
-          const uint32_t it = CallGame(__imp__sub_8214A080, ctx, base, e + 8);
-          ours = it && (it == object || (behaviour && it >= behaviour && it < behaviour + 0x100));
-        }
+        // A dig spot: CActionForceEnterBackpack 0x8203F8E8.
+        if (vt == kGoToFEScreenVt || vt == 0x8203F838u || vt == 0x8203F6FCu || vt == 0x8203F8E8u) screen = true;
+        if (!ours) ours = StepAsksForUse(ctx, base, e, object, behaviour);
       }
       if (ours && screen) return true;
       if (screen && net::DebugTraceOn()) {  // what a screen objective holds (once each)
@@ -2188,7 +2381,7 @@ void EndPlayerInteract(PPCContext& ctx, uint8_t* base, int player, uint32_t /*ac
     last_at = now;
   }
   if (InteractionOpensScreen(ctx, base, target)) {
-    REXLOG_INFO("Online: interaction on {:08X} opens a screen: this PC's only, not sent", target);
+    REXLOG_INFO("Online: use of {:08X} is this PC's own (a screen or a dig spot): not sent", target);
     return;
   }
   const uint32_t mat = ReadU32(base, target + kActorMatrix);
@@ -2209,6 +2402,35 @@ void EndPlayerInteract(PPCContext& ctx, uint8_t* base, int player, uint32_t /*ac
   }
   REXLOG_INFO("Online: TX shared world interaction by P{} on {:08X} (hash {:08X})", player + 1,
               target, hash);
+}
+
+// UPGRADES COUNTED ONCE (2026-12-24, findings/72 s.27). Seen in a playtest:
+// one spin upgrade was the first on the host's PC and the second on the guest's. A level script's step "a new
+// move" (CActionUnlockMove sub_8229F160) or "a reward" (CActionForceReward
+// sub_8229F368: the level-up number X/32) adds one to a statistic. The scripts
+// run on every PC, so on a guest it was added twice: the host's number had
+// arrived (1), the guest's own script made it 2, showed "2/32" and even sent
+// its +1 to the host. Now a guest's script adds only what the host's hasn't.
+// True = done here (don't add).
+bool ScriptAddsToStat(uint8_t* base, uint32_t stats, int stat, int32_t amount) {
+  if (!net::Active() || stat < 0 || stat >= kStatIntCount || !split_screen::RunningObjective()) return false;
+  ScriptAddsForThisArea();
+  int32_t& mine = g_ss.script_adds[size_t(stat)];
+  const int32_t ahead = g_ss.host_script_adds[size_t(stat)] - mine;  // the host's lead (guest)
+  mine += amount;
+  if (net::IsHost()) return false;
+  if (ahead >= amount) {
+    REXLOG_INFO("Online: a script's +{} on stat {}: the host's number has it already", amount, stat);
+    return true;
+  }
+  // Ours is first: count it here now, never as our player's gain.
+  g_ss.prev_stats[size_t(stat)] += amount;
+  return false;
+}
+// A script SETS a statistic (CActionStatSetInt): each PC's own script does it.
+void ScriptSetsStat(int stat, int32_t value) {
+  if (!net::Active() || net::IsHost() || stat < 0 || stat >= kStatIntCount || !split_screen::RunningObjective()) return;
+  g_ss.prev_stats[size_t(stat)] = value;
 }
 
 int LastInteractPlayer() { return g_ss.last_interact_player; }
@@ -2399,14 +2621,24 @@ extern "C" REX_FUNC(sub_8227B640) {
     if (net::IsHost()) {
       uint32_t epoch = 0;
       {
-        std::lock_guard lock(net::session_sync::g_ss.mutex);
-        epoch = ++net::session_sync::g_ss.transition_epoch;
+        // This very change is under way already (a guest walked through the door
+        // first: its copy stands in the host's door too, and the host's own
+        // script asks a few frames later): the number it has, and a request
+        // still waiting for its turn is done with this.
+        auto& ss = net::session_sync::g_ss;
+        std::lock_guard lock(ss.mutex);
+        const auto& a = ss.announced;
+        const bool known = ss.announced_under_way && a.pending && a.level == level && a.entry == entry;
+        epoch = known ? a.epoch : net::session_sync::AnnounceLocked(level, entry);
+        ss.pending_transition = {};
       }
       uint8_t pkt[8] = {net::kMsgAreaTransition, uint8_t(level), uint8_t(entry), 0};
       net::session_sync::PutLE32(pkt + 4, epoch);
       net::BroadcastFromHost(pkt, sizeof(pkt), /*reliable=*/true);
-      net::world_sync::Reset(epoch);
-      net::enemy_input::Reset();
+      if (net::world_sync::Epoch() != epoch) {
+        net::world_sync::Reset(epoch);
+        net::enemy_input::Reset();
+      }
     } else if (net::LocalSlot() >= 0) {  // (no host any more: change here)
       uint8_t pkt[8] = {net::kMsgAreaTransition, uint8_t(level), uint8_t(entry),
                         uint8_t(std::max(0, net::LocalSlot()))};
@@ -2627,7 +2859,7 @@ extern "C" REX_FUNC(sub_8229CB78) {
 //    Extend cutscene grace & notify peers so cutscenes never cause void deaths!
 extern "C" REX_FUNC(sub_820B3430) {
   if (net::Active() && more_players::InPlay()) {
-    net::session_sync::ExtendGrace(4.0, "cinematic starts");
+    net::session_sync::SceneGrace(4.0, "cinematic step");
     uint8_t pkt[6] = {net::kMsgCutsceneSync,
                       uint8_t(net::session_sync::CurrentLevelId(base))};
     if (net::IsHost()) {
@@ -2931,4 +3163,17 @@ extern "C" REX_FUNC(sub_8217D5A0) {
     }
   }
   __imp__sub_8217D5A0(ctx, base);
+}
+
+// statistics: number r4 += r5 (28 bytes; callers: hits, pickups, the two script steps).
+extern "C" REX_FUNC(__imp__sub_822E0F98);
+extern "C" REX_FUNC(sub_822E0F98) {
+  if (net::session_sync::ScriptAddsToStat(base, ctx.r3.u32, ctx.r4.s32, ctx.r5.s32)) return;
+  __imp__sub_822E0F98(ctx, base);
+}
+// statistics: number r4 = r5.
+extern "C" REX_FUNC(__imp__sub_822E0FF0);
+extern "C" REX_FUNC(sub_822E0FF0) {
+  net::session_sync::ScriptSetsStat(ctx.r4.s32, ctx.r5.s32);
+  __imp__sub_822E0FF0(ctx, base);
 }

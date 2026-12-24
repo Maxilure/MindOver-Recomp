@@ -215,6 +215,9 @@ int CameraPositions(float out[4][3], int* who = nullptr);  // who[i] = camera i'
 // true when it put that player's view into the game camera; then End.
 bool BeginActorUpdate(uint32_t actor);
 void EndActorUpdate();
+// The game's camera now: position and forward (net/state_sync.cpp sends ours
+// with our controls). False = none.
+bool GameCamera(float eye[3], float forward[3]);
 
 // (debug) The objective being run (more_players.cpp's runner wrapper); returns the one before.
 uint32_t SetRunningObjective(uint32_t objective);

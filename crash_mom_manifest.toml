@@ -2376,6 +2376,16 @@ address = 0x8221DE00
 name = "CrashMomSplitStickSector"
 registers = ["r5", "r31"]
 
+# ONLINE: EVERY PC HAS ITS OWN PLAYER'S EARS (2026-12-24, split_screen.cpp, the
+# block of that name; findings/72 s.27). sub_822D6798 places the sound listener
+# on the line from the camera (r8 = its position) to the first player's position
+# (r9), a part f0 of the way. Found with the console's `who [0x82526324] 12`.
+# Checked with xexdis: 0x822D68E0 `lfs f11,0(r9)` is r9's first read.
+[[entrypoint.midasm_hook]]
+address = 0x822D68E0
+name = "CrashMomOnlineEars"
+registers = ["r9", "r8", "f0"]
+
 # SPLIT SCREEN: THE SOUND PLAY GATE (2026-11-22, src/players/split_screen.cpp
 # "THE PLAY GATE"). sub_8218D028 (an actor's sound behaviour playing a sound)
 # skips it when f2 = squared distance from the behaviour's position (r9) to

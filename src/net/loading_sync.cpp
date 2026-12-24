@@ -78,8 +78,10 @@ Clock::time_point g_ready_at{};
 Clock::time_point g_load_began{};
 bool g_load_open = false;       // a load is under way here that isn't let go yet
 uint32_t g_load_epoch = 0;      // ... of this area epoch
-uint32_t g_let_go = 0;          // the last epoch let go here ...
-bool g_let_go_any = false;      // ... once there was one
+std::atomic<uint32_t> g_let_go{0};       // the last epoch let go here ...
+std::atomic<bool> g_let_go_any{false};   // ... once there was one
+Clock::time_point g_no_load_since{};     // a wait is open but nothing loads here since then ...
+int g_no_load_frames = 0;                // ... and for this many frames
 Clock::time_point g_let_go_at{};
 Clock::time_point g_sent{};
 uint8_t g_sent_phase = 0xFF;
@@ -105,6 +107,9 @@ uint32_t Get32(const uint8_t* p) {
   return uint32_t(p[0]) | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16 | uint32_t(p[3]) << 24;
 }
 
+// (NOT "a loading screen is up": the bit is set from the first load on and stays
+// set in play, read on healthy copies 2026-12-24. It only says there was one.
+// more_players::Loading() = it was DRAWN a moment ago = really up.)
 bool ScreenUp() {
   const uint32_t uber = Read32(kUber);
   const uint32_t fe = uber ? Read32(uber + kFrontEnd) : 0;
@@ -138,7 +143,7 @@ void SendState(uint32_t epoch, uint32_t expected, uint32_t in) {
   uint8_t msg[12] = {kMsgLoading, 2, uint8_t(expected), uint8_t(in)};
   Put32(msg + 4, epoch);
   // (Never let go yet: an epoch no guest can be waiting for.)
-  Put32(msg + 8, g_let_go_any ? g_let_go : epoch - 1);
+  Put32(msg + 8, g_let_go_any ? g_let_go.load() : epoch - 1);
   BroadcastFromHost(msg, sizeof(msg), /*reliable=*/false);
 }
 
@@ -202,6 +207,7 @@ uint8_t PhaseNow() {
 
 }  // namespace
 
+bool IsLetGo(uint32_t epoch) { return LetGo(epoch); }
 uint32_t Expected() { return g_expected.load(); }
 uint32_t In() { return g_in.load(); }
 
@@ -256,6 +262,19 @@ void Tick(PPCContext& ctx, uint8_t* base) {
   // PC that loaded a level by itself.)
   if (g_load_open && g_load_epoch != epoch) g_load_open = false;  // (sent on before anyone was in)
   if (!g_load_open && screen && epoch != 0 && !LetGo(epoch)) BeginLoad(epoch, now);
+  // A WAIT WITH NO LOAD BEHIND IT IS CLOSED (2026-12-24, findings/72 s.27): a new
+  // number for a level this PC is in already opened one. Only the end of a load
+  // closes a wait, so it stayed open: this PC played on, the others stood at
+  // "Waiting for ..." until it was thrown out, and the next load of this PC alone
+  // (the house's screens take the level away and bring it back) waited for all.
+  // Nothing loading = in play and no loading screen drawn, 2 s and 30 frames long
+  // (a real change draws its screen within a few frames of the new number).
+  if (g_load_open && !g_ready && more_players::InPlay() && !more_players::Loading()) {
+    if (g_no_load_frames++ == 0) g_no_load_since = now;
+    if (g_no_load_frames > 30 && now - g_no_load_since > std::chrono::seconds(2)) Go(epoch, "nothing was loading");
+  } else {
+    g_no_load_frames = 0;
+  }
   // A guest that dropped out forgets its last report (a new one may take its slot).
   uint32_t expected = 0, in = 0;
   uint32_t too_slow = 0;

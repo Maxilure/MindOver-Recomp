@@ -38,6 +38,7 @@
 // where the fixed step left it (an offset), so it never runs backwards.
 // =============================================================================
 
+#include "debug/hang_watch.h"
 #include "fixed_step.h"
 
 #if defined(__x86_64__) || defined(_M_X64)
@@ -295,6 +296,7 @@ void CrashMomPassDelta(PPCRegister& f31) {
   using namespace fixed_step;
   t_main = true;
   g_reads_this_pass = 0;
+  hang_watch::Beat();  // the main loop is alive (debug/hang_watch.h)
   ApplyRequests();
   const int32_t fps = g_fps.load(std::memory_order_relaxed);
   if (fps <= 0) return;  // real time: the game's own delta

@@ -150,6 +150,21 @@ bool SkipDraw(uint32_t behaviour) {
       it->second.player != net::LocalSlot()) {
     return true;
   }
+  // A PLAYER ON FOOT HAS NO RETICLE (2026-12-24): it stayed on the screen
+  // after a player had left the mask. A mask for a moment only
+  // (54 ms in the log) left through a way that skips the "off" step, and the
+  // behaviour went on drawing. Whose player walks (co-op state 2, no titan):
+  // nothing but its lock out animation, half a second at most.
+  if (it != g_behaviours.end() && it->second.player >= 0 && it->second.player < kPlayers) {
+    const int p = it->second.player;
+    static Clock::time_point on_foot_since[kPlayers] = {};
+    if (Read32(kCoopState + 4 * uint32_t(p)) != 2 || more_players::TitanOfPlayer(p)) {
+      on_foot_since[p] = {};
+    } else {
+      if (on_foot_since[p] == Clock::time_point{}) on_foot_since[p] = Clock::now();
+      return !(*Guest(behaviour + kFlags) & kClosing) || Clock::now() - on_foot_since[p] > std::chrono::milliseconds(500);
+    }
+  }
   // Ours to hide: drawn only during its lock out. Not switched yet (its first
   // frames as a mask, before the Update knows its player): not drawn.
   if (it != g_behaviours.end() && it->second.hiding) return !(*Guest(behaviour + kFlags) & kClosing);

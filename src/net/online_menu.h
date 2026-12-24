@@ -138,6 +138,9 @@ void OnAddressEntered(uint8_t* base, bool done);
 // its cursor on (-1 = nothing to do; the menu itself comes back on Host Game,
 // where one more A would host).
 int TakeSelectItem();
+// True once after a session ended (any way): the main menu shows its first
+// list, not Play Online's.
+bool TakeFirstList();
 // A level was left because the session ended (net/leave_session.h): `why` goes
 // on the message screen in place of the title screen, then the main menu.
 void ShowSessionEnded(std::u16string why);

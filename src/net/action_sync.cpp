@@ -147,6 +147,7 @@ std::unordered_map<uint32_t, std::chrono::steady_clock::time_point> g_enemy_free
 struct Facing {
   float yaw = 0.0f;
   std::chrono::steady_clock::time_point since{};
+  float off = NAN;  // how far the snapshots' facing was from it at the last look
 };
 std::unordered_map<uint32_t, Facing> g_facing;  // copy's actor -> held facing (g_mutex)
 constexpr auto kFacingHeld = std::chrono::milliseconds(300);  // at most (the snapshots' lag is 60-150 ms)
@@ -541,11 +542,23 @@ bool HeldFacing(uint32_t actor, float& yaw) {
   std::lock_guard lock(g_mutex);
   const auto it = g_facing.find(actor);
   if (it == g_facing.end()) return false;
+  // Held until the snapshots have caught up with the moment the state began:
+  // they reach that facing, step over it, or already move away from it.
+  // (2026-12-24, findings/72 s.27: only "reach it, within 7 degrees" was asked.
+  // Crash turns 15 degrees a frame, so a player who hit WHILE turning round was
+  // stepped over: the copy kept the half-way facing for the whole 300 ms, which
+  // is most of a hit. Every half turn, no quarter turn: "some directions".)
   const float off = std::remainder(yaw - it->second.yaw, 6.2831853f);
-  if (std::fabs(off) < kFacingMet || std::chrono::steady_clock::now() - it->second.since > kFacingHeld) {
+  const float before = it->second.off;
+  const bool stepped_over = std::isfinite(before) && (off < 0.0f) != (before < 0.0f) &&
+                            std::fabs(off) + std::fabs(before) < 3.1415927f;
+  const bool moving_away = std::isfinite(before) && std::fabs(off) > std::fabs(before) + 0.02f;
+  if (std::fabs(off) < kFacingMet || stepped_over || moving_away ||
+      std::chrono::steady_clock::now() - it->second.since > kFacingHeld) {
     g_facing.erase(it);
     return false;
   }
+  it->second.off = off;
   yaw = it->second.yaw;
   return true;
 }

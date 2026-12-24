@@ -64,6 +64,8 @@ void Offline(PPCContext& ctx, uint8_t* base);
 void Reset();
 void OnReceive(const uint8_t* data, size_t size);  // state_sync's receive loop
 
+// Was this area epoch's loading screen let go here (any thread)?
+bool IsLetGo(uint32_t epoch);
 // For the paws: who loads this level with us, and who of them is in. Both 0
 // while no shared load is under way (then the original's paws walk).
 uint32_t Expected();

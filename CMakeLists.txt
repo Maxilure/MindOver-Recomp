@@ -57,6 +57,7 @@ set(CRASHMOM_SOURCES
     src/fixed_step.cpp           # --fixed_step=N / console `clock`: every frame exactly 1/N s (exact replays)
     src/audio_trace.cpp          # --debug_audio_trace: logs every sound the game asks for, by name
     src/debug/sound_stop_trace.cpp  # --debug_sound_stop_trace: who starts / stops each sound
+    src/debug/hang_watch.cpp   # the main loop stands still: the game's call stack in the log (both systems)
     src/debug/ghost_watch.cpp  # who shows a not-joined player's hidden Crash (players 3-4 on shoulders)
     src/debug/damage_trace.cpp  # --debug_damage_trace: why a hit broke (or did not break) an object
     src/subtitles/voice_trace.cpp  # --debug_subtitle_trace: when each voice line really plays (findings/63)
@@ -153,6 +154,7 @@ set(CRASHMOM_SOURCES
     src/net/titan_sync.cpp    # online titans: the owner announces ridden + pocketed, copies follow
     src/net/world_sync.cpp      # online co-op: host-authoritative enemies, titans & combat (Phase 2)
     src/net/loading_sync.cpp   # one loading screen for everyone online
+    src/net/progress_sync.cpp    # online: collected items, story flags, missions = everybody's
     src/net/objective_sync.cpp   # level scripts: the host's decide, the guests' follow
     src/net/wave_sync.cpp        # native objective enemy spawn outcomes
     src/net/hit_sync.cpp         # one player's punch on another: on every screen, once

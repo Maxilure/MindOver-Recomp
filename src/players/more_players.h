@@ -120,6 +120,8 @@ bool SplitDigRules();
 // (DigSpotForThisPc): a partner's copy follows its owner's own dig.
 bool DigAloneRules();
 bool DigSpotForThisPc(int player);
+// Is this level script (CObjective) a dig spot's?
+bool IsDigObjective(uint32_t objective);
 // The underground renderer's viewers (dig spots): its slot's position written
 // (who digs there), and per split-screen view: hide every other player's dig
 // from this view's draw, then put it back. Game main thread.
@@ -152,6 +154,13 @@ int MaskHostOf(int p);
 // too and restart at the checkpoint on every PC.
 // `take` = the rule reads it now (net/mask_sync.h OwnerDied: once per death).
 bool LastOnFootDied(int p, bool take = false);
+// ONLINE: WHOSE VIEW DOES THIS PC SHOW? Its own player's while they are on
+// foot; the one carrying them while they are a mask; and while they are out
+// (dead, the countdown running) a partner's still in the game: the one watched
+// last, else the nearest. One answer for everything that follows "the" player:
+// the camera, the ears, the zone the world is drawn from, the game's focus
+// player. -1 = nobody (not online / no player yet). Game main thread.
+int OnlineViewPlayer();
 // Is another player on foot here with room for player p's mask?
 bool SomeoneCanCarry(int p);
 

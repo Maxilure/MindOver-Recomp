@@ -1150,19 +1150,27 @@ extern "C" REX_FUNC(sub_82105538) {
       // CARRYING it (the "who rides whom" record, more_players::MaskHostOf),
       // like the camera of the one it rides. Entering a mask (3) keeps its own
       // point while it still has one.
+      // (2026-12-24: more_players::OnlineViewPlayer = the one answer, also
+      // while our player is out.)
       const int local_slot = net::LocalSlot();
-      int follow = local_slot;
-      if (local_slot >= 0 && local_slot < 4) {
-        const uint32_t state = Read32(kPlayerStates + 4 * uint32_t(local_slot));
-        const bool own_fresh = g_players[local_slot].point_frame + 5 >= g_frame;
-        const int host = more_players::MaskHostOf(local_slot);
-        if ((state == 1 || (state == 3 && !own_fresh)) && host >= 0 && host < 4 && host != local_slot) {
-          follow = host;
-        }
+      int follow = net::Active() ? more_players::OnlineViewPlayer() : local_slot;
+      if (net::Active() && follow == local_slot && follow >= 0 && follow < 4 &&
+          Read32(kPlayerStates + 4 * uint32_t(follow)) == 3 && g_players[follow].point_frame + 5 < g_frame) {
+        const int host = more_players::MaskHostOf(follow);
+        if (host >= 0 && host < 4) follow = host;
       }
-      const Vec cam_target = (follow >= 0 && follow < 4 && g_players[follow].point_frame + 5 >= g_frame)
-                                 ? g_players[follow].point
-                                 : g_aim;
+      Vec cam_target = g_aim;
+      if (follow >= 0 && follow < 4) {
+        // NEVER THE CENTRE OF ALL PLAYERS ONLINE (2026-12-24): after a
+        // digging section a guest's camera framed the host as well.
+        // Whenever our player had no fresh camera point (5 frames: digging in,
+        // a warp, a respawn) this fell back to g_aim, the middle of everybody,
+        // wherever the others were. Their body's place instead.
+        Vec body;
+        bool titan = false;
+        if (g_players[follow].point_frame + 5 >= g_frame) cam_target = g_players[follow].point;
+        else if (BodyOf(follow, body, titan)) cam_target = body;
+      }
       if (net::DebugTraceOn() && follow != local_slot) {
         static int traced = -1;
         if (traced != follow) {

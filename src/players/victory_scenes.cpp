@@ -51,6 +51,8 @@
 #include <rex/system/kernel_state.h>
 #include <rex/system/xmemory.h>
 
+#include "../net/objective_sync.h"
+#include "../net/state_sync.h"
 #include "more_players.h"
 #include "split_screen.h"
 
@@ -63,6 +65,7 @@ extern "C" REX_FUNC(__imp__sub_820B0B70);  // send a message to an actor (r3 act
 extern "C" REX_FUNC(__imp__sub_820B7F50);  // teleport message: free
 extern "C" REX_FUNC(__imp__sub_820B6340);  // message (r3 msg, r4 type, r5 vector)
 extern "C" REX_FUNC(__imp__sub_820B6508);  // message: free
+extern "C" REX_FUNC(__imp__sub_8226D318);  // the original teleport's last call: the player markers
 // Player r4's body (r3 game object). NOT __imp__: that is the original, which
 // knows players 1-2 only (the first version called it: players 3-4 were
 // skipped); sub_8226FC88 is more_players.cpp's 4-player version.
@@ -168,6 +171,29 @@ void Teleport(PPCContext& ctx, uint8_t* base, uint32_t action, uint32_t spot, ui
   CallGame(__imp__sub_820B7F50, ctx, base, msg);
 }
 
+void PlaceEverybody(PPCContext& ctx, uint8_t* base, uint32_t action, uint32_t first, uint32_t second) {
+  const Vec a = ReadVec(first + kSpotPosition), b = second ? ReadVec(second + kSpotPosition) : a;
+  int on_foot = 0;
+  for (int p = 0; p < more_players::LocalPlayerCount() && p < kMaxPlayers; ++p) {
+    const uint32_t body = BodyOf(ctx, base, p);
+    if (!body) continue;
+    // Somebody dug in stays (their way out is where they went in); they can
+    // come after as a mask.
+    if (more_players::Underground(p)) {
+      REXLOG_INFO("Victory scenes: player {} is under the ground: not moved", p + 1);
+      continue;
+    }
+    const int k = InGame(p) ? on_foot++ : 0;  // (not on foot: a rider, to the first spot)
+    const float along = k == 0 ? 0.0f : k == 1 ? 1.0f : k == 2 ? 1.0f / 3.0f : 2.0f / 3.0f;
+    const Vec at = a + (b - a) * along + Vec{0, k < 2 && InGame(p) ? 0.0f : 0.25f, 0};
+    Teleport(ctx, base, action, k == 1 && second ? second : first, body, at);
+  }
+  CallGame(__imp__sub_8226D318, ctx, base, 0);
+  REXLOG_INFO("Victory scenes: online warp: {} player(s) on foot placed at ({:.1f} {:.1f} {:.1f}) and "
+              "({:.1f} {:.1f} {:.1f})", on_foot, a.x, a.y, a.z, b.x, b.y, b.z);
+  if (on_foot > 2) g_armed_ms = NowMs(), g_in_shot = false;
+}
+
 }  // namespace
 
 void BeforeCameraRebuild(uint32_t camera) {
@@ -242,14 +268,16 @@ extern "C" REX_FUNC(sub_8229E3C8) {
   // at the same millisecond as node 827), and took his dig attack's hit.
   // ONLINE likewise (every PC has its own camera), and only for this PC's own
   // player: another PC's copy is moved by its owner's position, never here.
+  const bool dig = more_players::IsDigObjective(split_screen::RunningObjective());
   if (more_players::DigAloneRules() && first && Scratch()) {
+    // (RecentDigPlayer online: this PC's own player only.) A dig spot with
+    // nobody of this PC digging moves nobody: a partner's dig is his PC's.
     const int digger = more_players::RecentDigPlayer();
-    if (digger >= 0 && digger < kMaxPlayers && !more_players::DigSpotForThisPc(digger)) {
-      REXLOG_INFO("Victory scenes: a dig spot for player {} skipped (another PC's player: its owner moves it)",
-                  digger + 1);
+    if (dig && net::Active() && digger < 0) {
+      REXLOG_INFO("Victory scenes: a dig spot's move with nobody of this PC digging: nobody moves");
       return;
     }
-    if (digger >= 0 && digger < kMaxPlayers) {
+    if (digger >= 0 && digger < kMaxPlayers && (dig || !net::Active())) {
       const uint32_t body = BodyOf(ctx, base, digger);
       if (body) {
         Teleport(ctx, base, action, first, body, ReadVec(first + kSpotPosition));
@@ -257,6 +285,15 @@ extern "C" REX_FUNC(sub_8229E3C8) {
         return;
       }
     }
+  }
+  // ONLINE: every PC runs this same step for the same warp (net/objective_sync.h
+  // WarpStarts), so every PC must put the players in the same places. The
+  // original starts from ITS focus player, who is another one on each PC: both
+  // players stood in the first spot. By player number instead: the first
+  // player on foot on the first spot, the next on the second, more between.
+  if (net::Active() && first && Scratch()) {
+    PlaceEverybody(ctx, base, action, first, second);
+    return;
   }
   __imp__sub_8229E3C8(ctx, base);
   REXLOG_INFO("Victory scenes: the players are moved to two spots ({:08X}, {:08X}); {} local players, focus "
@@ -316,6 +353,7 @@ extern "C" REX_FUNC(sub_8229DE30) {
   const uint32_t action = ctx.r3.u32;
   const bool first_call = action && Read32(action + 0x14) >> 16 == 0;  // u16 state at +0x14
   const bool holds = action && (*Guest(action + 0x18) & 0x40) != 0;
+  if (first_call && net::Active()) net::objective_sync::WarpStarts(split_screen::RunningObjective(), action);
   __imp__sub_8229DE30(ctx, base);
   if (!first_call || !holds || more_players::LocalPlayerCount() <= 2 || !Scratch()) return;
   // Section 2: players 3-4 get the "hold still" message too.

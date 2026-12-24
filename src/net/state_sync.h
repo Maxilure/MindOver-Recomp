@@ -200,6 +200,9 @@ void NoteRemotePlayerDamage(float delta);  // a remote victim's damage (before t
 // aim while players/reticle_idle.cpp hides remote crosshairs from view.
 void SetLocalReticle(int player, float x, float y);
 bool GetRemoteReticle(int player, float& out_x, float& out_y);
+// Another PC's player's camera (position, forward) as their controls were sent
+// with; false = none known. Their stick is meant in it.
+bool GetRemoteCamera(int player, float eye[3], float forward[3]);
 
 // Mask entry gate (players/more_players.cpp: sub_82235CB8 and sub_82235978).
 // Returns true when `player` is a remote online player whose own PC has NOT
