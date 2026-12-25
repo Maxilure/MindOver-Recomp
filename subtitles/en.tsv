@@ -479,25 +479,25 @@ Crash_19_51	01:27.60	01:29.90	Aku Aku	I know, Coco, I know.
 # In-engine cutscenes (one sound each, several lines; key = the sound ID)
 # ----------------------------------------------------------------------------
 # Mail call: the NVs arrive
-80736861cec2b2cb	00:00.00	00:01.60	Aku Aku	Mail call!
-80736861cec2b2cb	00:02.10	00:03.30	Coco	Gimme, gimme, gimme!
+80736861cec2b2cb	00:00.00	00:01.97	Aku Aku	Mail call!
+80736861cec2b2cb	00:01.97	00:03.30	Coco	Yay! Gimme gimme gimme!
 80736861cec2b2cb	00:04.08	00:06.60	Coco	Oh my God! Somebody sent us NVs!
 # Crunch runs off with the NV (one player)
-6dbeb94cac612d5f	00:11.26	00:14.20	Crunch	Don't touch my gizmo! It's fantabulous!
-6dbeb94cac612d5f	00:15.60	00:17.60	Aku Aku	Crunch! Come back!
+6dbeb94cac612d5f	00:10.04	00:14.20	Crunch	Ooooh! Don't touch my gizmo! It's fantabulous.
+6dbeb94cac612d5f	00:16.03	00:18.03	Aku Aku	Crunch! Come back!
 # Crunch runs off with the NV (two players)
 b8e52274cde436eb	00:11.28	00:14.20	Crunch	Don't touch my gizmo! It's fantabulous!
 b8e52274cde436eb	00:15.78	00:17.60	Aku Aku	Crunch! Come back!
 # Coco's suggestion
-6c803711dc0d6977	00:00.14	00:02.60	Coco	Those NVs could be sent all over the island by now.
-6c803711dc0d6977	00:02.86	00:04.90	Coco	We need to find a way to take them out at the source.
-6c803711dc0d6977	00:05.26	00:06.40	Aku Aku	How do we do that?
-6c803711dc0d6977	00:06.64	00:09.00	Coco	Well, I think I know someone we can ask.
-6c803711dc0d6977	00:09.36	00:13.40	Coco	Ugh, I don't believe I'm going to say this, but let's go talk to Nina.
-6c803711dc0d6977	00:14.16	00:15.30	Aku Aku	Coco!
-6c803711dc0d6977	00:15.64	00:17.90	Aku Aku	I think that NV gave you brain damage.
-6c803711dc0d6977	00:18.26	00:21.40	Coco	Look, she'll be on the outs with Cortex after all her shenanigans.
-6c803711dc0d6977	00:21.66	00:23.60	Coco	Face it, she's our only lead.
+6c803711dc0d6977	00:00.00	00:02.86	Coco	Those NVs could be sent all over the island by now.
+6c803711dc0d6977	00:02.86	00:05.13	Coco	We need to find a way to take them out at the source.
+6c803711dc0d6977	00:05.13	00:06.64	Aku Aku	How do we do that?
+6c803711dc0d6977	00:06.64	00:09.25	Coco	Well, I think I know someone we can ask.
+6c803711dc0d6977	00:09.25	00:13.40	Coco	Ugh, I don't believe I'm gonna say this, but... let's go talk to Nina.
+6c803711dc0d6977	00:13.95	00:15.49	Aku Aku	Coco!
+6c803711dc0d6977	00:15.49	00:18.18	Aku Aku	I think that NV gave you brain damage.
+6c803711dc0d6977	00:18.18	00:21.50	Coco	Look, she'll be on the outs with Cortex after all her shenanigans.
+6c803711dc0d6977	00:21.50	00:23.60	Coco	Face it, she's our only lead.
 # Ratcicle invasion
 5fe7edc8e80b5c4d	00:01.38	00:04.30	Bratgirl	Move faster, mutant slaves!
 5fe7edc8e80b5c4d	00:04.58	00:08.40	Bratgirl	We need all mutants brought under NV control.
@@ -541,7 +541,7 @@ bbfe7614066de856	00:00.00	00:02.94	Aku Aku	Oh yeah, never seeing this in a game 
 a9e9230a9a51e952	00:00.00	00:01.87	Aku Aku	This is weird stuff, Crash.
 a9e9230a9a51e952	00:02.37	00:05.03	Aku Aku	It's tiki mojo, but somehow evil.
 a9e9230a9a51e952	00:05.03	00:06.69	Aku Aku	Like the source itself was corrupt.
-803a80480ea96755	00:00.00	00:04.30	Aku Aku	Crash! That roller is going to get the ever-loving bejeezus knocked out of him!
+803a80480ea96755	00:00.00	00:04.30	Aku Aku	Crash! That roller is going to get the ever-loving bejeebus knocked out of him!
 803a80480ea96755	00:04.30	00:05.74	Aku Aku	We've got to help him!
 803a80480ea96757	00:00.00	00:04.74	Aku Aku	Fine. I don't actually know if it's a girl or boy. I'm just presuming it's male.
 803a80480ea96757	00:04.74	00:05.47	Aku Aku	Happy?
@@ -1001,8 +1001,8 @@ ce3e1000048c9594	00:00.00	00:05.10	Architect's assistant	Again, I better not tra
 e56a7b417e7c2a5f	00:00.00	00:04.00	Architect's assistant	The architect is pleased that you brought back such an imposing specimen.
 e56a7b417e7c2a5c	00:00.00	00:04.23	Architect's assistant	Well, I gotta say, that rats got some nice guns.
 e56a7b417e7c2a5d	00:00.00	00:04.49	Architect's assistant	Since freeing the chief, mysterious fires are apparently down 40%.
-e56a7b417e7c2a5a	00:00.00	00:03.79	Architect's assistant	I can't believe you control such a haughty! It's very madly if you, Crash!
-e56a7b417e7c2a5a	00:03.79	00:06.12	Architect's assistant	Oh and the architect said something too.
+e56a7b417e7c2a5a	00:00.00	00:03.98	Architect's assistant	I can't believe you control such a hottie. It's very manly if you, Crash!
+e56a7b417e7c2a5a	00:03.98	00:06.12	Architect's assistant	Oh and the architect said something too.
 aceba198d298f9fc	00:00.00	00:04.21	Architect's assistant	The architect says that he's received disturbing reports about the ice prisons.
 aceba198d298f9fc	00:04.21	00:06.91	Architect's assistant	Something about inferior design.
 aceba198d298f9ff	00:00.00	00:05.37	Architect's assistant	The architect wonders if you had a chance to visit the prisons to see if there's anything unusual going on.
@@ -1152,83 +1152,88 @@ d420d8c719435885	00:06.24	00:09.53	RhinoRoller Elder	not in a good way.
 a029cf2bedee8293	00:00.00	00:02.55	RhinoRoller Elder	You took care of all those spiky boys!
 a029cf2bedee8293	00:02.55	00:07.30	RhinoRoller Elder	Now all I gotta do is get out of this hole and I'll properly thank ya!
 a029cf2bedee8293	00:07.30	00:08.50	RhinoRoller Elder	*Coughing*
-a029cf2bedee8290	00:00.00	00:05.16	RhinoRoller Elder	It's a relief not having to worry about the spikes all the time.
-a029cf2bedee8290	00:05.16	00:10.76	RhinoRoller Elder	Now I can concentrate on you properly. R-R-R-R-R-
+a029cf2bedee8290	00:00.00	00:04.41	RhinoRoller Elder	It's a relief not having to worry about the spikes all the time.
+a029cf2bedee8290	00:04.41	00:09.05	RhinoRoller Elder	Now I can concentrate on you properly. Rrr~ Rawr~
+a029cf2bedee8290	00:09.05	00:10.75	RhinoRoller Elder	Heh heh heh...
 a029cf2bedee8291	00:00.00	00:04.20	RhinoRoller Elder	Mmm, you're looking good now, heroic!
-a029cf2bedee8296	00:00.00	00:06.08	RhinoRoller Elder	I sure wish I could dim the lights in here. Set the mood. R-R-R-R-
+a029cf2bedee8296	00:00.00	00:02.88	RhinoRoller Elder	I sure wish I could dim the lights in here.
+a029cf2bedee8296	00:02.88	00:06.08	RhinoRoller Elder	Set the mood. Rrr~ Rawr~ Heh heh...
 19084cd0e205ab8e	00:00.00	00:05.32	RhinoRoller Elder	Oh, darnation! Those silly spikes are working with those feather fellers now!
 19084cd0e205ab8d	00:00.00	00:05.03	RhinoRoller Elder	See if you can clear those boys out. I think they're hanging out near the junkyard.
-19084cd0e205ab8d	00:05.03	00:08.74	RhinoRoller Elder	Filthy place.
-19084cd0e205ab8c	00:00.00	00:07.40	RhinoRoller Elder	Oh, I think you've taken a shine to me. Nice to see some attention. I don't know.
+19084cd0e205ab8d	00:05.03	00:08.74	RhinoRoller Elder	Filthy place there- *Cough*
+19084cd0e205ab8c	00:00.00	00:07.40	RhinoRoller Elder	Oh, I think you've taken a shine to me. Nice to see some attention-  *Cough*
 19084cd0e205ab8b	00:00.00	00:04.66	RhinoRoller Elder	Okay, sooner or later you'll notice I can't move. Go on, boy!
-52e2f468ca46fd61	00:00.00	00:01.85	RhinoRoller Elder	Oh, thank goodness, you're here, cutie.
-52e2f468ca46fd61	00:01.85	00:03.56	RhinoRoller Elder	Whenever our dumber cubs is missing,
-52e2f468ca46fd61	00:03.56	00:07.44	RhinoRoller Elder	the silly thing rang off and got itself grabbed by those feathery freaks.
-52e2f468ca46fd62	00:00.00	00:03.48	RhinoRoller Elder	Quit hanging around here! You got them feathery boys to beat up!
-52e2f468ca46fd62	00:03.48	00:06.76	RhinoRoller Elder	If you take out their leader, that cub can break free!
-52e2f468ca46fd63	00:00.00	00:01.98	RhinoRoller Elder	Get moving, would you cutie guys?
-52e2f468ca46fd63	00:01.98	00:05.56	RhinoRoller Elder	If you don't hurry up, you'll never find them in time.
-d02b07b6642c929c	00:00.00	00:01.59	RhinoRoller Elder	You did it, big boy!
-d02b07b6642c929c	00:01.59	00:08.45	RhinoRoller Elder	I knew you could, what were those strong legs and cheery thighs? I'll be in my bunk.
-d02b07b6642c929f	00:00.00	00:02.38	RhinoRoller Elder	Honestly, I'm thrilled with you, Crash!
-d02b07b6642c929f	00:02.38	00:08.04	RhinoRoller Elder	No other mutated bandy-coot except maybe your sister or Crunch could do what you do.
-fb005b46ff4a77c0	00:00.00	00:03.22	RhinoRoller Elder	Couldn't stay away, could you, Crash? Oh, I knew it.
-fb005b46ff4a77c0	00:03.22	00:07.81	RhinoRoller Elder	I mean, I'm packing some serious good looks after all. Ha ha!
+52e2f468ca46fd61	00:00.00	00:01.78	RhinoRoller Elder	Oh, thank goodness, you're here, cutie.
+52e2f468ca46fd61	00:01.78	00:03.56	RhinoRoller Elder	One of our dumber cubs is missing,
+52e2f468ca46fd61	00:03.56	00:07.44	RhinoRoller Elder	the silly thing ran off and got itself grabbed by those feathery freaks.
+52e2f468ca46fd62	00:00.00	00:03.77	RhinoRoller Elder	Quit hanging around here! You got them feathery boys to beat up!
+52e2f468ca46fd62	00:03.77	00:06.76	RhinoRoller Elder	If you take out their leader, that cub can break free!
+52e2f468ca46fd63	00:00.00	00:02.61	RhinoRoller Elder	Get moving, would you cutie guys?
+52e2f468ca46fd63	00:02.61	00:05.56	RhinoRoller Elder	If you don't hurry up, you'll never find them in time.
+d02b07b6642c929c	00:00.00	00:01.95	RhinoRoller Elder	You did it, big boy!
+d02b07b6642c929c	00:01.95	00:08.45	RhinoRoller Elder	I knew you could, what were those strong legs and cheery thighs? I'll be in my bunk.
+d02b07b6642c929f	00:00.00	00:02.34	RhinoRoller Elder	Honestly, I'm thrilled with you, Crash!
+d02b07b6642c929f	00:02.34	00:08.04	RhinoRoller Elder	No other mutated bandcoot except maybe your sister or Crunch could do what you do.
+fb005b46ff4a77c0	00:00.00	00:03.74	RhinoRoller Elder	Couldn't stay away, could you, Crash? Oh, I knew it.
+fb005b46ff4a77c0	00:03.74	00:07.81	RhinoRoller Elder	I mean, I'm packing some serious good looks after all. Ha ha! *Cough*
 fb005b46ff4a77c3	00:00.00	00:04.82	RhinoRoller Elder	I got me a new hip installed, really flexible.
 fb005b46ff4a77c2	00:00.00	00:02.49	RhinoRoller Elder	Yeah, feels like I've been here forever.
-fb005b46ff4a77c5	00:00.00	00:05.11	RhinoRoller Elder	What's the weather like out there anyway? Hot? I like it hot.
+fb005b46ff4a77c5	00:00.00	00:05.11	RhinoRoller Elder	What's the weather are like out there anyway? Hot? I like it hot.
 fb005b46ff4a77c4	00:00.00	00:03.94	RhinoRoller Elder	Don't get hung up on me, Crash. You're just a piece of meat.
 
 # ----------------------------------------------------------------------------
 # In game: Melvin  (28 sounds)
 # ----------------------------------------------------------------------------
-d164004b5b2438a6	00:00.00	00:03.39	Melvin	Hello Mr. Crash Person and welcome to our lovely home.
-d164004b5b2438a6	00:03.39	00:08.88	Melvin	Feel free to talk to Big Mouth over there. Or hit me if you want entertainment.
-d164004b5b2438a5	00:00.00	00:04.95	Melvin	That little rat thinks he's so great because of his dad? Well, I can cur.
+d164004b5b2438a6	00:00.00	00:03.72	Melvin	Hello Mr. Crash Person and welcome to our lovely home.
+d164004b5b2438a6	00:03.72	00:08.88	Melvin	Feel free to talk to Big Mouth over there. Or hit me if you want entertainment.
+d164004b5b2438a5	00:00.00	00:04.95	Melvin	That little Rat thinks he's so great because of his dad. Well, I concur.
 d164004b5b2438a4	00:00.00	00:02.34	Melvin	I'm sure I deserve more beatings!
 d164004b5b2438a3	00:00.00	00:02.28	Melvin	If you need a break from your adventures, Crash,
 d164004b5b2438a3	00:02.28	00:05.98	Melvin	please take a moment and enjoy our village's collection of locked doors.
 5c4cf234e00328a5	00:00.00	00:03.23	Melvin	Oh boy, that's a big hurt me thing!
-5c4cf234e00328a6	00:00.00	00:03.07	Melvin	Explain to me what you're holding on to exactly
-5c4cf234e00328a7	00:00.21	00:03.56	Melvin	He went at me. I'm disturbed now.
+5c4cf234e00328a6	00:00.00	00:03.07	Melvin	Explain to me what you're holding on to exactly?
+5c4cf234e00328a7	00:00.00	00:03.56	Melvin	I think he winked at me. I'm disturbed now.
 5c4cf234e00328a0	00:00.00	00:02.77	Melvin	I think you took that out of the oven too soon, Crash.
-455ac06d3482b0db	00:00.05	00:04.95	Melvin	If it's not too much trouble, Crash, can you go to the desert nearby?
-455ac06d3482b0db	00:04.95	00:09.02	Melvin	Lots of scary beds for you to fight. They spin, too!
-6392cca28e48460f	00:00.00	00:04.16	Melvin	That's an impressive mutant, Crash. I wish I could have one.
-6392cca28e48460f	00:04.16	00:06.32	Melvin	I can't have nice things.
-6392cca28e48460c	00:02.24	00:04.35	Melvin	and I'm not even dressed for it!
+455ac06d3482b0db	00:00.00	00:04.74	Melvin	If it's not too much trouble, Crash, can you go to the desert nearby?
+455ac06d3482b0db	00:04.74	00:09.02	Melvin	Lots of scary bads for you to fight. They spin, too!
+6392cca28e48460f	00:00.00	00:04.40	Melvin	That's an impressive mutant, Crash. I wish I could have one.
+6392cca28e48460f	00:04.40	00:06.32	Melvin	I can't have nice things.
+6392cca28e48460c	00:00.00	00:02.32	Melvin	It's gonna roll over and crush me!
+6392cca28e48460c	00:02.32	00:04.35	Melvin	and I'm not even dressed for it!
 6392cca28e48460d	00:00.00	00:03.95	Melvin	Oh, finally, something big enough to end my pain!
 6392cca28e48460a	00:00.00	00:03.23	Melvin	Oh, that's a large and unsavory looking thing.
-28ed9328bdc95649	00:00.00	00:05.71	Melvin	The scary girls aren't gonna come anymore. That's relief. I hate girls.
-28ed9328bdc95649	00:05.71	00:07.77	Melvin	You probably noticed.
+28ed9328bdc95649	00:00.00	00:06.04	Melvin	The scary girls aren't gonna come anymore. That's relief. I hate girls.
+28ed9328bdc95649	00:06.04	00:07.77	Melvin	You probably noticed.
 28ed9328bdc9564a	00:00.00	00:04.47	Melvin	What were the beatings like at the school, Crash, injurious, or merely menacing?
-28ed9328bdc9564b	00:00.00	00:05.73	Melvin	I'm so glad to know the brat girls won't keep coming back with their evil NV's and
-28ed9328bdc9564b	00:05.73	00:07.11	Melvin	sense of style.
-28ed9328bdc9564c	00:00.00	00:04.79	Melvin	I'm shocked, shocked that the evil students are using NV to capture mutants,
-28ed9328bdc9564c	00:04.79	00:07.41	Melvin	even though it's totally in character.
-4416e55ff874bd0a	00:00.00	00:02.29	Melvin	Oh, the chief is back. What a relief!
-4416e55ff874bd0a	00:02.29	00:07.26	Melvin	Now people like myself won't be weighted down with lunch money all the time.
-4416e55ff874bd09	00:00.00	00:03.96	Melvin	Oh, that little big mouth is so happy to have his dad back, Crash.
-4416e55ff874bd09	00:03.96	00:07.74	Melvin	Now when he hits me, he can really concentrate and enjoy it.
-4416e55ff874bd08	00:00.02	00:03.31	Melvin	I'm not sure how we decided that guy's dad would be chief.
-4416e55ff874bd08	00:03.31	00:06.61	Melvin	I think we just elected the one that hit the hardest.
-fbc7b4b84a73b0d7	00:02.48	00:04.97	Melvin	It's strange and worrying!
+28ed9328bdc9564b	00:00.00	00:05.73	Melvin	I'm so glad to know the brat girls won't keep coming back with their evil NV's.
+28ed9328bdc9564b	00:05.73	00:07.11	Melvin	and sense of style.
+28ed9328bdc9564c	00:00.00	00:05.32	Melvin	I'm shocked, shocked that the evil students are using NVs to capture mutants,
+28ed9328bdc9564c	00:05.32	00:07.41	Melvin	even though it's totally in character.
+4416e55ff874bd0a	00:00.00	00:02.82	Melvin	Oh, the chief is back. What a relief!
+4416e55ff874bd0a	00:02.82	00:07.26	Melvin	Now people like myself won't be weighted down with lunch money all the time.
+4416e55ff874bd09	00:00.00	00:04.41	Melvin	Oh, that little big mouth is so happy to have his dad back, Crash.
+4416e55ff874bd09	00:04.41	00:07.74	Melvin	Now when he hits me, he can really concentrate and enjoy it.
+4416e55ff874bd08	00:00.02	00:03.74	Melvin	I'm not sure how we decided that guy's dad would be chief.
+4416e55ff874bd08	00:03.74	00:06.61	Melvin	I think we just elected the one that hit the hardest.
+fbc7b4b84a73b0d7	00:00.00	00:02.74	Melvin	Oh! Its a ghost!
+fbc7b4b84a73b0d7	00:02.74	00:04.97	Melvin	It's strange and worrying!
 fbc7b4b84a73b0d4	00:00.00	00:05.31	Melvin	Once again, where are the shoulders? Lack of shoulders is unusual.
-fbc7b4b84a73b0d5	00:00.00	00:04.87	Melvin	Oh, it's a Grimly! Grimlies are the worrying and bothersome ones!
-fbc7b4b84a73b0d2	00:00.05	00:02.57	Melvin	Aren't those the mutants that can affect time?
-fbc7b4b84a73b0d2	00:02.57	00:06.47	Melvin	Because I just got a new watch and I don't want you messing it up.
+fbc7b4b84a73b0d5	00:00.00	00:04.87	Melvin	Gah!, it's a Grimly! Grimlies are the worrying and bothersome ones!
+fbc7b4b84a73b0d2	00:00.00	00:02.86	Melvin	Aren't those the mutants that can affect time?
+fbc7b4b84a73b0d2	00:02.86	00:06.47	Melvin	Because I just got a new watch and I don't want you messing it up.
 b226d00fe6402380	00:00.00	00:06.13	Melvin	So, how's it going? Have you hit me recently? If not, feel free.
-b226d00fe6402383	00:00.00	00:04.80	Melvin	I wish someone would go find my dad! Oh, I'm so low!
+b226d00fe6402383	00:00.00	00:04.80	Melvin	I wish someone would go find my dad! Oh, I'm alone!
 b226d00fe6402382	00:00.00	00:04.23	Melvin	Later on, if you've got a minute, I'll introduce you to my trophy wife.
 b226d00fe6402385	00:00.00	00:08.32	Melvin	You know, I'm not sure what food we eat. Ice, maybe frozen food, fish sticks.
 
 # ----------------------------------------------------------------------------
 # In game: Nina  (3 sounds)
 # ----------------------------------------------------------------------------
-4622238e33d22459	00:00.37	00:05.70	Nina	Ah, victory! Feels so good! So good!
+4622238e33d22459	00:00.00	00:03.81	Nina	Ah, victory! Feels so good!
+4622238e33d22459	00:03.81	00:05.70	Nina	SO GOOD!!
 4622238e33d2245b	00:00.00	00:05.60	Nina	Sure thing there, shingle! Uncle Cortex made up with his old lab partner, N. Brio.
-4622238e33d2245d	00:00.00	00:05.67	Nina	Uncie Cortex talks a big game, but N. Brio's the guy that actually built everything.
-4622238e33d2245d	00:05.67	00:10.80	Nina	And luckily for you, my science project thingy tells me exactly where he is.
+4622238e33d2245d	00:00.00	00:04.78	Nina	Uncie Cortex talks a big game, but N. Brio's the guy that actually built everything.
+4622238e33d2245d	00:04.78	00:10.80	Nina	And luckily for you, my science project thingy tells me exactly where he is.
 4622238e33d2245d	00:10.80	00:16.47	Nina	Now run along to the other side of the island. I've got new evil plans to start.
 
 # ----------------------------------------------------------------------------
@@ -1404,3 +1409,4 @@ b0206304e4348db9	00:00.00	00:04.74	Uka Uka	Do you two have head injuries or some
 1a6b679650f1d33e	00:00.00	00:02.06		Attention Students!
 1a6b679650f1d33e	00:02.06	00:09.38		A reminder to remove any unexploded doomsday weapons from your locker at the end of the school day.
 1a6b679650f1d33e	00:09.38	00:13.61		I'm getting tired of replacing janitors.
+d253273b41de62e1	00:00.00	00:01.72	Aku Aku	*Scream*

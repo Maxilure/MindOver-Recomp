@@ -1,8 +1,14 @@
 # Lines flagged for reviewing and notes left on them (tools/subtitle_editor). Not read by the game.
 # The same for every language. <sound ID or movie> TAB <needs reviewing: yes|no> TAB <who wrote last> TAB <date, UTC> TAB <note, line breaks as \n>
 
+19084cd0e205ab8c	yes	Maxilure/BlueCheese	2026-12-25	either "you've" or "you're"
+5c4cf234e00328a7	yes	Maxilure/BlueCheese	2026-12-25	Pretty sure he said "Winked at me"
 798fbb14a829faf2	yes	Maxilure/BlueCheese	2026-11-16	Brutal ? Brutes ? needs confirmation...
+803a80480ea96755	yes	Maxilure/BlueCheese	2026-12-25	Not sure what he meant by "Bejeebus", but im pretty sure this line is unused
 Crash_01_51	no	Maxilure/BlueCheese	2026-11-16	Doesn't need Subtitles, kept as unused
 a68ed7cf91f2951d	yes	Maxilure/BlueCheese	2026-11-16	McGuffin. correct or...?
 aa189f0d3cedb404	yes	Maxilure/BlueCheese	2026-11-16	Couldn't figure out the first line "thingamah", probably just "thing on my hoowee" or such.
-e56a7b417e7c2a5a	yes	Maxilure/BlueCheese	2026-11-16	not sure if she said "Hottie" or such, probably just "Haughty", also "madly" is probably "manly" but i can't seem put my finger on it.
+b226d00fe6402383	yes	Maxilure/BlueCheese	2026-12-25	Pretty sure he said "im so alone" instead of "im so low"
+d02b07b6642c929c	yes	Maxilure/BlueCheese	2026-12-25	Not sure what she meant on her second line with "What were those strong legs and cherry thighs", couldn't figure it out.
+d253273b41de62e1	yes	Maxilure/BlueCheese	2026-12-25	Not sure what he meant but its definitely Aku Aku and im not sure if this is a shout or scream.
+e56a7b417e7c2a5a	no	Maxilure/BlueCheese	2026-12-25	not sure if she said "Hottie" or such, probably just "Haughty", also "madly" is probably "manly" but i can't seem put my finger on it.\n\nUpdate - I checked the scripts website and its correct now.
