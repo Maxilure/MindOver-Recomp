@@ -28,7 +28,8 @@
 //
 // TEST OPTIONS: --mute (no sound device: the play head runs on the clock),
 //   --select=<sound ID>, --play (play the selected line at start),
-//   --voices=<archive stem>, --screenshot=<file.png> [--screenshot_after=s].
+//   --voices=<archive stem>, --filter=no_character (that filter on, its box
+//   open), --screenshot=<file.png> [--screenshot_after=s].
 // =============================================================================
 
 #include <SDL3/SDL.h>
@@ -348,6 +349,8 @@ class Editor {
   void SelectMovie(std::string movie) { select_movie_ = std::move(movie); }
   void PlayAtStart() { play_at_start_ = true; }
   // --music: a cartoon's music and effects on from the start.
+  // (see --filter below)
+  void FilterNoCharacter() { no_character_only_ = show_filters_ = true; }
   void SetMusic(bool on) {
     for (const char* part : {"Front (music + effects)", "Back (music + effects)"}) {
       mixer_[part].on = on;
@@ -419,6 +422,7 @@ class Editor {
         // Hidden by the filters: show everything so it can be selected.
         in_scope_only_ = false;
         without_text_only_ = false;
+        no_character_only_ = false;
         search_[0] = 0;
         Refilter();
         for (size_t i = 0; i < shown_.size(); ++i) {
@@ -1071,10 +1075,17 @@ class Editor {
     if (ImGui::InputTextWithHint("##search", "file, speaker, ID or words", search_, sizeof(search_))) Refilter();
     ImGui::SameLine();
     const int filters = int(in_scope_only_) + int(without_text_only_) + int(unchecked_only_) + int(hide_unused_) +
-                      int(review_only_);
+                      int(review_only_) + int(no_character_only_);
     const std::string filter_label = filters ? "Filter (" + std::to_string(filters) + ")" : std::string("Filter");
     if (IconButton("filter", Icon::kFilter, "Which lines the list shows", filter_label.c_str(), filters > 0)) {
       ImGui::OpenPopup("filters");
+    }
+    if (show_filters_) {  // --filter=: its box open, once the lines are there
+      if (List() && !List()->empty()) {
+        show_filters_ = false;
+        Refilter();
+        ImGui::OpenPopup("filters");
+      }
     }
     if (ImGui::BeginPopup("filters")) {
       bool changed = false;
@@ -1083,6 +1094,17 @@ class Editor {
       changed |= ImGui::Checkbox("Only lines not checked", &unchecked_only_);
       changed |= ImGui::Checkbox("Hide lines marked unused", &hide_unused_);
       changed |= ImGui::Checkbox("Only lines that need reviewing", &review_only_);
+      // How many are left, of this tab's lines (unused ones aren't work to do).
+      int left = 0;
+      if (List()) {
+        for (const Clip& c : *List()) left += NoCharacter(c) && !UnusedMark(c);
+      }
+      changed |= ImGui::Checkbox(("Only subtitles with no character chosen (" + std::to_string(left) + ")").c_str(),
+                                 &no_character_only_);
+      if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("Lines that have a subtitle, but at least one of its pieces doesn't say who speaks.\n"
+                          "Pick the character in the box beside the piece's words.");
+      }
       if (changed) Refilter();
       ImGui::EndPopup();
     }
@@ -1142,6 +1164,14 @@ class Editor {
     }
   }
 
+  // A line with words, at least one piece of which names no speaker.
+  bool NoCharacter(const Clip& c) {
+    const auto* pieces = PiecesOf(c);
+    return pieces && std::any_of(pieces->begin(), pieces->end(), [](const Piece& p) {
+             return p.speaker.find_first_not_of(" \t") == std::string::npos;
+           });
+  }
+
   void Refilter() {
     if (!List()) return;
     const Clip* was = clip();
@@ -1158,6 +1188,7 @@ class Editor {
       if (hide_unused_ && UnusedMark(c)) continue;
       const Review* review = ReviewOf(c);
       if (review_only_ && !(review && review->needs_review)) continue;
+      if (no_character_only_ && !NoCharacter(c)) continue;
       if (!needle.empty()) {
         bool hit = Lower(c.name).find(needle) != std::string::npos || Hex(c.id).find(needle) == 0;
         if (pieces) {
@@ -2543,6 +2574,8 @@ class Editor {
   bool hide_unused_ = false;
   UnusedFile unused_;  // one list for every language
   bool review_only_ = false;
+  bool no_character_only_ = false;  // only subtitles that don't say who speaks
+  bool show_filters_ = false;       // open the filter box (--filter=)
   ReviewFile review_;      // one list for every language
   std::string note_key_;   // the line whose note is in note_buf_
   std::string note_buf_;   // the note box's text
@@ -2632,6 +2665,7 @@ int main(int argc, char** argv) {
   double screenshot_after = 0;
   uint64_t select = 0;
   bool mute = false, play = false, music = false;
+  bool filter_no_character = false;
   std::string select_movie;
   std::vector<std::string> actions;
   for (int i = 1; i < argc; ++i) {
@@ -2650,6 +2684,7 @@ int main(int argc, char** argv) {
     }
     else if (arg == "--music") music = true;
     else if (arg.starts_with("--voices=")) voices = arg.substr(9);
+    else if (arg == "--filter=no_character") filter_no_character = true;
     else if (arg == "--mute") mute = true;
     else if (arg.starts_with("--do=")) {
       // Comma-separated (a text may not hold a comma here: tests only).
@@ -2744,6 +2779,7 @@ int main(int argc, char** argv) {
   if (select) editor.Select(select);
   if (!select_movie.empty()) editor.SelectMovie(select_movie);
   if (music) editor.SetMusic(true);
+  if (filter_no_character) editor.FilterNoCharacter();
   if (play) editor.PlayAtStart();
   editor.QueueActions(actions);
   editor.LoadVoices(voice, 0);

@@ -1017,6 +1017,11 @@ movies' lines stay as they were; the file replaced is copied to
 `user/subtitles/backups/` first. It saves either to the repository's
 `subtitles/` (to share) or to the player's own `user/subtitles/`.
 
+The list can be narrowed (the Filter button): lines the game subtitles, without
+text, not checked, not marked unused, flagged for reviewing, or (2026-12-25)
+**subtitles with no character chosen**: at least one piece doesn't say who speaks.
+That one shows how many are left.
+
 **The story cartoons** are in the editor too (a "Cartoons" tab: the 21
 movies of `movie1.rcf` / `movie2.rcf`). Each Bink file has 14 audio tracks
 (findings/49 s.5); the editor plays the dialogue track of the picked voice
