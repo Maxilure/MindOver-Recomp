@@ -51,7 +51,6 @@
 #include "../players/lost_controller.h"
 #include "../input/key_events.h"
 #include "../players/more_players.h"
-#include "../players/outfit_picker.h"
 #include "../cheats/cheats.h"
 #include "../players/outfits.h"
 #include "quick_load.h"
@@ -1700,6 +1699,7 @@ extern "C" REX_FUNC(sub_8237A550) {
 // The front end's sound player: quiet while we refill the panels (the
 // screen's Enter plays the menu's "back" swipe each time it runs).
 extern "C" REX_FUNC(sub_82261800) {
+  scrooby::TraceSound(base, ctx.r4.u32, ctx.r5.u32, uint32_t(ctx.lr));
   using namespace save_library;
   if (g.refilling || scrooby::SoundsMuted() ||
       main_menu_extras::DropSound(uint32_t(ctx.lr))) {  // (scrooby.h SetSoundsMuted; ui/main_menu_extras.h)
@@ -1880,8 +1880,6 @@ extern "C" REX_FUNC(sub_824742F0) {
   if (state && !net::Active()) {
     lost_controller::FilterPad(int(user), GuestPtr(base, state + 4), ctx.r3.u32 == 0);
   }
-  // The co-op outfit picker reads every controller itself (players/outfit_picker.h).
-  if (state) outfit_picker::FilterPad(user, GuestPtr(base, state + 4));
   // The title screen starts on any button (input/title_any_button.h).
   uint16_t our_buttons = 0;  // what that filter added (not a controller: prompt pictures below)
   if (state && ctx.r3.u32 == 0) our_buttons = title_any_button::FilterPad(user, GuestPtr(base, state + 4), base);
@@ -1914,11 +1912,9 @@ extern "C" REX_FUNC(sub_824742F0) {
     // ONLINE GUESTS (2026-12-18, 4-PC menu test: LB / RB did nothing in a
     // guest's Options): the readers above saw this socket BEFORE the network
     // put this PC's controller on it (a guest's player is socket 1-3, its
-    // pad arrives on socket 0): Options' tabs, the chest picker's "quiet until
-    // let go", the button pictures and the key-capture mute all read an empty
+    // pad arrives on socket 0): Options' tabs, the button pictures and the key-capture mute all read an empty
     // pad for the guest's own player. Again here, with what it really holds.
     if (int(user) != 0) {
-      outfit_picker::FilterPad(user, GuestPtr(base, state + 4));
       if (ctx.r3.u32 == 0) options_menu::SeePad(user, GuestPtr(base, state + 4));
       if (ctx.r3.u32 == 0) prompt_icons::SeePad(user, GuestPtr(base, state + 4), 0);
       options_menu::FilterPad(user, GuestPtr(base, state + 4));

@@ -1750,3 +1750,19 @@ Collected" and "1/6".
 
 A door during a partner's conversation uses the same check as the save totem,
 which was tested; the conversation itself wasn't.
+
+## 30. The other PC goes away while someone is at the outfit chest
+
+Two copies in Crash's house, one of them stopped dead:
+
+- **The guest's PC**, at the chest's question: the host plays on, the guest drops
+  out after the usual 15 s, and the chest opens again for the host.
+- **The host's PC**, with the guest at the question: the guest was **stuck**. The
+  page was closed for them, but the question box is an object of its own (front end
+  +172) and outlived it: it stood behind "The host isn't responding" and kept every
+  press to itself. Leaving a session now puts an open question away, whichever
+  screen asked it (`net/leave_session.cpp PutQuestionAway`, the box's own reset
+  `sub_8225E1D8`, no answer given).
+
+Also checked: both at the chest at once, each with their own page; the outfit
+shows on the other PC half a second later.

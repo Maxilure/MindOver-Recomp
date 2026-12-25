@@ -33,7 +33,7 @@
 // 5 newest checked ones in no list (fade 0). Found with the console: a
 // temporary skin-draw counter (flat at ~35 per frame past 30 enemies), `who`
 // on a drawn body's +0x170 (writer sub_822F4760), then every zone's lists.
-// (players/outfit_previews.cpp met the same limit on the chest's zone in
+// (the first co-op outfit picker met the same limit on the chest's zone in
 // 2026-10 and swapped in its own storage while previews are up; with growth on
 // it now leaves that to this file.)
 //

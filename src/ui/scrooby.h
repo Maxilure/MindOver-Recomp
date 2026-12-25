@@ -126,6 +126,8 @@ void PlayCue(PPCContext& ctx, uint8_t* base, std::string_view cue);
 // saves/save_library.cpp) plays nothing (game thread): around a game call
 // whose own sound isn't wanted (the message bar's "back" for an
 // achievement: achievements.cpp).
+// --debug_menu_sound_trace: logs a front-end sound (its wrapper, and ours above).
+void TraceSound(uint8_t* base, uint32_t bank, uint32_t cue, uint32_t from);
 void SetSoundsMuted(bool muted);
 bool SoundsMuted();
 

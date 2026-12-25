@@ -286,6 +286,35 @@ bool InCinematic() {
   const int32_t state = fight_tree::CurrentFrontEnd().state;
   return state >= 517 && state <= 729;
 }
+
+// THE FULL-SCREEN MENU PAGES (2026-12-25, playtest: at the outfit chest the
+// outfits "didn't load or didn't appear"). These front-end states cover the
+// whole picture with a page of their own and show no level behind it, some of
+// them with a 3D MODEL the menu's own camera looks at: the chest's outfits,
+// the tiki face's enemies, the level-up's character. Split screen went on
+// drawing one view per player under them: the models were there, but seen
+// through each player's camera, wider lens and part of the picture. With two
+// players at the chest one outfit stood on player 1's text and the other
+// outside the picture; the same page with split_screen off was right. (Found
+// with a photo of each, same run, 2026-12-25.) They are one full-screen
+// picture, like a cutscene. Node numbers: Frontend.bfig (fig_tree.py).
+bool OnMenuPage() {
+  const int32_t state = fight_tree::CurrentFrontEnd().state;
+  switch (state) {
+    case 839:  // the level-up screen (UpgradeScreen)
+    case 847:  // the chest (SkinSelectionScreen)
+    case 858:  // enemy info: its package loading, then the page
+    case 860:
+    case 863:  // concept art: loading, then the page
+    case 865:
+    case 970:  // the minigames' level picker
+    case 973:  // game complete
+    case 988:  // the television's movies
+      return true;
+    default:
+      return false;
+  }
+}
 }  // namespace
 
 bool DrawingExtraView() { return g_extra_view; }
@@ -976,7 +1005,9 @@ extern "C" REX_FUNC(sub_822B37D0) {
   } next_draw;
   int players[4];
   Vec at[4];
-  const int count = ViewPlayers(players, at);
+  // (A full-screen menu page with its own 3D model: one picture, the game's
+  // camera: OnMenuPage above.)
+  const int count = OnMenuPage() ? 0 : ViewPlayers(players, at);
   const uint32_t manager = ctx.r3.u32;
   const uint32_t camera = Read32(manager + kCameraOfRenderManager);
   if (count < 2 || !camera || Read32(camera) != kVectorCameraVtable) {

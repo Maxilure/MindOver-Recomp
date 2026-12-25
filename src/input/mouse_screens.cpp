@@ -27,15 +27,16 @@ struct Screen {
   const char* page;         // its Scrooby page (GameStart.prj)
   const char* picture;      // the big picture; nullptr = clicking it does nothing
   const char* name;         // for the log
-  bool clicks = true;       // false: the wheel only (the screen has its own mouse)
+  const char* left = "LeftArrow";    // its arrow pictures
+  const char* right = "RightArrow";
 };
 constexpr Screen kScreens[] = {
     {988, "GameStart_MovieSelection", "MovieImageSprite", "TV (movies)"},
     {865, "GameStart_ConceptArt", "MenuSprite", "comic (concept art)"},
     {860, "GameStart_EnemyInfo", nullptr, "tiki face (enemy info)"},
-    // The chest = the port's own outfit picker (players/outfit_picker.cpp),
-    // with its own mouse (swatches, arrows): only the wheel here.
-    {847, "GameStart_SkinSelection", nullptr, "chest (outfits)", false},
+    // The chest: its arrows are the selected row's (players/outfit_rows.cpp,
+    // which also takes clicks on the rows' names).
+    {847, "GameStart_SkinSelection", nullptr, "chest (outfits)", "OutfitArrowL", "OutfitArrowR"},
 };
 constexpr int32_t kEnemyInfoState = 860;
 // The tiki face's enemy model (a 3D actor, not a page element) stands right
@@ -143,8 +144,10 @@ void FrontEndFrame(PPCContext& ctx, uint8_t* base) {
     g_found.state = screen->state;
     g_found.page = scrooby::FindPage(ctx, base, screen->page);
     if (!g_found.page) return;
-    g_found.left = scrooby::FindPicture(ctx, base, g_found.page, "LeftArrow");
-    g_found.right = scrooby::FindPicture(ctx, base, g_found.page, "RightArrow");
+    g_found.left = scrooby::FindPicture(ctx, base, g_found.page, screen->left);
+    if (!g_found.left) g_found.left = scrooby::FindPicture(ctx, base, g_found.page, "LeftArrow");
+    g_found.right = scrooby::FindPicture(ctx, base, g_found.page, screen->right);
+    if (!g_found.right) g_found.right = scrooby::FindPicture(ctx, base, g_found.page, "RightArrow");
     g_found.picture = screen->picture ? scrooby::FindPicture(ctx, base, g_found.page, screen->picture) : 0;
     REXLOG_INFO("Mouse in menus: the {} screen (arrows {:08X} / {:08X}, picture {:08X})", screen->name,
                 g_found.left, g_found.right, g_found.picture);
@@ -153,7 +156,7 @@ void FrontEndFrame(PPCContext& ctx, uint8_t* base) {
   mouse_menus::ClaimWheel(mouse_menus::Wheel::kLeftRight);
   // Clicks only while the screen takes input (not while it slides in / out,
   // nor while a movie plays: the TV clears the same flag then).
-  const bool input = mouse_menus::MenusTakeInput(base) && screen->clicks;
+  const bool input = mouse_menus::MenusTakeInput(base);
   if (screen->state == kEnemyInfoState) {
     if (!input) g_walk.target = -1;
     else WalkToPortrait(base, driver, driver->PeekMenuClick());

@@ -473,6 +473,9 @@ ten closes (colours, looks, Skeleton for both players, Coco).
 
 ## 3i. The chest's layouts: the game's own page for 1-2 players, names instead of pictures
 
+(The port's co-op picker, removed 2026-12-25: see section 3q. Sections 3j-3l
+and 3n are about it too.)
+
 The co-op picker (`players/outfit_picker.*`) now lays the chest out three ways:
 
 - **1 player: the game's own page.** The original's title glass with the
@@ -755,6 +758,70 @@ players, photos): every corner in its colour, no orange left at the eyes and
 nose; player 2 as a mask shows Aku Aku, player 1 on a Ratcicle the Ratcicle's
 face, pocketing it brings the blue face back. Log "HUD: player N's face =".
 Kit: `notes/scratch-tools/outfit-portraits/`.
+
+## 3p. Outfits missing at the chest in split screen (2026-12-25)
+
+**Seen:** with split screen on and two players at the chest, the outfits
+"didn't load or didn't appear". One model stood on player 1's text, the
+other was nowhere.
+
+**Why:** both models were there. The chest is a full-screen page with a 3D
+model that the menu's own camera looks at, and split screen went on drawing
+one view per player under it: the models were seen through each player's
+camera, wider lens and part of the picture. The same page in the same run
+with `split_screen` off was right.
+
+**The fix** (`players/split_screen.cpp`, `OnMenuPage`): the front end's
+full-screen pages are drawn as one picture with the game's camera, like
+cutscenes already were: the level-up (839), the chest (847), enemy info
+(858, 860), concept art (863, 865), the minigame picker (970), game complete
+(973) and the television (988).
+
+## 3q. One player at a time, on the game's own page (2026-12-25)
+
+![Four players, each at the chest on their own](../images/outfit-chest-one-at-a-time.jpg)
+
+Two menus of the port let every player choose at once (sections 3i-3n, and a
+second one the same day as this). Both kept breaking, and both had to rebuild
+things the original already does: its slides, its sounds, the moment the model
+appears, the question "Would you like to put on this skin?", the green sparkle
+when an outfit is put on. They are gone. Now **whoever opens the chest has it to
+themselves**, and the page is the game's own, run by the game's own code:
+
+- the page shows the outfit of the player who opened it and hears only their
+  buttons (`menu_input.cpp`: the chest's owner is front end +0x2230; anyone may
+  leave it if that player's controller goes). All four players get the same page
+  (player 1's layout);
+- **no "Goto Player N"**: the page turn (`sub_820E18A8`) does nothing and its two
+  texts stay hidden. The next player walks up to the chest;
+- **three rows instead of one long list** (`players/outfit_rows.*`, setting
+  `outfit_rows`): character, look, fur colour. Only the page's left / right
+  function is replaced (`sub_820E19F8`): up / down choose a row (menu buttons 45
+  / 16), left / right (27 / 40) show another entry with the game's own two steps
+  (`sub_820E1180` model away, `sub_820E1228` show the entry). The pick is read
+  back from the shown entry, so it can't disagree with the page. The rows' texts
+  and arrows are part of the page's panel layer (data patch) and slide with it.
+
+**The original's page, as measured** (Ghidra + every frame): state at +0xDC: 2 =
+coming in, 0.9 s, 75 units past the place and back; 3 = arrived, the model is
+built only now; 4 / 5 = leaving (B / A): the model goes first, a swing the other
+way, then out. Sounds of `FE_SFX`: "back" + "arm_wipe" both ways, "up_right" /
+"down_left" for a step, "select" for A, "backpackNONONO" for a locked outfit
+(`--debug_menu_sound_trace` logs them).
+
+**A quarter of a second's stop at each new outfit:** recolouring an outfit's
+textures in seven colours ran on the game's thread when the outfit was first
+looked at (0.23 s, long enough to swallow quick presses). Such files are now made
+on a thread of their own from the start of the session
+(`data_patcher::MakeAhead`).
+
+**Checked** by console and photos: players 1 to 4 one after another with the
+others pressing buttons, Yes and No, Coco (everybody comes back at the chest),
+leaving with B, a controller unplugged at the chest, keyboard, mouse, locked
+outfits, 4:3, 16:9 and 21:9, split screen on, Arabic, a hosted online session
+with a guest (findings/72 s.30), a controller unplugged at the question (another
+player can answer it, then the game asks for the controller). Kit:
+`notes/scratch-tools/chest/`.
 
 ## 4. Not done yet
 

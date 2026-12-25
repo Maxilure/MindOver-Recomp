@@ -64,7 +64,6 @@
 #include "../net/cutscene_sync.h"
 #include "../net/session_sync.h"
 #include "../net/state_sync.h"
-#include "outfit_picker.h"
 #include "../data/fight_tree.h"
 
 #include "../input/players.h"
@@ -163,6 +162,9 @@ bool Plays(int p) {
   return true;
 }
 
+constexpr int32_t kChestState = 847;        // front end: SkinSelectionScreen
+constexpr uint32_t kChestPlayer = 0x2230;   // front end: who opened it
+
 // Who the menu on screen belongs to (rules in the header), -1 = anyone.
 // `why` names the rule, for the trace.
 int MenuOwner(PPCContext& ctx, uint8_t* base, uint32_t fe, const char** why) {
@@ -179,13 +181,23 @@ int MenuOwner(PPCContext& ctx, uint8_t* base, uint32_t fe, const char** why) {
                             fe_state != 492 && fe_state != 543;
     const bool menu_up = confirm_showing || (*Guest(fe + kFrontEndFlags2) & kMenuOnScreen) ||
                          (menus & 0x2Fu) != 0 || g_upgrade_screen.load() ||
-                         outfit_picker::IsOpen() || int32_t(Read32(fe + kOwner)) >= 0 ||
+                         int32_t(Read32(fe + kOwner)) >= 0 ||
                          in_fe_menu;
     if (menu_up) {
       *why = "online local player";
       return std::max(0, net::LocalSlot());
     }
     return -1;
+  }
+  // THE OUTFIT CHEST is the player's who opened it (front end +0x2230), its
+  // question "put on this skin?" included (2026-12-25: one player at a time;
+  // before, anybody's buttons worked on anybody's page).
+  if (fight_tree::CurrentFrontEnd().state == kChestState) {
+    const int chooser = int(int32_t(Read32(fe + kChestPlayer)));
+    if (Plays(chooser)) {
+      *why = "opened the chest";
+      return chooser;
+    }
   }
   int owner = -1;
   if (owner < 0) {
@@ -277,6 +289,11 @@ bool InteractedRecently(int p) {
 }
 int LastInteractor() { return g_last_interactor.load(); }
 std::chrono::steady_clock::time_point LastInteraction() { return g_interacted_at; }
+bool QuestionShowing() {
+  const uint32_t game = Read32(kGameGlobal);
+  const uint32_t fe = game ? Read32(game + 52) : 0;
+  return fe && (*Guest(fe + kConfirmBox) & kConfirmShowing) != 0;
+}
 bool MenuOnScreen() {
   if (!more_players::InPlay()) {
     // The front end: menus, except the boot's cards and movies (states 3
@@ -294,10 +311,6 @@ bool MenuOnScreen() {
   const uint32_t game = Read32(kGameGlobal);
   const uint32_t fe = game ? Read32(game + 52) : 0;
   if (!fe) return false;
-  // THE CHEST'S PICKER COUNTS AS A MENU even when the game's bit says no:
-  // a Crash <-> Coco pick respawns the players with the picker still open,
-  // and the respawn clears +8594 0x80 (players/outfit_picker.h IsOpen).
-  if (outfit_picker::IsOpen()) return true;
   // ONLINE (2026-12-18, keyboard guest test): the online pause doesn't stop the
   // world, so the game never sets +8594 0x80 for it. The keyboard then kept
   // its PLAY jobs in a guest's pause: Down moved (arrows are both) but Enter /

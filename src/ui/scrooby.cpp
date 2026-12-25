@@ -1,6 +1,9 @@
 // =============================================================================
 // ui/scrooby.cpp -- see scrooby.h
 // =============================================================================
+#include <fmt/format.h>
+#include <rex/cvar.h>
+#include <rex/logging.h>
 #include "scrooby.h"
 
 #include <algorithm>
@@ -34,6 +37,9 @@ extern "C" REX_FUNC(__imp__sub_82370840);  // element: colour r4 (0xAARRGGBB)
 extern "C" REX_FUNC(__imp__sub_82370860);  // element: alpha r4 (the colour's top byte)
 extern "C" REX_FUNC(__imp__sub_8237A4C0);  // Scrooby Menu::SetSelection(index)
 extern "C" REX_FUNC(__imp__sub_82261800);  // front end: play a sound (bank, name, f1-f3)
+
+REXCVAR_DEFINE_BOOL(debug_menu_sound_trace, false, "CrashMoM",
+                    "Dev: log every sound the menus play (bank, cue name, who asked)");
 
 namespace scrooby {
 namespace {
@@ -262,6 +268,15 @@ void SetSelectable(uint8_t* base, uint32_t item, bool selectable) {
   *flags = selectable ? (*flags | 0x80) : (*flags & ~0x80);
 }
 
+void TraceSound(uint8_t* base, uint32_t bank, uint32_t cue, uint32_t from) {
+  if (!REXCVAR_GET(debug_menu_sound_trace)) return;
+  auto name = [base](uint32_t a) {
+    std::string n;
+    for (uint32_t i = 0; a && i < 40 && *GuestPtr(base, a + i); ++i) n.push_back(char(*GuestPtr(base, a + i)));
+    return n;
+  };
+  REXLOG_INFO("Menu sound: {} {} (from {})", name(bank), name(cue), from ? fmt::format("{:08X}", from) : "the port");
+}
 void PlayMenuSound(PPCContext& ctx, uint8_t* base, Sound sound) {
   const uint32_t game = Read32(base, kGameGlobal);
   const uint32_t front_end = game ? Read32(base, game + 52) : 0;
@@ -274,6 +289,7 @@ void PlayMenuSound(PPCContext& ctx, uint8_t* base, Sound sound) {
   ctx.f1.f64 = 1.0;
   ctx.f2.f64 = 0.0;
   ctx.f3.f64 = 1.0;
+  TraceSound(base, ctx.r4.u32, ctx.r5.u32, 0);
   __imp__sub_82261800(ctx, base);
   ctx = saved;
 }
@@ -296,6 +312,7 @@ void PlayCue(PPCContext& ctx, uint8_t* base, std::string_view cue) {
   ctx.f1.f64 = 1.0;
   ctx.f2.f64 = 0.0;
   ctx.f3.f64 = 1.0;
+  TraceSound(base, ctx.r4.u32, ctx.r5.u32, 0);
   __imp__sub_82261800(ctx, base);
   ctx = saved;
 }

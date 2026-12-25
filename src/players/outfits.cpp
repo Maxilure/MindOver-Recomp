@@ -78,6 +78,7 @@
 #include <rex/system/xmemory.h>
 
 #include "../data/data_patcher.h"
+#include "../data/fight_tree.h"
 #include "../data/pure3d.h"
 #include "../saves/save_files.h"
 #include "../pddi/intercept.h"
@@ -86,8 +87,7 @@
 #include "../net/session_sync.h"
 #include "../net/state_sync.h"
 #include "more_players.h"
-#include "outfit_picker.h"
-#include "outfit_previews.h"
+#include "outfit_rows.h"
 #include "../language/texts.h"
 
 REXCVAR_DEFINE_BOOL(carbon_colours, true, "CrashMoM",
@@ -279,9 +279,7 @@ uint32_t g_held_sets = 0;             // PlayerSetsMade() when it began
 uint32_t g_held_old_character = 0;    // the respawning player's character then
 int g_held_player = -1;
 int64_t g_held_since = 0;
-// (Section 5: the picker's held Crash <-> Coco picks, outfits.h HoldRespawns.)
-bool g_hold_respawns = false;         // Wear Skin: store, don't respawn
-int g_respawn_wanted_by = -1;         // the last player whose held pick wants one (-1 none)
+
 int64_t NowMs() {
   return std::chrono::duration_cast<std::chrono::milliseconds>(
              std::chrono::steady_clock::now().time_since_epoch())
@@ -404,12 +402,12 @@ void BuildList(bool again = false) {
   for (uint32_t i = 1; i < 9; ++i) copy(kPlayer1List + i * kEntryBytes, ~0u);
   copy(kPlayer2List + kEntryBytes, ~0u);     // Coco
   copy(kPlayer2List + 2 * kEntryBytes, ~0u); // Old School
-  // THE COLOURED LOOKS (s.3h), for the co-op picker only (its colour row
+  // THE COLOURED LOOKS (s.3h), for the chest's three rows only (their colour row
   // picks them; the game's own one-at-a-time screen would list all 49): each
   // a copy of its look's entry. The screen needs them in its list to build
   // the preview and load the package (the template = the look's: our name
   // lookup sub_8229F7F8 answers the look for them).
-  if (outfit_picker::Enabled() && REXCVAR_GET(carbon_colours) && g_colours_added) {
+  if (outfit_rows::Enabled() && REXCVAR_GET(carbon_colours) && g_colours_added) {
     for (int look = 1; look <= 8; ++look) {
       if (!CanTint(look)) continue;
       for (int fur = kCarbon; fur <= kLastOutfit; ++fur) {
@@ -1070,6 +1068,8 @@ void Register() {
                            [&look](const data_patcher::Bytes& d, data_patcher::Bytes* out) {
                              return PatchLookPackage(look, d, out);
                            });
+    // (0.23 s of recolouring each: not while the player waits at the chest.)
+    data_patcher::MakeAhead(10, look.package, std::string("package/") + look.package + ".p3d");
   }
   RegisterHair();
 }
@@ -1099,6 +1099,12 @@ std::string PortraitName(int fur) {
 }
 float ColourHue(int index) { return index >= 0 && index < kColourCount ? kColours[index].body.h : 0.0f; }
 
+int ListedOutfit(uint32_t index) {
+  BuildList();
+  return index < g_list_count ? int(Read32(g_list + index * kEntryBytes)) : 0;
+}
+bool ChestUp() { return NowMs() - g_screen_ms.load() < 250; }
+bool ChestJustUsed() { return NowMs() - g_screen_ms.load() < 1000 || fight_tree::CurrentFrontEnd().state == 847; }
 int ListIndexOf(int outfit) {
   BuildList();
   for (uint32_t i = 0; i < g_list_count; ++i) {
@@ -1453,8 +1459,6 @@ void ChooseSkinSet(uint32_t render, uint32_t actor) {
     outfit = OutfitOf(p);
   } else if (const int o = LevelUpOutfit(actor); o >= 0) {
     outfit = o;  // the level-up screen's model (section 3a)
-  } else if (const int o = outfit_previews::OutfitForActor(actor); o >= 0) {
-    outfit = o;  // PER-PLAYER PREVIEWS (outfit_previews.h): that preview's outfit
   } else if (NowMs() - g_screen_ms.load() < 250 && ValidOutfit(int(Read32(kSelection)))) {
     // Not a player, while the skin screen is up: its preview, wearing the
     // shown entry (-1 = a locked one: left alone).
@@ -1493,8 +1497,6 @@ int OutfitForActor(uint32_t actor) {
   const int p = PlayerOfActor(actor);
   if (p >= 0) return OutfitOf(p);
   if (const int o = LevelUpOutfit(actor); o >= 0) return o;  // the level-up screen's model (3a)
-  // PER-PLAYER PREVIEWS (outfit_previews.h): each preview wears its own outfit.
-  if (const int o = outfit_previews::OutfitForActor(actor); o >= 0) return o;
   if (NowMs() - g_screen_ms.load() < 250 && ValidOutfit(int(Read32(kSelection)))) {
     return int(Read32(kSelection));
   }
@@ -1866,68 +1868,35 @@ extern "C" REX_FUNC(sub_822B6DB0) { DrawWithHair(ctx, base, __imp__sub_822B6DB0)
 
 // --- 4. The screen ----------------------------------------------------------------
 
-// The player Back turns the page to (the next one on foot), -1 = none.
-int NextPagePlayer() {
-  for (int step = 1; step < kMaxPlayers; ++step) {
-    const int p = (g_page_player + step) % kMaxPlayers;
-    if (Read32(kCoOpState + 4 * p) == 2) return p;
-  }
-  return -1;
-}
-
-// "Goto Player 2" / "Goto Player 1": the game's two texts name the other of
-// TWO players; with four, the digit becomes the real next player.
-void NameNextPage(PPCContext& ctx, uint8_t* base, uint32_t screen) {
-  const int next = NextPagePlayer();
-  if (next < 0) return;
-  for (uint32_t field : kScreenGotoPrompts) {
-    const uint32_t text = Read32(screen + field);
-    const uint32_t string = text ? Read32(text + kTextString) : 0;
-    if (!string) continue;
-    std::u16string value;
-    for (uint32_t i = 0; i < 64; ++i) {
-      const char16_t c = char16_t(Read32(string + 2 * i) >> 16);
-      if (!c) break;
-      value.push_back(c);
-    }
-    const size_t digit = value.find_last_of(u"1234");
-    if (digit == std::u16string::npos) continue;
-    const char16_t want = char16_t(u'1' + next);
-    if (value[digit] == want) continue;
-    value[digit] = want;
-    scrooby::SetText(ctx, base, text, value);
-  }
-}
+// ONE PLAYER AT A TIME (2026-12-25). The original turned the page with Back
+// ("Goto Player 2": sub_820E18A8, asked only with two players on foot). Whoever
+// opened the chest has it to themselves now, whichever player that is: the page
+// doesn't turn, and its two "Goto Player" texts (+0x38 / +0x3C, shown by its
+// per-frame code) stay hidden.
+extern "C" REX_FUNC(sub_820E18A8) {}
 
 extern "C" REX_FUNC(sub_820E0858) {
   g_screen_ms = NowMs();
   const uint32_t screen = ctx.r3.u32;
   g_skin_screen = screen;  // (section 5b: the preview across a respawn)
-  const double dt = ctx.f1.f64;  // (the Update's frame time)
   __imp__sub_820E0858(ctx, base);
-  outfit_picker::AfterUpdate(ctx, base, screen);  // the co-op picker (outfit_picker.h)
-  outfit_previews::Tick(ctx, base, screen, dt);   // one model per player (outfit_previews.h)
-  NameNextPage(ctx, base, screen);
+  for (const uint32_t field : kScreenGotoPrompts) {
+    if (const uint32_t text = Read32(screen + field)) scrooby::SetVisible(base, text, false);
+  }
+  outfit_rows::AfterUpdate(ctx, base, screen);  // character, look, fur colour (outfit_rows.h)
 }
 
-// Opening: r3 = the player at the chest; the page's +0x84 = its layout.
+// Opening: r3 = the player at the chest, stored as the page (+0x84: its layout,
+// player 2's mirrored). Everybody gets player 1's: the same page for whoever
+// opens it. (It opens again after "No" to "put on this skin?", front end +0xB0
+// bit 0x40, still showing that outfit.)
 void OutfitsChestOpen(PPCRegister& r3) {
   BuildList(true);  // (carbon_colours may have changed)
   g_page_player = int(r3.u32) & 3;
-  r3.u64 = uint32_t(g_page_player & 1);
-}
-
-// Back: r4 = the game's other page (1 - page); ours = the next player on foot.
-void OutfitsChestNextPage(PPCRegister& r4, PPCRegister& r31) {
-  (void)r31;
-  const int next = NextPagePlayer();
-  if (next >= 0) g_page_player = next;
-  r4.u64 = uint32_t(g_page_player & 1);
-}
-
-extern "C" REX_FUNC(sub_82263630) {
-  if (uint32_t(ctx.lr) == kChooserPageTurn) ctx.r4.u64 = uint32_t(g_page_player);
-  __imp__sub_82263630(ctx, base);
+  r3.u64 = 0;
+  const bool after_question = (*Guest(Read32(Read32(kGameGlobal) + kFrontEndOf) + 0xB0) & 0x40) != 0;
+  if (!after_question) outfit_rows::Open();
+  REXLOG_INFO("Outfits: the chest is player {}'s{}", g_page_player + 1, after_question ? " (after the question)" : "");
 }
 
 // THE PREVIEW (findings/46 s.4): the screen builds it for the PAGE: its
@@ -1938,18 +1907,14 @@ extern "C" REX_FUNC(sub_82263630) {
 // At the controller's creation (bl sub_8211AA50): r5 = the animation set,
 // r6 = the preview's "player" (its texture set: we pick that per frame).
 void OutfitsPreviewCharacter(PPCRegister& r5, PPCRegister& r6) {
-  // (PER-PLAYER PREVIEWS: one of ours being built = its own outfit.)
-  const int building = outfit_previews::BuildingOutfit();
-  const uint32_t shown = building >= 0 ? uint32_t(building) : Read32(kSelection);
+  const uint32_t shown = Read32(kSelection);
   r5.u64 = IsCoco(GameSkin(ValidOutfit(int(shown)) ? int(shown) : 0)) ? kPreviewCocoMoves : kPreviewCrashMoves;
   r6.u64 = IsCarbon(int(shown)) ? 1u : 0u;
 }
 extern "C" REX_FUNC(sub_820E0C98) {
   const uint32_t screen = ctx.r3.u32;
   const uint32_t page = Read32(screen + kScreenPage);
-  // (PER-PLAYER PREVIEWS: one of our shadow screens = its own outfit.)
-  const int own = outfit_previews::OutfitOfScreen(screen);
-  const uint32_t shown = own >= 0 ? uint32_t(own) : Read32(kSelection);
+  const uint32_t shown = Read32(kSelection);
   Write32(screen + kScreenPage,
           IsCoco(GameSkin(ValidOutfit(int(shown)) ? int(shown) : 0)) ? 1u : 0u);
   __imp__sub_820E0C98(ctx, base);
@@ -1967,8 +1932,8 @@ extern "C" REX_FUNC(sub_820E1228) {
   const int outfit = int(Read32(g_list + index * kEntryBytes));
   const CrashColour* c = outfit == kCarbon ? nullptr : ColourOf(FurColourOf(outfit));
   if (!c) return;
-  if (IsTinted(outfit)) return;  // (a coloured look: the picker writes its own name)
-  scrooby::SetText(ctx, base, Read32(screen + 0x24), OutfitName(outfit, u""));
+  scrooby::SetText(ctx, base, Read32(screen + 0x24), outfit_rows::FullName(outfit));
+  if (IsTinted(outfit)) return;  // (a coloured look keeps its look's text)
   if (Read32(kSelection) != uint32_t(outfit)) return;  // (a locked entry shows "Locked")
   scrooby::SetText(ctx, base, Read32(screen + 0x28), tr(c->text));
   scrooby::SetText(ctx, base, Read32(screen + 0x2C), tr(c->text));
@@ -2041,7 +2006,6 @@ void PreviewAwayForRespawn(PPCContext& ctx, uint8_t* base, int p) {
   g_held_old_character = more_players::CharacterOfPlayer(p);
   g_held_player = p;
   g_held_since = NowMs();
-  outfit_previews::LetGoForRespawn(ctx, base);  // (the picker's per-player previews too)
   REXLOG_INFO("Outfits: the chest's preview is let go for the respawn (screen {:08X})", screen);
 }
 bool PreviewHeld() {
@@ -2175,13 +2139,7 @@ extern "C" REX_FUNC(sub_82123880) {
       const uint32_t key = CarbonKey(ctx, base, outfit);
       rebind = key && std::memcmp(Guest(g_render_of[p] + kRenderCarbonName), Guest(key), 8) != 0;
     }
-    if (IsCoco(old_skin) != IsCoco(new_skin) && g_hold_respawns) {
-      // Held by the co-op picker (outfits.h HoldRespawns): only the store
-      // below; ONE respawn for everyone's picks comes right before the
-      // chest closes (RespawnHeldPicks). Nothing is swapped on the actor:
-      // the respawn makes this player the other character.
-      g_respawn_wanted_by = p;
-    } else if (IsCoco(old_skin) != IsCoco(new_skin)) {
+    if (IsCoco(old_skin) != IsCoco(new_skin)) {
       // Crash <-> Coco: a different character; the game respawns the players,
       // each from their outfit (as it does for player 2).
       PreviewAwayForRespawn(ctx, base, p);  // (section 5b)
@@ -2214,30 +2172,6 @@ extern "C" REX_FUNC(sub_82123880) {
   }
   CallGame(__imp__sub_822E7880, ctx, base, Read32(game + kInventoryOf));
 }
-
-namespace outfits {
-bool ChangesCharacter(int p, int outfit) {
-  return ValidOutfit(outfit) && IsCoco(GameSkin(OutfitOf(p))) != IsCoco(GameSkin(outfit));
-}
-void HoldRespawns(bool hold) {
-  if (hold && !g_hold_respawns) g_respawn_wanted_by = -1;  // (a fresh round)
-  g_hold_respawns = hold;
-}
-bool RespawnHeldPicks(PPCContext& ctx, uint8_t* base) {
-  const int p = g_respawn_wanted_by;
-  g_respawn_wanted_by = -1;
-  const uint32_t game = Read32(kGameGlobal);
-  if (p < 0 || !game) return false;
-  // As an unheld pick does (section 5 above), once for all of them: the
-  // preview away (5b), the players back where the last picker stands (5c),
-  // the game's respawn (every player rebuilt from their stored outfit).
-  PreviewAwayForRespawn(ctx, base, p);
-  RespawnWhereTheyStand(p);
-  CallGame(__imp__sub_8227C5A0, ctx, base, game, uint32_t(p));
-  REXLOG_INFO("Outfits: one respawn for the chest's Crash <-> Coco picks (last: player {})", p + 1);
-  return true;
-}
-}  // namespace outfits
 
 // --- 6. The front end's outfit packages: give back what was taken --------------
 //
@@ -2342,7 +2276,7 @@ bool ApplyRemoteOutfit(PPCContext& ctx, uint8_t* base, int p, int outfit) {
   if (OutfitOf(p) == outfit && g_remote_loading_skin[p] == kNone) return true;
   // Wait if our local player currently has the Outfit Chest open or a respawn
   // is already in flight so we never collide with local preview state.
-  if (outfit_picker::IsOpen() || PreviewHeld() || more_players::Loading() || !more_players::InPlay()) {
+  if (ChestUp() || PreviewHeld() || more_players::Loading() || !more_players::InPlay()) {
     return false;
   }
   const uint32_t game = Read32(kGameGlobal);

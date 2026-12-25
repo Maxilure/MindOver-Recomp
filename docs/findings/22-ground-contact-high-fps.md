@@ -552,3 +552,33 @@ now searches the actor's first 1 KB. And No AI froze the ridden titan:
 the freeze rule worked out the actor as controller - 0x40, which holds for
 Crash (controller inside the actor) but not for titans (controller is its own
 object at actor +0x1C); it now takes the actor the update passes in r4.
+
+## 15. Walking that sticks to the floor above ~600 fps
+
+**Seen:** with the frame rate uncapped in a small place (Crash's house, 600 to
+1,100 fps), a tap or a short press of a key sometimes doesn't move Crash, or
+moves him a fraction of the usual distance.
+
+**Measured:** the same 0.45 s press walks 1.7 to 2.1 units at 30 to 500 fps and
+0.2 to 1.5 uncapped. At an exact 700 fps (`clock fixed 700`) he never starts.
+
+**Why.** Four fixed minimums per frame, harmless at 30 fps. A walk starts slowly,
+so at a very short frame its first steps are all below them:
+
+| Where | Rule |
+| --- | --- |
+| solver `sub_822543E0`, 0x822544E8 | a step under 0.005 units isn't made (2.5e-05, squared) |
+| the same, 0x8225452C / 0x822545C4 / 0x82254720 | nor is its flat or upright part under 0.0032 (1e-05, squared) |
+| the same, 0x822547BC / 0x822547F0, and 0x82254EB0 | a body that wants to move under 1e-05 on x and z is "settled": its speed becomes 0 |
+| `sub_8217EAC0`, 0x8217EAEC | speed added in one frame is ignored under 0.032 units/s (0.001, squared) |
+
+A dropped step doesn't add up: the speed falls back to what really happened.
+
+**Fix** (`walk_step_fix`, default on, `src/ground_physics.cpp`): below 1/30 s the
+minimums shrink with the frame time. The step ones shrink with its *square*,
+because what must get through is one frame's speeding-up from rest, acceleration x
+time^2. At 30 fps nothing changes.
+
+**After:** 2.2 to 2.4 units in the first 0.45 s at exact 60, 600, 700 and 1,000
+fps, and 1.9 to 2.5 per press uncapped. Standing still on uneven ground he
+doesn't creep.

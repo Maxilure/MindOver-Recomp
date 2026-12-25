@@ -9,7 +9,7 @@
 #include "../net/action_sync.h"
 #include "../net/mask_sync.h"
 #include "split_screen.h"
-#include "outfit_picker.h"
+#include "outfits.h"
 #include "../input/players.h"
 
 #include <algorithm>
@@ -1726,9 +1726,9 @@ extern "C" REX_FUNC(__imp__sub_82235978);  // false = the other player may be th
 //     the co-op update sub_82234FB0 WITHOUT asking sub_82235CB8; and while the
 //     chest's screen is up the camera is the MENU's: everyone is off screen.
 // Both answer "no" / "on screen" for a player who interacted in the last 1.5 s
-// and while the outfit picker is up or just closed (outfit_picker.h).
+// and while the outfit chest is up or has just closed (outfits.h).
 bool BelongsToAMenu(int player) {
-  return outfit_picker::JustClosed() || menu_input::InteractedRecently(player);
+  return outfits::ChestJustUsed() || menu_input::InteractedRecently(player);
 }
 // Could someone carry player `me`'s mask right now? Another player ON FOOT
 // (state 2) whose holder has room. Players mid-transformation (state 3) and

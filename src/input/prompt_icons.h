@@ -216,7 +216,6 @@ int64_t PadActivity(int p);
 // slots, as the co-op corners get them); a player whose look the shared
 // texts have now keeps the game's own characters. Call it every frame the text
 // is shown: a slot not asked for is lent to another picture. Game main thread.
-// (The co-op outfit picker's cards, players/outfit_picker.cpp.)
 std::u16string TextForPlayer(std::u16string text, int p);
 
 // A PROMPT PICTURE FOR TEXT THE PORT DRAWS ITSELF (2026-11-16, the subtitles:

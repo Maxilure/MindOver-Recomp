@@ -168,8 +168,7 @@ set(CRASHMOM_SOURCES
     src/net/session_sync.cpp    # online co-op: non-pausing menus, pickups, saves, areas & pocketed titans
     src/players/outfits.cpp     # every player picks an outfit at the chest (findings/46)
     src/players/players_setup.cpp  # the Players screen's rules: who plays with which device
-    src/players/outfit_picker.cpp  # the co-op outfit picker: everyone at once, a panel each
-    src/players/outfit_previews.cpp  # the chest: one animated 3D model per player
+    src/players/outfit_rows.cpp  # the outfit chest: character, look and fur colour in three rows
     src/players/spin_colours.cpp  # coloured Crashes spin in their colour (findings/46 s.4)
     src/players/victory_scenes.cpp  # players 3-4 in the victory scenes, all in view (findings/26 s.39)
     src/players/dummy_players.cpp  # dummy controllers for co-op tests: follow / copy a player, buttons

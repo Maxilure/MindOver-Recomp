@@ -47,6 +47,7 @@ REXCVAR_DEFINE_BOOL(mirror_ui, false, "CrashMoM",
 // players/menu_input.cpp: a menu has the controls.
 namespace menu_input {
 bool MenuOnScreen();
+bool QuestionShowing();  // the game's Yes / No box is up
 }
 
 namespace mirror {
@@ -192,6 +193,11 @@ bool FlipsNow() {
 
 bool FlipsMenuInput() {
   if (!On() || !menu_input::MenuOnScreen()) return false;
+  // The game's QUESTION BOX is always flipped, also over a page that isn't
+  // (2026-12-25, playtest: "put on this skin?" at the outfit chest had Yes at
+  // the right, but right, D and the pointer chose No: the chest's page, still
+  // drawn under it, keeps its own left and right).
+  if (menu_input::QuestionShowing()) return true;
   // Not on a screen that isn't flipped (drawn within the last 0.2 s).
   const auto since = Clock::now().time_since_epoch().count() - g_own_input_page.load(std::memory_order_relaxed);
   return since > std::chrono::duration_cast<Clock::duration>(std::chrono::milliseconds(200)).count();

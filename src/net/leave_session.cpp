@@ -11,6 +11,8 @@
 #include <mutex>
 
 #include <rex/logging.h>
+#include <rex/ppc/context.h>
+#include <rex/ppc/func.h>
 #include <rex/system/kernel_state.h>
 #include <rex/system/xmemory.h>
 
@@ -21,6 +23,9 @@
 #include "../saves/quick_load.h"
 #include "online_menu.h"
 #include "state_sync.h"
+
+extern "C" REX_FUNC(__imp__sub_823574E8);  // make heap r3 the current one, returns the previous
+extern "C" REX_FUNC(__imp__sub_8225E1D8);  // the game's question box: put away (reset, hidden)
 
 namespace net {
 void BroadcastFromHost(const uint8_t* data, size_t size, bool reliable);
@@ -209,7 +214,37 @@ static int32_t ScreenWayOut(int32_t state) {
   return kStay;
 }
 
-void FrontEndFrame() {
+// THE GAME'S QUESTION BOX LEFT OPEN (2026-12-25, test: the host's PC gone
+// while a guest was at the outfit chest's "put on this skin?"): the box is an
+// object of its own (front end +172; players/lost_controller.cpp has the map),
+// so it outlived the screen that asked. It then stood behind "The host isn't
+// responding" in the menus and kept every press to itself: the guest was stuck.
+// Now it's put away (the box's own reset, no answer given) once the picture is
+// black, whichever screen asked.
+static void PutQuestionAway(PPCContext& ctx, uint8_t* base) {
+  constexpr uint32_t kBox = 172, kBoxFlags = 4, kFrontEndHeap = 7;
+  constexpr uint8_t kBoxShowing = 0x40;
+  if (!g_wanted.load() && !g_close_after_level.load()) return;
+  if (g_fade_began == Clock::time_point{} || !FadedOut()) return;
+  const uint8_t* flags = FrontEndField(kBox + kBoxFlags);
+  if (!flags || !(*flags & kBoxShowing)) return;
+  PPCContext call = ctx;  // (our caller's registers stay as they are)
+  call.r3.u64 = kFrontEndHeap;
+  __imp__sub_823574E8(call, base);  // the heap the box's texts live in; answers the one before
+  const uint64_t heap = call.r3.u64;
+  const uint8_t* f = GuestPtr(base, kGameGlobal);
+  const uint32_t game = uint32_t(f[0]) << 24 | uint32_t(f[1]) << 16 | uint32_t(f[2]) << 8 | f[3];
+  f = GuestPtr(base, game + kFrontEnd);
+  const uint32_t fe = uint32_t(f[0]) << 24 | uint32_t(f[1]) << 16 | uint32_t(f[2]) << 8 | f[3];
+  call.r3.u64 = fe + kBox;
+  __imp__sub_8225E1D8(call, base);
+  call.r3.u64 = heap;
+  __imp__sub_823574E8(call, base);
+  REXLOG_INFO("Online: leaving: the open question is put away");
+}
+
+void FrontEndFrame(PPCContext& ctx, uint8_t* base) {
+  PutQuestionAway(ctx, base);
   // Normally online_menu's title decision ends the black; should the menus
   // come another way, it ends by itself.
   if (g_fade_began != Clock::time_point{} && !more_players::InPlay() &&

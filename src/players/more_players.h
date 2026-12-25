@@ -224,6 +224,8 @@ bool PlayerPlays(int p);
 // screen? Any thread (reads the front end's flags). The keyboard's keys
 // follow it (input/bindings.h "PLAY AND MENUS").
 bool MenuOnScreen();
+// The game's own question box (Yes / No) is up. Any thread.
+bool QuestionShowing();
 // Did player p (0-3) press B at an object (a totem, the chest...) in the last
 // 1.5 seconds? That B's RELEASE isn't "turn into a mask" (more_players.cpp's
 // mask checks ask; game main thread).

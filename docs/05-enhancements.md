@@ -124,14 +124,14 @@ tight spaces.
 
 Every player has their own outfit (findings/46): the chest in Crash's house
 offers all of them to everyone (Crash's outfits, Carbon Crash, Coco and her
-Old School look, player 1 included), Back turns to the next player's page,
+Old School look, player 1 included), one player at a time, whoever opens it.
 Crash also comes in six colours for anyone (red, yellow, green, blue,
 purple, pink, after the Crash of the Titans short "Have Another"); player 2
 stays the original white Carbon Crash by default, players 3-4 start green
 and purple, the hair follows every outfit, and each coloured Crash spins in his own
 colour.
 
-![Four players in their outfits, and player 3's page at the chest](images/outfits-four-players.jpg)
+![Players 2, 3, 4 and 1, each at the chest](images/outfit-chest-one-at-a-time.jpg)
 
 ![Players 1, 4 and 3's markers](images/markers-players-three-four.jpg)
 

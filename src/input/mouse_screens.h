@@ -10,7 +10,7 @@
 //     "ConceptArtScreen") and the tiki face (enemy info, "EnemyInfoScreen"):
 //     a click on an arrow steps that way; the wheel steps too (up = left,
 //     down = right), and on the chest (outfits, "SkinSelectionScreen": the
-//     port's own picker, players/outfit_picker.h, has its own clicks);
+//     rows' names are clickable too, players/outfit_rows.cpp);
 //   * the TV and the comic: a click on the picture = A (the TV plays that
 //     movie; the comic shows the art full screen);
 //   * the tiki face: a click on one of the small portraits in its top row

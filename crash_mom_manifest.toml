@@ -2265,6 +2265,57 @@ address = 0x8217E984
 name = "CrashMomPlatformMoveMinimum"
 registers = ["f0", "r30"]
 
+# WALKING ABOVE ~600 FPS (src/ground_physics.cpp CrashMomSolverMinimum*, docs/findings/22 s.15,
+# 2026-12-25): the collision solver sub_822543E0 drops a character's whole step when |step|^2 is under a
+# FIXED minimum (2.5e-05 = 0.005 units, global 0x82506B38, f13 at 0x822544E8), then its horizontal / vertical
+# part under 1e-05 (f13 at the others). At 1000 fps a walk starts with steps of 0.0013: dropped, so Crash
+# stuck to the floor. The hooks put in the minimum x (frame time x 30)^4 below 1/30 s; f13 only feeds those
+# compares (xexdis 0x822544D0-0x82254724: reloaded before each other use).
+[[entrypoint.midasm_hook]]
+address = 0x822544E8
+name = "CrashMomSolverMinimumStep"
+registers = ["f13"]
+
+[[entrypoint.midasm_hook]]
+address = 0x8225452C
+name = "CrashMomSolverMinimumPart"
+registers = ["f13"]
+
+[[entrypoint.midasm_hook]]
+address = 0x822545C4
+name = "CrashMomSolverMinimumPart"
+registers = ["f13"]
+
+[[entrypoint.midasm_hook]]
+address = 0x82254720
+name = "CrashMomSolverMinimumPart"
+registers = ["f13"]
+
+# The same solver's "settled" rule: a body whose wanted move is under 1e-05 on x and z is marked settled
+# (f0 at 0x822547BC / 0x822547F0), and the physics asks the same again (sub_82254E28, f0 loaded at 0x82254EAC)
+# and zeroes a settled body's speed before the step is tried.
+[[entrypoint.midasm_hook]]
+address = 0x822547BC
+name = "CrashMomSolverSettled"
+registers = ["f0"]
+
+[[entrypoint.midasm_hook]]
+address = 0x822547F0
+name = "CrashMomSolverSettled"
+registers = ["f0"]
+
+[[entrypoint.midasm_hook]]
+address = 0x82254EB0
+name = "CrashMomSolverSettled"
+registers = ["f0"]
+
+# And "add this speed" (sub_8217EAC0, how a walk speeds up): ignored when |added speed|^2 <= 0.001 (f0),
+# i.e. under 0.032 units a second PER FRAME; above ~700 fps a walk's additions are smaller than that.
+[[entrypoint.midasm_hook]]
+address = 0x8217EAEC
+name = "CrashMomAddedSpeedMinimum"
+registers = ["f0"]
+
 # TILTING AND ROLLING PLATFORMS ABOVE 60 FPS (src/world/tilting_platforms.cpp, docs/findings/69
 # s.10, 2026-11-20). CBounceBehaviour's tilt physics (icebergs, tilty props, rolling logs) steps
 # in slices of at most 1/60 s; the per-slice step sub_8212B7F8 does v += push x dt where push
@@ -2281,18 +2332,11 @@ registers = ["f0", "f29"]
 # OUTFITS FOR PLAYERS 1-4 (src/players/outfits.cpp, docs/findings/46, 2026-10-16). The chest's skin
 # screen (CSkinScreenAction) keeps its page's player at this +0x84 (0/1), which also picks the page's
 # layout. OPENING: the player at the chest (front end +0x2230, sub_82263638) is stored here; we keep
-# the real player ourselves and store the layout (player & 1). r3 is reloaded right after (0x820E008C).
+# the real player ourselves and store 0: the same page for whoever opens it. r3 is reloaded right after (0x820E008C).
 [[entrypoint.midasm_hook]]
 address = 0x820E0088
 name = "OutfitsChestOpen"
 registers = ["r3"]
-# BACK ("Goto Player N"): the game turns the page with r4 = (page == 0) (cntlzw) stored here; ours =
-# the next player on foot (1 -> 2 -> 3 -> 4 -> 1), stored as its layout. r4 is passed to sub_82263630
-# next (the front end's player choosing), which we answer with the real player (lr 0x820E1908).
-[[entrypoint.midasm_hook]]
-address = 0x820E18FC
-name = "OutfitsChestNextPage"
-registers = ["r4", "r31"]
 # THE PREVIEW: sub_820E0A30 creates the preview's controller (sub_8211AA50) with r5 = an animation set
 # chosen by PAGE (0x825A0A78 + 8 x page: Crash's / Coco's) and r6 = the page. With every outfit on every
 # page it must follow the shown outfit (Coco on page 1 got Crash's moves: null read in sub_82351340).

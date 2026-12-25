@@ -37,6 +37,8 @@
 #include <cstdint>
 #include <string>
 
+#include <rex/ppc/context.h>
+
 struct PPCContext;
 
 namespace net::leave_session {
@@ -71,7 +73,7 @@ int32_t PauseExit(int32_t game_exit, bool no_save);
 
 // Every front-end update (players/more_players_frontend.cpp sub_82261C40):
 // the level is gone -> the session closes.
-void FrontEndFrame();
+void FrontEndFrame(PPCContext& ctx, uint8_t* base);
 // The menus are up: the black picture of a leave fades back in (nothing if
 // there was none).
 void FadeBackIn();

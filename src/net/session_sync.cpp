@@ -62,7 +62,6 @@
 #include "../input/prompt_icons.h"
 #include "../players/more_players.h"
 #include "../players/split_screen.h"
-#include "../players/outfit_picker.h"
 #include "../players/outfits.h"
 #include "../saves/save_files.h"
 #include "state_sync.h"
@@ -2030,7 +2029,7 @@ bool IsLocalMenuOpen(uint8_t* base) {
                           fe_state != 492 && fe_state != 543;
   const bool kbm_menu =
       kbm::KeyboardMouseDriver::Get() && kbm::KeyboardMouseDriver::Get()->menu_open();
-  bool open = outfit_picker::IsOpen() || menu_input::MenuOnScreen() || in_fe_menu || kbm_menu;
+  bool open = menu_input::MenuOnScreen() || in_fe_menu || kbm_menu;
   const uint32_t uber = ReadU32(base, kUberGlobal);
   const uint32_t fe = uber ? ReadU32(base, uber + kUberFrontEnd) : 0;
   if (!open && fe && guest_memory::Readable(fe + kFeFlags2, 1)) {
@@ -2062,10 +2061,10 @@ std::string DescribeLocalMenu(uint8_t* base) {
   const uint32_t fe = uber ? ReadU32(base, uber + kUberFrontEnd) : 0;
   const bool kbm_menu = kbm::KeyboardMouseDriver::Get() && kbm::KeyboardMouseDriver::Get()->menu_open();
   if (!fe || !guest_memory::Readable(fe + kFeFlags2, 1)) return "no front end";
-  return fmt::format("fe state {}, overlay 0x{:02X}, flags 0x{:02X}, box 0x{:02X}, owner {}, picker {}, menu_input {}, keyboard menu {}",
+  return fmt::format("fe state {}, overlay 0x{:02X}, flags 0x{:02X}, box 0x{:02X}, owner {}, menu_input {}, keyboard menu {}",
                      fight_tree::CurrentFrontEnd().state, *GuestPtr(base, fe + 8592), *GuestPtr(base, fe + kFeFlags2),
                      *GuestPtr(base, fe + kFeConfirmBoxFlags), int32_t(ReadU32(base, fe + kFeOwner)),
-                     outfit_picker::IsOpen() ? 1 : 0, menu_input::MenuOnScreen() ? 1 : 0, kbm_menu ? 1 : 0);
+                     menu_input::MenuOnScreen() ? 1 : 0, kbm_menu ? 1 : 0);
 }
 
 bool IsLocalMenuOpenCached() {
@@ -2690,7 +2689,7 @@ extern "C" REX_FUNC(__imp__sub_8223A280);
 extern "C" REX_FUNC(sub_8223A280) {
   if (net::Active() && more_players::InPlay()) {
     const int32_t fe_state = fight_tree::CurrentFrontEnd().state;
-    if (outfit_picker::IsOpen() || fe_state == 847 /* chest */ ||
+    if (fe_state == 847 /* chest */ ||
         fe_state == 839 /* level up */ || fe_state == 860 /* tiki face */) {
       return;  // (the paused original: no camera update)
     }

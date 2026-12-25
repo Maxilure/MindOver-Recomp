@@ -59,6 +59,13 @@ using Patch = std::function<bool(const Bytes& original, Bytes* patched)>;
 // before Install().
 void Register(std::string label, uint32_t category, std::string name, Patch patch);
 
+// This file will be wanted: make it on a thread of its own from the start of
+// the session, so the game doesn't stop for its patches when it asks for it
+// (for patches that take long). `game_path` = the path the game builds for it
+// ("package/55b4ea5b.p3d"). Before Install; its patches must not touch anything
+// shared.
+void MakeAhead(uint32_t category, std::string name, std::string game_path);
+
 // Mounts the cache folder (once at startup, after the file system is set
 // up). Without it, the game always gets its own files.
 void Install();

@@ -173,3 +173,11 @@ outline's colour, more and more opaque, 64-127 from there to the letter's colour
   passes, all outlines, then all letters (`recorder.cpp ReleaseLetters`).
 - It takes about 2 % of the main thread on a screen full of text (Options), less
   than the two passes did. Other languages are drawn as before.
+
+## 8. A flipped question over a page that isn't
+
+The outfit chest's page keeps its left and right (it is laid out like a stage),
+but the question on top of it is flipped: Yes on the right. The page is still
+drawn underneath, so the input kept *its* directions: right, D and the pointer
+over Yes all chose No. While the game's question box is up, left and right are now
+always swapped (`ui/mirror.cpp FlipsMenuInput`), for keys, sticks and the mouse.

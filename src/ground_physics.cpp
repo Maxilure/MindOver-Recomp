@@ -1099,3 +1099,56 @@ void CrashMomClimbMinimumStep(PPCRegister& f13) {
   if (!(dt > 0.0) || dt >= kOriginalFrame) return;
   f13.f64 *= dt / kOriginalFrame;  // a length (|step|), not a squared one: linear
 }
+
+// =============================================================================
+// WALKING ABOVE ~600 FPS (2026-12-25, playtest: "not moving sometimes, glued to
+// the floor"; findings/22 s.15)
+// =============================================================================
+//
+// THE BUG: the same 0.45 s press of a key walked Crash 1.7-2.0 units at 30 to 500
+// fps, and anything from 0.03 to 1.4 uncapped (600-1,100 fps in Crash's house).
+// The solver that moves characters through the level (sub_822543E0, once a frame
+// per body from sub_82249948) ignores a step shorter than 0.005 units, and a
+// part of one shorter than 0.0032: at 30 fps slower than any walk, at 1,000 fps
+// everything under 3-5 units a second, and a walk starts at 1.3. The dropped
+// step doesn't add up, and the controller's speed is taken back to what really
+// happened, so he stayed at the start of his walk.
+//
+// THE FIX: the smallest step shrinks with the frame time SQUARED, below 1/30 s.
+// Not with the frame time, as the other minimums do (s.9, s.13): a dropped step
+// also takes the speed back to zero, so what must get through is the step of ONE
+// frame's speeding-up from rest, acceleration x time^2 (measured at an exact 1000
+// fps: scaled by the time alone, Crash neither walked nor fell to the floor 0.1
+// below him). Both limits are squared lengths, hence time^4.
+REXCVAR_DEFINE_BOOL(walk_step_fix, true, "CrashMoM",
+                    "Characters' smallest step follows the frame rate (above ~600 fps they stuck to the ground)");
+namespace ground_physics {
+namespace {
+double g_solver_frame_time = 0.0;  // the solver's last frame time (game thread)
+}
+}  // namespace ground_physics
+
+extern "C" REX_FUNC(__imp__sub_82249948);
+extern "C" REX_FUNC(sub_82249948) {
+  ground_physics::g_solver_frame_time = ctx.f1.f64;
+  __imp__sub_82249948(ctx, base);
+}
+
+// (The value is put in, not multiplied: a compare may see a register another
+// hook has already scaled.)
+static void SolverMinimum(PPCRegister& minimum, double original, bool squared) {
+  constexpr double kOriginalFrame = 1.0 / 30.0;
+  const double dt = ground_physics::g_solver_frame_time;
+  if (!REXCVAR_GET(walk_step_fix) || !(dt > 0.0) || dt >= kOriginalFrame) return;
+  const double scale = dt / kOriginalFrame;
+  minimum.f64 = original * (squared ? scale * scale * scale * scale : scale * scale);
+}
+void CrashMomSolverMinimumStep(PPCRegister& f13) { SolverMinimum(f13, 2.499999936844688e-05, true); }
+void CrashMomSolverMinimumPart(PPCRegister& f13) { SolverMinimum(f13, 9.999999747378752e-06, true); }
+// "Settled": the wanted move is under 1e-05 on x and on z (lengths, not
+// squares). The physics (sub_8217D0A0) zeroes a settled body's speed before its
+// step is tried, so at 700 fps and up the first frames of a walk never counted.
+void CrashMomSolverSettled(PPCRegister& f0) { SolverMinimum(f0, 9.999999747378752e-06, false); }
+// "Add this speed" (sub_8217EAC0): additions with |speed|^2 <= 0.001 are ignored.
+// One frame's addition is acceleration x time: scaled by the time (squared here).
+void CrashMomAddedSpeedMinimum(PPCRegister& f0) { SolverMinimum(f0, 0.0010000000474974513, false); }

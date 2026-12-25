@@ -18,6 +18,7 @@
 #include <set>
 #include <memory>
 #include <mutex>
+#include <thread>
 #include <utility>
 
 #include <rex/filesystem/devices/host_path_device.h>
@@ -141,16 +142,18 @@ bool AnyPatchFor(uint32_t category, const std::string& name) {
   });
 }
 
-// The path the game should use for file `name` of `category`, whose own
-// path is `game_path` ("package/7a8185b0.p3d"); empty = its own. The first
-// time: reads the file, runs the patches, writes the result.
-std::string RedirectFor(uint32_t category, const std::string& name, const std::string& game_path) {
-  std::lock_guard lock(g_mutex);
-  const auto key = std::make_pair(category, name);
-  if (const auto it = g_redirects.find(key); it != g_redirects.end()) {
-    return it->second;
-  }
-  std::string& redirect = g_redirects[key];
+// A file changed and written: what the patches made of it.
+struct Made {
+  bool written = false;
+  std::string labels;     // the patches that changed it
+  std::string file_name;  // in g_folder
+  size_t original_size = 0, size = 0;
+};
+
+// Reads the file, runs its patches, writes the result. Touches nothing shared
+// (g_patches is read-only by then), so it can run on any thread.
+Made Make(uint32_t category, const std::string& name, const std::string& game_path) {
+  Made made;
   // The archive lists names with backslashes.
   std::string archive_name = game_path;
   std::replace(archive_name.begin(), archive_name.end(), '/', '\\');
@@ -158,42 +161,79 @@ std::string RedirectFor(uint32_t category, const std::string& name, const std::s
   std::string error;
   if (!ReadArchiveFile(archive_name, &data, &error)) {
     REXLOG_WARN("Data patch: {}: {}", game_path, error);
-    return redirect;
+    return made;
   }
-  const size_t original_size = data.size();
-  std::string labels;
+  made.original_size = data.size();
   for (const Registered& r : g_patches) {
     if (r.category != category || (!r.name.empty() && r.name != name)) continue;
     Bytes patched;
     if (r.patch(data, &patched)) {
       data = std::move(patched);
-      labels += (labels.empty() ? "" : ", ") + r.label;
+      made.labels += (made.labels.empty() ? "" : ", ") + r.label;
     }
   }
-  if (labels.empty()) {
-    return redirect;  // no patch wanted this one: the game's own file
-  }
-  const std::string file_name = std::filesystem::path(game_path).filename().string();
-  const std::filesystem::path file = g_folder / file_name;
+  if (made.labels.empty()) return made;  // no patch wanted this one: the game's own file
+  made.file_name = std::filesystem::path(game_path).filename().string();
+  made.size = data.size();
+  const std::filesystem::path file = g_folder / made.file_name;
   std::ofstream out(file, std::ios::binary | std::ios::trunc);
   out.write(reinterpret_cast<const char*>(data.data()), std::streamsize(data.size()));
   out.close();
-  if (!out) {
-    REXLOG_WARN("Data patch: can't write {}", file.string());
-    return redirect;
+  made.written = bool(out);
+  if (!out) REXLOG_WARN("Data patch: can't write {}", file.string());
+  return made;
+}
+
+// FILES MADE AHEAD (2026-12-25, playtest of the outfit chest: a quarter of a
+// second's stop, swallowing quick presses, the first time an outfit was looked
+// at). A patch runs when the game first asks for the file, on the game's own
+// thread; recolouring one outfit's textures seven times takes 0.23 s. Files
+// named with MakeAhead are made on a thread of their own from the start of the
+// session; the game's thread takes the finished one, or makes it itself if
+// the thread hasn't come to it yet (call_once: whoever is first).
+struct Ahead {
+  uint32_t category;
+  std::string name, game_path;
+  std::once_flag once;
+  Made made;
+};
+std::vector<std::unique_ptr<Ahead>> g_ahead;  // filled before Install, then only the entries change
+void MakeOnce(Ahead& a) {
+  std::call_once(a.once, [&a] { a.made = Make(a.category, a.name, a.game_path); });
+}
+
+// The path the game should use for file `name` of `category`, whose own
+// path is `game_path` ("package/7a8185b0.p3d"); empty = its own. The first
+// time: the file is made (Make), or was made ahead.
+std::string RedirectFor(uint32_t category, const std::string& name, const std::string& game_path) {
+  std::lock_guard lock(g_mutex);
+  const auto key = std::make_pair(category, name);
+  if (const auto it = g_redirects.find(key); it != g_redirects.end()) {
+    return it->second;
   }
+  std::string& redirect = g_redirects[key];
+  Made made;
+  bool ahead = false;
+  for (const auto& a : g_ahead) {
+    if (a->category != category || a->name != name || a->game_path != game_path) continue;
+    MakeOnce(*a);
+    made = a->made;
+    ahead = true;
+  }
+  if (!ahead) made = Make(category, name, game_path);
+  if (!made.written) return redirect;
   // The file system read the folder's file list when it was mounted, and
   // the game's open only looks names up in that list; a lookup of the full
   // path is what adds a new host file.
   if (!rex::Runtime::instance()->file_system()->ResolvePath(std::string(kDeviceMount) + "\\" +
-                                                             file_name)) {
-    REXLOG_WARN("Data patch: the game can't see {}", file.string());
+                                                             made.file_name)) {
+    REXLOG_WARN("Data patch: the game can't see {}", (g_folder / made.file_name).string());
     return redirect;
   }
-  redirect = kGamePathPrefix + file_name;
+  redirect = kGamePathPrefix + made.file_name;
   g_originals[redirect] = game_path;
-  REXLOG_INFO("Data patch: {} ({} bytes) + {} = {} ({} bytes)", game_path, original_size, labels,
-              redirect, data.size());
+  REXLOG_INFO("Data patch: {} ({} bytes) + {} = {} ({} bytes){}", game_path, made.original_size, made.labels,
+              redirect, made.size, ahead ? ", made ahead" : "");
   return redirect;
 }
 
@@ -201,6 +241,14 @@ std::string RedirectFor(uint32_t category, const std::string& name, const std::s
 
 void Register(std::string label, uint32_t category, std::string name, Patch patch) {
   g_patches.push_back({std::move(label), category, std::move(name), std::move(patch)});
+}
+
+void MakeAhead(uint32_t category, std::string name, std::string game_path) {
+  auto a = std::make_unique<Ahead>();
+  a->category = category;
+  a->name = std::move(name);
+  a->game_path = std::move(game_path);
+  g_ahead.push_back(std::move(a));
 }
 
 std::string OriginalPath(std::string_view path) {
@@ -303,6 +351,14 @@ void Install() {
   }
   g_folder = folder;
   g_installed = true;
+  if (!g_ahead.empty()) {
+    // (Detached: it ends by itself after a second or two; quitting the game
+    // ends the process.)
+    std::thread([] {
+      for (const auto& a : g_ahead) MakeOnce(*a);
+      REXLOG_INFO("Data patch: {} files made ahead", g_ahead.size());
+    }).detach();
+  }
   REXLOG_INFO("Data patch: {} patches, changed files in {}", g_patches.size(), folder.string());
 }
 
