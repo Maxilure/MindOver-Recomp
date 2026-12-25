@@ -35,6 +35,7 @@
 
 #include "../guest_memory.h"
 #include "../language/arabic.h"
+#include "marquee.h"
 #include "../native/guest.h"
 #include "../native/native_renderer.h"
 #include "../native/recorder.h"
@@ -170,7 +171,29 @@ uint32_t SidesExchanged(const uint8_t* base, uint32_t record) {
   const uint32_t made = scrooby::GuestCopy(copy, kRecordSize);
   return made ? made : record;
 }
-bool IsArabicForm(char16_t c) { return c >= 0xFE70 && c <= 0xFEFF; }
+// The rest of the text from guest string `at`, with those codes, as a guest
+// copy; 0 = nothing in it to change (nearly always).
+uint32_t WithNumberCodes(const uint8_t* base, uint32_t at) {
+  if (!at || !arabic::Running()) return 0;
+  static thread_local std::u16string text;
+  text.clear();
+  bool letters = false, signs = false;
+  for (uint32_t i = 0; i < 1024; ++i) {
+    const uint8_t* p = GuestPtr(base, at + 2 * i);
+    const char16_t c = char16_t(p[0] << 8 | p[1]);
+    if (!c) break;
+    letters |= (c >= u'A' && c <= u'Z') || (c >= u'a' && c <= u'z');
+    signs |= c >= u'!' && c <= u':';
+    text += c;
+  }
+  if (!letters || !signs) return 0;
+  const std::u16string coded = arabic::Numbers(text);
+  if (coded == text) return 0;
+  std::vector<uint8_t> bytes;
+  for (const char16_t c : coded + char16_t(0)) bytes.push_back(uint8_t(c >> 8)), bytes.push_back(uint8_t(c));
+  return scrooby::GuestCopy(bytes.data(), uint32_t(bytes.size()));
+}
+bool IsArabicForm(char16_t c) { return (c >= 0xFE70 && c <= 0xFEFF) || arabic::IsMarkedLetter(c); }
 
 bool g_line_arabic = false;  // the line fitted last has Arabic letters
 
@@ -480,7 +503,11 @@ void EndSprite() {
 extern "C" REX_FUNC(__imp__sub_823C4B38);
 extern "C" REX_FUNC(sub_823C4B38) {
   using namespace mirror;
-  const uint32_t font = ctx.r3.u32, string = ctx.r4.u32;
+  const uint32_t font = ctx.r3.u32;
+  // In Arabic, a word with Latin letters keeps the game's own digits
+  // (arabic.h Numbers): the line is fitted from a copy with their codes in it.
+  if (const uint32_t copy = WithNumberCodes(base, ctx.r4.u32)) ctx.r4.u64 = copy;
+  const uint32_t string = ctx.r4.u32;
   const bool shadows = (ctx.r8.u32 & 0xFF) != 0;
   g_line_arabic = false;
   __imp__sub_823C4B38(ctx, base);
@@ -501,6 +528,13 @@ extern "C" REX_FUNC(sub_823C4B38) {
     arabic::VisualOrder(line.data(), count, &order);
   } else if (!arabic::VisualOrderUnmirrored(line.data(), count, &order)) {
     return;
+  } else if (arabic::Running() && marquee::DrawnJustify() == 1) {
+    // Lines ending at the right: the space a line was broken at is part of its
+    // width, so at the right end it would push the line in by its own width. To
+    // the left end with it.
+    int n = count;
+    while (n > 0 && line[size_t(order[size_t(n - 1)].from)] == u' ') --n;
+    std::rotate(order.begin(), order.begin() + n, order.end());
   }
   const uint32_t records = Load32(base, font + kFontRecords), shadow_records = Load32(base, font + kFontShadows);
   for (int i = 0; i < count; ++i) {

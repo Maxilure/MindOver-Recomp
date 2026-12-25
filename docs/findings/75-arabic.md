@@ -97,23 +97,38 @@ Options descriptions) do that too.
 
 ## 4. Numbers
 
-Numbers are always 0123456789. A choice of the Arabic-Indic digits existed for a
-day and was removed again, with their pictures in the font sheets.
+Numbers are always 0123456789 (a choice of the Arabic-Indic digits existed for a
+day and was removed). The game's own digits stood out beside Arabic: taller and lower
+on the line. While the game runs in Arabic,
+the digits and `% / : . ! ( ) + -` are scaled and raised to the Arabic line
+(`ui/font_letters.cpp FitNumber`); the shapes stay the game's. The Arabic fonts'
+own digit 1 is the measure for the height and the row it stands on (`NUMBERS` in
+`tools/make_arabic_font.py`; using those digits themselves was tried and dropped:
+they don't look like Crash). They replace the game's records, so counters made
+during play match too.
+
+A word with Latin letters keeps the digits at their full size ("H25T7", a save called
+"Island123"): they stay in the font under codes of the port's own, put in when a
+line is laid out (`arabic::Numbers`, `ui/mirror.cpp WithNumberCodes`). The x of
+"10x" and "1920 x 1080" counts as part of the number. A bracket must be drawn left
+to right when it is baked: shaped as Arabic it comes out turned round.
 
 ## 5. State
 
-- The game's text: 848 of 1,158 strings (`languages/game/ar.po`). Left in
-  English: the credits' job titles and lines only the Wii and PS2 versions show.
+- The game's text: 1,027 of 1,158 strings (`languages/game/ar.po`), the credits' job
+  titles included. The rest are lines only the Wii and PS2 versions show, trademarks
+  and the languages' own names.
 - The port's text: everything a player sees but key names and the frame-rate
-  counter (`languages/ar.po`).
-- Both are machine drafts nobody has checked. Titan and enemy names are written
-  in Arabic letters; no official Arabic release exists to follow.
+  counter (`languages/ar.po`). V-Sync, Anti-aliasing, Motion Blur and Depth of Field
+  keep their English names on purpose; their descriptions are Arabic.
+- Rewritten 2026-12-25 by meaning instead of word for word (section 10). Still marked
+  as not checked by a speaker.
 - The voices and the subtitles are English. The launcher and installer stay
   English: their text library can't join or order Arabic letters.
 - Needs the native renderer (the default). With the emulated picture the texts
   still read right, but nothing is flipped.
-- Not tested: Windows, split screen (co-op on one shared picture is), an online session, the outfit chest, the name
-  keyboard, the enemy / movie / concept art screens, 4:3 and wide pictures.
+- Not tested: Windows, split screen, an online session, the enemy / movie /
+  concept art screens, very wide pictures.
 
 ## 6. Letters that stood wrong: gaps, overlaps, crowded digits
 
@@ -203,3 +218,35 @@ glyphs overlap, and spaces as cells 6.5 wide: only the slivers aren't characters
 - Player 3's "Join Game" ran into the card in German, Spanish, Dutch, Norwegian,
   Swedish and Portuguese. While such a text is up, the card stands 64 pixels higher
   (of 720), as it does in the 4:3 mode (`hud_scale::NoteBottomCornerText`).
+
+## 10. The wording
+
+The first draft translated word for word. What the second one does instead:
+
+- **What a player would say**: New Game is "a new beginning", Load / Save Game "load /
+  save the progress", a combo is "kombo", to stun is "to make dizzy", to jack a titan is
+  "to ride" it.
+- **Mutants are "beasts"**: the literal word also means something else today.
+- **Achievement titles are puns**, so each got an Arabic saying that fits what it asks:
+  a proverb about digging a hole for "Can U Dig It?", "a thorn in the throat" for beating
+  five Spikes. Their earned lines follow the tone of the Xbox list, which is livelier
+  than the text bank's.
+
+**Vowel marks (harakat)** only where a word would be read as another one: without its
+mark, "loading" starts with the word for "neighbour". A letter with its mark is one more
+picture, baked together, so the mark sits where the font puts it over that letter. Only
+the pairs the translations use are baked: run `tools/make_arabic_font.py` again after
+adding marks. A pair without a picture is drawn without its mark.
+
+## 11. A fading line, and a space at the wrong end
+
+**"Loading" showed dark lines between its letters** while it faded in and out. A line is
+put together as one picture (section 7) only if its palette is the known ramp, and a
+fading text's palette has every opacity scaled down, which failed the test: the line was
+drawn letter by letter, and wherever two half see-through letters overlap it gets darker.
+`WorkOutRamp` now takes the common opacity out first and gives it back to the finished
+line.
+
+**The outfit chest's description** wrapped to the left edge: that page isn't flipped, so
+its text is now right-aligned there. The space a line is broken at counts as part of the
+line; at a right edge it pushed the line in by its own width, so it moves to the left end.

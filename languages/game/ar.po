@@ -15,7 +15,7 @@ msgstr "لا"
 #, fuzzy
 msgctxt "bootup"
 msgid "6461"
-msgstr "إعادة المحاولة"
+msgstr "حاول مجددا"
 
 #, fuzzy
 msgctxt "bootup"
@@ -44,18 +44,43 @@ msgstr "متابعة دون حفظ"
 
 #, fuzzy
 msgctxt "frontend"
+msgid "213"
+msgstr "تطوير المنتجات - Sierra Entertainment"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "310"
+msgstr "تسويق قنوات البيع"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "317"
+msgstr "تحرير الحوار وإتقان الحوار والموسيقى"
+
+#, fuzzy
+msgctxt "frontend"
 msgid "434"
-msgstr "كراش الأخضر"
+msgstr "كراش النعناعي"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "435"
-msgstr "كراش الأزرق"
+msgstr "كراش البحري"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "436"
-msgstr "كراش الأحمر"
+msgstr "كراش الناري"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "503"
+msgstr "مدير أول، خدمات التطوير المشتركة"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "599"
+msgstr "أستراليا"
 
 #, fuzzy
 msgctxt "frontend"
@@ -64,18 +89,28 @@ msgstr "لا"
 
 #, fuzzy
 msgctxt "frontend"
+msgid "662"
+msgstr "المدير الفني لتسويق الاستوديو"
+
+#, fuzzy
+msgctxt "frontend"
 msgid "779"
-msgstr "إحساس حارق وحكّة من قوة اللهب واشتعالاته."
+msgstr "حرقان وحكة ولهيب يشتعل بلا سابق إنذار."
 
 #, fuzzy
 msgctxt "frontend"
 msgid "968"
-msgstr "كلاسيكي"
+msgstr "أيام زمان"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "1187"
-msgstr "تشغيل"
+msgstr "مفعّل"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "1316"
+msgstr "الخدمات الإبداعية"
 
 #, fuzzy
 msgctxt "frontend"
@@ -85,7 +120,7 @@ msgstr "سكوربوريلا"
 #, fuzzy
 msgctxt "frontend"
 msgid "1600"
-msgstr "حزمة الأرباع الثلاثة"
+msgstr "مجموعة الثلاثة أرباع"
 
 #, fuzzy
 msgctxt "frontend"
@@ -95,7 +130,7 @@ msgstr "سلادج"
 #, fuzzy
 msgctxt "frontend"
 msgid "2071"
-msgstr "كوكو تجعل هذا المظهر رائعا"
+msgstr "كل شيء يليق بكوكو"
 
 #, fuzzy
 msgctxt "frontend"
@@ -104,13 +139,43 @@ msgstr "الترقيات"
 
 #, fuzzy
 msgctxt "frontend"
+msgid "2117"
+msgstr "دول الشمال"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "2129"
+msgstr "نائب الرئيس التنفيذي والمستشار القانوني العام"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "2338"
+msgstr "كبار المسؤولين التنفيذيين في Vivendi"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "2506"
+msgstr "منسق ضمان الجودة"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "2810"
+msgstr "العلاقات العامة"
+
+#, fuzzy
+msgctxt "frontend"
 msgid "2837"
-msgstr "خدم كورتكس المتلاعبون بالزمن، تحوّروا من… شيء ما."
+msgstr "خدم كورتكس المتلاعبون بالزمن، كانوا قبل التحول... شيئا ما."
 
 #, fuzzy
 msgctxt "frontend"
 msgid "3327"
-msgstr "لا يوجد ملف لاعب نشط. لن تتمكن من حفظ تقدمك دون ملف لاعب نشط. لإنشاء ملف لاعب أو تحميله، اضغط زر Xbox Guide."
+msgstr "لا يوجد حساب لاعب نشط، ولن تتمكن من حفظ تقدمك بدونه. لإنشاء حساب أو اختياره، اضغط زر Xbox Guide."
+
+#, fuzzy
+msgctxt "frontend"
+msgid "3457"
+msgstr "رسامو البيئات"
 
 #, fuzzy
 msgctxt "frontend"
@@ -119,13 +184,58 @@ msgstr "كورتكس"
 
 #, fuzzy
 msgctxt "frontend"
+msgid "3730"
+msgstr "نائب رئيس التسويق"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "3897"
+msgstr "مدير العلاقات العامة"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "4315"
+msgstr "نائب الرئيس التنفيذي للموارد البشرية"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "4341"
+msgstr "كبير المبرمجين"
+
+#, fuzzy
+msgctxt "frontend"
 msgid "4830"
 msgstr "تي كي"
 
 #, fuzzy
 msgctxt "frontend"
+msgid "5452"
+msgstr "المحركون"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "5655"
+msgstr "مدير التسويق"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "5902"
+msgstr "مدير مشروع اللعبة"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "6002"
+msgstr "رسام المؤثرات البصرية"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "6118"
+msgstr "رسام تسويق الاستوديو"
+
+#, fuzzy
+msgctxt "frontend"
 msgid "6461"
-msgstr "إعادة المحاولة"
+msgstr "حاول مجددا"
 
 #, fuzzy
 msgctxt "frontend"
@@ -134,18 +244,68 @@ msgstr "الهيكل العظمي"
 
 #, fuzzy
 msgctxt "frontend"
+msgid "6627"
+msgstr "الرئيس التنفيذي"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "6868"
+msgstr "الفرق العالمية"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "7304"
+msgstr "مهندس مزج الصوت"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "7475"
+msgstr "المستشار القانوني للشركة"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "7549"
+msgstr "مدير أول للعلاقات العامة"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "7557"
+msgstr "منسق إنتاج الصوتيات"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "7621"
+msgstr "ألمانيا"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "7627"
+msgstr "مدير نشر ألعاب المنصات"
+
+#, fuzzy
+msgctxt "frontend"
 msgid "7688"
-msgstr "مظهر كراش الكلاسيكي بعد نسيانه في المايكروويف، بابتسامة كلها أسنان"
+msgstr "كراش الكلاسيكي بابتسامته العريضة، بعد نسيانه في المايكروويف"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "7745"
+msgstr "منتج مشارك"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "7755"
+msgstr "مدير المنتج"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "7830"
-msgstr "المعايرة"
+msgstr "ضبط الشاشة"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "7910"
-msgstr "صعب"
+msgstr "متوسط"
 
 #, fuzzy
 msgctxt "frontend"
@@ -155,7 +315,7 @@ msgstr "زنو"
 #, fuzzy
 msgctxt "frontend"
 msgid "8388"
-msgstr "مثل كوكو لكن شريرة، وأنت تعرف ذلك طبعا"
+msgstr "مثل كوكو لكنها شريرة، وكأنك لم تلاحظ"
 
 #, fuzzy
 msgctxt "frontend"
@@ -170,7 +330,7 @@ msgstr "ترقيات الوحوش"
 #, fuzzy
 msgctxt "frontend"
 msgid "8850"
-msgstr "إساءة، سوء استخدام، تدوير"
+msgstr "إساءة، تبذير، إعادة تدوير"
 
 #, fuzzy
 msgctxt "frontend"
@@ -180,32 +340,52 @@ msgstr "البانديكوت الخارق رقم واحد!"
 #, fuzzy
 msgctxt "frontend"
 msgid "8852"
-msgstr "حصلت على كرانش!"
+msgstr "كسبنا كرانش!"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "8853"
-msgstr "لست صديقك يا رجل"
+msgstr "لست صاحبك يا صديقي"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "8854"
-msgstr "لست رجلك يا صديقي"
+msgstr "ولست صديقك يا صاحبي"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "8855"
-msgstr "قبضات الغضب البرتقالي"
+msgstr "قبضة الغضب البرتقالية"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "8856"
-msgstr "نكتة منزلية"
+msgstr "البيت بيتك"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "8914"
-msgstr "تم التحميل بنجاح."
+msgstr "تم التحميل."
+
+#, fuzzy
+msgctxt "frontend"
+msgid "9278"
+msgstr "نائب رئيس التسويق"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "9415"
+msgstr "رسامو التصاميم الأولية"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "9464"
+msgstr "مدير النشر الدولي"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "9775"
+msgstr "المدير التقني المشارك"
 
 #, fuzzy
 msgctxt "frontend"
@@ -215,12 +395,27 @@ msgstr "شكرا على اللعب!"
 #, fuzzy
 msgctxt "frontend"
 msgid "9959"
-msgstr "إيقاف"
+msgstr "معطل"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "10097"
+msgstr "مشرف المشروع"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "10290"
+msgstr "مدير الصوت"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "10420"
 msgstr "اختر مستوى الصعوبة"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "10516"
+msgstr "مدير مجموعة المرئيات المتقدمة"
 
 #, fuzzy
 msgctxt "frontend"
@@ -235,7 +430,22 @@ msgstr "طاقم الأصوات"
 #, fuzzy
 msgctxt "frontend"
 msgid "11418"
-msgstr "تم الحفظ بنجاح."
+msgstr "تم الحفظ."
+
+#, fuzzy
+msgctxt "frontend"
+msgid "11453"
+msgstr "المملكة المتحدة"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "11724"
+msgstr "مدير المبيعات والتسويق"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "11878"
+msgstr "مدير العلاقات العامة"
 
 #, fuzzy
 msgctxt "frontend"
@@ -250,12 +460,22 @@ msgstr "سبايك"
 #, fuzzy
 msgctxt "frontend"
 msgid "12053"
-msgstr "جامح وقاتل وخارج عن السيطرة، لكن بريش جميل."
+msgstr "متوحش وفتاك وخارج عن السيطرة، لكن ريشه جميل."
 
 #, fuzzy
 msgctxt "frontend"
 msgid "12194"
-msgstr "جار تحميل المحتوى. الرجاء عدم إطفاء الجهاز."
+msgstr "جارٍ التحميل. لا تطفئ الجهاز."
+
+#, fuzzy
+msgctxt "frontend"
+msgid "12256"
+msgstr "مدير التقنيات المتقدمة"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "12685"
+msgstr "نائب الرئيس التنفيذي للمبيعات الأوروبية"
 
 #, fuzzy
 msgctxt "frontend"
@@ -265,12 +485,27 @@ msgstr "اختر اللغة"
 #, fuzzy
 msgctxt "frontend"
 msgid "13088"
-msgstr "مطابق تماما في كل شيء، لكنه مختلف"
+msgstr "نسخة طبق الأصل، مع فرق واحد"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "13271"
-msgstr "حزمة الصحراء"
+msgstr "مجموعة الصحراء"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "13375"
+msgstr "قادة مشاريع ضمان الجودة"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "13483"
+msgstr "الرئيس التنفيذي للاستراتيجية والتسويق"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "13791"
+msgstr "مدير مشارك"
 
 #, fuzzy
 msgctxt "frontend"
@@ -279,28 +514,63 @@ msgstr "سبايك"
 
 #, fuzzy
 msgctxt "frontend"
+msgid "13905"
+msgstr "محرر فيديو أول"
+
+#, fuzzy
+msgctxt "frontend"
 msgid "14090"
-msgstr "فشل التحميل! قد يكون الملف تالفا ولا يمكن استخدامه."
+msgstr "تعذر التحميل! قد يكون الملف تالفا ولا يمكن استخدامه."
+
+#, fuzzy
+msgctxt "frontend"
+msgid "14176"
+msgstr "العمليات"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "14196"
-msgstr "ذكية ولطيفة، كوكو هي العقل المدبر لعائلة بانديكوت."
+msgstr "ذكية ولطيفة، والعقل المدبر لعائلة بانديكوت."
 
 #, fuzzy
 msgctxt "frontend"
 msgid "14646"
-msgstr "المهمات الاختيارية"
+msgstr "المهمات الجانبية"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "14733"
-msgstr "رعب مزمار القربة والأخطبوط معا، لكنك تعرف ذلك."
+msgstr "رعب مزمار القربة والأخطبوط في كائن واحد، كما هو واضح."
 
 #, fuzzy
 msgctxt "frontend"
 msgid "14843"
 msgstr "مقفل"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "14915"
+msgstr "مدير أول"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "15511"
+msgstr "رسامو الأسطح"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "15880"
+msgstr "إسبانيا"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "15990"
+msgstr "خدمات دعم الاستوديو - مدير المكتب"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "16383"
+msgstr "الإدارة التقنية"
 
 #, fuzzy
 msgctxt "frontend"
@@ -310,37 +580,52 @@ msgstr "كوكو"
 #, fuzzy
 msgctxt "frontend"
 msgid "16485"
-msgstr "تم فصل جهاز التخزين. أعد توصيله ثم أعد المحاولة، أو تابع دون حفظ."
+msgstr "انقطع الاتصال بجهاز التخزين. أعد توصيله ثم حاول مجددا، أو تابع دون حفظ."
 
 #, fuzzy
 msgctxt "frontend"
 msgid "16608"
-msgstr "سكان صحارى وومبا الشاسعة التي لوحظت مؤخرا."
+msgstr "سكان صحارى وومبا الشاسعة التي لم ينتبه لها أحد إلا مؤخرا."
+
+#, fuzzy
+msgctxt "frontend"
+msgid "16922"
+msgstr "رسامو العناصر التفاعلية"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "17012"
+msgstr "المدير"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "17114"
-msgstr "جار التحميل..."
+msgstr "جارٍ التحميل..."
 
 #, fuzzy
 msgctxt "frontend"
 msgid "17176"
-msgstr "حزمة الربع"
+msgstr "مجموعة الربع"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "17350"
-msgstr "مظهر كراش الكلاسيكي وابتسامته المليئة بالأسنان... لكن بالأخضر"
+msgstr "كراش الكلاسيكي بابتسامته العريضة... لكن بالأخضر"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "17351"
-msgstr "مظهر كراش الكلاسيكي وابتسامته المليئة بالأسنان... لكن أكثر زرقة"
+msgstr "كراش الكلاسيكي بابتسامته العريضة... لكن أكثر زرقة"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "17352"
-msgstr "مظهر كراش الكلاسيكي وابتسامته المليئة بالأسنان... لكن مع لمسة حمراء"
+msgstr "كراش الكلاسيكي بابتسامته العريضة... لكن مائل إلى الحمرة"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "17377"
+msgstr "المدير الفني"
 
 #, fuzzy
 msgctxt "frontend"
@@ -349,23 +634,58 @@ msgstr "نعم"
 
 #, fuzzy
 msgctxt "frontend"
+msgid "17659"
+msgstr "ضمان الجودة"
+
+#, fuzzy
+msgctxt "frontend"
 msgid "17727"
-msgstr "خانها أتباع نينا، وهم يحكمون الآن مدرسة الشر الحكومية."
+msgstr "انقلبت على نينا تابعاتها، وصرن يحكمن مدرسة الشر الحكومية."
+
+#, fuzzy
+msgctxt "frontend"
+msgid "18066"
+msgstr "المدير التقني"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "18382"
+msgstr "مدير مشارك، علاقات العملاء"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "18474"
-msgstr "أطنان لا تحصى من الغضب والشغف يقودها ذيل."
+msgstr "أطنان من الغضب والحماس يحركها ذيل واحد."
 
 #, fuzzy
 msgctxt "frontend"
 msgid "18550"
-msgstr "فشل الحفظ."
+msgstr "تعذر الحفظ."
+
+#, fuzzy
+msgctxt "frontend"
+msgid "18602"
+msgstr "مصممو المؤثرات الصوتية"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "18675"
-msgstr "رعب جزيرة وومبا الشائك، ورفيق موائد العشاء."
+msgstr "رعب جزيرة وومبا الشائك، وضيف العشاء الخفيف الظل."
+
+#, fuzzy
+msgctxt "frontend"
+msgid "18833"
+msgstr "قائد ضمان الجودة"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "18936"
+msgstr "محررو الحوار"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "19199"
+msgstr "مدير العلامة التجارية العالمية"
 
 #, fuzzy
 msgctxt "frontend"
@@ -374,13 +694,43 @@ msgstr "ترقية ماغمادون"
 
 #, fuzzy
 msgctxt "frontend"
+msgid "19992"
+msgstr "نائب رئيس الخدمات الإبداعية"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "20035"
+msgstr "مدير مجموعة المتطلبات التقنية"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "20647"
+msgstr "مدير أول لنشر ألعاب المنصات"
+
+#, fuzzy
+msgctxt "frontend"
 msgid "20663"
-msgstr "الحفظ التلقائي متوقف. لتفعيله، اذهب إلى قائمة الإيقاف المؤقت."
+msgstr "الحفظ التلقائي معطل. لتفعيله، افتح قائمة الإيقاف المؤقت."
+
+#, fuzzy
+msgctxt "frontend"
+msgid "21091"
+msgstr "كبار المسؤولين التنفيذيين في Vivendi Games"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "21494"
-msgstr "لا توجد مساحة كافية في جهاز التخزين المختار لإنشاء ملف حفظ."
+msgstr "لا توجد مساحة كافية على جهاز التخزين المختار لإنشاء ملف حفظ."
+
+#, fuzzy
+msgctxt "frontend"
+msgid "21516"
+msgstr "منتج نسخ الأجهزة المحمولة"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "21624"
+msgstr "مختبرو الجودة"
 
 #, fuzzy
 msgctxt "frontend"
@@ -390,27 +740,42 @@ msgstr "اضغط START"
 #, fuzzy
 msgctxt "frontend"
 msgid "21763"
-msgstr "السيطرة"
+msgstr "ركوب الوحوش"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "21786"
+msgstr "ترقية فانتوم"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "22029"
-msgstr "ترقية راينورولر"
+msgstr "ترقية راينو رولر"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "22195"
-msgstr "اختر المستوى"
+msgstr "اختر المرحلة"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "22240"
-msgstr "صُممت هذه اللعبة لتستخدم كامل نطاق الألوان. للحصول على أفضل نتيجة، اضبط شاشتك حتى ترى خمسة مربعات متميزة."
+msgstr "هذه اللعبة مصممة لعرض الألوان بكامل درجاتها. لأفضل صورة، اضبط الشاشة حتى تميز المربعات الخمسة كلها."
 
 #, fuzzy
 msgctxt "frontend"
 msgid "22514"
-msgstr "مهمات القصة"
+msgstr "المهمات الرئيسية"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "22535"
+msgstr "المشرف الأول لمجموعة المتطلبات التقنية"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "22645"
+msgstr "نشر ألعاب المنصات"
 
 #, fuzzy
 msgctxt "frontend"
@@ -424,18 +789,48 @@ msgstr "راتنيشن"
 
 #, fuzzy
 msgctxt "frontend"
+msgid "24271"
+msgstr "تسويق العلامة التجارية - Sierra Entertainment"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "24483"
+msgstr "شكر خاص لفريق التسويق"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "24502"
+msgstr "مدير علاقات العملاء"
+
+#, fuzzy
+msgctxt "frontend"
 msgid "24614"
-msgstr "لا توجد بيانات حفظ للعبة Crash:†Mind†Over†Mutant."
+msgstr "لا يوجد تقدم محفوظ في Crash:†Mind†Over†Mutant."
 
 #, fuzzy
 msgctxt "frontend"
 msgid "24978"
-msgstr "حزمة رسوم الأطفال"
+msgstr "مجموعة رسوم الأطفال"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "25045"
+msgstr "خدمات الفيديو"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "25245"
+msgstr "رئيس اختيار الممثلين - Vivendi Games"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "25967"
-msgstr "مناعة"
+msgstr "لا يُقهر"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "26078"
+msgstr "مدير منتج أول"
 
 #, fuzzy
 msgctxt "frontend"
@@ -444,8 +839,23 @@ msgstr "اضغط ± + ³ للبدء"
 
 #, fuzzy
 msgctxt "frontend"
+msgid "26502"
+msgstr "مهندس الصوت"
+
+#, fuzzy
+msgctxt "frontend"
 msgid "26713"
 msgstr "هل تريد المتابعة؟"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "26790"
+msgstr "مدير الفيديو لتسويق الاستوديو"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "26989"
+msgstr "مهندسو مجموعة متطلبات التوافق"
 
 #, fuzzy
 msgctxt "frontend"
@@ -460,22 +870,37 @@ msgstr "ترقيات كراش"
 #, fuzzy
 msgctxt "frontend"
 msgid "27281"
-msgstr "تم التحميل بنجاح."
+msgstr "تم التحميل."
 
 #, fuzzy
 msgctxt "frontend"
 msgid "27328"
-msgstr "هل تريد فعلا الكتابة فوق ملف الحفظ هذا؟ سيضيع كل التقدم المحفوظ فيه."
+msgstr "هل أنت متأكد من استبدال ملف الحفظ هذا؟ ستفقد كل التقدم المحفوظ فيه."
+
+#, fuzzy
+msgctxt "frontend"
+msgid "27385"
+msgstr "مدير أول للعلاقات العامة"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "27434"
-msgstr "لم تختر جهاز تخزين لحفظ لعبتك. لن تتمكن من حفظ تقدمك دون اختيار جهاز تخزين."
+msgstr "لم تختر جهاز تخزين، ولن تتمكن من حفظ تقدمك بدونه."
+
+#, fuzzy
+msgctxt "frontend"
+msgid "27453"
+msgstr "كبير المحركين"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "27510"
 msgstr "شكر خاص"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "27674"
+msgstr "المدير الفني للخدمات الإبداعية"
 
 #, fuzzy
 msgctxt "frontend"
@@ -495,17 +920,17 @@ msgstr "شاشة عريضة"
 #, fuzzy
 msgctxt "frontend"
 msgid "28088"
-msgstr "تم فصل جهاز التخزين."
+msgstr "انقطع الاتصال بجهاز التخزين."
 
 #, fuzzy
 msgctxt "frontend"
 msgid "28269"
-msgstr "خدم الشر المجنحون الذين يعانون من بعض الغازات."
+msgstr "أعوان الشر المجنحون، ولديهم مشكلة بسيطة مع الغازات."
 
 #, fuzzy
 msgctxt "frontend"
 msgid "28298"
-msgstr "نخبة جيش كورتكس الغازي، ورائحتهم ليست الأفضل."
+msgstr "نخبة جيش كورتكس الغازي، ورائحتهم لا تسرّ أحدا."
 
 #, fuzzy
 msgctxt "frontend"
@@ -520,7 +945,7 @@ msgstr "اختيار ±"
 #, fuzzy
 msgctxt "frontend"
 msgid "28918"
-msgstr "طاقة تسريحات الثمانينيات على هيئة حيوان!"
+msgstr "حيوان بحماس تسريحات الثمانينيات!"
 
 #, fuzzy
 msgctxt "frontend"
@@ -535,7 +960,7 @@ msgstr "جنوني!"
 #, fuzzy
 msgctxt "frontend"
 msgid "29221"
-msgstr "حزمة الظل"
+msgstr "مجموعة الظل"
 
 #, fuzzy
 msgctxt "frontend"
@@ -550,12 +975,12 @@ msgstr "إحصاءات كراش"
 #, fuzzy
 msgctxt "frontend"
 msgid "29722"
-msgstr "حزمة وومبا"
+msgstr "مجموعة وومبا"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "29785"
-msgstr "تم الحفظ بنجاح."
+msgstr "تم الحفظ."
 
 #, fuzzy
 msgctxt "frontend"
@@ -570,7 +995,17 @@ msgstr "غريملي"
 #, fuzzy
 msgctxt "frontend"
 msgid "30106"
-msgstr "جار حفظ المحتوى. الرجاء عدم إطفاء الجهاز."
+msgstr "جارٍ الحفظ. لا تطفئ الجهاز."
+
+#, fuzzy
+msgctxt "frontend"
+msgid "30771"
+msgstr "كبير رسامي الشخصيات"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "30855"
+msgstr "فريق التوطين"
 
 #, fuzzy
 msgctxt "frontend"
@@ -579,8 +1014,18 @@ msgstr "ترقية سنايب"
 
 #, fuzzy
 msgctxt "frontend"
+msgid "31177"
+msgstr "التأليف الموسيقي"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "31579"
+msgstr "نائب الرئيس"
+
+#, fuzzy
+msgctxt "frontend"
 msgid "31588"
-msgstr "حزمة الجليد"
+msgstr "مجموعة الجليد"
 
 #, fuzzy
 msgctxt "frontend"
@@ -590,7 +1035,32 @@ msgstr "متابعة"
 #, fuzzy
 msgctxt "frontend"
 msgid "31688"
-msgstr "محيطي"
+msgstr "صوت محيطي"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "31834"
+msgstr "منسقو التوظيف"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "31869"
+msgstr "منسق الموارد الفنية"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "31976"
+msgstr "مدير النشر الأوروبي"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "32048"
+msgstr "فنيو دعم المستخدمين"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "32110"
+msgstr "محرر الفيديو"
 
 #, fuzzy
 msgctxt "frontend"
@@ -599,13 +1069,33 @@ msgstr "اختر المهمة"
 
 #, fuzzy
 msgctxt "frontend"
+msgid "32266"
+msgstr "المنتج التنفيذي"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "32326"
+msgstr "نائب الرئيس التنفيذي للمبيعات العالمية"
+
+#, fuzzy
+msgctxt "frontend"
 msgid "32389"
-msgstr "لعبة جديدة"
+msgstr "بداية جديدة"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "32584"
+msgstr "مختصو لقطات الشاشة"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "33405"
+msgstr "مصمم أول"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "33495"
-msgstr "جار الوصول إلى ملفات حفظ Crash:†Mind†Over†Mutant. الرجاء عدم إطفاء جهاز Xbox 360."
+msgstr "جارٍ فتح ملفات حفظ Crash:†Mind†Over†Mutant. لا تطفئ جهاز Xbox 360."
 
 #, fuzzy
 msgctxt "frontend"
@@ -615,7 +1105,7 @@ msgstr "ترقية ستينش"
 #, fuzzy
 msgctxt "frontend"
 msgid "33908"
-msgstr "عبيد غريملي الأوفياء، يقلد الزنو أسيادهم برجولة."
+msgstr "عبيد غريملي المطيعون، يقلدونه في كل شيء بكل إخلاص."
 
 #, fuzzy
 msgctxt "frontend"
@@ -624,8 +1114,48 @@ msgstr "سنايب"
 
 #, fuzzy
 msgctxt "frontend"
+msgid "34312"
+msgstr "مدير التواصل مع المجتمع"
+
+#, fuzzy
+msgctxt "frontend"
 msgid "34743"
 msgstr "ترقية سكوربوريلا"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "34986"
+msgstr "غزو الـ NV"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "34987"
+msgstr "لقاء لا يسرّ"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "34988"
+msgstr "إعلان كاذب"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "34989"
+msgstr "وصلتك رسالة"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "34990"
+msgstr "الفخ"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "34991"
+msgstr "ش مثل شرير"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "34992"
+msgstr "سارق العقول"
 
 #, fuzzy
 msgctxt "frontend"
@@ -640,7 +1170,12 @@ msgstr "أنت ومدرسة الشر"
 #, fuzzy
 msgctxt "frontend"
 msgid "34995"
-msgstr "حب ممنوع"
+msgstr "الحب الممنوع"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "35161"
+msgstr "مدير مشارك للعلامة التجارية"
 
 #, fuzzy
 msgctxt "frontend"
@@ -649,13 +1184,28 @@ msgstr "لا يمكن استخدام هذا الملف لأن بياناته ت�
 
 #, fuzzy
 msgctxt "frontend"
+msgid "35312"
+msgstr "التسويق التفاعلي"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "36103"
+msgstr "روسيا"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "36256"
+msgstr "نائب الرئيس التنفيذي والمدير المالي"
+
+#, fuzzy
+msgctxt "frontend"
 msgid "36507"
-msgstr "راينورولر"
+msgstr "راينو رولر"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "36652"
-msgstr "تتشارك هذه الروبوتات ذكريات كورتكس ومشاكله الشخصية."
+msgstr "آليون يحملون ذكريات كورتكس وعقده النفسية."
 
 #, fuzzy
 msgctxt "frontend"
@@ -669,13 +1219,23 @@ msgstr "راتسيكل"
 
 #, fuzzy
 msgctxt "frontend"
+msgid "37620"
+msgstr "منسق الإنتاج، قسم الصوت"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "37753"
+msgstr "التطوير البصري"
+
+#, fuzzy
+msgctxt "frontend"
 msgid "38346"
-msgstr "مضلع ومليء بالنتوءات لمتعة اللعب"
+msgstr "مضلع ومليء بالنتوءات، لمتعة لعب لا تُوصف"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "38522"
-msgstr "تم التحميل بنجاح."
+msgstr "تم التحميل."
 
 #, fuzzy
 msgctxt "frontend"
@@ -690,7 +1250,7 @@ msgstr "ترقية صحة كراش"
 #, fuzzy
 msgctxt "frontend"
 msgid "38716"
-msgstr "قوة جليدية زرقاء أشرس من ألف حبة نعناع"
+msgstr "قوة جليدية زرقاء أشد من ألف حبة نعناع"
 
 #, fuzzy
 msgctxt "frontend"
@@ -699,23 +1259,63 @@ msgstr "سنايب"
 
 #, fuzzy
 msgctxt "frontend"
+msgid "39334"
+msgstr "العروض الترويجية"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "39346"
+msgstr "الأفلام"
+
+#, fuzzy
+msgctxt "frontend"
 msgid "40496"
 msgstr "كراش"
 
 #, fuzzy
 msgctxt "frontend"
+msgid "40578"
+msgstr "مدير تسويق قنوات البيع"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "40878"
+msgstr "مدير المشروع التقني"
+
+#, fuzzy
+msgctxt "frontend"
 msgid "41026"
-msgstr "تم الحفظ بنجاح."
+msgstr "تم الحفظ."
 
 #, fuzzy
 msgctxt "frontend"
 msgid "41301"
-msgstr "إيقاف"
+msgstr "معطل"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "41574"
+msgstr "مدير الخدمات الإبداعية"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "41669"
+msgstr "محرر فيديو ومصمم رسومات"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "41689"
-msgstr "حزمة كراش"
+msgstr "مجموعة كراش"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "42019"
+msgstr "مدير تسويق الاستوديو"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "42380"
+msgstr "نائب رئيس العمليات"
 
 #, fuzzy
 msgctxt "frontend"
@@ -724,13 +1324,28 @@ msgstr "موجو كراش"
 
 #, fuzzy
 msgctxt "frontend"
+msgid "42911"
+msgstr "مجموعة المرئيات المتقدمة"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "43452"
+msgstr "هندسة صوت الأفلام"
+
+#, fuzzy
+msgctxt "frontend"
 msgid "43593"
-msgstr "خاص بلا حدود"
+msgstr "هجوم خاص بلا حدود"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "43863"
+msgstr "مدير العلامة التجارية"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "44791"
-msgstr "صعب"
+msgstr "متوسط"
 
 #, fuzzy
 msgctxt "frontend"
@@ -744,13 +1359,23 @@ msgstr "كوكو الشريرة"
 
 #, fuzzy
 msgctxt "frontend"
+msgid "45045"
+msgstr "مشرف الحسابات"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "45157"
+msgstr "إيطاليا"
+
+#, fuzzy
+msgctxt "frontend"
 msgid "45438"
-msgstr "المتفوقة التي تسعى إلى سلسلة ألعاب خاصة بها"
+msgstr "المجتهدة التي تطمح إلى سلسلة ألعاب باسمها"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "45726"
-msgstr "الحزمة الأخيرة"
+msgstr "المجموعة الأخيرة"
 
 #, fuzzy
 msgctxt "frontend"
@@ -766,6 +1391,11 @@ msgstr "ترقية تي كي"
 msgctxt "frontend"
 msgid "46687"
 msgstr "ترقية يوكتوبوس"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "46812"
+msgstr "نائب رئيس المجموعة الإبداعية"
 
 #, fuzzy
 msgctxt "frontend"
@@ -785,12 +1415,22 @@ msgstr "ترقية باتلر"
 #, fuzzy
 msgctxt "frontend"
 msgid "47463"
-msgstr "مخلفات متحورة لزجة من ساحة الخردة الشريرة."
+msgstr "مخلفات لزجة متحولة خرجت من ساحة الخردة الشريرة."
 
 #, fuzzy
 msgctxt "frontend"
 msgid "47684"
 msgstr "سهل"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "47750"
+msgstr "مختبرو مجموعة المتطلبات التقنية"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "48044"
+msgstr "مدير قسم الصوت"
 
 #, fuzzy
 msgctxt "frontend"
@@ -800,27 +1440,47 @@ msgstr "ستينش"
 #, fuzzy
 msgctxt "frontend"
 msgid "48458"
-msgstr "هل تريد فعلا الكتابة فوق ملف الحفظ هذا؟"
+msgstr "هل أنت متأكد من استبدال ملف الحفظ هذا؟"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "48826"
-msgstr "تشغيل"
+msgstr "مفعّل"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "49620"
-msgstr "ريش مع لمحة بسيطة من الجروح الجلدية"
+msgstr "ريش، مع لمسة بسيطة من التقرحات الجلدية"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "49709"
+msgstr "مهندسو إعداد مختبر الإتقان"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "49716"
+msgstr "أبحاث المستهلك العالمية"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "49786"
+msgstr "كبير رسامي الإضاءة"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "50073"
-msgstr "برات غيرل"
+msgstr "الفتاة المشاغبة"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "50189"
+msgstr "المخرج"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "50204"
-msgstr "تحميل لعبة"
+msgstr "تحميل التقدم"
 
 #, fuzzy
 msgctxt "frontend"
@@ -830,7 +1490,22 @@ msgstr "اللغة"
 #, fuzzy
 msgctxt "frontend"
 msgid "50514"
-msgstr "حزمة المنتصف"
+msgstr "مجموعة نصف الطريق"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "50518"
+msgstr "الإنتاج الإعلامي"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "50535"
+msgstr "نائب أول لرئيس التسويق"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "51168"
+msgstr "نائب أول لرئيس العمليات العالمية"
 
 #, fuzzy
 msgctxt "frontend"
@@ -839,8 +1514,28 @@ msgstr "اختر مستوى الصعوبة"
 
 #, fuzzy
 msgctxt "frontend"
+msgid "51653"
+msgstr "رسام العرض"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "51830"
+msgstr "نائب رئيس أبحاث السوق"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "51891"
+msgstr "رئيس Radical Entertainment"
+
+#, fuzzy
+msgctxt "frontend"
 msgid "52252"
-msgstr "تغير ملف اللاعب النشط. ستعود إلى القائمة الرئيسية."
+msgstr "تغير حساب اللاعب النشط. ستعود إلى القائمة الرئيسية."
+
+#, fuzzy
+msgctxt "frontend"
+msgid "52846"
+msgstr "مشرفو مجموعة المتطلبات التقنية"
 
 #, fuzzy
 msgctxt "frontend"
@@ -849,13 +1544,48 @@ msgstr "ترقية سلادج"
 
 #, fuzzy
 msgctxt "frontend"
+msgid "52945"
+msgstr "مهندس أول، مجموعة VGPC"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "53519"
+msgstr "الرئيس التنفيذي"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "53786"
+msgstr "نائب رئيس التقنية"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "54130"
+msgstr "المدير الإبداعي"
+
+#, fuzzy
+msgctxt "frontend"
 msgid "54425"
 msgstr "رسوم معجبي كراش"
 
 #, fuzzy
 msgctxt "frontend"
+msgid "54507"
+msgstr "مدير أول لعمليات ضمان الجودة"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "54658"
+msgstr "قادة مشاريع مجموعة VGPC"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "54733"
+msgstr "مهندس برمجيات"
+
+#, fuzzy
+msgctxt "frontend"
 msgid "55176"
-msgstr "حزمة رسوم الأطفال"
+msgstr "مجموعة رسوم الأطفال"
 
 #, fuzzy
 msgctxt "frontend"
@@ -864,13 +1594,48 @@ msgstr "باتلر"
 
 #, fuzzy
 msgctxt "frontend"
+msgid "55438"
+msgstr "دراسات السوق"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "55763"
+msgstr "الفريق التقني"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "55973"
+msgstr "مجموعة نمذجة الشخصيات"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "55990"
+msgstr "نائب مدير العمليات"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "56072"
+msgstr "مدير منتجات سلسلة التوريد"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "56144"
+msgstr "مجموعة التقنيات المتقدمة"
+
+#, fuzzy
+msgctxt "frontend"
 msgid "56253"
-msgstr "خدم ن. بريو هؤلاء هم أيادي التدوير الشرير الشريرة، بكل شر."
+msgstr "خدم إن بريو، أيادي الشر التي تعيد التدوير شرا بشر."
+
+#, fuzzy
+msgctxt "frontend"
+msgid "56256"
+msgstr "فرنسا"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "56448"
-msgstr "الخيارات"
+msgstr "الإعدادات"
 
 #, fuzzy
 msgctxt "frontend"
@@ -880,17 +1645,17 @@ msgstr "الصوت"
 #, fuzzy
 msgctxt "frontend"
 msgid "56551"
-msgstr "سلاب إي"
+msgstr "سلابي"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "57075"
-msgstr "هجرهم كورتكس، فصار هؤلاء العباقرة متوحشين ونباتيين."
+msgstr "تخلى عنهم كورتكس، فتوحش هؤلاء العباقرة وصاروا نباتيين."
 
 #, fuzzy
 msgctxt "frontend"
 msgid "57249"
-msgstr "مرات السيطرة"
+msgstr "مرات الركوب"
 
 #, fuzzy
 msgctxt "frontend"
@@ -900,7 +1665,17 @@ msgstr "أحادي"
 #, fuzzy
 msgctxt "frontend"
 msgid "57412"
-msgstr "مظهر كراش الكلاسيكي وابتسامته المليئة بالأسنان"
+msgstr "كراش الكلاسيكي بابتسامته العريضة"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "57430"
+msgstr "المدير العام"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "57458"
+msgstr "المجموعة الإبداعية"
 
 #, fuzzy
 msgctxt "frontend"
@@ -910,17 +1685,22 @@ msgstr "هل تريد الاحتفاظ بهذا الإعداد؟"
 #, fuzzy
 msgctxt "frontend"
 msgid "57555"
-msgstr "تعرض كورتكس للمُطفّر، فتحول عقله الجبار إلى غضب بلا سروال!"
+msgstr "تعرض كورتكس لمادة التحوير، فصار عقله الجبار غضبا بلا سروال!"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "57582"
+msgstr "مشرفو مختبر الإتقان"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "57843"
-msgstr "المعايرة"
+msgstr "ضبط الشاشة"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "57921"
-msgstr "لم تختر جهاز تخزين، أو تم فصل جهاز التخزين."
+msgstr "لم تختر جهاز تخزين، أو انقطع الاتصال به."
 
 #, fuzzy
 msgctxt "frontend"
@@ -929,8 +1709,18 @@ msgstr "كراش الكربوني"
 
 #, fuzzy
 msgctxt "frontend"
+msgid "58371"
+msgstr "نائب الرئيس والمنتج التنفيذي"
+
+#, fuzzy
+msgctxt "frontend"
 msgid "58555"
-msgstr "حزمة مدرسة نينا"
+msgstr "مجموعة مدرسة نينا"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "58673"
+msgstr "مصممو اللعبة"
 
 #, fuzzy
 msgctxt "frontend"
@@ -940,7 +1730,17 @@ msgstr "الاهتزاز"
 #, fuzzy
 msgctxt "frontend"
 msgid "59394"
-msgstr "قوي ووسيم ومسيطر، من لا يحب كرانش؟"
+msgstr "قوي ووسيم وواثق من نفسه، من لا يحب كرانش؟"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "59508"
+msgstr "مدير ضمان الجودة"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "59810"
+msgstr "مدير التوظيف والتدريب"
 
 #, fuzzy
 msgctxt "frontend"
@@ -949,8 +1749,13 @@ msgstr "كرانش"
 
 #, fuzzy
 msgctxt "frontend"
+msgid "61289"
+msgstr "منسق الإنتاج"
+
+#, fuzzy
+msgctxt "frontend"
 msgid "61591"
-msgstr "متوحش لا يُروّض، ويعشق الأقواس القوطية."
+msgstr "متوحش لا يُروّض، ومغرم بالأقواس القوطية."
 
 #, fuzzy
 msgctxt "frontend"
@@ -965,12 +1770,32 @@ msgstr "فريق العمل"
 #, fuzzy
 msgctxt "frontend"
 msgid "62390"
-msgstr "فتح كل شيء"
+msgstr "افتح كل شيء"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "62482"
+msgstr "منتج أول"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "62713"
+msgstr "نائب رئيس التسويق المتكامل"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "62762"
+msgstr "كبير مصممي اللعبة"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "62803"
+msgstr "نائب أول لرئيس الإنتاج"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "63019"
-msgstr "فشل الحفظ."
+msgstr "تعذر الحفظ."
 
 #, fuzzy
 msgctxt "frontend"
@@ -984,8 +1809,28 @@ msgstr "إلى اللاعب 2 µ"
 
 #, fuzzy
 msgctxt "frontend"
+msgid "63120"
+msgstr "ترجمة التوطين وتسجيل الصوت"
+
+#, fuzzy
+msgctxt "frontend"
 msgid "63307"
-msgstr "حزمة ساحة الخردة"
+msgstr "مجموعة ساحة الخردة"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "63387"
+msgstr "مدير مشارك للعلاقات العامة"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "63616"
+msgstr "مدير العلاقات العامة"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "63825"
+msgstr "قادة مجموعة المتطلبات التقنية"
 
 #, fuzzy
 msgctxt "frontend"
@@ -994,13 +1839,18 @@ msgstr "اضغط زر START"
 
 #, fuzzy
 msgctxt "frontend"
+msgid "64215"
+msgstr "مشرف مجموعة متطلبات التوافق"
+
+#, fuzzy
+msgctxt "frontend"
 msgid "64284"
-msgstr "المظهر"
+msgstr "الزي"
 
 #, fuzzy
 msgctxt "frontend"
 msgid "64683"
-msgstr "قمة القوة العقلية مع غرابة تشبه مخبزا صغيرا."
+msgstr "قمة القوة الذهنية، مع منقار صغير غريب."
 
 #, fuzzy
 msgctxt "frontend"
@@ -1009,13 +1859,33 @@ msgstr "ترقية سبايك"
 
 #, fuzzy
 msgctxt "frontend"
+msgid "64949"
+msgstr "نائب أول لرئيس التسويق العالمي"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "65241"
+msgstr "المنسق"
+
+#, fuzzy
+msgctxt "frontend"
+msgid "65272"
+msgstr "منتج أول"
+
+#, fuzzy
+msgctxt "frontend"
 msgid "65370"
 msgstr "كوكو"
 
 #, fuzzy
+msgctxt "frontend"
+msgid "65376"
+msgstr "كاتب ومصمم اللعبة"
+
+#, fuzzy
 msgctxt "ingame"
 msgid "31"
-msgstr "حرّك ¥"
+msgstr "حرك ¥ بسرعة"
 
 #, fuzzy
 msgctxt "ingame"
@@ -1030,42 +1900,42 @@ msgstr "لا"
 #, fuzzy
 msgctxt "ingame"
 msgid "687"
-msgstr "أفقد العدو توازنه واضغط ² للسيطرة عليه"
+msgstr "دوّخ عدوا ثم اضغط ² لتركبه"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "1151"
-msgstr "اضغط مطولا ½"
+msgstr "اضغط مطولا على ½"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "1311"
-msgstr "…ماذا؟"
+msgstr "...ماذا؟"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "1312"
-msgstr "ترى ماذا نأكل…"
+msgstr "ترى، ماذا سنأكل..."
 
 #, fuzzy
 msgctxt "ingame"
 msgid "1313"
-msgstr "تعبت من الرقص، أوقفوه أرجوكم!!! أرجوكم!!!!!!"
+msgstr "تعبت من الرقص! أوقفوا هذا! أرجوكم!!!!!!"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "2975"
-msgstr "اضغط مطولا ½"
+msgstr "اضغط مطولا على ½"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "3043"
-msgstr "على الطريقة القديمة"
+msgstr "على طريقة زمان"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "3044"
-msgstr "أدر العصا اليسرى واضغط الهجوم الخفيف مرارا"
+msgstr "أدر العصا اليسرى وكرر الضربة الخفيفة"
 
 #, fuzzy
 msgctxt "ingame"
@@ -1080,17 +1950,17 @@ msgstr "تي كي"
 #, fuzzy
 msgctxt "ingame"
 msgid "3868"
-msgstr "تم الحفظ بنجاح."
+msgstr "تم الحفظ."
 
 #, fuzzy
 msgctxt "ingame"
 msgid "3889"
-msgstr "شرح كسر الصد"
+msgstr "شرح كاسر الدفاع"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "4601"
-msgstr "ضربة المضرب المتتالية:"
+msgstr "كومبو المضرب:"
 
 #, fuzzy
 msgctxt "ingame"
@@ -1105,202 +1975,202 @@ msgstr "عكس المحور"
 #, fuzzy
 msgctxt "ingame"
 msgid "5341"
-msgstr "اضغط مطولا ·، ³"
+msgstr "استمر على · واضغط ³"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5590"
-msgstr "اكتملت دمى وومبا - فُتحت الرسوم التصميمية"
+msgstr "جمعت دمى وومبا كلها وفتحت رسوما جديدة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5591"
-msgstr "اكتملت دمى راتسيكل - فُتحت الرسوم التصميمية"
+msgstr "جمعت دمى الجليد كلها وفتحت رسوما جديدة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5592"
-msgstr "اكتملت دمى مدرسة الشر - فُتحت الرسوم التصميمية"
+msgstr "جمعت دمى مدرسة الشر كلها وفتحت رسوما جديدة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5593"
-msgstr "اكتملت دمى الأرض القاحلة - فُتحت الرسوم التصميمية"
+msgstr "جمعت دمى الصحراء كلها وفتحت رسوما جديدة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5594"
-msgstr "اكتملت دمى ساحة الخردة - فُتحت الرسوم التصميمية"
+msgstr "جمعت دمى ساحة الخردة كلها وفتحت رسوما جديدة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5595"
-msgstr "اكتملت دمى جبل غريملي - فُتحت الرسوم التصميمية"
+msgstr "جمعت دمى جبل غريملي كلها وفتحت رسوما جديدة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5596"
-msgstr "اكتملت دمى الفودو لكراش - فُتحت الرسوم التصميمية"
+msgstr "جمعت دمى كراش كلها وفتحت رسوما جديدة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5597"
-msgstr "تعلمت الحفر"
+msgstr "تعلمت الحفر!"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5598"
-msgstr "تمت ترقية صحة كراش"
+msgstr "زادت صحة كراش"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5653"
-msgstr "تعاونتما على هزيمة عدو"
+msgstr "هزمت عدوا بمساعدة زميلك"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5654"
-msgstr "أطلقت قذيفة كبيرة"
+msgstr "أطلقت قذيفة من العيار الثقيل"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5655"
-msgstr "تمت السيطرة على اثنين من راتسيكل"
+msgstr "ركبتما وحشي راتسيكل في وقت واحد"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5656"
-msgstr "حُل لغز وومبا التعاوني"
+msgstr "حللتما لغز وومبا معا"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5657"
-msgstr "حُل لغز الأرض القاحلة التعاوني"
+msgstr "حللتما لغز الصحراء معا"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5658"
-msgstr "حُل لغز جبل غريملي التعاوني"
+msgstr "حللتما لغز جبل غريملي معا"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5659"
-msgstr "حققت مضاعف 10x"
+msgstr "وصلت إلى كومبو 10x"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5660"
-msgstr "حققت مضاعف 15x"
+msgstr "وصلت إلى كومبو 15x"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5661"
-msgstr "حققت مضاعف 20x"
+msgstr "وصلت إلى كومبو 20x"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5662"
-msgstr "خزّنت متحولا"
+msgstr "خبأت وحشا في جيبك"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5717"
-msgstr "بدّلت بين المتحولين"
+msgstr "بدلت بين وحشين بخفة تُحسد عليها"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5718"
-msgstr "هزم كراش 5 من راتسيكل"
+msgstr "وضعت 5 من راتسيكل في الثلاجة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5719"
-msgstr "هزم كراش 5 من ماغمادون"
+msgstr "أطفأت نار 5 من ماغمادون"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5720"
-msgstr "هزم كراش 5 من تي كي"
+msgstr "5 من تي كي لم تنفعهم عقولهم"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5721"
-msgstr "هزم كراش 5 من راينورولر"
+msgstr "أوقفت دحرجة 5 من راينو رولر"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5722"
-msgstr "هزم كراش 5 من سبايك"
+msgstr "روضت 5 من سبايك رغم أشواكهم"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5723"
-msgstr "هزم كراش 5 من سنايب"
+msgstr "نتفت ريش 5 من سنايب"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5724"
-msgstr "هزم كراش 5 من سلادج"
+msgstr "مسحت الأرض بـ 5 من سلادج"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5725"
-msgstr "هزم كراش 5 من باتلر"
+msgstr "أسقطت 5 من باتلر"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5726"
-msgstr "هزم كراش 5 من غريملي"
+msgstr "كراش أرعب 5 من غريملي"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5781"
-msgstr "هزم كراش 5 من ستينش"
+msgstr "تحملت رائحة 5 من ستينش وهزمتهم"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5782"
-msgstr "هزمت 75 راتنيشن"
+msgstr "75 راتنيشن ندموا على العودة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5783"
-msgstr "هزمت 75 برات غيرل"
+msgstr "هزمت 75 فتاة مشاغبة بلا رحمة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5784"
-msgstr "هزمت 75 من قرود الهلاك"
+msgstr "75 قرد هلاك خسروا الموز والمعركة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5785"
-msgstr "هزمت 75 زنو"
+msgstr "أخرجت 75 من زنو إلى النور"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5786"
-msgstr "هزمت 75 سلاب إي"
+msgstr "75 سلابي أكلوا الكف قبل أن يرفعوا أيديهم"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5787"
-msgstr "فوز في اللعبة المصغرة - فُتح مظهر لكراش!"
+msgstr "فزت بتحدي الحلبة وكسبت زيا جديدا لكراش!"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5788"
-msgstr "فوز في اللعبة المصغرة - فُتح مظهر لكراش!"
+msgstr "فزت بتحدي الحلبة وكسبت زيا جديدا لكراش!"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5789"
-msgstr "فوز في اللعبة المصغرة - فُتح مظهر لكراش!"
+msgstr "فزت بتحدي الحلبة وكسبت زيا جديدا لكراش!"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5790"
-msgstr "فوز في اللعبة المصغرة - فُتح مظهر لكراش!"
+msgstr "فزت بتحدي الحلبة وكسبت زيا جديدا لكراش!"
 
 #, fuzzy
 msgctxt "ingame"
@@ -1310,147 +2180,147 @@ msgstr "السلسلة الغذائية"
 #, fuzzy
 msgctxt "ingame"
 msgid "5808"
-msgstr "سيطر على الأعداء الأصغر لتصعد السلسلة الغذائية"
+msgstr "اركب الأصغر لتصل إلى الأكبر، واصعد السلسلة الغذائية"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5810"
-msgstr "سيطر بكراش على راتسيكل، ثم به على سكوربوريلا"
+msgstr "اركب راتسيكل، ثم استعن به لتركب سكوربوريلا"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5845"
-msgstr "فوز في اللعبة المصغرة - فُتح مظهر لكراش!"
+msgstr "فزت بتحدي الحلبة وكسبت زيا جديدا لكراش!"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5846"
-msgstr "أنقذت كوكو"
+msgstr "أنقذتَ كوكو!"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5847"
-msgstr "أنقذت كرانش"
+msgstr "أنقذتَ كرانش!"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5848"
-msgstr "هزمت كورتكس - وأنهيت اللعبة!"
+msgstr "هزمت كورتكس وختمت اللعبة!"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5849"
-msgstr "اكتملت ترقيات كراش"
+msgstr "كراش وصل إلى أعلى مستوى"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5850"
-msgstr "اكتملت ترقيات راتسيكل"
+msgstr "راتسيكل وصل إلى أعلى مستوى"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5851"
-msgstr "اكتملت ترقيات ماغمادون"
+msgstr "ماغمادون وصل إلى أعلى مستوى"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5852"
-msgstr "اكتملت ترقيات تي كي"
+msgstr "تي كي وصل إلى أعلى مستوى"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5853"
-msgstr "اكتملت ترقيات سكوربوريلا"
+msgstr "سكوربوريلا وصل إلى أعلى مستوى"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5854"
-msgstr "اكتملت ترقيات راينورولر"
+msgstr "راينو رولر وصل إلى أعلى مستوى"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5909"
-msgstr "اكتملت ترقيات سبايك"
+msgstr "سبايك وصل إلى أعلى مستوى"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5910"
-msgstr "اكتملت ترقيات سنايب"
+msgstr "سنايب وصل إلى أعلى مستوى"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5911"
-msgstr "اكتملت ترقيات سلادج"
+msgstr "سلادج وصل إلى أعلى مستوى"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5912"
-msgstr "اكتملت ترقيات باتلر"
+msgstr "باتلر وصل إلى أعلى مستوى"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5913"
-msgstr "اكتملت ترقيات غريملي"
+msgstr "غريملي وصل إلى أعلى مستوى"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5914"
-msgstr "اكتملت ترقيات يوكتوبوس"
+msgstr "يوكتوبوس وصل إلى أعلى مستوى"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5915"
-msgstr "اكتملت ترقيات ستينش"
+msgstr "ستينش وصل إلى أعلى مستوى"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5916"
-msgstr "اكتملت مهمة اختيارية"
+msgstr "أنجزت مهمة جانبية"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5917"
-msgstr "اكتملت مهمة اختيارية"
+msgstr "أنجزت مهمة جانبية"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5918"
-msgstr "تعاونتما على هزيمة 50 عدوا"
+msgstr "هزمت 50 عدوا بمساعدة زميلك"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5973"
-msgstr "أنهيت نصف اللعبة!"
+msgstr "وصلت إلى نصف اللعبة!"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5974"
-msgstr "أنهيت ربع اللعبة!"
+msgstr "أنجزت ربع اللعبة!"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5975"
-msgstr "أنهيت ثلاثة أرباع اللعبة!"
+msgstr "أنجزت ثلاثة أرباع اللعبة!"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "5976"
-msgstr "أنهيت اللعبة بالكامل!"
+msgstr "أنجزت اللعبة كاملة!"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "6407"
-msgstr "ضربة الذيل"
+msgstr "سوط الذيل"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "6409"
-msgstr "سحق الأرض"
+msgstr "زلزال القبضات"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "6461"
-msgstr "إعادة المحاولة"
+msgstr "حاول مجددا"
 
 #, fuzzy
 msgctxt "ingame"
@@ -1460,7 +2330,7 @@ msgstr "01. ابحث عن قطع كوكو"
 #, fuzzy
 msgctxt "ingame"
 msgid "6587"
-msgstr "02. ابحث عن ن. جين"
+msgstr "02. ابحث عن إن جين"
 
 #, fuzzy
 msgctxt "ingame"
@@ -1470,7 +2340,7 @@ msgstr "03. أنقذ كوكو وكرانش"
 #, fuzzy
 msgctxt "ingame"
 msgid "6589"
-msgstr "04. اجمع معلومات عن نينا"
+msgstr "04. اعرف أين نينا"
 
 #, fuzzy
 msgctxt "ingame"
@@ -1480,32 +2350,32 @@ msgstr "05. اذهب إلى سجن الجليد"
 #, fuzzy
 msgctxt "ingame"
 msgid "6591"
-msgstr "06. اجمع معلومات عن مدرسة نينا"
+msgstr "06. اعرف مكان مدرسة نينا"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "6592"
-msgstr "07. عد إلى مملكة راتسيكل"
+msgstr "07. عُد إلى مملكة راتسيكل"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "6593"
-msgstr "08. عد إلى جزيرة وومبا"
+msgstr "08. عُد إلى جزيرة وومبا"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "6594"
-msgstr "09. اوصل إلى الصحراء"
+msgstr "09. اعبر إلى الصحراء"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "6649"
-msgstr "10. ابحث عن قرية راينورولر"
+msgstr "10. ابحث عن قرية راينو رولر"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "6650"
-msgstr "11. اهزم السبايك"
+msgstr "11. اهزم وحوش سبايك"
 
 #, fuzzy
 msgctxt "ingame"
@@ -1520,7 +2390,7 @@ msgstr "13. احم مشروع نينا المدرسي"
 #, fuzzy
 msgctxt "ingame"
 msgid "6653"
-msgstr "يجب ألا يُستخدم هذا!"
+msgstr "لا ينبغي أن يظهر هذا!"
 
 #, fuzzy
 msgctxt "ingame"
@@ -1535,7 +2405,7 @@ msgstr "15. اذهب إلى ساحة الخردة"
 #, fuzzy
 msgctxt "ingame"
 msgid "6656"
-msgstr "16. ابحث عن كرانش ون. بريو"
+msgstr "16. ابحث عن كرانش وإن بريو"
 
 #, fuzzy
 msgctxt "ingame"
@@ -1560,12 +2430,12 @@ msgstr "20. اجمع عظام أوكا: انتقام أوكا"
 #, fuzzy
 msgctxt "ingame"
 msgid "6715"
-msgstr "21. عد إلى أوكا أوكا"
+msgstr "21. عُد إلى أوكا أوكا"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "6716"
-msgstr "22. عد إلى الدوميناتور"
+msgstr "22. عُد إلى الدوميناتور"
 
 #, fuzzy
 msgctxt "ingame"
@@ -1585,42 +2455,42 @@ msgstr "حطم الصناديق"
 #, fuzzy
 msgctxt "ingame"
 msgid "7699"
-msgstr "اللعبة المصغرة 1"
+msgstr "تحدي الحلبة 1"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "7700"
-msgstr "اللعبة المصغرة 2"
+msgstr "تحدي الحلبة 2"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "7701"
-msgstr "اللعبة المصغرة 3"
+msgstr "تحدي الحلبة 3"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "7702"
-msgstr "اللعبة المصغرة 4"
+msgstr "تحدي الحلبة 4"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "7703"
-msgstr "اللعبة المصغرة 5"
+msgstr "تحدي الحلبة 5"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "7736"
-msgstr "اضغط مطولا ·، ³"
+msgstr "استمر على · واضغط ³"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "7737"
-msgstr "لوي اللزج"
+msgstr "البصقة اللزجة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "7738"
-msgstr "اضغط مطولا ½"
+msgstr "اضغط مطولا على ½"
 
 #, fuzzy
 msgctxt "ingame"
@@ -1630,17 +2500,17 @@ msgstr "القيء السام"
 #, fuzzy
 msgctxt "ingame"
 msgid "8026"
-msgstr "الضربة المتتالية القصوى"
+msgstr "الكومبو الأقصى"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "8027"
-msgstr "اضغط مطولا ½"
+msgstr "اضغط مطولا على ½"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "8028"
-msgstr "دوران كورتكس"
+msgstr "إعصار كورتكس"
 
 #, fuzzy
 msgctxt "ingame"
@@ -1660,27 +2530,27 @@ msgstr "كوكو"
 #, fuzzy
 msgctxt "ingame"
 msgid "8796"
-msgstr "01. لا مكان مثل وومبا"
+msgstr "01. لا مثيل لوومبا"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "8797"
-msgstr "02. حرق التجميد"
+msgstr "02. لسعة برد"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "8798"
-msgstr "03. ن تعني الشر"
+msgstr "03. ش مثل شرير"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "8799"
-msgstr "04. أشياء ساخنة"
+msgstr "04. حر لا يُطاق"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "8800"
-msgstr "05. لا تُعد التدوير!"
+msgstr "05. لا ترمها!"
 
 #, fuzzy
 msgctxt "ingame"
@@ -1690,32 +2560,32 @@ msgstr "06. الجانب المظلم"
 #, fuzzy
 msgctxt "ingame"
 msgid "8802"
-msgstr "07. كراش يخطف"
+msgstr "07. اجمع شتات نفسك"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "8803"
-msgstr "08. هل تجيد الحفر؟"
+msgstr "08. مَن حفر حفرة..."
 
 #, fuzzy
 msgctxt "ingame"
 msgid "8804"
-msgstr "09. وومبا كل يوم..."
+msgstr "09. وومبا في اليوم..."
 
 #, fuzzy
 msgctxt "ingame"
 msgid "8859"
-msgstr "10. كراش مزدوج"
+msgstr "10. اثنان على واحد"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "8860"
-msgstr "12. الرامي الكبير"
+msgstr "12. المدفعية الثقيلة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "8861"
-msgstr "13. مهمة باردة"
+msgstr "13. ثنائي الثلج"
 
 #, fuzzy
 msgctxt "ingame"
@@ -1730,62 +2600,62 @@ msgstr "15. اليد الواحدة لا تصفق"
 #, fuzzy
 msgctxt "ingame"
 msgid "8864"
-msgstr "16. بكل سهولة"
+msgstr "16. أسهل من شرب الماء"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "8865"
-msgstr "17. هل تريد معها بطاطا؟"
+msgstr "17. الكومبو مع بطاطس؟"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "8866"
-msgstr "18. أخبرهم بلطف"
+msgstr "18. رفقا بهم!"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "8867"
-msgstr "19. تشاك، أهذا أنت؟"
+msgstr "19. تشاك، هل هذا أنت؟"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "8868"
-msgstr "20. تدوير المتحولين"
+msgstr "20. وحش في الجيب"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "8923"
-msgstr "21. تعدد المهام"
+msgstr "21. وحشان بحجر واحد"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "8924"
-msgstr "22. كراش البارد"
+msgstr "22. أعصاب من جليد"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "8925"
-msgstr "حساء السلاحف"
+msgstr "شوربة سلاحف"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "8926"
-msgstr "ذكاء عال"
+msgstr "عبقري زمانه"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "8927"
-msgstr "صخب ودحرجة"
+msgstr "روك آند رولر"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "8928"
-msgstr "23. لكمة سبايك"
+msgstr "23. شوكة في الحلق"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "8929"
-msgstr "انخفض واحتم"
+msgstr "اخفض رأسك!"
 
 #, fuzzy
 msgctxt "ingame"
@@ -1795,32 +2665,32 @@ msgstr "24. اتبع أنفك"
 #, fuzzy
 msgctxt "ingame"
 msgid "8931"
-msgstr "أعمى مثل باتلر"
+msgstr "خفافيش الظلام"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "8932"
-msgstr "سرعة الليل"
+msgstr "في لمح البصر"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "8987"
-msgstr "عمل قذر..."
+msgstr "مهمة قذرة..."
 
 #, fuzzy
 msgctxt "ingame"
 msgid "8988"
-msgstr "25. اضرب العبقري"
+msgstr "25. صائد العباقرة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "8989"
-msgstr "26. غضب الأناقة"
+msgstr "26. ضحايا الموضة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "8990"
-msgstr "27. أوو أوو آه آه"
+msgstr "27. أوو أوو آآ آآ"
 
 #, fuzzy
 msgctxt "ingame"
@@ -1830,47 +2700,47 @@ msgstr "28. ملاكمة الظل"
 #, fuzzy
 msgctxt "ingame"
 msgid "8992"
-msgstr "29. صفعة خفيفة"
+msgstr "29. كف بكف"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "8993"
-msgstr "30. الثلج مزعج"
+msgstr "30. حرب الثلوج"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "8994"
-msgstr "31. شجار في الأدغال"
+msgstr "31. قانون الغاب"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "8995"
-msgstr "32. وقفة في الرمل"
+msgstr "32. أسد الصحراء"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "8996"
-msgstr "33. ركلة في الخردة"
+msgstr "33. مَلِك الخردة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "9051"
-msgstr "34. مرح في الظلام"
+msgstr "34. سهرة في الظلام"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "9052"
-msgstr "35. قوة الفتيات"
+msgstr "35. قوة البنات"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "9053"
-msgstr "36. تم سحقه"
+msgstr "36. قرمشة كرانش"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "9054"
-msgstr "37. نيو يزداد غضبا"
+msgstr "37. نيو فقد أعصابه"
 
 #, fuzzy
 msgctxt "ingame"
@@ -1880,42 +2750,42 @@ msgstr "38. الملك كراش"
 #, fuzzy
 msgctxt "ingame"
 msgid "9056"
-msgstr "39. الجليد على الكعكة"
+msgstr "39. مسك الختام المثلج"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "9057"
-msgstr "40. صدمة الصدفة"
+msgstr "40. درع من نار"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "9058"
-msgstr "41. من التاء إلى الكاف"
+msgstr "41. العقل زينة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "9059"
-msgstr "ارفع الغوريلا"
+msgstr "غوريلا لا توقف"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "9060"
-msgstr "42. دحرجها"
+msgstr "42. دحرجة بلا فرامل"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "9115"
-msgstr "43. لقنهم درسا"
+msgstr "43. شوكة لا تنكسر"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "9116"
-msgstr "44. أطلق كل شيء"
+msgstr "44. إصابة محققة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "9117"
-msgstr "45. لزج مربع"
+msgstr "45. لزوجة مضاعفة"
 
 #, fuzzy
 msgctxt "ingame"
@@ -1925,32 +2795,32 @@ msgstr "في مهب الريح"
 #, fuzzy
 msgctxt "ingame"
 msgid "9119"
-msgstr "46. رعب ليلي"
+msgstr "46. كابوس الليل"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "9120"
-msgstr "بطوط مقرف"
+msgstr "مقرف بثمانية أذرع"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "9121"
-msgstr "47. يا لها من رائحة"
+msgstr "47. يا للرائحة!"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "9122"
-msgstr "حرر البطل راتسيكل"
+msgstr "تحرير البطل راتسيكل"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "9123"
-msgstr "حرر البطل سلادج"
+msgstr "تحرير البطل سلادج"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "9124"
-msgstr "11. ضربات للطريق"
+msgstr "11. كومبو سفَري"
 
 #, fuzzy
 msgctxt "ingame"
@@ -1960,37 +2830,37 @@ msgstr "49. نصف الكأس الممتلئ"
 #, fuzzy
 msgctxt "ingame"
 msgid "9180"
-msgstr "48. قرشان"
+msgstr "48. أول الغيث قطرة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "9181"
-msgstr "50. وقصة شعر"
+msgstr "50. اقتربت النهاية"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "9182"
-msgstr "نجم خارق"
+msgstr "نجم النجوم"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "9230"
-msgstr "راينورولر"
+msgstr "راينو رولر"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "9569"
-msgstr "تحدث مع القرويين"
+msgstr "تحدّث مع أهل القرية"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "9571"
-msgstr "ضربة المضرب المتتالية"
+msgstr "كومبو المضرب"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "9572"
-msgstr "اضغط مطولا ½"
+msgstr "اضغط مطولا على ½"
 
 #, fuzzy
 msgctxt "ingame"
@@ -2000,27 +2870,27 @@ msgstr "عاصفة الإعصار"
 #, fuzzy
 msgctxt "ingame"
 msgid "9800"
-msgstr "تحدث مع كوكو"
+msgstr "تحدّث مع كوكو"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "9950"
-msgstr "استخدم الصد للدفاع ضد هجوم العدو الخفيف"
+msgstr "استخدم الصد لتحمي نفسك من ضربات العدو الخفيفة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "9951"
-msgstr "استخدم الهجوم الخفيف لمقاطعة هجوم العدو القوي"
+msgstr "باغت العدو بضربة خفيفة لتقطع عليه ضربته القوية"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "9952"
-msgstr "يمكن رد بعض القذائف إذا هاجمت في الوقت المناسب"
+msgstr "بعض القذائف يمكن ردها إذا ضربتها في اللحظة المناسبة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "9953"
-msgstr "أثناء السيطرة، راقب عداد المتحول لتعرف متى يمكنك استخدام الهجمات الخاصة"
+msgstr "وأنت راكب، راقب عداد الوحش لتعرف متى يجهز هجومه الخاص"
 
 #, fuzzy
 msgctxt "ingame"
@@ -2030,7 +2900,7 @@ msgstr "³، انتظر، ³"
 #, fuzzy
 msgctxt "ingame"
 msgid "10386"
-msgstr "دفعة ساحقة"
+msgstr "الهبوط الساحق"
 
 #, fuzzy
 msgctxt "ingame"
@@ -2040,7 +2910,7 @@ msgstr "دوسة الجحيم"
 #, fuzzy
 msgctxt "ingame"
 msgid "10633"
-msgstr "اقض على ن. بريو!"
+msgstr "اقض على إن بريو!"
 
 #, fuzzy
 msgctxt "ingame"
@@ -2070,12 +2940,12 @@ msgstr "راتنيشن"
 #, fuzzy
 msgctxt "ingame"
 msgid "12434"
-msgstr "دمر الهندباء"
+msgstr "اقض على زهور الهندباء"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "12669"
-msgstr "أدر العصا لتسديدة قوية."
+msgstr "أدر العصا لتطلق رمية قوية."
 
 #, fuzzy
 msgctxt "ingame"
@@ -2110,7 +2980,7 @@ msgstr "قفز ±"
 #, fuzzy
 msgctxt "ingame"
 msgid "13045"
-msgstr "سيطرة ²"
+msgstr "اركب ²"
 
 #, fuzzy
 msgctxt "ingame"
@@ -2140,7 +3010,7 @@ msgstr "قفز ±"
 #, fuzzy
 msgctxt "ingame"
 msgid "13106"
-msgstr "إسقاط ´"
+msgstr "اترك ´"
 
 #, fuzzy
 msgctxt "ingame"
@@ -2165,42 +3035,42 @@ msgstr "أدر العصا اليسرى واضغط زر النزول"
 #, fuzzy
 msgctxt "ingame"
 msgid "13164"
-msgstr "حفر ³"
+msgstr "احفر ³"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "13567"
-msgstr "اضغط مطولا ·، ¹"
+msgstr "استمر على · وحرك ¹"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "13821"
-msgstr "التخزين"
+msgstr "وحش الجيب"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "13822"
-msgstr "سيطر على عدو واضغط ¸ لتخزينه"
+msgstr "اركب وحشا ثم اضغط ¸ لتضعه في جيبك"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "13824"
-msgstr "اضغط ¸ لإخراجه"
+msgstr "اضغط ¸ لتخرجه من جيبك"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "14962"
-msgstr "حرّك ¥ + ¾"
+msgstr "حرك ¥ + ¾ بسرعة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "15028"
-msgstr "سيضيع كل التقدم غير المحفوظ. هل تريد الخروج دون حفظ؟"
+msgstr "ستفقد كل ما لم تحفظه. هل تريد الخروج دون حفظ؟"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "15234"
-msgstr "اكتملت المهمة"
+msgstr "أنجزت المهمة"
 
 #, fuzzy
 msgctxt "ingame"
@@ -2215,7 +3085,7 @@ msgstr "التنين الثلاثي"
 #, fuzzy
 msgctxt "ingame"
 msgid "15811"
-msgstr "اضغط الهجوم القوي بعد الضربة المزدوجة"
+msgstr "بعد الضربة المزدوجة، اضغط الضربة القوية"
 
 #, fuzzy
 msgctxt "ingame"
@@ -2225,17 +3095,17 @@ msgstr "´، اهبط، ´، اهبط، ´"
 #, fuzzy
 msgctxt "ingame"
 msgid "15957"
-msgstr "صوّب ¦، ³"
+msgstr "صوب بـ ¦ ثم ³"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "15989"
-msgstr "أدر العصا اليمنى لتسديدة قوية."
+msgstr "أدر العصا اليمنى لتطلق رمية قوية."
 
 #, fuzzy
 msgctxt "ingame"
 msgid "16159"
-msgstr "حرّك ¥"
+msgstr "حرك ¥ بسرعة"
 
 #, fuzzy
 msgctxt "ingame"
@@ -2245,7 +3115,7 @@ msgstr "حصلت على مفتاح البوابة"
 #, fuzzy
 msgctxt "ingame"
 msgid "16463"
-msgstr "اضغط مطولا ³"
+msgstr "اضغط مطولا على ³"
 
 #, fuzzy
 msgctxt "ingame"
@@ -2255,7 +3125,7 @@ msgstr "اضغط ´"
 #, fuzzy
 msgctxt "ingame"
 msgid "16821"
-msgstr "الحفظ معطل في هذه النسخة التجريبية."
+msgstr "الحفظ غير متاح في هذه النسخة التجريبية."
 
 #, fuzzy
 msgctxt "ingame"
@@ -2265,12 +3135,12 @@ msgstr "راتسيكل"
 #, fuzzy
 msgctxt "ingame"
 msgid "16943"
-msgstr "السيطرة"
+msgstr "ركوب الوحوش"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "16944"
-msgstr "أفقد العدو توازنه واضغط ² للسيطرة عليه"
+msgstr "دوّخ عدوا ثم اضغط ² لتركبه"
 
 #, fuzzy
 msgctxt "ingame"
@@ -2280,72 +3150,72 @@ msgstr "اضغط ² للنزول"
 #, fuzzy
 msgctxt "ingame"
 msgid "17129"
-msgstr "اكتمل جزء من المهمة الاختيارية"
+msgstr "أنجزت جزءا من المهمة الجانبية"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "18084"
-msgstr "في وضع القناع السحري، صوّب بالعصا اليسرى واضغط ³ للإطلاق."
+msgstr "وأنت قناع، صوب بالعصا اليسرى واضغط ³ للإطلاق."
 
 #, fuzzy
 msgctxt "ingame"
 msgid "18261"
-msgstr "فُتحت كوكو"
+msgstr "كوكو صارت متاحة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "18335"
-msgstr "انضم إلى اللعبة"
+msgstr "انضم إلى اللعب"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "18725"
-msgstr "لا يمكن حفظ تقدمك."
+msgstr "لن يُحفظ تقدمك."
 
 #, fuzzy
 msgctxt "ingame"
 msgid "18847"
-msgstr "اضغط الهجوم القوي لكسر الصد"
+msgstr "اضغط الضربة القوية لتكسر الدفاع"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "20057"
-msgstr "اللاعب 1 أوقف اللعب"
+msgstr "اللاعب 1 أوقف اللعبة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "20058"
-msgstr "اللاعب 2 أوقف اللعب"
+msgstr "اللاعب 2 أوقف اللعبة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "20343"
-msgstr "اضغط مطولا ·، ³"
+msgstr "استمر على · واضغط ³"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "20344"
-msgstr "قنبلة الرائحة"
+msgstr "القنبلة النتنة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "20345"
-msgstr "اضغط مطولا ½"
+msgstr "اضغط مطولا على ½"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "20346"
-msgstr "سحابة نتنة"
+msgstr "سحابة الرائحة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "20653"
-msgstr "اضغط مطولا ·، ¥"
+msgstr "استمر على · وحرك ¥"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "20663"
-msgstr "خذ الناقل إلى الفضاء"
+msgstr "انتقل إلى الفضاء عبر البوابة"
 
 #, fuzzy
 msgctxt "ingame"
@@ -2355,12 +3225,12 @@ msgstr "ستينش"
 #, fuzzy
 msgctxt "ingame"
 msgid "20953"
-msgstr "اضغط مطولا ·"
+msgstr "اضغط مطولا على ·"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "21494"
-msgstr "لا توجد مساحة كافية في جهاز التخزين المختار لإنشاء ملف حفظ."
+msgstr "لا توجد مساحة كافية على جهاز التخزين المختار لإنشاء ملف حفظ."
 
 #, fuzzy
 msgctxt "ingame"
@@ -2370,17 +3240,17 @@ msgstr "أدر العصا اليسرى واضغط زر النزول"
 #, fuzzy
 msgctxt "ingame"
 msgid "22134"
-msgstr "تشغيل"
+msgstr "مفعّل"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "22271"
-msgstr "اضغط زر الاتجاه الأيسر/زر الاتجاه الأيمن لمزيد من المعلومات"
+msgstr "اضغط يسار أو يمين على أزرار الاتجاهات لمعرفة المزيد"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "22274"
-msgstr "اضغط ² للعودة إلى اللعبة عند انتهاء العد التنازلي."
+msgstr "عندما ينتهي العد التنازلي، اضغط ² لتعود إلى اللعب."
 
 #, fuzzy
 msgctxt "ingame"
@@ -2390,7 +3260,7 @@ msgstr "اترك ³"
 #, fuzzy
 msgctxt "ingame"
 msgid "23320"
-msgstr "الرجاء الانتظار"
+msgstr "لحظة من فضلك"
 
 #, fuzzy
 msgctxt "ingame"
@@ -2400,17 +3270,17 @@ msgstr "شكلك غريب."
 #, fuzzy
 msgctxt "ingame"
 msgid "23355"
-msgstr "برتقالي؟ حسنا… على الأقل لون مبتكر."
+msgstr "برتقالي؟ امم... لون غير مألوف على الأقل."
 
 #, fuzzy
 msgctxt "ingame"
 msgid "23356"
-msgstr "هل ترى شيئا مضحكا؟ سأعطيك سببا للابتسام يا أحمق..."
+msgstr "ما المضحك؟ تعال أعطك سببا يمحو هذه الابتسامة يا مغفل..."
 
 #, fuzzy
 msgctxt "ingame"
 msgid "24010"
-msgstr "خطف العقل:"
+msgstr "خاطف العقول:"
 
 #, fuzzy
 msgctxt "ingame"
@@ -2420,12 +3290,12 @@ msgstr "ترقية الصحة"
 #, fuzzy
 msgctxt "ingame"
 msgid "24880"
-msgstr "يا للهول!"
+msgstr "يا ويلي!"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "25337"
-msgstr "حفظ اللعبة"
+msgstr "حفظ التقدم"
 
 #, fuzzy
 msgctxt "ingame"
@@ -2445,17 +3315,17 @@ msgstr "ركلة نوريس الدائرية"
 #, fuzzy
 msgctxt "ingame"
 msgid "25432"
-msgstr "اضغط الهجوم الخفيف مرارا"
+msgstr "كرر الضربة الخفيفة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "25883"
-msgstr "اضغط مطولا ½"
+msgstr "اضغط مطولا على ½"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "25976"
-msgstr "تم الحفظ بنجاح."
+msgstr "تم الحفظ."
 
 #, fuzzy
 msgctxt "ingame"
@@ -2465,42 +3335,42 @@ msgstr "الشروحات"
 #, fuzzy
 msgctxt "ingame"
 msgid "26401"
-msgstr "ترقية هجوم الدوران"
+msgstr "ترقية الدوران"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "26402"
-msgstr "زادت مدة هجوم الدوران ثانية واحدة"
+msgstr "صار هجوم الدوران أطول بثانية"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "26403"
-msgstr "اجمع المزيد من الموجو لتحصل على ترقيات أخرى لهجوم الدوران"
+msgstr "اجمع المزيد من الموجو لترقية الدوران أكثر"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "26429"
-msgstr "عطسة التجميد:"
+msgstr "عطسة الصقيع:"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "26464"
-msgstr "اضغط ² للدخول إلى وضع القناع السحري والخروج منه."
+msgstr "اضغط ² لتتحول إلى قناع أو تعود كما كنت."
 
 #, fuzzy
 msgctxt "ingame"
 msgid "26656"
-msgstr "صفعة المجس:"
+msgstr "صفعة المجسات:"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "26728"
-msgstr "اضغط مطولا · + ³"
+msgstr "استمر على · واضغط ³"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "26887"
-msgstr "الخيارات"
+msgstr "الإعدادات"
 
 #, fuzzy
 msgctxt "ingame"
@@ -2510,7 +3380,7 @@ msgstr "الخريطة µ"
 #, fuzzy
 msgctxt "ingame"
 msgid "27153"
-msgstr "اضغط مطولا ·، ¹"
+msgstr "استمر على · وحرك ¹"
 
 #, fuzzy
 msgctxt "ingame"
@@ -2520,12 +3390,12 @@ msgstr "الخريطة µ"
 #, fuzzy
 msgctxt "ingame"
 msgid "27328"
-msgstr "هل تريد فعلا الكتابة فوق ملف الحفظ هذا؟ سيضيع كل التقدم المحفوظ فيه."
+msgstr "هل أنت متأكد من استبدال ملف الحفظ هذا؟ ستفقد كل التقدم المحفوظ فيه."
 
 #, fuzzy
 msgctxt "ingame"
 msgid "27434"
-msgstr "جهاز التخزين المختار غير متوفر. لن تتمكن من حفظ تقدمك دون اختيار جهاز تخزين."
+msgstr "جهاز التخزين المختار غير متاح، ولن تتمكن من حفظ تقدمك بدونه."
 
 #, fuzzy
 msgctxt "ingame"
@@ -2535,12 +3405,12 @@ msgstr "ترقية الهجوم الخاص"
 #, fuzzy
 msgctxt "ingame"
 msgid "27647"
-msgstr "تمت ترقية الهجوم الخاص"
+msgstr "صار الهجوم الخاص أقوى"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "27648"
-msgstr "اجمع المزيد من الموجو لتحصل على ترقيات أخرى للهجوم الخاص"
+msgstr "اجمع المزيد من الموجو لترقية الهجوم الخاص أكثر"
 
 #, fuzzy
 msgctxt "ingame"
@@ -2550,7 +3420,7 @@ msgstr "خروج"
 #, fuzzy
 msgctxt "ingame"
 msgid "28273"
-msgstr "انتقل إلى الفضاء"
+msgstr "الانتقال إلى الفضاء"
 
 #, fuzzy
 msgctxt "ingame"
@@ -2560,7 +3430,7 @@ msgstr "ضربة اللوح"
 #, fuzzy
 msgctxt "ingame"
 msgid "28467"
-msgstr "اضغط الهجوم القوي بعد دغدغة الذقن"
+msgstr "بعد دغدغة الذقن، اضغط الضربة القوية"
 
 #, fuzzy
 msgctxt "ingame"
@@ -2575,7 +3445,7 @@ msgstr "كراش"
 #, fuzzy
 msgctxt "ingame"
 msgid "28797"
-msgstr "في وضع القناع السحري، صوّب نحو الشاشة واضغط ³ للإطلاق."
+msgstr "وأنت قناع، صوب نحو الشاشة واضغط ³ للإطلاق."
 
 #, fuzzy
 msgctxt "ingame"
@@ -2585,42 +3455,42 @@ msgstr "اضغط «"
 #, fuzzy
 msgctxt "ingame"
 msgid "29262"
-msgstr "اضغط مطولا ½"
+msgstr "اضغط مطولا على ½"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "29274"
-msgstr "سلاب إي"
+msgstr "سلابي"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "29408"
-msgstr "قنبلة الرائحة:"
+msgstr "القنبلة النتنة:"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "29506"
-msgstr "دفعة ساحقة: اضغط لحظة ارتطامك بالأرض"
+msgstr "الهبوط الساحق: اضغط لحظة اصطدامك بالأرض"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "29691"
-msgstr "ابحث عن القطع التي تحتاجها كوكو لإصلاح عين الدوميناتور. القطع متناثرة في جزيرة وومبا."
+msgstr "ابحث عن القطع التي تحتاجها كوكو لإصلاح عين الدوميناتور. ستجدها متفرقة في أنحاء جزيرة وومبا."
 
 #, fuzzy
 msgctxt "ingame"
 msgid "29692"
-msgstr "ابحث عن ن. جين! إنه في مكان ما في جزيرة وومبا، ويبدو أنه برفقة الراتنيشن."
+msgstr "ابحث عن إن جين! إنه في مكان ما على جزيرة وومبا، ويبدو أنه يتسكع مع الراتنيشن."
 
 #, fuzzy
 msgctxt "ingame"
 msgid "29693"
-msgstr "ابحث عن كوكو وأنقذها! يبدو أنه يمكنك الآن تسلق الدوميناتور."
+msgstr "ابحث عن كوكو وأنقذها! يبدو أنك تستطيع تسلق الدوميناتور الآن."
 
 #, fuzzy
 msgctxt "ingame"
 msgid "29694"
-msgstr "عليك أن تجد نينا. اعبر الدوميناتور إلى مملكة راتسيكل."
+msgstr "عليك أن تعثر على نينا. اعبر الدوميناتور إلى مملكة راتسيكل."
 
 #, fuzzy
 msgctxt "ingame"
@@ -2630,42 +3500,42 @@ msgstr "ابحث عن سجن الجليد."
 #, fuzzy
 msgctxt "ingame"
 msgid "29696"
-msgstr "فتش سجن الجليد لتعرف المزيد عن موقع مدرسة الشر الحكومية التي تدرس فيها نينا."
+msgstr "فتش سجن الجليد لتعرف أين تقع مدرسة الشر الحكومية التي تدرس فيها نينا."
 
 #, fuzzy
 msgctxt "ingame"
 msgid "29697"
-msgstr "عد إلى مملكة راتسيكل .... عليك تحرير متحول جديد من سجن الجليد لتتمكن من العودة."
+msgstr "عُد إلى مملكة راتسيكل... لن تنجح في العودة إلا إذا حررت وحشا جديدا من سجن الجليد."
 
 #, fuzzy
 msgctxt "ingame"
 msgid "29698"
-msgstr "عد إلى جزيرة وومبا. ارجع من الطريق الذي جئت منه عبر الدوميناتور."
+msgstr "عُد إلى جزيرة وومبا من الطريق نفسه، عبر الدوميناتور."
 
 #, fuzzy
 msgctxt "ingame"
 msgid "29699"
-msgstr "اهزم سكوربوريلا الجبار في الأرض القاحلة. ستحتاج إلى المتحول تي كي الذي أنقذته من سجن الجليد."
+msgstr "اهزم سكوربوريلا الجبار في الأراضي القاحلة. ستحتاج إلى تي كي الذي حررته من سجن الجليد."
 
 #, fuzzy
 msgctxt "ingame"
 msgid "29754"
-msgstr "عليك أن تجد راينورولر لتعيده معك إلى مملكة راتسيكل."
+msgstr "عليك أن تجد راينو رولر وتعود به إلى مملكة راتسيكل."
 
 #, fuzzy
 msgctxt "ingame"
 msgid "29755"
-msgstr "اهزم السبايك!"
+msgstr "اهزم وحوش سبايك!"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "29756"
-msgstr "ابحث عن نينا في مدرسة الشر الحكومية بعد مملكة راتسيكل. لا تنس أن تأخذ معك راينورولر!"
+msgstr "ابحث عن نينا في مدرسة الشر الحكومية، خلف مملكة راتسيكل. ولا تنس أن تأخذ معك راينو رولر!"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "29757"
-msgstr "احم مشروع نينا المدرسي! تذكر أن هجوم دوران كراش طريقة رائعة لصد القذائف."
+msgstr "احم مشروع نينا المدرسي! وتذكر أن دوران كراش خير وسيلة لصد القذائف."
 
 #, fuzzy
 msgctxt "ingame"
@@ -2675,17 +3545,17 @@ msgstr "ابحث عن البطل راتسيكل وحرره"
 #, fuzzy
 msgctxt "ingame"
 msgid "29759"
-msgstr "عد إلى جزيرة وومبا - إنها تتعرض للغزو!"
+msgstr "عُد إلى جزيرة وومبا، إنها تتعرض للغزو!"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "29760"
-msgstr "اذهب إلى ساحة الخردة عبر الأرض القاحلة. تقع بعد قرية راينورولر مباشرة."
+msgstr "اذهب إلى ساحة الخردة عبر الأراضي القاحلة. ستجدها بعد قرية راينو رولر مباشرة."
 
 #, fuzzy
 msgctxt "ingame"
 msgid "29761"
-msgstr "ابحث عن كرانش ون. بريو."
+msgstr "ابحث عن كرانش وإن بريو."
 
 #, fuzzy
 msgctxt "ingame"
@@ -2695,7 +3565,7 @@ msgstr "أنقذ كرانش!"
 #, fuzzy
 msgctxt "ingame"
 msgid "29763"
-msgstr "اذهب إلى جبل غريملي بعد ساحة الخردة، وابحث عن أوكا أوكا."
+msgstr "اذهب إلى جبل غريملي، بعد ساحة الخردة، وابحث عن أوكا أوكا."
 
 #, fuzzy
 msgctxt "ingame"
@@ -2705,17 +3575,17 @@ msgstr "أنقذ أوكا أوكا!"
 #, fuzzy
 msgctxt "ingame"
 msgid "29819"
-msgstr "استخدم الناقلات لتجد الأبطال الذين يحرسون عظام أوكا. تلميح: أحدهم قرب قرية راينورولر في الأرض القاحلة."
+msgstr "استخدم بوابات الانتقال لتصل إلى الأبطال الذين يحرسون عظام أوكا. تلميح: أحدهم قرب قرية راينو رولر في الأراضي القاحلة."
 
 #, fuzzy
 msgctxt "ingame"
 msgid "29820"
-msgstr "عد إلى أوكا أوكا في جبل غريملي."
+msgstr "عُد إلى أوكا أوكا في جبل غريملي."
 
 #, fuzzy
 msgctxt "ingame"
 msgid "29821"
-msgstr "عد إلى الدوميناتور في جزيرة وومبا."
+msgstr "عُد إلى الدوميناتور في جزيرة وومبا."
 
 #, fuzzy
 msgctxt "ingame"
@@ -2725,7 +3595,7 @@ msgstr "اهزم نيو كورتكس."
 #, fuzzy
 msgctxt "ingame"
 msgid "30073"
-msgstr "اضغط مطولا ·، ³"
+msgstr "استمر على · واضغط ³"
 
 #, fuzzy
 msgctxt "ingame"
@@ -2735,7 +3605,7 @@ msgstr "الضربة المزدوجة"
 #, fuzzy
 msgctxt "ingame"
 msgid "30232"
-msgstr "اضغط الهجوم القوي بعد الركلة المتدحرجة"
+msgstr "بعد ركلة الدحرجة، اضغط الضربة القوية"
 
 #, fuzzy
 msgctxt "ingame"
@@ -2765,12 +3635,12 @@ msgstr "متابعة"
 #, fuzzy
 msgctxt "ingame"
 msgid "31710"
-msgstr "احصل على الكاباسيترون"
+msgstr "أحضر الكاباسيترون"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "31933"
-msgstr "اضغط مطولا ·، ¥"
+msgstr "استمر على · وحرك ¥"
 
 #, fuzzy
 msgctxt "ingame"
@@ -2780,27 +3650,27 @@ msgstr "قفزة وو"
 #, fuzzy
 msgctxt "ingame"
 msgid "31935"
-msgstr "اضغط مطولا ³"
+msgstr "اضغط مطولا على ³"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "31936"
-msgstr "يد المقامر"
+msgstr "ضربة المقامر"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "32085"
-msgstr "القناع ¨"
+msgstr "قناع ¨"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "32177"
-msgstr "حرّك ¥"
+msgstr "حرك ¥ بسرعة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "32570"
-msgstr "اضغط مطولا ·"
+msgstr "اضغط مطولا على ·"
 
 #, fuzzy
 msgctxt "ingame"
@@ -2810,12 +3680,12 @@ msgstr "انسحاب"
 #, fuzzy
 msgctxt "ingame"
 msgid "33495"
-msgstr "جار الوصول إلى ملفات حفظ Crash:†Mind†Over†Mutant. الرجاء عدم إطفاء جهاز Xbox 360."
+msgstr "جارٍ فتح ملفات حفظ Crash:†Mind†Over†Mutant. لا تطفئ جهاز Xbox 360."
 
 #, fuzzy
 msgctxt "ingame"
 msgid "33623"
-msgstr "حصلت على عظمة أوكا"
+msgstr "حصلت على إحدى عظام أوكا"
 
 #, fuzzy
 msgctxt "ingame"
@@ -2825,17 +3695,17 @@ msgstr "كرانش"
 #, fuzzy
 msgctxt "ingame"
 msgid "35403"
-msgstr "فشل الحفظ."
+msgstr "تعذر الحفظ."
 
 #, fuzzy
 msgctxt "ingame"
 msgid "35531"
-msgstr "اضغط مطولا · + ³"
+msgstr "استمر على · واضغط ³"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "35532"
-msgstr "خطف العقل"
+msgstr "خاطف العقول"
 
 #, fuzzy
 msgctxt "ingame"
@@ -2855,17 +3725,17 @@ msgstr "يوكتوبوس"
 #, fuzzy
 msgctxt "ingame"
 msgid "35614"
-msgstr "جار حفظ المحتوى. الرجاء عدم إطفاء الجهاز."
+msgstr "جارٍ الحفظ. لا تطفئ الجهاز."
 
 #, fuzzy
 msgctxt "ingame"
 msgid "36661"
-msgstr "الركلة المتدحرجة"
+msgstr "ركلة الدحرجة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "36662"
-msgstr "اضغط الهجوم القوي لكسر الصد"
+msgstr "اضغط الضربة القوية لتكسر الدفاع"
 
 #, fuzzy
 msgctxt "ingame"
@@ -2875,12 +3745,12 @@ msgstr "اضغط ´"
 #, fuzzy
 msgctxt "ingame"
 msgid "36719"
-msgstr "اضغط مطولا ½"
+msgstr "اضغط مطولا على ½"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "36901"
-msgstr "هُزم البطل!"
+msgstr "سقط البطل!"
 
 #, fuzzy
 msgctxt "ingame"
@@ -2890,17 +3760,17 @@ msgstr "مقفل"
 #, fuzzy
 msgctxt "ingame"
 msgid "37349"
-msgstr "ارتفع المستوى!"
+msgstr "مستوى جديد!"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "37568"
-msgstr "فشل الحفظ."
+msgstr "تعذر الحفظ."
 
 #, fuzzy
 msgctxt "ingame"
 msgid "37814"
-msgstr "اضغط مطولا ·"
+msgstr "اضغط مطولا على ·"
 
 #, fuzzy
 msgctxt "ingame"
@@ -2915,12 +3785,12 @@ msgstr "إبطاء الزمن"
 #, fuzzy
 msgctxt "ingame"
 msgid "37909"
-msgstr "اضغط مطولا ·، ³"
+msgstr "استمر على · واضغط ³"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "37910"
-msgstr "اقفز على المياه الضحلة لتركب الأمواج براتسيكل"
+msgstr "اقفز فوق المياه الضحلة لتتزلج براتسيكل"
 
 #, fuzzy
 msgctxt "ingame"
@@ -2930,7 +3800,7 @@ msgstr "اندفاع ´"
 #, fuzzy
 msgctxt "ingame"
 msgid "37912"
-msgstr "هجوم ³"
+msgstr "ضربة ³"
 
 #, fuzzy
 msgctxt "ingame"
@@ -2940,7 +3810,7 @@ msgstr "توقف ·"
 #, fuzzy
 msgctxt "ingame"
 msgid "37915"
-msgstr "اضغط مطولا ´"
+msgstr "اضغط مطولا على ´"
 
 #, fuzzy
 msgctxt "ingame"
@@ -2950,7 +3820,7 @@ msgstr "الاهتزاز"
 #, fuzzy
 msgctxt "ingame"
 msgid "37972"
-msgstr "مراوغة ¹"
+msgstr "تفادي ¹"
 
 #, fuzzy
 msgctxt "ingame"
@@ -2960,22 +3830,22 @@ msgstr "اضغط ½"
 #, fuzzy
 msgctxt "ingame"
 msgid "37974"
-msgstr "اضغط مطولا ·"
+msgstr "اضغط مطولا على ·"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "37976"
-msgstr "اضغط مطولا ·، ³"
+msgstr "استمر على · واضغط ³"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "37978"
-msgstr "اضغط مطولا ·، ³"
+msgstr "استمر على · واضغط ³"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "37979"
-msgstr "اضغط مطولا ·، ³"
+msgstr "استمر على · واضغط ³"
 
 #, fuzzy
 msgctxt "ingame"
@@ -2985,12 +3855,12 @@ msgstr "ابحث عن باقي قطع كوكو"
 #, fuzzy
 msgctxt "ingame"
 msgid "38578"
-msgstr "برات غيرل"
+msgstr "الفتاة المشاغبة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "38587"
-msgstr "إيقاف"
+msgstr "معطل"
 
 #, fuzzy
 msgctxt "ingame"
@@ -3000,12 +3870,12 @@ msgstr "ابحث عن صناديق الكنز"
 #, fuzzy
 msgctxt "ingame"
 msgid "38835"
-msgstr "أدر العصا اليسرى واضغط الهجوم القوي"
+msgstr "أدر العصا اليسرى واضغط الضربة القوية"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "38875"
-msgstr "تعاوني"
+msgstr "اللعب التعاوني"
 
 #, fuzzy
 msgctxt "ingame"
@@ -3015,7 +3885,7 @@ msgstr "سلادج"
 #, fuzzy
 msgctxt "ingame"
 msgid "40138"
-msgstr "صوّب + اضغط مطولا ³"
+msgstr "صوب مع الاستمرار على ³"
 
 #, fuzzy
 msgctxt "ingame"
@@ -3035,12 +3905,12 @@ msgstr "كورتكس"
 #, fuzzy
 msgctxt "ingame"
 msgid "42345"
-msgstr "اضغط زر الاتجاه الأيسر/زر الاتجاه الأيمن لمزيد من المعلومات"
+msgstr "اضغط يسار أو يمين على أزرار الاتجاهات لمعرفة المزيد"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "42786"
-msgstr "اضغط ¸ لإخراجه"
+msgstr "اضغط ¸ لتخرجه من جيبك"
 
 #, fuzzy
 msgctxt "ingame"
@@ -3050,7 +3920,9 @@ msgstr "غرفة التحكم"
 #, fuzzy
 msgctxt "ingame"
 msgid "42891"
-msgstr "شكرا على لعب\nCrash:†Mind†Over†Mutant"
+msgstr ""
+"شكرا على لعب\n"
+"Crash:†Mind†Over†Mutant"
 
 #, fuzzy
 msgctxt "ingame"
@@ -3070,12 +3942,12 @@ msgstr "أحضر البريد"
 #, fuzzy
 msgctxt "ingame"
 msgid "43933"
-msgstr "دفعة سرعة"
+msgstr "اندفاع سريع"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "43934"
-msgstr "اضغط مطولا ½"
+msgstr "اضغط مطولا على ½"
 
 #, fuzzy
 msgctxt "ingame"
@@ -3085,17 +3957,17 @@ msgstr "كرة الرعد"
 #, fuzzy
 msgctxt "ingame"
 msgid "44621"
-msgstr "إكمال اللعبة:"
+msgstr "نسبة الإنجاز:"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "45536"
-msgstr "صوّب + ³"
+msgstr "صوب واضغط ³"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "45680"
-msgstr "دفعة ساحقة:"
+msgstr "الهبوط الساحق:"
 
 #, fuzzy
 msgctxt "ingame"
@@ -3110,27 +3982,34 @@ msgstr "دغدغة الذقن"
 #, fuzzy
 msgctxt "ingame"
 msgid "46290"
-msgstr "اضغط الهجوم الخفيف، الخفيف، القوي"
+msgstr "خفيفة، خفيفة، ثم قوية"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "46764"
-msgstr "تم الحفظ بنجاح."
+msgstr "تم الحفظ."
 
 #, fuzzy
 msgctxt "ingame"
 msgid "46770"
-msgstr "حرر العملاق"
+msgstr "حرر الوحش"
+
+#, fuzzy
+msgctxt "ingame"
+msgid "46910"
+msgstr ""
+"ضربة المقامر:\n"
+"استمر على ³ لإطلاق سريع"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "46976"
-msgstr "سيطر على عدو واضغط ¸ لتخزينه"
+msgstr "اركب وحشا ثم اضغط ¸ لتضعه في جيبك"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "47030"
-msgstr "حصلت على قطعة كوكو"
+msgstr "حصلت على قطعة لكوكو"
 
 #, fuzzy
 msgctxt "ingame"
@@ -3140,42 +4019,42 @@ msgstr "الموسيقى"
 #, fuzzy
 msgctxt "ingame"
 msgid "47374"
-msgstr "القفز بين الجدران ± انتظر ±"
+msgstr "القفز بين الجدارين ± انتظر ±"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "47555"
-msgstr "اضغط ² للدخول إلى وضع القناع السحري والخروج منه."
+msgstr "اضغط ² لتتحول إلى قناع أو تعود كما كنت."
 
 #, fuzzy
 msgctxt "ingame"
 msgid "47556"
-msgstr "الحفر تحت الأرض يحوّل اللاعب الآخر تلقائيا إلى وضع القناع السحري."
+msgstr "إذا حفرت تحت الأرض، تحول زميلك إلى قناع تلقائيا."
 
 #, fuzzy
 msgctxt "ingame"
 msgid "47557"
-msgstr "اضغط ² للعودة إلى اللعبة عند انتهاء العد التنازلي."
+msgstr "عندما ينتهي العد التنازلي، اضغط ² لتعود إلى اللعب."
 
 #, fuzzy
 msgctxt "ingame"
 msgid "47558"
-msgstr "تخسران محاولات اللعب التعاوني فقط عند خروج اللاعبين معا من اللعبة"
+msgstr "لا تخسران محاولة إلا إذا سقطتما معا"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "47559"
-msgstr "في وضع القناع السحري، صوّب بالعصا اليسرى واضغط ³ للإطلاق."
+msgstr "وأنت قناع، صوب بالعصا اليسرى واضغط ³ للإطلاق."
 
 #, fuzzy
 msgctxt "ingame"
 msgid "47560"
-msgstr "أدر العصا اليمنى لتسديدة قوية."
+msgstr "أدر العصا اليمنى لتطلق رمية قوية."
 
 #, fuzzy
 msgctxt "ingame"
 msgid "47561"
-msgstr "يتشارك اللاعبان خانة واحدة لتخزين المتحولين."
+msgstr "يتشارك اللاعبان جيبا واحدا، يتسع لوحش واحد."
 
 #, fuzzy
 msgctxt "ingame"
@@ -3185,12 +4064,12 @@ msgstr "خروج ³"
 #, fuzzy
 msgctxt "ingame"
 msgid "48458"
-msgstr "هل تريد فعلا الكتابة فوق ملف الحفظ هذا؟"
+msgstr "هل أنت متأكد من استبدال ملف الحفظ هذا؟"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "48517"
-msgstr "أدر العصا واضغط الهجوم القوي"
+msgstr "أدر العصا واضغط الضربة القوية"
 
 #, fuzzy
 msgctxt "ingame"
@@ -3200,27 +4079,27 @@ msgstr "قرد الهلاك"
 #, fuzzy
 msgctxt "ingame"
 msgid "49392"
-msgstr "اضغط مطولا ³، حرّك ¾"
+msgstr "استمر على ³ وحرك ¾"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "49504"
-msgstr "اضغط مطولا ·، ³"
+msgstr "استمر على · واضغط ³"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "49505"
-msgstr "اضغط مطولا ·، ³"
+msgstr "استمر على · واضغط ³"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "49506"
-msgstr "اضغط مطولا ·"
+msgstr "اضغط مطولا على ·"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "49804"
-msgstr "القناع ²"
+msgstr "قناع ²"
 
 #, fuzzy
 msgctxt "ingame"
@@ -3230,27 +4109,27 @@ msgstr "المطرقة الدوارة"
 #, fuzzy
 msgctxt "ingame"
 msgid "50649"
-msgstr "أدر العصا اليسرى واضغط الهجوم القوي"
+msgstr "أدر العصا اليسرى واضغط الضربة القوية"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "50786"
-msgstr "هجوم ³"
+msgstr "ضربة ³"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "50787"
-msgstr "اضغط مطولا ´"
+msgstr "اضغط مطولا على ´"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "50789"
-msgstr "اضغط مطولا ·"
+msgstr "اضغط مطولا على ·"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "50790"
-msgstr "اضغط مطولا ´"
+msgstr "اضغط مطولا على ´"
 
 #, fuzzy
 msgctxt "ingame"
@@ -3260,27 +4139,27 @@ msgstr "ابحث عن كورتكس"
 #, fuzzy
 msgctxt "ingame"
 msgid "51068"
-msgstr "نجاح!"
+msgstr "أحسنت!"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "51686"
-msgstr "اضغط مطولا ½"
+msgstr "اضغط مطولا على ½"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "51699"
-msgstr "رأس الفضاء"
+msgstr "الرأس الفضائي"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "51980"
-msgstr "اضغط زر الاتجاه الأيسر/زر الاتجاه الأيمن لمزيد من المعلومات"
+msgstr "اضغط يسار أو يمين على أزرار الاتجاهات لمعرفة المزيد"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "52252"
-msgstr "تغير ملف اللاعب النشط. ستعود إلى القائمة الرئيسية."
+msgstr "تغير حساب اللاعب النشط. ستعود إلى القائمة الرئيسية."
 
 #, fuzzy
 msgctxt "ingame"
@@ -3300,12 +4179,12 @@ msgstr "ترقية القوة"
 #, fuzzy
 msgctxt "ingame"
 msgid "52761"
-msgstr "زادت القوة"
+msgstr "صارت ضرباتك أقوى"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "52762"
-msgstr "اجمع المزيد من الموجو لتحصل على ترقيات أخرى للقوة"
+msgstr "اجمع المزيد من الموجو لترقية القوة أكثر"
 
 #, fuzzy
 msgctxt "ingame"
@@ -3315,7 +4194,7 @@ msgstr "المؤثرات"
 #, fuzzy
 msgctxt "ingame"
 msgid "53140"
-msgstr "لدينا 3 أنواع مختلفة من الماء في عالمنا. رائع، صحيح؟"
+msgstr "في عالمنا 3 أنواع من الماء. مذهل، صحيح؟"
 
 #, fuzzy
 msgctxt "ingame"
@@ -3325,77 +4204,79 @@ msgstr "ماغمادون"
 #, fuzzy
 msgctxt "ingame"
 msgid "53853"
-msgstr "المستوى 1"
+msgstr "الجولة 1"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "53854"
-msgstr "المستوى 2"
+msgstr "الجولة 2"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "53855"
-msgstr "المستوى 3"
+msgstr "الجولة 3"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "53856"
-msgstr "المستوى 4"
+msgstr "الجولة 4"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "53857"
-msgstr "المستوى 5"
+msgstr "الجولة 5"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "53858"
-msgstr "المستوى 6"
+msgstr "الجولة 6"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "53859"
-msgstr "المستوى 7"
+msgstr "الجولة 7"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "53860"
-msgstr "المستوى 8"
+msgstr "الجولة 8"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "53861"
-msgstr "المستوى 9"
+msgstr "الجولة 9"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "53916"
-msgstr "المستوى 10"
+msgstr "الجولة 10"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "54197"
-msgstr "سيضيع كل التقدم غير المحفوظ. هل تريد الخروج دون حفظ؟"
+msgstr "ستفقد كل ما لم تحفظه. هل تريد الخروج دون حفظ؟"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "54245"
-msgstr "عليك الدخول وحدك يا كراش."
+msgstr "ادخل وحدك يا كراش."
 
 #, fuzzy
 msgctxt "ingame"
 msgid "54296"
-msgstr "يد المقامر:\nاضغط مطولا ³ لإطلاق سريع"
+msgstr ""
+"ضربة المقامر:\n"
+"استمر على ³ لإطلاق سريع"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "55015"
-msgstr "صوّب وارم الديناميت على جدار الجليد"
+msgstr "صوب الديناميت نحو جدار الجليد وارمه"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "55065"
-msgstr "مهمة القصة"
+msgstr "مهمة رئيسية"
 
 #, fuzzy
 msgctxt "ingame"
@@ -3405,7 +4286,7 @@ msgstr "خروج ±"
 #, fuzzy
 msgctxt "ingame"
 msgid "55326"
-msgstr "جهاز التخزين غير متوفر. هل تريد المتابعة دون حفظ؟"
+msgstr "جهاز التخزين غير متاح. هل تريد المتابعة دون حفظ؟"
 
 #, fuzzy
 msgctxt "ingame"
@@ -3440,27 +4321,27 @@ msgstr "غريملي"
 #, fuzzy
 msgctxt "ingame"
 msgid "55589"
-msgstr "إيقاف مؤقت ¶"
+msgstr "إيقاف ¶"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "56813"
-msgstr "لا يوجد ملف لاعب مسجل الدخول. لا يمكن حفظ تقدمك."
+msgstr "لا يوجد حساب لاعب مسجل الدخول. لن يُحفظ تقدمك."
 
 #, fuzzy
 msgctxt "ingame"
 msgid "57150"
-msgstr "مهمة اختيارية"
+msgstr "مهمة جانبية"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "57569"
-msgstr "صفعة المجس"
+msgstr "صفعة المجسات"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "57570"
-msgstr "اضغط مطولا ½"
+msgstr "اضغط مطولا على ½"
 
 #, fuzzy
 msgctxt "ingame"
@@ -3470,22 +4351,22 @@ msgstr "انفجار الموجو"
 #, fuzzy
 msgctxt "ingame"
 msgid "57892"
-msgstr "إيقاف مؤقت"
+msgstr "اللعبة متوقفة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "58231"
-msgstr "اضغط مطولا ·، ³"
+msgstr "استمر على · واضغط ³"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "58232"
-msgstr "عطسة التجميد"
+msgstr "عطسة الصقيع"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "58234"
-msgstr "تجمدوا أيها المشاغبون"
+msgstr "تجمدوا يا أوغاد"
 
 #, fuzzy
 msgctxt "ingame"
@@ -3505,7 +4386,7 @@ msgstr "الساحل المتجمد"
 #, fuzzy
 msgctxt "ingame"
 msgid "58453"
-msgstr "الأرض القاحلة"
+msgstr "الأراضي القاحلة"
 
 #, fuzzy
 msgctxt "ingame"
@@ -3525,7 +4406,7 @@ msgstr "جبل غريملي"
 #, fuzzy
 msgctxt "ingame"
 msgid "58457"
-msgstr "رأس الفضاء"
+msgstr "الرأس الفضائي"
 
 #, fuzzy
 msgctxt "ingame"
@@ -3550,32 +4431,32 @@ msgstr "حرر البطل راتسيكل"
 #, fuzzy
 msgctxt "ingame"
 msgid "59962"
-msgstr "سيضيع كل التقدم غير المحفوظ. هل تريد الخروج دون حفظ؟"
+msgstr "ستفقد كل ما لم تحفظه. هل تريد الخروج دون حفظ؟"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "60003"
-msgstr "خزّن عملاقك"
+msgstr "ضع وحشك في جيبك"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "60216"
-msgstr "دفعة سرعة:"
+msgstr "اندفاع سريع:"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "60340"
-msgstr "الضربة المتتالية القصوى:"
+msgstr "الكومبو الأقصى:"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "60830"
-msgstr "أدر العصا اليسرى واضغط الهجوم الخفيف مرارا"
+msgstr "أدر العصا اليسرى وكرر الضربة الخفيفة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "61053"
-msgstr "اضغط ¶ للعودة إلى اللعبة عند انتهاء العد التنازلي."
+msgstr "عندما ينتهي العد التنازلي، اضغط ¶ لتعود إلى اللعب."
 
 #, fuzzy
 msgctxt "ingame"
@@ -3600,17 +4481,17 @@ msgstr "اضغط «"
 #, fuzzy
 msgctxt "ingame"
 msgid "62528"
-msgstr "موجو"
+msgstr "الموجو"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "62529"
-msgstr "جوهر الحياة نفسها. اجمعه واربح المكافآت."
+msgstr "جوهر الحياة ذاته. اجمعه واحصد المكافآت."
 
 #, fuzzy
 msgctxt "ingame"
 msgid "62531"
-msgstr "يمكنك ترقية المتحولين مثل كراش تماما."
+msgstr "الترقيات ليست لكراش وحده، بل للوحوش أيضا."
 
 #, fuzzy
 msgctxt "ingame"
@@ -3620,137 +4501,137 @@ msgstr "قفزة وو:"
 #, fuzzy
 msgctxt "ingame"
 msgid "63074"
-msgstr "سيطرة ¨"
+msgstr "اركب ¨"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "63169"
-msgstr "حرّك ¥"
+msgstr "حرك ¥ بسرعة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "63170"
-msgstr "ضربة الذيل:"
+msgstr "سوط الذيل:"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "63557"
-msgstr "احم.. هل ترى ذلك الشيء المصنوع من الجليد؟ ربما يستطيع وحش جليدي تحطيمه.. لا... هذا واضح أكثر من اللازم."
+msgstr "امم.. ترى ذلك الشيء الجليدي هناك؟ ربما يكسره وحش من جليد.. لا لا... هذا واضح أكثر من اللازم."
 
 #, fuzzy
 msgctxt "ingame"
 msgid "63558"
-msgstr "تي كي. سجن الجليد. خفافيش. هذا كل ما أعرفه…"
+msgstr "تي كي. سجن الجليد. خفافيش. هذا كل ما أعرفه..."
 
 #, fuzzy
 msgctxt "ingame"
 msgid "63559"
-msgstr "حاولت التزلج إلى الأعلى لكنني أسقط دائما. ليتني أستطيع أن أتكور مثل ساموس!"
+msgstr "حاولت التزلج إلى هناك لكني أقع كل مرة. ليتني أتكور مثل ساموس!"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "63731"
-msgstr "لا توجد مساحة كافية في جهاز التخزين المختار لإنشاء ملف حفظ."
+msgstr "لا توجد مساحة كافية على جهاز التخزين المختار لإنشاء ملف حفظ."
 
 #, fuzzy
 msgctxt "ingame"
 msgid "63803"
-msgstr "لوي اللزج:"
+msgstr "البصقة اللزجة:"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64575"
-msgstr "اجمع دمى وومبا في جزيرة وومبا"
+msgstr "اجمع كل دمى الفودو في جزيرة وومبا"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64576"
-msgstr "اجمع دمى راتسيكل في مملكة راتسيكل"
+msgstr "اجمع كل دمى الفودو في مملكة راتسيكل"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64577"
-msgstr "اجمع دمى الفودو في مدرسة الشر"
+msgstr "اجمع كل دمى الفودو في مدرسة الشر"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64578"
-msgstr "اجمع دمى راينورولر في الأرض القاحلة"
+msgstr "اجمع كل دمى الفودو في الأراضي القاحلة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64579"
-msgstr "اجمع دمى الفودو في ساحة الخردة"
+msgstr "اجمع كل دمى الفودو في ساحة الخردة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64580"
-msgstr "اجمع دمى غريملي في جبل غريملي"
+msgstr "اجمع كل دمى الفودو في جبل غريملي"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64581"
-msgstr "اجمع دمى الفودو لكراش بانديكوت"
+msgstr "اجمع كل دمى الفودو التي تشبه كراش"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64582"
-msgstr "احفر لتتجاوز الأشواك في جزيرة وومبا"
+msgstr "احفر لتعبر من تحت الأشواك في جزيرة وومبا"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64583"
-msgstr "اعثر على ترقية لصحة كراش"
+msgstr "اعثر على ترقية تزيد صحة كراش"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64638"
-msgstr "اهزم عدوا واحدا في الوضع التعاوني"
+msgstr "اهزم عدوا واحدا مع زميلك"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64639"
-msgstr "أطلق قذيفة كبيرة من القناع في الوضع التعاوني"
+msgstr "أطلق قذيفة كبيرة وأنت قناع على ظهر زميلك"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64640"
-msgstr "يسيطر اللاعبان على راتسيكل في الوقت نفسه"
+msgstr "اركب أنت وزميلك وحشي راتسيكل في وقت واحد"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64641"
-msgstr "أكمل لغز التوازن التعاوني في جزيرة وومبا فوق الشلال"
+msgstr "حُلّ مع زميلك لغز التوازن فوق شلال جزيرة وومبا"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64642"
-msgstr "أكمل لغز التوازن التعاوني في الأرض القاحلة"
+msgstr "حُلّ مع زميلك لغز التوازن في الأراضي القاحلة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64643"
-msgstr "أكمل لغز التوازن التعاوني في جبل غريملي"
+msgstr "حُلّ مع زميلك لغز التوازن في جبل غريملي"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64644"
-msgstr "حقق مضاعف موجو 10x بضرب الأعداء دون أن تتلقى أي ضربة."
+msgstr "اضرب الأعداء دون أن يصيبك أحد حتى تصل إلى كومبو 10x"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64645"
-msgstr "حقق مضاعف موجو 15x بضرب الأعداء دون أن تتلقى أي ضربة."
+msgstr "اضرب الأعداء دون أن يصيبك أحد حتى تصل إلى كومبو 15x"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64646"
-msgstr "حقق مضاعف موجو 20x بضرب الأعداء دون أن تتلقى أي ضربة."
+msgstr "اضرب الأعداء دون أن يصيبك أحد حتى تصل إلى كومبو 20x"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64647"
-msgstr "خزّن متحولا"
+msgstr "خبئ وحشا في جيبك"
 
 #, fuzzy
 msgctxt "ingame"
@@ -3760,57 +4641,57 @@ msgstr "سنايب"
 #, fuzzy
 msgctxt "ingame"
 msgid "64702"
-msgstr "خزّن متحولا وأنت تركب متحولا آخر"
+msgstr "خبئ وحشا في جيبك وأنت راكب وحشا آخر"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64703"
-msgstr "أفقد 5 من راتسيكل توازنهم بكراش"
+msgstr "دوّخ 5 من راتسيكل وأنت تلعب بكراش"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64704"
-msgstr "أفقد 5 من ماغمادون توازنهم بكراش"
+msgstr "دوّخ 5 من ماغمادون وأنت تلعب بكراش"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64705"
-msgstr "أفقد 5 من تي كي توازنهم بكراش"
+msgstr "دوّخ 5 من تي كي وأنت تلعب بكراش"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64706"
-msgstr "أفقد 5 من راينورولر توازنهم بكراش"
+msgstr "دوّخ 5 من راينو رولر وأنت تلعب بكراش"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64707"
-msgstr "أفقد 5 من سبايك توازنهم بكراش"
+msgstr "دوّخ 5 من سبايك وأنت تلعب بكراش"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64708"
-msgstr "أفقد 5 من سنايب توازنهم بكراش"
+msgstr "دوّخ 5 من سنايب وأنت تلعب بكراش"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64709"
-msgstr "أفقد 5 من سلادج توازنهم بكراش"
+msgstr "دوّخ 5 من سلادج وأنت تلعب بكراش"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64710"
-msgstr "أفقد 5 من باتلر توازنهم بكراش"
+msgstr "دوّخ 5 من باتلر وأنت تلعب بكراش"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64711"
-msgstr "أفقد 5 من غريملي توازنهم بكراش"
+msgstr "دوّخ 5 من غريملي وأنت تلعب بكراش"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64766"
-msgstr "أفقد 5 من ستينش توازنهم بكراش"
+msgstr "دوّخ 5 من ستينش وأنت تلعب بكراش"
 
 #, fuzzy
 msgctxt "ingame"
@@ -3820,7 +4701,7 @@ msgstr "اهزم 75 راتنيشن"
 #, fuzzy
 msgctxt "ingame"
 msgid "64768"
-msgstr "اهزم 75 برات غيرل"
+msgstr "اهزم 75 فتاة مشاغبة"
 
 #, fuzzy
 msgctxt "ingame"
@@ -3830,117 +4711,117 @@ msgstr "اهزم 75 من قرود الهلاك"
 #, fuzzy
 msgctxt "ingame"
 msgid "64770"
-msgstr "اهزم 75 زنو"
+msgstr "اهزم 75 من زنو"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64771"
-msgstr "اهزم 75 سلاب إي"
+msgstr "اهزم 75 سلابي"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64772"
-msgstr "أكمل المستويات العشرة للعبة الساحة المصغرة في مملكة راتسيكل"
+msgstr "اجتز جولات الحلبة العشر في مملكة راتسيكل"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64773"
-msgstr "أكمل المستويات العشرة للعبة الساحة المصغرة في جزيرة وومبا"
+msgstr "اجتز جولات الحلبة العشر في جزيرة وومبا"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64774"
-msgstr "أكمل المستويات العشرة للعبة الساحة المصغرة في الأرض القاحلة"
+msgstr "اجتز جولات الحلبة العشر في الأراضي القاحلة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64775"
-msgstr "أكمل المستويات العشرة للعبة الساحة المصغرة في ساحة الخردة"
+msgstr "اجتز جولات الحلبة العشر في ساحة الخردة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64830"
-msgstr "أكمل المستويات العشرة للعبة الساحة المصغرة في جبل غريملي"
+msgstr "اجتز جولات الحلبة العشر في جبل غريملي"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64831"
-msgstr "اهزم الزعيمة كوكو"
+msgstr "اهزم كوكو في معركة الزعماء"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64832"
-msgstr "اهزم الزعيم كرانش"
+msgstr "اهزم كرانش في معركة الزعماء"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64833"
-msgstr "اهزم الزعيم كورتكس"
+msgstr "اهزم كورتكس في المعركة الأخيرة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64834"
-msgstr "أكمل كل ترقيات كراش"
+msgstr "أوصل كراش إلى أعلى مستوى"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64835"
-msgstr "أكمل كل ترقيات راتسيكل"
+msgstr "أوصل راتسيكل إلى أعلى مستوى"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64836"
-msgstr "أكمل كل ترقيات ماغمادون"
+msgstr "أوصل ماغمادون إلى أعلى مستوى"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64837"
-msgstr "أكمل كل ترقيات تي كي"
+msgstr "أوصل تي كي إلى أعلى مستوى"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64838"
-msgstr "أكمل كل ترقيات سكوربوريلا"
+msgstr "أوصل سكوربوريلا إلى أعلى مستوى"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64839"
-msgstr "أكمل كل ترقيات راينورولر"
+msgstr "أوصل راينو رولر إلى أعلى مستوى"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64894"
-msgstr "أكمل كل ترقيات سبايك"
+msgstr "أوصل سبايك إلى أعلى مستوى"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64895"
-msgstr "أكمل كل ترقيات سنايب"
+msgstr "أوصل سنايب إلى أعلى مستوى"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64896"
-msgstr "أكمل كل ترقيات سلادج"
+msgstr "أوصل سلادج إلى أعلى مستوى"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64897"
-msgstr "أكمل كل ترقيات باتلر"
+msgstr "أوصل باتلر إلى أعلى مستوى"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64898"
-msgstr "أكمل كل ترقيات غريملي"
+msgstr "أوصل غريملي إلى أعلى مستوى"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64899"
-msgstr "أكمل كل ترقيات يوكتوبوس"
+msgstr "أوصل يوكتوبوس إلى أعلى مستوى"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64900"
-msgstr "أكمل كل ترقيات ستينش"
+msgstr "أوصل ستينش إلى أعلى مستوى"
 
 #, fuzzy
 msgctxt "ingame"
@@ -3949,28 +4830,33 @@ msgstr "حرر البطل راتسيكل من سجن الجليد!"
 
 #, fuzzy
 msgctxt "ingame"
+msgid "64902"
+msgstr "حرر البطل سلادج"
+
+#, fuzzy
+msgctxt "ingame"
 msgid "64903"
-msgstr "اهزم 50 عدوا في الوضع التعاوني"
+msgstr "اهزم 50 عدوا مع زميلك"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64958"
-msgstr "أكمل 50% من اللعبة"
+msgstr "أنجز 50% من اللعبة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64959"
-msgstr "أكمل 25% من اللعبة"
+msgstr "أنجز 25% من اللعبة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64960"
-msgstr "أكمل 75% من اللعبة"
+msgstr "أنجز 75% من اللعبة"
 
 #, fuzzy
 msgctxt "ingame"
 msgid "64980"
-msgstr "اضغط مطولا ·، ³"
+msgstr "استمر على · واضغط ³"
 
 #, fuzzy
 msgctxt "ingame"
@@ -4005,17 +4891,17 @@ msgstr "لا"
 #, fuzzy
 msgctxt "persistent"
 msgid "3407"
-msgstr "إعادة المحاولة"
+msgstr "حاول مجددا"
 
 #, fuzzy
 msgctxt "persistent"
 msgid "5270"
-msgstr "أعد توصيل يد التحكم للمتابعة."
+msgstr "أعد توصيل يد تحكم Xbox 360 للمتابعة."
 
 #, fuzzy
 msgctxt "persistent"
 msgid "6610"
-msgstr "جار التحميل"
+msgstr "جارٍ التحميل"
 
 #, fuzzy
 msgctxt "persistent"
@@ -4030,7 +4916,7 @@ msgstr "متابعة دون حفظ"
 #, fuzzy
 msgctxt "persistent"
 msgid "12906"
-msgstr "هناك مشكلة في القرص. قد يكون متسخا أو تالفا."
+msgstr "تعذرت قراءة القرص. قد يكون متسخا أو تالفا."
 
 #, fuzzy
 msgctxt "persistent"
@@ -4045,12 +4931,12 @@ msgstr "متابعة"
 #, fuzzy
 msgctxt "persistent"
 msgid "14704"
-msgstr "هل تريد بدء المستوى التالي؟"
+msgstr "هل تريد الانتقال إلى المرحلة التالية؟"
 
 #, fuzzy
 msgctxt "persistent"
 msgid "14744"
-msgstr "ستضيع كل البيانات غير المحفوظة. هل تريد فعلا الخروج من اللعبة؟"
+msgstr "ستفقد كل ما لم تحفظه. هل أنت متأكد من الخروج من اللعبة؟"
 
 #, fuzzy
 msgctxt "persistent"
@@ -4065,12 +4951,12 @@ msgstr "ملف حفظ تالف"
 #, fuzzy
 msgctxt "persistent"
 msgid "20404"
-msgstr "ارتداء المظهر"
+msgstr "ارتداء الزي"
 
 #, fuzzy
 msgctxt "persistent"
 msgid "21017"
-msgstr "هل تريد ارتداء هذا المظهر؟"
+msgstr "هل تريد ارتداء هذا الزي؟"
 
 #, fuzzy
 msgctxt "persistent"
@@ -4085,7 +4971,7 @@ msgstr "أدخل قرص اللعبة."
 #, fuzzy
 msgctxt "persistent"
 msgid "22508"
-msgstr "تعذرت قراءة قرص اللعبة. أدخل قرص لعبة Crash:†Mind†Over†Mutant."
+msgstr "تعذرت قراءة القرص. أدخل قرص لعبة Crash:†Mind†Over†Mutant."
 
 #, fuzzy
 msgctxt "persistent"
@@ -4100,12 +4986,22 @@ msgstr "أدخل قرص لعبة Crash:†Mind†Over†Mutant."
 #, fuzzy
 msgctxt "persistent"
 msgid "23930"
-msgstr "هل تريد فعلا الخروج من المستوى؟"
+msgstr "هل أنت متأكد من الخروج من المرحلة؟"
+
+#, fuzzy
+msgctxt "persistent"
+msgid "24299"
+msgstr "بطارية يد تحكم اللاعب 1 على وشك النفاد."
+
+#, fuzzy
+msgctxt "persistent"
+msgid "24300"
+msgstr "بطارية يد تحكم اللاعب 2 على وشك النفاد."
 
 #, fuzzy
 msgctxt "persistent"
 msgid "24465"
-msgstr "هل تريد فعلا الخروج من اللعبة؟"
+msgstr "هل أنت متأكد من الخروج من اللعبة؟"
 
 #, fuzzy
 msgctxt "persistent"
@@ -4115,12 +5011,12 @@ msgstr "أدخل قرص لعبة Crash:†Mind†Over†Mutant."
 #, fuzzy
 msgctxt "persistent"
 msgid "28157"
-msgstr "... اختر مستوى الصعوبة ..."
+msgstr "... مستوى الصعوبة ..."
 
 #, fuzzy
 msgctxt "persistent"
 msgid "28163"
-msgstr "هناك مشكلة في القرص. قد يكون متسخا أو تالفا."
+msgstr "تعذرت قراءة القرص. قد يكون متسخا أو تالفا."
 
 #, fuzzy
 msgctxt "persistent"
@@ -4130,7 +5026,7 @@ msgstr "اختيار ±"
 #, fuzzy
 msgctxt "persistent"
 msgid "29345"
-msgstr "هل تريد إعادة لعب هذا المستوى؟"
+msgstr "هل تريد إعادة هذه المرحلة؟"
 
 #, fuzzy
 msgctxt "persistent"
@@ -4145,17 +5041,17 @@ msgstr "... الإحصاءات ..."
 #, fuzzy
 msgctxt "persistent"
 msgid "37765"
-msgstr "تعذرت قراءة قرص اللعبة. أدخل قرص لعبة Crash:†Mind†Over†Mutant."
+msgstr "تعذرت قراءة القرص. أدخل قرص لعبة Crash:†Mind†Over†Mutant."
 
 #, fuzzy
 msgctxt "persistent"
 msgid "37854"
-msgstr "... أدخل اسمك ..."
+msgstr "... اكتب اسمك ..."
 
 #, fuzzy
 msgctxt "persistent"
 msgid "43244"
-msgstr "... عارض الأعداء ..."
+msgstr "... معرض الأعداء ..."
 
 #, fuzzy
 msgctxt "persistent"
@@ -4175,12 +5071,12 @@ msgstr "... القائمة الرئيسية ..."
 #, fuzzy
 msgctxt "persistent"
 msgid "51711"
-msgstr "... اختر المظهر ..."
+msgstr "... اختر الزي ..."
 
 #, fuzzy
 msgctxt "persistent"
 msgid "52252"
-msgstr "تغير ملف اللاعب النشط. ستعود إلى القائمة الرئيسية."
+msgstr "تغير حساب اللاعب النشط. ستعود إلى القائمة الرئيسية."
 
 #, fuzzy
 msgctxt "persistent"
@@ -4190,12 +5086,12 @@ msgstr "نعم"
 #, fuzzy
 msgctxt "persistent"
 msgid "55116"
-msgstr "... الخيارات ..."
+msgstr "... الإعدادات ..."
 
 #, fuzzy
 msgctxt "persistent"
 msgid "55963"
-msgstr "صعب"
+msgstr "متوسط"
 
 #, fuzzy
 msgctxt "persistent"
@@ -4210,12 +5106,12 @@ msgstr "تشغيل الصوت"
 #, fuzzy
 msgctxt "persistent"
 msgid "58265"
-msgstr "هناك مشكلة في القرص. قد يكون متسخا أو تالفا."
+msgstr "تعذرت قراءة القرص. قد يكون متسخا أو تالفا."
 
 #, fuzzy
 msgctxt "persistent"
 msgid "59703"
-msgstr "هل تريد حفظ اللعبة؟"
+msgstr "هل تريد حفظ تقدمك؟"
 
 #, fuzzy
 msgctxt "persistent"
@@ -4230,19 +5126,24 @@ msgstr "أدخل قرص لعبة Crash:†Mind†Over†Mutant."
 #, fuzzy
 msgctxt "persistent"
 msgid "62965"
-msgstr "هل تريد حفظ اللعبة والخروج من المستوى؟"
+msgstr "هل تريد حفظ تقدمك والخروج من المرحلة؟"
+
+#, fuzzy
+msgctxt "persistent"
+msgid "63550"
+msgstr "البطارية على وشك النفاد."
 
 #, fuzzy
 msgctxt "persistent"
 msgid "63998"
-msgstr "هل تريد فعلا الخروج من المستوى؟"
+msgstr "هل أنت متأكد من الخروج من المرحلة؟"
 
 #, fuzzy
 msgctxt "persistent"
 msgid "64539"
-msgstr "... اللعبة متوقفة مؤقتا ..."
+msgstr "... اللعبة متوقفة ..."
 
 #, fuzzy
 msgctxt "persistent"
 msgid "64717"
-msgstr "... الرسوم التصميمية ..."
+msgstr "... الرسوم الأولية ..."

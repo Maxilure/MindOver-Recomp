@@ -40,4 +40,21 @@ Bytes PaletteTga(uint32_t width, uint32_t height, const uint8_t* rgba);
 // A whole 0x19005 sprite chunk named `name` ("AchIcon17.tga") with that TGA.
 Bytes MakeSprite(std::string_view name, uint32_t width, uint32_t height, const Bytes& tga);
 
+// AN ACHIEVEMENT'S PICTURE, READY FOR A CARD (2026-12-25). The player's XEX has
+// them as 64 x 64 squares; on a card at 1080p that is ~120 pixels, so they were
+// blurry, and their sharp corners in a black frame looked pasted onto the
+// round-cornered glass. -> kFramedSide x kFramedSide RGBA: enlarged with a
+// sharp filter (Lanczos), corners rounded, a thin light rim like the glass's
+// and a faint dark line outside it. `grey` = the look of one not earned yet: no
+// colour, paler contrast, still recognisable.
+constexpr uint32_t kFramedSide = 128;
+Bytes Framed(uint32_t width, uint32_t height, const uint8_t* rgba, bool grey);
+
+// Any RGBA picture enlarged with the same filter (alpha too).
+Bytes Enlarged(uint32_t width, uint32_t height, const uint8_t* rgba, uint32_t new_width, uint32_t new_height);
+
+// A TGA as the game's textures hold it (8-bit with a 32-bit palette, or 32-bit)
+// -> RGBA, rows top to bottom. Empty = another kind.
+Bytes TgaToRgba(const Bytes& tga, uint32_t* width, uint32_t* height);
+
 }  // namespace menu_pictures

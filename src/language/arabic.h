@@ -35,8 +35,25 @@ bool Running();
 // NUMBERS stay 0123456789 (a choice of the Arabic-Indic digits, U+0660-0669,
 // existed for a day and was removed, 2026-12-25).
 
-// Letters -> presentation forms. Vowel marks are dropped (the font has none);
-// everything else (Latin, digits, {0}, button pictures) stays as it is.
+// A letter with vowel marks (harakat) is one character of ours, one picture
+// (arabic.cpp MarkSet; the pictures: tools/make_arabic_font.py).
+constexpr char16_t kMarkedFirst = 0xF000, kMarkedLast = 0xF6FF;
+constexpr bool IsMarkedLetter(char16_t c) { return c >= kMarkedFirst && c <= kMarkedLast; }
+
+// NUMBERS IN ARABIC. While the game runs in Arabic its digits and the signs
+// around them (kNumberSigns) are the game's own, scaled and raised to the
+// Arabic line (font_letters.cpp FitNumber). A word with Latin letters in it
+// ("H25T7", "Xbox 360") keeps the game's own, which match those letters: they
+// stay in the font under codes of ours, kGameSign + their place in the list.
+// And the x of "10x" / "1920 x 1080" is a sign too: kNumberX.
+constexpr char16_t kNumberSigns[] = u"0123456789%/:.!()+-";
+constexpr char16_t kGameSign = 0xF7C0, kNumberX = 0xF7E0;
+// A text on its way to the screen -> the same with those codes put in (only in
+// Arabic; "{0}" left alone; doing it twice changes nothing).
+std::u16string Numbers(const std::u16string& text);
+
+// Letters -> presentation forms, with their vowel marks where there is a
+// picture for the pair (else without); everything else (Latin, digits, {0}, button pictures) stays as it is.
 std::u16string Shape(const std::u16string& text);
 
 // One line as the game stores it (reading order) -> for each place from the

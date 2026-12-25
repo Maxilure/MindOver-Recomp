@@ -103,6 +103,9 @@ void Stop(uint32_t text);
 // card stays at least this long, so a long line is read to its end).
 double OnePassSeconds(float width, float room);
 
+// The alignment of the menu text being drawn: 0 left, 1 right, else centred.
+uint8_t DrawnJustify();
+
 // From the renderer hooks (native/recorder.cpp), every immediate batch:
 // right after BeginPrims set its stream up, and right before EndPrims
 // closes it. Cost when none of our texts is drawing: one relaxed load.

@@ -2478,7 +2478,7 @@ std::u16string SpinLine(const std::u16string& text, int p = -1) {
   // of pictures and got "OR" + the whole sentence again.)
   const bool words = std::any_of(text.begin(), text.end(), [](char16_t c) {
     return (c >= u'a' && c <= u'z') || (c >= u'A' && c <= u'Z') || (c >= 0x00C0 && c <= 0x06FF) ||
-           (c >= 0xFB50 && c <= 0xFEFF);
+           (c >= 0xFB50 && c <= 0xFEFF) || arabic::IsMarkedLetter(c);
   });
   char16_t button = 0;
   if (p < 0 ? KeysShown() : LookOf(uint32_t(p)).keys) {

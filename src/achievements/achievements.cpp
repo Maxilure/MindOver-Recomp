@@ -464,7 +464,7 @@ std::deque<TestGameMessage> g_test_game;
 // Our card's elements on the bar's page (found once per page), and the
 // bar's own glass (hidden while ours shows).
 struct Card {
-  uint32_t glass = 0, icon = 0, ring = 0, title = 0, name = 0, count = 0;
+  uint32_t glass = 0, icon = 0, title = 0, name = 0, count = 0;
   uint32_t portrait = 0;  // AchBarPortrait: a mutant's portrait, in the icon's box (level-ups)
   uint32_t disc = 0;      // AchBarDisc: the pocket display's disc behind a level-up's face
 };
@@ -928,7 +928,7 @@ void FrontEndFrame(PPCContext& ctx, uint8_t* base) {
     g_icon_page = page;
     auto pic = [&](const char* n) { return page ? scrooby::FindPicture(ctx, base, page, n) : 0u; };
     auto text = [&](const char* n) { return page ? scrooby::FindTextElement(ctx, base, page, n) : 0u; };
-    g_card = {pic("AchPopGlass"), pic("AchBarIcon"), pic("AchBarRing"),
+    g_card = {pic("AchPopGlass"), pic("AchBarIcon"),
               text("AchPopTitle"), text("AchPopName"),  text("AchPopCount"), pic("AchBarPortrait"),
               pic("AchBarDisc")};
     g_bar_glass = pic("Glass");
@@ -966,6 +966,12 @@ void FrontEndFrame(PPCContext& ctx, uint8_t* base) {
         std::lock_guard lock(g_mutex);
         counter = g_notice_up.counter;
         own_cue = g_notice_up.cue;
+      } else {
+        // An achievement: how many are earned now, this one included.
+        int earned = 0, total = 0;
+        Count(&earned, &total, nullptr, nullptr);
+        const std::string c = fmt::format("{}/{}", earned, total);
+        counter.assign(c.begin(), c.end());
       }
       CardTexts(ctx, base, heading, name, PictureFrame(id) >= 0, counter);
       const int frame = PictureFrame(id);
@@ -1059,7 +1065,7 @@ void FrontEndFrame(PPCContext& ctx, uint8_t* base) {
   // (A message in the game's own look keeps the bar as it is, plus its counter.)
   const bool own_look = g_showing_id == kNoticeId && g_notice_up.game_look;
   if (g_showing_id != 0 && page_shown && own_look) {
-    for (const uint32_t e : {g_card.glass, g_card.title, g_card.name, g_card.icon, g_card.ring, g_card.count, g_card.disc}) {
+    for (const uint32_t e : {g_card.glass, g_card.title, g_card.name, g_card.icon, g_card.count, g_card.disc}) {
       scrooby::SetVisible(base, e, false);
     }
     scrooby::SetVisible(base, Read32(base, bar + kBarCounter), !g_notice_up.counter.empty());
@@ -1083,7 +1089,7 @@ void FrontEndFrame(PPCContext& ctx, uint8_t* base) {
     notice_counter = !g_notice_up.counter.empty();
   }
   scrooby::SetVisible(base, g_card.count,
-                      notice_counter ||
+                      notice_counter || (ours && !game_message && g_showing_id != kNoticeId) ||
                           (game_message && int32_t(g_game_up.value) >= 0 && int32_t(g_game_up.max) > 0));
   // A game message's picture: a voodoo doll's 3D model, drawn in the icon's
   // place (the icon element shown, its draw replaced: voodoo_card.cpp).
@@ -1101,7 +1107,6 @@ void FrontEndFrame(PPCContext& ctx, uint8_t* base) {
   const bool character = ours && g_showing_id == kNoticeId && voodoo_card::ShowingCharacter();
   scrooby::SetVisible(base, g_card.icon, (picture && !portrait) || doll || character);
   scrooby::SetVisible(base, g_card.portrait, portrait && !character);
-  scrooby::SetVisible(base, g_card.ring, picture && !character && !level_up);
   scrooby::SetVisible(base, g_card.disc, picture && !character && level_up);
   if (ours) {
     for (const uint32_t e : {Read32(base, bar + kBarTitle), Read32(base, bar + kBarMessage),
@@ -1134,41 +1139,31 @@ const std::vector<MenuSprite>& MenuSprites() {
     int w = 0, h = 0;
     const std::vector<uint8_t> rgba = rex::ui::DecodeImageRGBA(block.buffer, block.size, w, h);
     if (rgba.empty() || w <= 0 || h <= 0 || w > 256 || h > 256) continue;
-    MenuSprite s;
-    s.id = a.id;
-    s.name = fmt::format("AchIcon{}.tga", a.id);
-    s.chunk = menu_pictures::MakeSprite(s.name, uint32_t(w), uint32_t(h),
-                                        menu_pictures::PaletteTga(uint32_t(w), uint32_t(h), rgba.data()));
-    made.push_back(std::move(s));
-  }
-  if (made.empty()) return sprites;
-  // The ring: a white square outline (5 of 64 pixels wide), see-through
-  // inside. Drawn by the port (no such picture on the disc).
-  constexpr int kSide = 64, kBorder = 5;
-  std::vector<uint8_t> ring(size_t(kSide) * kSide * 4, 0);
-  for (int y = 0; y < kSide; ++y) {
-    for (int x = 0; x < kSide; ++x) {
-      if (x < kBorder || y < kBorder || x >= kSide - kBorder || y >= kSide - kBorder) {
-        std::memset(&ring[(size_t(y) * kSide + x) * 4], 255, 4);
-      }
+    for (const bool grey : {false, true}) {
+      MenuSprite s;
+      s.id = a.id;
+      s.grey = grey;
+      s.name = fmt::format("Ach{}{}.tga", grey ? "Grey" : "Icon", a.id);
+      const menu_pictures::Bytes framed = menu_pictures::Framed(uint32_t(w), uint32_t(h), rgba.data(), grey);
+      constexpr uint32_t kSide = menu_pictures::kFramedSide;
+      s.chunk = menu_pictures::MakeSprite(s.name, kSide, kSide, menu_pictures::PaletteTga(kSide, kSide, framed.data()));
+      made.push_back(std::move(s));
     }
   }
-  MenuSprite r;
-  r.name = "AchRing.tga";
-  r.chunk = menu_pictures::MakeSprite(r.name, kSide, kSide, menu_pictures::PaletteTga(kSide, kSide, ring.data()));
-  made.push_back(std::move(r));
+  if (made.empty()) return sprites;
+  // (Colour first, then grey: the message card's element has only the first.)
+  std::stable_partition(made.begin(), made.end(), [](const MenuSprite& m) { return !m.grey; });
   size_t bytes = 0;
   for (const MenuSprite& m : made) bytes += m.chunk.size();
-  REXLOG_INFO("Achievements: {} pictures made into menu sprites ({} KB)", made.size() - 1, bytes / 1024);
+  REXLOG_INFO("Achievements: {} pictures made into menu sprites ({} KB)", made.size(), bytes / 1024);
   sprites = std::move(made);
   return sprites;
 }
 
-int SpriteFrame(uint32_t id) {
+int SpriteFrame(uint32_t id, bool grey) {
   int frame = 0;
   for (const MenuSprite& s : MenuSprites()) {
-    if (!s.id) continue;
-    if (s.id == id) return frame;
+    if (s.id == id && s.grey == grey) return frame;
     ++frame;
   }
   return -1;

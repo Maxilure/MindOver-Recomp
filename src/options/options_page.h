@@ -152,10 +152,11 @@ constexpr int kAchCards = 3;
 // (Full size since 2026-10-29, like the pause menu: 70 tall, 78 apart from
 // y 304, so the last card ends at y 78, above the prompts' line, y 42-69.)
 constexpr int kAchCardX = 85, kAchCardW = 438, kAchCardH = 70, kAchCardStep = 78, kAchCardsTop = 304;
-constexpr int kAchIconSide = 60, kAchIconX = kAchCardX + 12;
-constexpr int kAchTextLeft = kAchIconX + kAchIconSide + 14;    // 171
+constexpr int kAchIconSide = 54, kAchIconX = kAchCardX + 9;  // (8 above and below, 9 beside)
+constexpr int kAchTextLeft = kAchIconX + kAchIconSide + 12;    // 160
 constexpr int kAchTextRight = kAchCardX + kAchCardW - 16;     // 507
 constexpr int kAchHeadingY = 312;
+constexpr int kAchTotalRight = 556, kAchTotalY = 35;  // "27 of 48 earned": the prompts' line, right end
 constexpr int kAchArrowX = 530;  // the arrows' box left (32 wide), beside the cards (glass edge 570)
 // THE PLAYERS SCREEN (players/players_setup.h; options_page.cpp builds,
 // options_menu.cpp fills; the design of 2026-10-29, its 1280 x 720 pixels

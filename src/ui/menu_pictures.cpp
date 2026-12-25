@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstring>
 #include <string>
 #include <unordered_map>
@@ -141,6 +142,110 @@ Bytes PaletteTga(uint32_t width, uint32_t height, const uint8_t* rgba) {
     tga.push_back(entry[key]);
   }
   return tga;
+}
+
+Bytes Enlarged(uint32_t width, uint32_t height, const uint8_t* rgba, uint32_t new_width, uint32_t new_height) {
+  // Lanczos, 3 lobes: across, then down. Colours weighted by alpha, so a
+  // see-through pixel's colour doesn't bleed into its neighbours.
+  auto weight = [](float x) {
+    x = std::fabs(x);
+    if (x < 1e-5f) return 1.0f;
+    if (x >= 3.0f) return 0.0f;
+    const float p = 3.14159265f * x;
+    return 3.0f * std::sin(p) * std::sin(p / 3.0f) / (p * p);
+  };
+  std::vector<float> from(size_t(width) * height * 4);
+  for (size_t i = 0; i < size_t(width) * height; ++i) {
+    const float a = float(rgba[4 * i + 3]) / 255.0f;
+    for (int c = 0; c < 3; ++c) from[4 * i + size_t(c)] = float(rgba[4 * i + size_t(c)]) * a;
+    from[4 * i + 3] = float(rgba[4 * i + 3]);
+  }
+  auto pass = [&](const std::vector<float>& in, uint32_t n_in, uint32_t n_out, uint32_t lines, size_t step, size_t line,
+                  size_t out_step, size_t out_line) {
+    std::vector<float> out(size_t(n_out) * lines * 4);
+    const float ratio = float(n_in) / float(n_out);
+    for (uint32_t o = 0; o < n_out; ++o) {
+      const float centre = (float(o) + 0.5f) * ratio - 0.5f;
+      const int first = int(std::floor(centre)) - 2;
+      float w[6], total = 0;
+      for (int k = 0; k < 6; ++k) total += w[k] = weight(centre - float(first + k));
+      for (uint32_t l = 0; l < lines; ++l) {
+        for (size_t c = 0; c < 4; ++c) {
+          float sum = 0;
+          for (int k = 0; k < 6; ++k) {
+            const size_t i = size_t(std::clamp(first + k, 0, int(n_in) - 1));
+            sum += w[k] * in[(i * step + l * line) * 4 + c];
+          }
+          out[(o * out_step + l * out_line) * 4 + c] = sum / total;
+        }
+      }
+    }
+    return out;
+  };
+  const std::vector<float> wide = pass(from, width, new_width, height, 1, width, 1, new_width);
+  const std::vector<float> full = pass(wide, height, new_height, new_width, new_width, 1, new_width, 1);
+  Bytes out(size_t(new_width) * new_height * 4);
+  for (size_t i = 0; i < size_t(new_width) * new_height; ++i) {
+    const float a = std::clamp(full[4 * i + 3], 0.0f, 255.0f);
+    for (size_t c = 0; c < 3; ++c) {
+      out[4 * i + c] = uint8_t(std::clamp(a > 0.5f ? full[4 * i + c] * 255.0f / a : 0.0f, 0.0f, 255.0f) + 0.5f);
+    }
+    out[4 * i + 3] = uint8_t(a + 0.5f);
+  }
+  return out;
+}
+
+Bytes Framed(uint32_t width, uint32_t height, const uint8_t* rgba, bool grey) {
+  constexpr int kSide = int(kFramedSide);
+  constexpr float kRadius = 20.0f, kLine = 1.5f, kRim = 5.0f;  // corners, dark line, light rim (pixels)
+  Bytes out = Enlarged(width, height, rgba, kFramedSide, kFramedSide);
+  for (int y = 0; y < kSide; ++y) {
+    for (int x = 0; x < kSide; ++x) {
+      uint8_t* p = &out[size_t(y * kSide + x) * 4];
+      float c[3] = {float(p[0]), float(p[1]), float(p[2])};
+      if (grey) {
+        const float light = 0.30f * c[0] + 0.59f * c[1] + 0.11f * c[2];
+        for (float& v : c) v = 62.0f + light * 0.52f;
+        c[2] += 8.0f;  // (a touch cool, like the glass)
+      }
+      // How deep inside the rounded square this pixel is.
+      const float half = kSide / 2.0f;
+      const float qx = std::fabs(float(x) + 0.5f - half) - (half - kRadius);
+      const float qy = std::fabs(float(y) + 0.5f - half) - (half - kRadius);
+      const float in = kRadius - (std::hypot(std::max(qx, 0.0f), std::max(qy, 0.0f)) + std::min(std::max(qx, qy), 0.0f));
+      auto step = [](float d) { return std::clamp(d + 0.5f, 0.0f, 1.0f); };  // one pixel wide
+      const float line = step(kLine - in), rim = step(kRim - in);
+      const float light[3] = {grey ? 205.0f : 236.0f, grey ? 214.0f : 253.0f, grey ? 216.0f : 255.0f};
+      for (int k = 0; k < 3; ++k) {
+        c[k] += (light[k] - c[k]) * rim;
+        c[k] += (30.0f + 15.0f * float(k) - c[k]) * line;
+        p[k] = uint8_t(std::clamp(c[k], 0.0f, 255.0f) + 0.5f);
+      }
+      p[3] = uint8_t(255.0f * step(in) * (1.0f - 0.35f * line) + 0.5f);
+    }
+  }
+  return out;
+}
+
+Bytes TgaToRgba(const Bytes& tga, uint32_t* width, uint32_t* height) {
+  if (tga.size() < 18) return {};
+  const uint32_t w = uint32_t(tga[12] | tga[13] << 8), h = uint32_t(tga[14] | tga[15] << 8);
+  const bool palettized = tga[2] == 1 && tga[7] == 32 && tga[16] == 8, plain = tga[2] == 2 && tga[16] == 32;
+  const size_t colours = 18 + size_t(tga[0]), entries = size_t(tga[5] | tga[6] << 8);
+  const size_t pixels = colours + (palettized ? 4 * entries : 0);
+  if ((!palettized && !plain) || !w || !h || tga.size() < pixels + size_t(w) * h * (palettized ? 1 : 4)) return {};
+  Bytes out(size_t(w) * h * 4);
+  for (uint32_t y = 0; y < h; ++y) {
+    const uint32_t row = tga[17] & 0x20 ? y : h - 1 - y;
+    for (uint32_t x = 0; x < w; ++x) {
+      const size_t i = size_t(row) * w + x;
+      const size_t at = palettized ? colours + 4 * std::min<size_t>(tga[pixels + i], entries - 1) : pixels + 4 * i;
+      uint8_t* p = &out[(size_t(y) * w + x) * 4];
+      p[0] = tga[at + 2], p[1] = tga[at + 1], p[2] = tga[at], p[3] = tga[at + 3];
+    }
+  }
+  *width = w, *height = h;
+  return out;
 }
 
 Bytes MakeSprite(std::string_view name, uint32_t width, uint32_t height, const Bytes& tga) {

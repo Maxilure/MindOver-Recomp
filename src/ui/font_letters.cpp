@@ -626,12 +626,55 @@ std::vector<ArabicGlyph> ArabicGlyphs(bool large, int height) {
       }
     // The game places letters left to right and the picture is mirrored after
     // (ui/mirror.h): what comes first there is the letter's RIGHT side.
-    g.made.bearings = {float(right), float(left)};
+    // (Numbers and signs replace the game's own records, FitNumber: theirs start on
+    // the left, and mirror.cpp exchanges the sides where it must.)
+    g.made.bearings = code < 0x80 ? std::pair{float(left), float(right)} : std::pair{float(right), float(left)};
     g.made.join_left = std::strchr(joins, 'l') != nullptr;
     g.made.join_right = std::strchr(joins, 'r') != nullptr;
     out.push_back(std::move(g));
   }
   stbi_image_free(grey);
+  return out;
+}
+
+// NUMBERS IN ARABIC: the game's own digits and signs, made to fit the Arabic
+// line (they are taller than its letters and stand lower). `like` = the Arabic
+// font's digit 1 (baked by the tool): it says how tall a digit is beside those
+// letters and on which row it stands. `one` = the game's 1. One scale for all, so
+// they keep their shapes and proportions.
+struct NumberFit {
+  float scale = 0;            // 0 = can't be worked out
+  float from = 0, to = 0;     // the row under a digit: in the game's cell, in ours
+};
+NumberFit FitNumbers(const Img& one, const Img& like) {
+  const Box a = InkBox(one, kFillAlpha), b = InkBox(like, kFillAlpha);
+  if (a.empty() || b.empty()) return {};
+  constexpr float kTaller = 1.08f;  // (the game's thin strokes look smaller at the same height)
+  return {std::min(1.0f, kTaller * float(b.h()) / float(a.h())), float(a.y1), float(b.y1)};
+}
+// A cell of the game's font under that fit: its strength (alpha: outline, then
+// letter) sampled 4 x 4 times per pixel.
+Img FitNumber(const Img& cell, const NumberFit& fit) {
+  Img out(std::max(1, int(std::lround(float(cell.w) * fit.scale))), cell.h);
+  const float across = float(cell.w) / float(out.w), down = 1.0f / fit.scale;
+  auto alpha = [&](int x, int y) {
+    return x < 0 || y < 0 || x >= cell.w || y >= cell.h ? 0.0f : float(cell.alpha(x, y));
+  };
+  for (int y = 0; y < out.h; ++y) {
+    for (int x = 0; x < out.w; ++x) {
+      float sum = 0;
+      for (int s = 0; s < 16; ++s) {
+        const float u = (float(x) + (float(s & 3) + 0.5f) / 4.0f) * across - 0.5f;
+        const float v = fit.from + (float(y) + (float(s >> 2) + 0.5f) / 4.0f - fit.to) * down - 0.5f;
+        const int x0 = int(std::floor(u)), y0 = int(std::floor(v));
+        const float fx = u - float(x0), fy = v - float(y0);
+        sum += (alpha(x0, y0) * (1 - fx) + alpha(x0 + 1, y0) * fx) * (1 - fy) +
+               (alpha(x0, y0 + 1) * (1 - fx) + alpha(x0 + 1, y0 + 1) * fx) * fy;
+      }
+      const uint32_t a = uint32_t(sum / 16.0f + 0.5f);
+      out.at(x, y) = a ? a << 24 | 0xFFFFFFu : 0;
+    }
+  }
   return out;
 }
 
@@ -667,11 +710,20 @@ bool PatchFont(pure3d::Node& font) {
     }
   }
   for (const ArabicGlyph& g : arabic_glyphs) letters.push_back({g.code, 0});
+  if (arabic::Running() && !arabic_glyphs.empty()) {
+    for (size_t i = 0; arabic::kNumberSigns[i]; ++i)
+      letters.push_back({char16_t(arabic::kGameSign + i), arabic::kNumberSigns[i]});
+  }
   // Characters the font doesn't list at all (Ё ё « », Arabic): an empty record each,
   // IN CHARACTER ORDER (the game binary-searches the table, prompt_icons.cpp).
   for (const Letter& l : letters) {
     if (record(l.character)) continue;
     std::vector<uint8_t> r(kRecord, 0);
+    // (Arabic: the game's own digits and signs stay under codes of ours, picture
+    // and all, for words with Latin letters: arabic.h kGameSign.)
+    if (const uint8_t* own = l.base && l.character >= arabic::kGameSign && l.character < arabic::kNumberX ? record(l.base) : nullptr) {
+      r.assign(own, own + kRecord);
+    }
     for (int b = 0; b < 4; ++b) r[size_t(36 + b)] = uint8_t(uint32_t(l.character) >> (8 * b));
     const uint32_t n = count();
     size_t at = 4 + kRecord * n;
@@ -798,14 +850,29 @@ bool PatchFont(pure3d::Node& font) {
     Made made;
   };
   std::vector<Job> jobs;
+  NumberFit number_fit;
+  for (const ArabicGlyph& g : arabic_glyphs)
+    if (g.code == u'1')
+      if (const auto one = f.cell(u'1')) number_fit = FitNumbers(*one, g.made.img);
   for (const Letter& l : letters) {
     const uint8_t* target = record(l.character);
-    if (!target || F32(target + 12) != F32(target + 4)) continue;  // it has a picture already
+    // (It has a picture already: left alone, but for the Arabic set's numbers.)
+    const bool replaces = l.character < 0x80 && l.base == 0 &&
+                          std::any_of(arabic_glyphs.begin(), arabic_glyphs.end(),
+                                      [&](const ArabicGlyph& g) { return g.code == l.character; });
+    if (!target || (F32(target + 12) != F32(target + 4) && !replaces)) continue;
     std::optional<Made> m;
     const auto arab = std::find_if(arabic_glyphs.begin(), arabic_glyphs.end(),
                                    [&](const ArabicGlyph& g) { return g.code == l.character; });
     if (arab != arabic_glyphs.end()) {
       m = std::move(arab->made);
+      // (A number: the game's own picture instead, fitted. The baked one was the measure.)
+      const char16_t own = l.character == arabic::kNumberX ? u'x' : l.character;
+      const uint8_t* r = own < 0x80 ? record(own) : nullptr;
+      if (const auto cell = r && number_fit.scale > 0 ? f.cell(own) : std::nullopt) {
+        m->img = FitNumber(*cell, number_fit);
+        m->bearings = {std::round(F32(r + 20) * number_fit.scale), std::round(F32(r + 24) * number_fit.scale)};
+      }
     } else if (l.character == u'Ё' || l.character == u'ё') {  // Ё ё = Е е + Ë ë's dots
       const uint8_t* base = record(l.base);
       if (base) {

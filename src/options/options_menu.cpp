@@ -226,10 +226,10 @@ struct Screen {
   // the cards; none when the pictures couldn't be made. ach_top = the
   // achievement on the first card (the list scrolls one card at a time).
   struct AchCard {
-    uint32_t glass = 0, ring = 0, icon = 0, name = 0, state = 0, desc = 0;
+    uint32_t glass = 0, icon = 0, name = 0, state = 0, desc = 0;
   };
   std::vector<AchCard> ach_cards;
-  uint32_t ach_heading = 0, ach_up = 0, ach_down = 0;
+  uint32_t ach_heading = 0, ach_total = 0, ach_up = 0, ach_down = 0;
   int ach_top = 0;
   // THE PLAYERS SCREEN (players/players_setup.h): this screen in its third
   // mode. Its four cards (options_page.cpp AddPlayersCards; none when the
@@ -623,7 +623,6 @@ void FindElements(PPCContext& ctx, uint8_t* base) {
     Screen::AchCard c;
     c.glass = FindPicture(ctx, base, g.page, fmt::format("AchCard{}", k));
     if (!c.glass) break;
-    c.ring = FindPicture(ctx, base, g.page, fmt::format("AchCardRing{}", k));
     c.icon = FindPicture(ctx, base, g.page, fmt::format("AchCardIcon{}", k));
     c.name = FindTextElement(ctx, base, g.page, fmt::format("AchCardName{}", k));
     c.state = FindTextElement(ctx, base, g.page, fmt::format("AchCardState{}", k));
@@ -677,6 +676,7 @@ void FindElements(PPCContext& ctx, uint8_t* base) {
     g.ply_prompt[size_t(i)] = FindTextElement(ctx, base, g.page, fmt::format("PlyPrompt{}", i));
   }
   g.ach_heading = FindTextElement(ctx, base, g.page, "AchHeading");
+  g.ach_total = FindTextElement(ctx, base, g.page, "AchTotal");
   g.ach_up = FindPicture(ctx, base, g.page, "AchUp");
   g.ach_down = FindPicture(ctx, base, g.page, "AchDown");
   // FE_Buttons, found as the game's GetMenuIndex does (layer 4, then 0).
@@ -1069,14 +1069,14 @@ constexpr float kAchStateScale = 0.8f, kAchDescScale = 0.72f, kAchDescMinScale =
 // darkened.
 constexpr uint32_t kAchGreen = 0xFF00FF00, kAchYellow = 0xFFFFF110, kAchCyan = 0xFF00FFF7;
 constexpr uint32_t kAchGlassSelected = 0xFFFFFFFF, kAchGlass = 0xA0FFFFFF;
-constexpr uint32_t kEarnedTint = 0xFFFFFFFF, kLockedTint = 0xFF4C4C4C;
 constexpr uint32_t kLockedName = 0xFF5FA05F, kLockedState = 0xFFB0B0B0;
 
 void ShowAchievementElements(uint8_t* base, bool shown) {
   for (const Screen::AchCard& c : g.ach_cards) {
-    for (const uint32_t e : {c.glass, c.ring, c.icon, c.name, c.state, c.desc}) scrooby::SetVisible(base, e, shown);
+    for (const uint32_t e : {c.glass, c.icon, c.name, c.state, c.desc}) scrooby::SetVisible(base, e, shown);
   }
   scrooby::SetVisible(base, g.ach_heading, shown);
+  scrooby::SetVisible(base, g.ach_total, shown);
   scrooby::SetVisible(base, g.ach_up, shown);
   scrooby::SetVisible(base, g.ach_down, shown);
 }
@@ -1151,6 +1151,11 @@ std::u16string Utf16(std::string_view s) {
   return out;
 }
 
+// A button style's name as shown: brand names as they are, "Automatic" translated.
+std::u16string StyleWords(int style) {
+  return style == 0 ? tr(u"Automatic") : Utf16(players_setup::StyleName(style));
+}
+
 // A text's box placed so that, drawn at `scale` around the box's centre,
 // its LEFT (right_edge false) or RIGHT edge lands at x; `y` = the box's
 // bottom as in the data.
@@ -1194,15 +1199,14 @@ void RefreshAchievements(Env& env) {
     const Screen::AchCard& c = g.ach_cards[size_t(k)];
     const int i = g.ach_top + k;
     const bool used = i < count;
-    for (const uint32_t e : {c.glass, c.ring, c.icon, c.name, c.state, c.desc}) scrooby::SetVisible(base, e, used);
+    for (const uint32_t e : {c.glass, c.icon, c.name, c.state, c.desc}) scrooby::SetVisible(base, e, used);
     if (!used) continue;
     const achievements::Info& a = list[size_t(i)];
     const bool selected = i == g.cell;
     scrooby::SetColour(ctx, base, c.glass, selected ? kAchGlassSelected : kAchGlass);
-    const int frame = achievements::SpriteFrame(a.id);
+    const int frame = achievements::SpriteFrame(a.id, !a.unlocked);  // (grey until it's earned)
     scrooby::SetVisible(base, c.icon, frame >= 0);
     if (frame >= 0) scrooby::SetFrame(ctx, base, c.icon, uint32_t(frame));
-    scrooby::SetColour(ctx, base, c.icon, a.unlocked ? kEarnedTint : kLockedTint);
     // Texts: line 1 = name + state, line 2 = the description (the game's
     // "how to earn it" text while locked), shrunk if it's too long.
     const float card_top = float(options_page::kAchCardsTop - options_page::kAchCardStep * k);
@@ -1235,6 +1239,19 @@ void RefreshAchievements(Env& env) {
     scrooby::SetColour(ctx, base, c.desc, kAchCyan);
     PlaceScaled(ctx, base, c.desc, kAchTextLeft, card_top - 66, room, scale, false);
     marquee::Fit(c.desc, w * scale, room);  // (as the name)
+  }
+  // How many are earned, across from the Back prompt.
+  {
+    int earned = 0, total = 0;
+    achievements::Count(&earned, &total, nullptr, nullptr);
+    // The Achievements list, lower corner. {0} = how many are earned, {1} = how many there are.
+    const std::u16string words = trf(tr(u"{0} of {1} earned"), {Utf16(std::to_string(earned)), Utf16(std::to_string(total))});
+    constexpr float kTotalScale = 0.8f;
+    scrooby::SetText(ctx, base, g.ach_total, words);
+    scrooby::SetColour(ctx, base, g.ach_total, earned == total ? kAchYellow : kAchCyan);
+    PlaceScaled(ctx, base, g.ach_total, float(options_page::kAchTotalRight), float(options_page::kAchTotalY), 300,
+                kTotalScale, true);
+    scrooby::SetVisible(base, g.ach_total, true);
   }
   // The list's arrows beside the cards: more above / below.
   const bool more = count > cards;
@@ -1706,7 +1723,7 @@ void RefreshPlayers(Env& env) {
       // arrows at FIXED places: just outside the widest name, so they stay
       // put while the names change.
       const std::u16string style =
-          Utf16(players_setup::StyleName(styling ? g.ply_style : players_setup::PadIcons(k)));
+          StyleWords(styling ? g.ply_style : players_setup::PadIcons(k));
       scrooby::SetText(ctx, base, c.style, style);
       scrooby::SetColour(ctx, base, c.style, styling ? kPlyYellow : kPlyCyan);
       SetBox(base, c.style, x, top - options_page::kPlyStyleTop[k / 2] - 36.0f, float(options_page::kPlyCardW), 36.0f);
@@ -1717,7 +1734,7 @@ void RefreshPlayers(Env& env) {
         static const std::u16string kWidest = [] {
           std::u16string widest;
           for (int s = 0; s <= 5; ++s) {
-            const std::u16string name = Utf16(players_setup::StyleName(s));
+            const std::u16string name = StyleWords(s);
             if (TextWidth(name, 1.0f) > TextWidth(widest, 1.0f)) widest = name;
           }
           return widest;

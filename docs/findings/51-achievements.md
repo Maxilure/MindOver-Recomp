@@ -167,7 +167,7 @@ Display tab, heading **Achievements**: **Notifications** On / Off
 
 ## 6. The Achievements screen
 
-![The Achievements screen and the pause menu's new item](../images/achievements-screen.jpg)
+![The Achievements screen, and the card of a new one](../images/achievements-screen.jpg)
 
 **Achievements** is in the pause menu (after Options). (It was in the main
 menu too for a few days; the achievements are earned in play, so it was
@@ -211,13 +211,13 @@ title) are moved back to the middle and put back at Exit.
   where the game has the one-byte empty name: everything after it slid 3
   bytes and the loader read the image count as 64 MB (the allocator
   `sub_82280200` crashed on a null arena: the crash report named it);
-* plus `AchRing.tga`, a square outline drawn by the port (5 of 64 pixels),
-  tinted by the elements that use it;
+* (until 2026-12-25: 64 x 64 squares in a black frame, `AchRing.tga`. Now see
+  section 6.1);
 * per card (`options_page.cpp`, `options_page.h` THE ACHIEVEMENTS LIST):
   `AchCard<k>` (the save list's glass, 438 x 70 units from x 85, the first
   card's top at y 304, 78 apart: the last ends at y 78, above the prompts'
   line), `AchCardIcon<k>` (one FRAME per
-  achievement), `AchCardRing<k>`, `AchCardName<k>`, `AchCardState<k>`,
+  achievement), `AchCardName<k>`, `AchCardState<k>`,
   `AchCardDesc<k>`; `AchHeading` in the tabs' line; `AchUp` / `AchDown`
   (the map's arrow, as the Options list's markers) beside the first and
   last card. The small texts are scaled around their box's centre, so their
@@ -262,6 +262,20 @@ answer one less. Checked: Achievements -> 894 + the grid, Options -> 894 +
 the Options tabs, Save Game -> 897 (the save list), Quit Game -> 898 (its
 question). The Options screen opened after an Achievements visit has its
 title, tabs and rows back and no grid.
+
+### 6.1 Framed pictures and a count (2026-12-25)
+
+The pictures looked pasted on: sharp black squares as tall as the card on glass with
+round corners, blurry (64 pixels stretched to about 120), and nearly black while locked.
+`menu_pictures::Framed` makes each one ready once: enlarged to 128 x 128 with a Lanczos
+filter, corners rounded, a thin light rim like the glass's. Every achievement has a second
+picture in grey for "not earned yet". They stand 8 to 9 units inside the card on every
+side, on the message card's rebuilt glass laid out for the list's shape (section 8). The
+faces of level-up cards share an element with them, and an element sizes every frame by
+its first, so those are enlarged the same way.
+
+The list says how many are earned in its lower corner ("26 of 48 earned"), and the card of
+a new one shows the same count at its end ("27/48").
 
 ## 7. The game's own messages on the card, and the turning voodoo doll
 

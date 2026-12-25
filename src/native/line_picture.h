@@ -31,7 +31,10 @@ constexpr uint32_t kPaletteBytes = 256 * 4;
 // OUTLINE's colour, more and more opaque, then opaque from the outline's
 // colour to the LETTER's.
 struct Ramp {
+  // (A of both as at full strength: a FADING text's palette has every opacity
+  // scaled by the same share, taken out here and kept in `opacity`.)
   std::array<uint8_t, 4> outline{}, letter{};  // A R G B
+  uint8_t opacity = 255;  // the whole text's, 255 = not fading
   // 0 = nothing, up to 128 = outline, more and more opaque; up to 255 = from
   // the outline's colour to the letter's.
   std::array<uint8_t, 256> strength{};

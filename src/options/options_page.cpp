@@ -232,9 +232,10 @@ struct Parts {
   Node guide;         // the Brightness guide (the calibration screen's grey scale)
   std::vector<Node> backdrop;  // drawn first (the main menu's glass panel, cogs, hinge)
   // The Achievements screen's sprites (achievements.h MenuSprites): one per
-  // achievement in list order, and the ring. Empty = no grid.
-  std::vector<std::string> ach_icons;
-  std::string ach_ring;
+  // achievement in list order, then the grey ones in the same order (not
+  // earned yet). Empty = no list.
+  std::vector<std::string> ach_icons, ach_greys;
+  std::string_view list_glass;  // the glass of the list's cards
   // The Players screen's device pictures (players_setup.h MenuSprites), in
   // Picture order: one picture element shows any of them (SetFrame).
   std::vector<std::string> ply_pics;
@@ -254,17 +255,16 @@ struct Parts {
 //   AchHeading       "Achievements", above the cards (the screen's title)
 //   AchUp / AchDown  the list's arrows, beside the first / last card
 //   AchCard<k>       the glass (kAchCardW x kAchCardH, from x kAchCardX)
-//   AchCardRing<k>   a dark frame round the picture
-//   AchCardIcon<k>   the picture, one FRAME per achievement (SetFrame)
+//   AchCardIcon<k>   the picture, one FRAME per achievement (SetFrame), then
+//                    one per achievement in grey; its round frame is part of it
 //   AchCardName<k>   its name (line 1, left)
 //   AchCardState<k>  "Earned 29 Sep 2026" / "Locked" (line 1, right)
 //   AchCardDesc<k>   its text (line 2, small print)
+//   AchTotal         "27 of 48 earned", in the prompts' line, across from Back
 // The texts' boxes here are where they sit at full size; options_menu.cpp
 // scales the small ones and moves them so they keep their left / right edge.
 // (Sizes and places: options_page.h THE ACHIEVEMENTS LIST.)
-constexpr int kAchRingSide = 66;
 constexpr int kAchTextX = kAchTextLeft;
-constexpr uint32_t kAchRingColour = 0xA0000000;   // the pictures' frames: black, ~63 %
 constexpr uint32_t kAchGlassColour = 0xDCFFFFFF;  // as the save list's panels (#ffffffdc)
 
 // The sprites themselves (top-level chunks for RebuildProject's `extra`),
@@ -278,14 +278,15 @@ constexpr uint32_t kAchGlassColour = 0xDCFFFFFF;  // as the save list's panels (
 // match the cards (squeezed in height), which shows less than the blur did.
 // (The game's own pictures only: no glass of the port's own.)
 constexpr std::string_view kCardGlass = kCardSprites[1];
+// The same glass laid out for the list's cards (GlassFromGame below), in the in-game
+// packages.
+constexpr std::string_view kListGlassSprite = "PortListGlass.tga";
 std::vector<Bytes> AchievementSprites(Parts* parts) {
   std::vector<Bytes> chunks;
   for (const achievements::MenuSprite& s : achievements::MenuSprites()) {
     chunks.push_back(s.chunk);
-    if (s.id) parts->ach_icons.push_back(s.name);
-    else parts->ach_ring = s.name;
+    (s.grey ? parts->ach_greys : parts->ach_icons).push_back(s.name);
   }
-  if (parts->ach_ring.empty()) parts->ach_icons.clear();
   return chunks;
 }
 
@@ -539,15 +540,16 @@ std::vector<Node> BuildElements(const Parts& p) {
         elements.push_back(std::move(a));
       }
     }
+    elements.push_back(MakeText(p.label, p.empty, "AchTotal", kAchTotalRight - 300, kAchTotalY, 300, kLineHeight, kRight,
+                                kCyan));
+    std::vector<std::string> pictures = p.ach_icons;
+    pictures.insert(pictures.end(), p.ach_greys.begin(), p.ach_greys.end());
     for (int k = 0; k < kAchCards; ++k) {
       const int top = kAchCardsTop - kAchCardStep * k, bottom = top - kAchCardH;
-      picture(fmt::format("AchCard{}", k), {std::string(kCardGlass)}, kAchCardX, bottom, kAchCardW, kAchCardH,
+      picture(fmt::format("AchCard{}", k), {std::string(p.list_glass)}, kAchCardX, bottom, kAchCardW, kAchCardH,
               kAchGlassColour);
       const int icon_y = bottom + (kAchCardH - kAchIconSide) / 2;
-      const int ring_off = (kAchRingSide - kAchIconSide) / 2;
-      picture(fmt::format("AchCardIcon{}", k), p.ach_icons, kAchIconX, icon_y, kAchIconSide, kAchIconSide, 0xFFFFFFFF);
-      picture(fmt::format("AchCardRing{}", k), {p.ach_ring}, kAchIconX - ring_off, icon_y - ring_off, kAchRingSide,
-              kAchRingSide, kAchRingColour);
+      picture(fmt::format("AchCardIcon{}", k), pictures, kAchIconX, icon_y, kAchIconSide, kAchIconSide, 0xFFFFFFFF);
       elements.push_back(MakeText(p.label, p.empty, fmt::format("AchCardName{}", k), kAchTextX, top - 38,
                                   kAchTextRight - kAchTextX, kLineHeight, kLeft, kGreen));
       elements.push_back(MakeText(p.label, p.empty, fmt::format("AchCardState{}", k), kAchTextRight - 260, top - 38,
@@ -764,8 +766,7 @@ std::atomic<bool> g_drop_out_removed{false}, g_drop_out_removed_no_save{false};
 // x = 160 + 1.5 u, y = 720 - 1.5 u: 520 x 100 pixels, 30 above the bottom):
 //   AchPopGlass  the game's large glass (FE_Common_GlassPanel_Rectangle_Large: kCardGlass),
 //                white at 78 %, x 147-493, y 20-87
-//   AchBarIcon   the achievement's picture, one FRAME each (SetFrame), 45 x 45
-//   AchBarRing   its dark frame, 49 x 49
+//   AchBarIcon   the achievement's picture, one FRAME each (SetFrame), 49 x 49
 //   AchPopTitle  "Achievement Unlocked" (cyan, small)
 //   AchPopName   its name (yellow)
 //   AchPopCount  a game message's counter ("1/13"), right side (cyan)
@@ -775,10 +776,10 @@ std::atomic<bool> g_drop_out_removed{false}, g_drop_out_removed_no_save{false};
 constexpr std::string_view kMessageBarPage = "InGame_MessageBar.pag";
 constexpr int kPopX = 147, kPopY = 20, kPopW = 346, kPopH = 67;
 // The disc behind a level-up's face, as a share of the face's box (the
-// pocket display: the face fills ~70-75 % of its disc; 1.38 x 45 = 62 units
+// pocket display: the face fills ~70-75 % of its disc; 1.27 x 49 = 62 units
 // still fits the 67-unit card).
-constexpr float kDiscScale = 1.38f;
-constexpr int kBarIconSide = 45, kBarRingSide = 49, kBarIconX = kPopX + 11, kBarIconY = kPopY + (kPopH - 45) / 2;
+constexpr float kDiscScale = 1.27f;
+constexpr int kBarIconSide = 49, kBarIconX = kPopX + 9, kBarIconY = kPopY + (kPopH - kBarIconSide) / 2;
 constexpr uint32_t kPopGlassColour = 0xC8FFFFFF;  // white at 78 %, as the in-game glass panel
 constexpr int kPauseTopY = 280, kPauseLowestY = 70, kPauseStep = 35;
 std::atomic<bool> g_pause_patched{false};
@@ -913,6 +914,17 @@ Bytes TextureTga(const Bytes& bytes, const pure3d::Chunk& texture) {
   }
   return {};
 }
+// A face as a sprite of AchBarIcon: a picture element sizes every frame by its
+// first, an achievement's picture, so a face must be as large (and is sharper
+// on the card for it).
+Bytes FaceSprite(std::string_view name, const Bytes& tga) {
+  constexpr uint32_t kSide = menu_pictures::kFramedSide;
+  uint32_t w = 0, h = 0;
+  const Bytes rgba = menu_pictures::TgaToRgba(tga, &w, &h);
+  if (rgba.empty()) return {};
+  const Bytes large = menu_pictures::Enlarged(w, h, rgba.data(), kSide, kSide);
+  return menu_pictures::MakeSprite(name, kSide, kSide, menu_pictures::PaletteTga(kSide, kSide, large.data()));
+}
 const Portraits& CutPortraits() {
   static Portraits p;
   static bool cut = false;
@@ -942,7 +954,7 @@ const Portraits& CutPortraits() {
           continue;
         }
         const bool crash = name == kCrashTexture;
-        (crash ? p.crash : p.coco) = menu_pictures::MakeSprite(crash ? kCrashSprite : kCocoSprite, w, h, tga);
+        (crash ? p.crash : p.coco) = FaceSprite(crash ? kCrashSprite : kCocoSprite, tga);
       }
     }
   }
@@ -967,7 +979,7 @@ const Portraits& CutPortraits() {
           const Bytes tga = TextureTga(file, c);
           if (tga.empty() || (tga[12] | tga[13] << 8) != 64 || (tga[14] | tga[15] << 8) != 64) continue;
           const std::string sprite = std::string(kMugshotSpritePrefix) + std::string(name);
-          p.mugshots.push_back({sprite, menu_pictures::MakeSprite(sprite, 64, 64, tga), key});
+          if (Bytes face = FaceSprite(sprite, tga); !face.empty()) p.mugshots.push_back({sprite, std::move(face), key});
         }
       });
   REXLOG_INFO("Level-up card: {} mutant portraits, {} titan HUD portraits ({} ms){} from the disc", p.names.size(),
@@ -1098,7 +1110,9 @@ Bytes DrawnGlassSprite() {
 // on the source's texel centres. Empty = the picture isn't there (the drawn
 // glass above then).
 constexpr float kGlassBorder = 12.0f;  // rims (6 texels) + the corners' curve (radius ~9), with room
-Bytes GlassFromGame(const Bytes& package) {
+// `stretch` = how much the box widens the picture (kGlassStretch for the card);
+// `name` = the sprite's.
+Bytes GlassFromGame(const Bytes& package, std::string_view name = kDrawnGlassSprite, float stretch = kGlassStretch) {
   pure3d::Chunk root;
   std::vector<pure3d::Chunk> top;
   if (!pure3d::Parse(package, &root, &top)) return {};
@@ -1120,10 +1134,10 @@ Bytes GlassFromGame(const Bytes& package) {
     return float(tga[palette_at + 4 * size_t(index) + ch]);
   };
   // Output column -> source x (texel units, continuous).
-  const float out_band = kGlassBorder / kGlassStretch;  // the side bands here
+  const float out_band = kGlassBorder / stretch;  // the side bands here
   auto source_x = [&](float ox) {
-    if (ox < out_band) return ox * kGlassStretch;
-    if (ox > kGlassTexW - out_band) return float(sw) - (kGlassTexW - ox) * kGlassStretch;
+    if (ox < out_band) return ox * stretch;
+    if (ox > kGlassTexW - out_band) return float(sw) - (kGlassTexW - ox) * stretch;
     const float t = (ox - out_band) / (kGlassTexW - 2 * out_band);
     return kGlassBorder + t * (float(sw) - 2 * kGlassBorder);
   };
@@ -1156,7 +1170,7 @@ Bytes GlassFromGame(const Bytes& package) {
       out.push_back(uint8_t(std::lround(alpha)));
     }
   }
-  return menu_pictures::MakeSprite(kDrawnGlassSprite, kGlassTexW, kGlassTexH, out);
+  return menu_pictures::MakeSprite(name, kGlassTexW, kGlassTexH, out);
 }
 
 bool PatchInGameMenus(const Bytes& original, Bytes* patched) {
@@ -1218,6 +1232,17 @@ bool PatchInGameMenus(const Bytes& original, Bytes* patched) {
     }
     static const Bytes drawn_glass = DrawnGlassSprite();  // (drawn once a run)
     extra.push_back(card_glass.empty() ? drawn_glass : card_glass);
+    // ... and for the Achievements list's cards, which are wider.
+    static Bytes list_glass;
+    constexpr float kListStretch =
+        (float(kAchCardW) / float(kAchCardH)) / (float(kGlassTexW) / float(kGlassTexH));
+    if (list_glass.empty()) list_glass = GlassFromGame(original, kListGlassSprite, kListStretch);
+    if (!list_glass.empty()) {
+      extra.push_back(list_glass);
+      parts.list_glass = kListGlassSprite;
+    } else {
+      parts.list_glass = kDrawnGlassSprite;
+    }
   }
   if (!parts.ach_icons.empty()) {
     for (const auto& m : portraits.mugshots) extra.push_back(m.chunk);
@@ -1283,7 +1308,6 @@ bool PatchInGameMenus(const Bytes& original, Bytes* patched) {
               layer->children.push_back(std::move(glass));
             }
           }
-          const int off = (kBarRingSide - kBarIconSide) / 2;
           {
             // The pocket display's disc behind a level-up's face (drawn
             // first = under it), kDiscScale times the face's box, centred.
@@ -1313,8 +1337,7 @@ bool PatchInGameMenus(const Bytes& original, Bytes* patched) {
               g_portraits_added = true;
             }
           }
-          picture("AchBarRing", {parts.ach_ring}, kBarIconX - off, kBarIconY - off, kBarRingSide, kAchRingColour);
-          const int text_x = kBarIconX + kBarIconSide + 11, text_w = kPopX + kPopW - 11 - text_x;
+          const int text_x = kBarIconX + kBarIconSide + 9, text_w = kPopX + kPopW - 11 - text_x;
           layer->children.push_back(
               MakeText(parts.label, parts.empty, "AchPopTitle", text_x, kPopY + 36, text_w, kLineHeight, kLeft, kCyan));
           layer->children.push_back(
@@ -1462,6 +1485,7 @@ bool PatchMainMenu(const Bytes& original, Bytes* patched) {
   // The Achievements screen's pictures (achievements.h MenuSprites).
   if (!HeadingLineSprite().empty()) stars.push_back(HeadingLineSprite());
   for (Bytes& b : AchievementSprites(&parts)) stars.push_back(std::move(b));
+  parts.list_glass = kCardGlass;  // (the list isn't reached from the main menu)
   for (Bytes& b : PlayersSprites(&parts)) stars.push_back(std::move(b));
 
   const bool ok = RebuildProject(

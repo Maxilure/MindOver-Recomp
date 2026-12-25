@@ -96,6 +96,7 @@ std::unordered_map<uint32_t, Text> g_texts;
 std::atomic<Text*> g_active{nullptr};
 std::atomic<uint32_t> g_active_text{0};
 uint8_t g_justify = 0;  // the active text's justification byte
+uint8_t g_drawn_justify = 0;  // the same of whatever text is drawn (DrawnJustify)
 
 // The open batch (between BeginPrims and EndPrims of the active text).
 struct Batch {
@@ -207,6 +208,8 @@ void TintLetters(uint32_t text, uint32_t colour) {
   t.letters = colour;
   t.last_fit = Clock::now();
 }
+
+uint8_t DrawnJustify() { return g_drawn_justify; }
 
 double OnePassSeconds(float width, float room) {
   if (!(width > room * kSlack) || room <= 0) return 0;
@@ -484,6 +487,7 @@ void OnEndPrims(uint8_t* base) {
 extern "C" REX_FUNC(__imp__sub_82371D68);
 extern "C" REX_FUNC(sub_82371D68) {
   using namespace marquee;
+  marquee::g_drawn_justify = *GuestPtr(base, ctx.r3.u32 + 108);
   const uint32_t text = ctx.r3.u32;
   // HUD size (ui/hud_scale.h): a player's text on the shared page InGame
   // (mojo count, multiplier, counter Y) shrinks toward that player's corner.

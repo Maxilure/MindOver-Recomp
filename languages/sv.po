@@ -54,13 +54,13 @@ msgstr "VISNING {0}"
 msgid "Achievement Unlocked"
 msgstr "Prestation upplåst"
 
-#: src/achievements/achievements_screen.cpp:34 src/options/options_menu.cpp:1182 src/options/options_menu.cpp:3419 src/options/options_settings.cpp:1959
+#: src/achievements/achievements_screen.cpp:34 src/options/options_menu.cpp:1187 src/options/options_menu.cpp:3436 src/options/options_settings.cpp:1959
 #, fuzzy
 msgid "Achievements"
 msgstr "Prestationer"
 
 #. The in-game Players screen online: its two tabs.
-#: src/achievements/achievements_screen.cpp:45 src/options/options_menu.cpp:2537 src/options/options_menu.cpp:2544 launcher/settings_page.cpp:496
+#: src/achievements/achievements_screen.cpp:45 src/options/options_menu.cpp:2554 src/options/options_menu.cpp:2561 launcher/settings_page.cpp:496
 #, fuzzy
 msgid "Players"
 msgstr "Spelare"
@@ -270,7 +270,7 @@ msgstr ""
 msgid "Connecting to {0}..."
 msgstr ""
 
-#: src/net/online_menu.cpp:230 src/options/options_menu.cpp:1486 launcher/folder_page.cpp:246 launcher/installer.cpp:1730 launcher/setup.cpp:2290
+#: src/net/online_menu.cpp:230 src/options/options_menu.cpp:1503 launcher/folder_page.cpp:246 launcher/installer.cpp:1730 launcher/setup.cpp:2290
 #, fuzzy
 msgid "Cancel"
 msgstr "Avbryt"
@@ -299,7 +299,7 @@ msgid "The host isn't responding."
 msgstr ""
 
 #. Main menu item: opens the online play choices (host / join).
-#: src/net/online_menu.cpp:552 src/options/options_menu.cpp:3421
+#: src/net/online_menu.cpp:552 src/options/options_menu.cpp:3438
 msgid "Play Online"
 msgstr ""
 
@@ -324,7 +324,7 @@ msgid "Load Game"
 msgstr ""
 
 #. Main menu, Play Online: join another player's game (a friend's lobby, or a typed address).
-#: src/net/online_menu.cpp:564 src/options/options_menu.cpp:2367
+#: src/net/online_menu.cpp:564 src/options/options_menu.cpp:2384
 msgid "Join Game"
 msgstr ""
 
@@ -593,73 +593,73 @@ msgstr ""
 msgid "Waiting to join back"
 msgstr ""
 
-#: src/players/outfit_rows.cpp:181
+#: src/players/outfit_rows.cpp:183
 #, fuzzy
 msgid "Normal"
 msgstr "Vanlig"
 
-#: src/players/outfit_rows.cpp:181
+#: src/players/outfit_rows.cpp:183
 #, fuzzy
 msgid "Greeny"
 msgstr "Gröningen"
 
-#: src/players/outfit_rows.cpp:181
+#: src/players/outfit_rows.cpp:183
 #, fuzzy
 msgid "Bluey"
 msgstr "Blåingen"
 
-#: src/players/outfit_rows.cpp:182
+#: src/players/outfit_rows.cpp:184
 #, fuzzy
 msgid "Reddy"
 msgstr "Rödingen"
 
-#: src/players/outfit_rows.cpp:182
+#: src/players/outfit_rows.cpp:184
 #, fuzzy
 msgid "Snipe"
 msgstr "Sniken"
 
-#: src/players/outfit_rows.cpp:182
+#: src/players/outfit_rows.cpp:184
 #, fuzzy
 msgid "Ratcicle"
 msgstr "Frysråtta"
 
-#: src/players/outfit_rows.cpp:183
+#: src/players/outfit_rows.cpp:185
 #, fuzzy
 msgid "Magmadon"
 msgstr "Magmadon"
 
-#: src/players/outfit_rows.cpp:183
+#: src/players/outfit_rows.cpp:185
 #, fuzzy
 msgid "Skeleton"
 msgstr "Skelett"
 
-#: src/players/outfit_rows.cpp:183
+#: src/players/outfit_rows.cpp:185
 #, fuzzy
 msgid "Spike"
 msgstr "Tagg"
 
 #. the heroes' names, as the game writes them in this language.
-#: src/players/outfit_rows.cpp:184 src/players/outfit_rows.cpp:277
+#: src/players/outfit_rows.cpp:186 src/players/outfit_rows.cpp:279
 #, fuzzy
 msgid "Coco"
 msgstr "Coco"
 
-#: src/players/outfit_rows.cpp:184
+#: src/players/outfit_rows.cpp:186
 #, fuzzy
 msgid "Old School"
 msgstr "Klassikern"
 
 #. the heroes' names, as the game writes them in this language.
 #. an outfit's name: {0} = its fur colour ("Ruby"), {1} = the look ("Crash", "Ratcicle"). Swap them if your language puts the colour after.
-#: src/players/outfit_rows.cpp:277 src/players/outfits.cpp:1093
+#: src/players/outfit_rows.cpp:279 src/players/outfits.cpp:1093
 #, fuzzy
 msgid "Crash"
 msgstr "Crash"
 
-#: src/players/outfit_rows.cpp:279
+#: src/players/outfit_rows.cpp:281 src/options/options_settings.cpp:741 src/options/options_settings.cpp:752 src/options/options_settings.cpp:789 src/options/options_settings.cpp:1393 src/options/options_settings.cpp:1470 src/options/options_settings.cpp:1518 src/options/options_settings.cpp:1686 src/options/options_settings.cpp:1784
 #, fuzzy
-msgid "Orange"
-msgstr "Orange"
+msgid "Original"
+msgstr "Original"
 
 #: src/players/outfits.cpp:223
 #, fuzzy
@@ -764,307 +764,316 @@ msgstr "Andra tangent"
 msgid "Remove Key"
 msgstr "Ta bort tangent"
 
-#: src/options/options_menu.cpp:1215
+#: src/options/options_menu.cpp:1156 src/options/options_settings.cpp:486 src/options/options_settings.cpp:935 src/options/options_settings.cpp:1106 launcher/settings_page.cpp:468
+#, fuzzy
+msgid "Automatic"
+msgstr "Automatisk"
+
+#: src/options/options_menu.cpp:1219
 #, fuzzy
 msgid "Locked"
 msgstr "Låst"
 
-#: src/options/options_menu.cpp:1480
+#: src/options/options_menu.cpp:1248
+msgid "{0} of {1} earned"
+msgstr ""
+
+#: src/options/options_menu.cpp:1497
 #, fuzzy
 msgid "Confirm"
 msgstr "Bekräfta"
 
-#: src/options/options_menu.cpp:1481 src/options/options_menu.cpp:1495 src/options/options_menu.cpp:2133 src/options/options_menu.cpp:2337 launcher/installer.cpp:836 launcher/installer.cpp:943 launcher/installer.cpp:1007
+#: src/options/options_menu.cpp:1498 src/options/options_menu.cpp:1512 src/options/options_menu.cpp:2150 src/options/options_menu.cpp:2354 launcher/installer.cpp:836 launcher/installer.cpp:943 launcher/installer.cpp:1007
 #, fuzzy
 msgid "Back"
 msgstr "Tillbaka"
 
-#: src/options/options_menu.cpp:1484
+#: src/options/options_menu.cpp:1501
 #, fuzzy
 msgid "Swap"
 msgstr "Byt"
 
-#: src/options/options_menu.cpp:1484
+#: src/options/options_menu.cpp:1501
 #, fuzzy
 msgid "Move Here"
 msgstr "Flytta hit"
 
-#: src/options/options_menu.cpp:1489
+#: src/options/options_menu.cpp:1506
 #, fuzzy
 msgid "Buttons"
 msgstr "Knappar"
 
-#: src/options/options_menu.cpp:1492
+#: src/options/options_menu.cpp:1509
 #, fuzzy
 msgid "Move"
 msgstr "Flytta"
 
-#: src/options/options_menu.cpp:1493
+#: src/options/options_menu.cpp:1510
 #, fuzzy
 msgid "Remove"
 msgstr "Ta bort"
 
-#: src/options/options_menu.cpp:1621
+#: src/options/options_menu.cpp:1638
 #, fuzzy
 msgid "No room for this player"
 msgstr "Ingen plats för den här spelaren"
 
-#: src/options/options_menu.cpp:1625 src/options/options_menu.cpp:1633
+#: src/options/options_menu.cpp:1642 src/options/options_menu.cpp:1650
 #, fuzzy
 msgid "Keyboard and Mouse"
 msgstr "Tangentbord och mus"
 
 #. {0} = a player's number (1-4).
-#: src/options/options_menu.cpp:1630
+#: src/options/options_menu.cpp:1647
 #, fuzzy
 msgid "Moving to Player {0}"
 msgstr "Till spelare {0}"
 
 #. {0} = a player's number (1-4).
-#: src/options/options_menu.cpp:1630
+#: src/options/options_menu.cpp:1647
 #, fuzzy
 msgid "Pick a player"
 msgstr "Välj en spelare"
 
-#: src/options/options_menu.cpp:1635
+#: src/options/options_menu.cpp:1652
 #, fuzzy
 msgid "Press any button to join"
 msgstr "Tryck på en knapp för att ansluta"
 
 #. The online lobby's prompt: the host removes the selected player.
-#: src/options/options_menu.cpp:2128 src/options/options_menu.cpp:2146
+#: src/options/options_menu.cpp:2145 src/options/options_menu.cpp:2163
 msgid "Kick"
 msgstr ""
 
 #. The online lobby's prompt: the host starts the game for everyone.
-#: src/options/options_menu.cpp:2141
+#: src/options/options_menu.cpp:2158
 msgid "Start"
 msgstr ""
 
 #. The online lobby: Start can't be used yet. {0} = how many players aren't Ready.
-#: src/options/options_menu.cpp:2143
+#: src/options/options_menu.cpp:2160
 msgid "({0} not ready)"
 msgstr ""
 
 #. The online lobby's prompts: a guest says it's ready to play / takes it back.
-#: src/options/options_menu.cpp:2150
+#: src/options/options_menu.cpp:2167
 msgid "Not Ready"
 msgstr ""
 
 #. The online lobby's prompts: a guest says it's ready to play / takes it back.
-#: src/options/options_menu.cpp:2150
+#: src/options/options_menu.cpp:2167
 msgid "Ready"
 msgstr ""
 
 #. The online lobby's prompt: leave (a host: closes the session).
-#: src/options/options_menu.cpp:2153
+#: src/options/options_menu.cpp:2170
 msgid "Leave"
 msgstr ""
 
-#: src/options/options_menu.cpp:2235 src/options/options_settings.cpp:1289
+#: src/options/options_menu.cpp:2252 src/options/options_settings.cpp:1289
 #, fuzzy
 msgid "Friendly Fire"
 msgstr "Vådabeskjutning"
 
-#: src/options/options_menu.cpp:2235 src/options/options_menu.cpp:2237 src/options/options_settings.cpp:350 src/options/options_settings.cpp:435 src/options/options_settings.cpp:729 src/options/options_settings.cpp:971 src/options/options_settings.cpp:1289 src/options/options_settings.cpp:1354 src/options/options_settings.cpp:1379 src/options/options_settings.cpp:1408 src/options/options_settings.cpp:1528 src/options/options_settings.cpp:1668 src/options/options_settings.cpp:1673 src/options/options_settings.cpp:1767 src/options/options_settings.cpp:1799 src/options/options_settings.cpp:1825 src/options/options_settings.cpp:1884 src/options/options_settings.cpp:1894
+#: src/options/options_menu.cpp:2252 src/options/options_menu.cpp:2254 src/options/options_settings.cpp:350 src/options/options_settings.cpp:435 src/options/options_settings.cpp:729 src/options/options_settings.cpp:971 src/options/options_settings.cpp:1289 src/options/options_settings.cpp:1354 src/options/options_settings.cpp:1379 src/options/options_settings.cpp:1408 src/options/options_settings.cpp:1528 src/options/options_settings.cpp:1668 src/options/options_settings.cpp:1673 src/options/options_settings.cpp:1767 src/options/options_settings.cpp:1799 src/options/options_settings.cpp:1825 src/options/options_settings.cpp:1884 src/options/options_settings.cpp:1894
 #, fuzzy
 msgid "On"
 msgstr "På"
 
-#: src/options/options_menu.cpp:2235 src/options/options_menu.cpp:2237 src/options/options_settings.cpp:350 src/options/options_settings.cpp:370 src/options/options_settings.cpp:435 src/options/options_settings.cpp:708 src/options/options_settings.cpp:789 src/options/options_settings.cpp:971 src/options/options_settings.cpp:1151 src/options/options_settings.cpp:1178 src/options/options_settings.cpp:1289 src/options/options_settings.cpp:1354 src/options/options_settings.cpp:1379 src/options/options_settings.cpp:1408 src/options/options_settings.cpp:1528 src/options/options_settings.cpp:1668 src/options/options_settings.cpp:1673 src/options/options_settings.cpp:1719 src/options/options_settings.cpp:1767 src/options/options_settings.cpp:1784 src/options/options_settings.cpp:1799 src/options/options_settings.cpp:1825 src/options/options_settings.cpp:1884 src/options/options_settings.cpp:1894
+#: src/options/options_menu.cpp:2252 src/options/options_menu.cpp:2254 src/options/options_settings.cpp:350 src/options/options_settings.cpp:370 src/options/options_settings.cpp:435 src/options/options_settings.cpp:708 src/options/options_settings.cpp:789 src/options/options_settings.cpp:971 src/options/options_settings.cpp:1151 src/options/options_settings.cpp:1178 src/options/options_settings.cpp:1289 src/options/options_settings.cpp:1354 src/options/options_settings.cpp:1379 src/options/options_settings.cpp:1408 src/options/options_settings.cpp:1528 src/options/options_settings.cpp:1668 src/options/options_settings.cpp:1673 src/options/options_settings.cpp:1719 src/options/options_settings.cpp:1767 src/options/options_settings.cpp:1784 src/options/options_settings.cpp:1799 src/options/options_settings.cpp:1825 src/options/options_settings.cpp:1884 src/options/options_settings.cpp:1894
 #, fuzzy
 msgid "Off"
 msgstr "Av"
 
-#: src/options/options_menu.cpp:2236 src/options/options_settings.cpp:1294
+#: src/options/options_menu.cpp:2253 src/options/options_settings.cpp:1294
 #, fuzzy
 msgid "Partner Hits"
 msgstr "Partnerslag"
 
-#: src/options/options_menu.cpp:2236 src/options/options_settings.cpp:1294
+#: src/options/options_menu.cpp:2253 src/options/options_settings.cpp:1294
 #, fuzzy
 msgid "End Combos"
 msgstr "Bryter kombinationer"
 
-#: src/options/options_menu.cpp:2236 src/options/options_settings.cpp:1294
+#: src/options/options_menu.cpp:2253 src/options/options_settings.cpp:1294
 #, fuzzy
 msgid "Keep Combos"
 msgstr "Behåller kombinationer"
 
-#: src/options/options_menu.cpp:2237 src/options/options_settings.cpp:1354
+#: src/options/options_menu.cpp:2254 src/options/options_settings.cpp:1354
 msgid "Allow Cheats"
 msgstr ""
 
 #. Online Session Settings: who can join the host's session.
-#: src/options/options_menu.cpp:2242 src/options/options_settings.cpp:1303
+#: src/options/options_menu.cpp:2259 src/options/options_settings.cpp:1303
 msgid "Who Can Join"
 msgstr ""
 
 #. Online Session Settings and the lobby: the most players in the session, the host included.
-#: src/options/options_menu.cpp:2243 src/options/options_settings.cpp:1339
+#: src/options/options_menu.cpp:2260 src/options/options_settings.cpp:1339
 msgid "Max Players"
 msgstr ""
 
 #. The online lobby, under the game's name, on a guest's screen. {0} = the host's name.
-#: src/options/options_menu.cpp:2309 src/options/options_menu.cpp:2571 src/options/options_menu.cpp:2580
+#: src/options/options_menu.cpp:2326 src/options/options_menu.cpp:2588 src/options/options_menu.cpp:2597
 msgid "{0}'s game"
 msgstr ""
 
 #. Join Game's list of open lobbies: a friend of this player is in that lobby. {0} = the friend's name.
-#: src/options/options_menu.cpp:2313
+#: src/options/options_menu.cpp:2330
 msgid "with {0}"
 msgstr ""
 
 #. Join Game's list of open lobbies: no place left (capitals).
-#: src/options/options_menu.cpp:2318
+#: src/options/options_menu.cpp:2335
 msgid "FULL"
 msgstr ""
 
 #. Join Game's list of open lobbies: join the selected one.
-#: src/options/options_menu.cpp:2335
+#: src/options/options_menu.cpp:2352
 msgid "Join"
 msgstr ""
 
 #. Join Game on Steam, under the title: what the list shows.
-#: src/options/options_menu.cpp:2370
+#: src/options/options_menu.cpp:2387
 msgid "Open lobbies your Steam friends are in"
 msgstr ""
 
 #. Join Game on Steam: the list's heading, over the open lobbies to pick from.
-#: src/options/options_menu.cpp:2376
+#: src/options/options_menu.cpp:2393
 msgid "Choose a Lobby"
 msgstr ""
 
 #. Join Game on Steam: the list is empty.
-#: src/options/options_menu.cpp:2395
+#: src/options/options_menu.cpp:2412
 msgid "No open lobbies right now."
 msgstr ""
 
 #. The in-game Players screen online: its two tabs.
-#: src/options/options_menu.cpp:2544 launcher/main.cpp:1115
+#: src/options/options_menu.cpp:2561 launcher/main.cpp:1115
 #, fuzzy
 msgid "Settings"
 msgstr "Inställningar"
 
 #. The in-game Players screen online, Settings tab: the heading over the session's settings, which nobody can change now.
 #. The in-game Players screen online, on the host's screen.
-#: src/options/options_menu.cpp:2568
+#: src/options/options_menu.cpp:2585
 msgid "Set by the host for this session"
 msgstr ""
 
-#: src/options/options_menu.cpp:2569
+#: src/options/options_menu.cpp:2586
 msgid "You are hosting this game"
 msgstr ""
 
 #. The online lobby, under the game's name, on the host's screen: the session is on Steam, invites are sent in Steam.
-#: src/options/options_menu.cpp:2574
+#: src/options/options_menu.cpp:2591
 msgid "Hosting on Steam. Invite friends from your Steam friends list."
 msgstr ""
 
 #. The online lobby, under the game's name: the port others join on. {0} = port number.
-#: src/options/options_menu.cpp:2577
+#: src/options/options_menu.cpp:2594
 msgid "Hosting on port {0}"
 msgstr ""
 
 #. The online lobby: how many players are in. {0} = players here, {1} = the most there can be.
-#: src/options/options_menu.cpp:2599
+#: src/options/options_menu.cpp:2616
 msgid "{0} of {1}"
 msgstr ""
 
-#: src/options/options_menu.cpp:2626
+#: src/options/options_menu.cpp:2643
 msgid "Empty"
 msgstr ""
 
-#: src/options/options_menu.cpp:2627
+#: src/options/options_menu.cpp:2644
 msgid "Waiting for a player..."
 msgstr ""
 
 #. The online lobby: a player row nobody can take (the host's Max Players is lower).
-#: src/options/options_menu.cpp:2629
+#: src/options/options_menu.cpp:2646
 msgid "Closed"
 msgstr ""
 
 #. The online lobby: this PC's own row.
-#: src/options/options_menu.cpp:2644
+#: src/options/options_menu.cpp:2661
 msgid "You"
 msgstr ""
 
 #. The in-game Players screen online: the host's row, under the name.
-#: src/options/options_menu.cpp:2648
+#: src/options/options_menu.cpp:2665
 msgid "Host"
 msgstr ""
 
-#: src/options/options_menu.cpp:2652
+#: src/options/options_menu.cpp:2669
 msgid "{0} ms"
 msgstr ""
 
 #. The in-game Players screen online: a player row's tag (capitals).
-#: src/options/options_menu.cpp:2665
+#: src/options/options_menu.cpp:2682
 msgid "OUT"
 msgstr ""
 
 #. The in-game Players screen online: the player has a menu open (capitals).
-#: src/options/options_menu.cpp:2667
+#: src/options/options_menu.cpp:2684
 msgid "IN A MENU"
 msgstr ""
 
 #. The in-game Players screen online: the player rides a partner as a mask (capitals).
-#: src/options/options_menu.cpp:2669
+#: src/options/options_menu.cpp:2686
 msgid "MASK"
 msgstr ""
 
 #. The in-game Players screen online: the player is playing (capitals).
-#: src/options/options_menu.cpp:2671
+#: src/options/options_menu.cpp:2688
 msgid "PLAYING"
 msgstr ""
 
 #. The online lobby: the host's row tag (capitals).
 #. The online lobby: a player who is playing a level right now (capitals).
-#: src/options/options_menu.cpp:2675
+#: src/options/options_menu.cpp:2692
 msgid "IN GAME"
 msgstr ""
 
-#: src/options/options_menu.cpp:2676
+#: src/options/options_menu.cpp:2693
 msgid "HOST"
 msgstr ""
 
 #. The online lobby: a guest's state, seen by everyone (capitals).
-#: src/options/options_menu.cpp:2678
+#: src/options/options_menu.cpp:2695
 msgid "READY"
 msgstr ""
 
-#: src/options/options_menu.cpp:2679
+#: src/options/options_menu.cpp:2696
 msgid "NOT READY"
 msgstr ""
 
 #. The online lobby: the host's question before removing a player. {0} = the player's name.
-#: src/options/options_menu.cpp:2708
+#: src/options/options_menu.cpp:2725
 msgid "Kick {0}? They can't come back to this session."
 msgstr ""
 
-#: src/options/options_menu.cpp:2973
+#: src/options/options_menu.cpp:2990
 #, fuzzy
 msgid "Not changed."
 msgstr "Inte ändrat."
 
 #. {0} = a key's name ("Enter"), {1} = a menu move's name ("Menu: Confirm").
-#: src/options/options_menu.cpp:2980
+#: src/options/options_menu.cpp:2997
 #, fuzzy
 msgid "{0} is the menus' {1}: pick another key."
 msgstr "{0} används av menyerna ({1}): välj en annan tangent."
 
-#: src/options/options_menu.cpp:2992
+#: src/options/options_menu.cpp:3009
 #, fuzzy
 msgid "{0} was {1}'s key: it's {2}'s now."
 msgstr "{0} var tangenten för {1}: nu hör den till {2}."
 
-#: src/options/options_menu.cpp:3013
+#: src/options/options_menu.cpp:3030
 #, fuzzy
 msgid "No key to remove."
 msgstr "Ingen tangent att ta bort."
 
 #. {0} = a key's name.
-#: src/options/options_menu.cpp:3021
+#: src/options/options_menu.cpp:3038
 #, fuzzy
 msgid "{0} removed."
 msgstr "{0} borttagen."
@@ -1295,11 +1304,6 @@ msgstr ""
 #, fuzzy
 msgid "Monitor"
 msgstr "Skärm"
-
-#: src/options/options_settings.cpp:486 src/options/options_settings.cpp:935 src/options/options_settings.cpp:1106 launcher/settings_page.cpp:468
-#, fuzzy
-msgid "Automatic"
-msgstr "Automatisk"
 
 #. {0} = the monitor's number.
 #: src/options/options_settings.cpp:494
@@ -1541,11 +1545,6 @@ msgstr "Jämnar ut kanterna på löv, staket och andra utskurna former. Kräver 
 #, fuzzy
 msgid "Texture Sharpness"
 msgstr "Texturskärpa"
-
-#: src/options/options_settings.cpp:741 src/options/options_settings.cpp:752 src/options/options_settings.cpp:789 src/options/options_settings.cpp:1393 src/options/options_settings.cpp:1470 src/options/options_settings.cpp:1518 src/options/options_settings.cpp:1686 src/options/options_settings.cpp:1784
-#, fuzzy
-msgid "Original"
-msgstr "Original"
 
 #: src/options/options_settings.cpp:741 src/options/options_settings.cpp:752
 #, fuzzy
@@ -5399,6 +5398,10 @@ msgstr ""
 #: launcher/update.cpp:680
 msgid "Keeping the current game, in case the new one doesn't build"
 msgstr ""
+
+#, fuzzy
+#~ msgid "Orange"
+#~ msgstr "Orange"
 
 #, fuzzy
 #~ msgid "Wear"

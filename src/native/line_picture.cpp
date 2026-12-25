@@ -121,7 +121,22 @@ namespace {
 bool WorkOutRamp(const uint8_t* palette, Ramp* out) {
   std::memcpy(out->outline.data(), palette + 4 * 32, 4);
   std::memcpy(out->letter.data(), palette + 4 * 255, 4);
-  if (palette[0] != 0 || out->letter[0] < 250 || out->outline[0] == 0 || out->outline[0] == 255) return false;
+  // A FADING TEXT ("Loading", menus coming and going): the game scales every
+  // entry's opacity by the text's. The letters' own entry says how much; the
+  // rest is worked out as if it were solid. (Until 2026-12-25 such a palette
+  // was refused: the line was drawn letter by letter while it faded, and every
+  // overlap of two joined letters showed as a darker line.)
+  const int solid = out->letter[0];
+  if (palette[0] != 0 || solid < 4) return false;
+  out->opacity = uint8_t(solid >= 250 ? 255 : solid);
+  auto alpha = [&](int i) {
+    return solid >= 250 ? int(palette[4 * i]) : std::min(255, (palette[4 * i] * 255 + solid / 2) / solid);
+  };
+  out->letter[0] = 255;
+  out->outline[0] = uint8_t(alpha(32));
+  if ((out->outline[0] == 0 && solid >= 32) || out->outline[0] == 255) return false;
+  // How far a rounded opacity can be off, once scaled back up.
+  const int rough = solid >= 250 ? 0 : 255 / solid + 1;
   float way[3], length = 0;
   for (int c = 0; c < 3; ++c) {
     way[c] = float(out->letter[size_t(c + 1)]) - float(out->outline[size_t(c + 1)]);
@@ -139,11 +154,23 @@ bool WorkOutRamp(const uint8_t* palette, Ramp* out) {
         if (std::fabs(float(out->outline[size_t(c + 1)]) + t * way[c] - float(p[1 + c])) > 4.0f) return false;
       }
     }
-    if (p[0] < 250 && t * std::sqrt(length) > 4.0f) return false;  // half see-through and already the letter's
-    const int strength = p[0] < 250 ? int(p[0]) * 128 / 255 : 128 + int(t * 127.0f + 0.5f);
-    if (strength + 2 < before) return false;  // (only ever stronger)
+    const int a = alpha(i);
+    if (a + rough < 250 && t * std::sqrt(length) > 4.0f) return false;  // half see-through and already the letter's
+    const int strength = a < 250 - rough ? a * 128 / 255 : 128 + int(t * 127.0f + 0.5f);
+    if (strength + 2 + rough < before) return false;  // (only ever stronger)
     before = std::max(before, strength);
     out->strength[size_t(i)] = uint8_t(strength);
+  }
+  // Every text's palette has the same steps (measured), only the colours and
+  // the opacity differ. A fading one has them rounded, down to a handful: a
+  // solid one's are used instead once one has been seen, so the picture put
+  // together (and kept) during a fade is as good as any.
+  static std::array<uint8_t, 256> steps;
+  static bool steps_known = false;
+  if (!rough) {
+    steps = out->strength, steps_known = true;
+  } else if (steps_known) {
+    out->strength = steps;
   }
   return true;
 }
@@ -208,7 +235,7 @@ bool Join(const std::vector<DrawCommand>& draws, const Frame& frame, uint64_t fr
     Ramp r;
     if (!ReadRamp(&frame.snapshots[d.palette.snapshot - 1], &r)) return false;
     if (n == 0) ramp = r;
-    else if (r.outline != ramp.outline || r.letter != ramp.letter) return false;
+    else if (r.outline != ramp.outline || r.letter != ramp.letter || r.opacity != ramp.opacity) return false;
     const xe_gpu_texture_fetch_t f = Fetch(d.texture);
     if (f.format != rex::graphics::xenos::TextureFormat::k_8 || f.tiled) return false;
     const float page_w = float(f.size_2d.width + 1), page_h = float(f.size_2d.height + 1);
@@ -331,7 +358,7 @@ bool Join(const std::vector<DrawCommand>& draws, const Frame& frame, uint64_t fr
   for (int i = 0; i < 256; ++i) {
     uint8_t* p = palette->data() + 4 * i;
     const float t = i <= 128 ? 0.0f : float(i - 128) / 127.0f;
-    p[0] = uint8_t(i >= 128 ? 255 : i * 255 / 128);
+    p[0] = uint8_t((i >= 128 ? 255 : i * 255 / 128) * ramp.opacity / 255);
     for (size_t c = 1; c < 4; ++c) {
       p[c] = uint8_t(float(ramp.outline[c]) + t * (float(ramp.letter[c]) - float(ramp.outline[c])) + 0.5f);
     }

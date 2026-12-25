@@ -12,6 +12,7 @@
 
 #include "../data/data_patcher.h"
 #include "../data/pure3d.h"
+#include "../language/arabic.h"
 #include "font_letters.h"
 
 namespace game_font {
@@ -156,7 +157,7 @@ bool Font::Load(std::string_view name) {
           // Arabic letters: made for menus that are flipped as they're drawn,
           // so the record's "left" is the letter's right side (font_letters.cpp
           // ArabicGlyphs). Our overlays aren't flipped: the other way round.
-          if (character >= 0xFE70 && character <= 0xFEFF) {
+          if ((character >= 0xFE70 && character <= 0xFEFF) || arabic::IsMarkedLetter(char16_t(character))) {
             g.left = g.advance - g.left - g.width;
             g.joined = true;
           }

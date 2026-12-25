@@ -42,10 +42,21 @@ what is made from them stays under the OFL. Nothing here comes from the game.
 NOT EVERY FONT WORKS: letters are cut apart at their joins, so the joining
 stroke must be level (Rakkas' slopes: its joins come out as steps).
 
+VOWEL MARKS (harakat, 2026-12-25): a letter with its mark(s) is ONE more
+picture, drawn together, so a mark always sits where the font puts it over (or
+under) that very letter. Only the pairs the translations use are drawn
+(marked_pairs reads languages/ar.po, languages/game/ar.po and, once there is
+one, subtitles/ar.tsv): RUN THIS TOOL AGAIN after adding marks to a text. A pair
+without a picture is drawn without its mark (src/language/arabic.cpp Shape).
+Their codes are ours, U+F000-F6FF: 0xF000 + 0x80 x set + (the shape's code -
+0xFE80), set = the place in MARK_SETS. A mark that doesn't fit the cell is moved
+towards its letter (place_marks).
+
 Needs Pillow with Raqm (the text shaping library).
 """
 import argparse
 import os
+import re
 import unicodedata
 from concurrent.futures import ProcessPoolExecutor
 
@@ -56,6 +67,19 @@ OUT = os.path.join(ROOT, "assets", "fonts", "arabic")
 TATWEEL = "\u0640"
 ZWJ = "\u200D"  # zero width joiner: "a letter follows here", without one
 FILL, OUTLINE = 0xFE, 0x68
+# The vowel marks, alone or on a shadda. THE ORDER IS PART OF THE CODES: the same
+# list is in src/language/arabic.cpp (MarkSet).
+FATHATAN, DAMMATAN, KASRATAN, FATHA, DAMMA, KASRA, SHADDA, SUKUN = (chr(c) for c in range(0x064B, 0x0653))
+MARK_SETS = [FATHATAN, DAMMATAN, KASRATAN, FATHA, DAMMA, KASRA, SHADDA, SUKUN] + [
+    SHADDA + m for m in (FATHATAN, DAMMATAN, KASRATAN, FATHA, DAMMA, KASRA)]
+MARKED = 0xF000  # the first code of a letter with marks
+# NUMBERS and the signs around them. Drawn here only as a MEASURE: how tall a digit
+# is beside these letters and where it stands. On screen they're the game's own
+# digits, scaled and placed to match (src/ui/font_letters.cpp FitNumber).
+NUMBERS = "0123456789%/:.!()+-"
+# ... and the x of "10x" and "1920 x 1080": a code of its own (arabic.h
+# kNumberX), so the x of a Latin word stays the game's.
+NUMBER_X = 0xF7E0
 UP = 8  # drawn this many times bigger, then shrunk = smooth edges
 
 # The game's fonts (measured on the disc's font pages): the cell's height in
@@ -104,15 +128,51 @@ def forms():
         out.append((code, text, kind in ("<final>", "<medial>"), kind in ("<initial>", "<medial>")))
     out.append((ord(TATWEEL), TATWEEL, True, True))
     # Punctuation of its own: comma, semicolon, question mark.
-    # (Numbers use the game's own digits.)
+    # (Numbers: NUMBERS.)
     for c in "\u060C\u061B\u061F":
         out.append((ord(c), c, False, False))
     return out
 
 
-def draw(font, spec, text, right, left):
+def with_marks(text, marks):
+    """The letter(s) of one shape with its marks typed where they belong. Lam +
+    alef is one shape with two letters: a tanween or a shadda is the lam's
+    ("awwalan"), a plain vowel the alef's ("al-ula")."""
+    if len(text) == 2 and (SHADDA in marks or marks in (FATHATAN, DAMMATAN, KASRATAN)):
+        return text[0] + marks + text[1]
+    return text + marks
+
+
+def marked_pairs():
+    """The (shape, mark set) pairs in the translations, as codes."""
+    root = os.path.join(ROOT, "languages")
+    used = set()
+    for path in (os.path.join(root, "ar.po"), os.path.join(root, "game", "ar.po"), os.path.join(ROOT, "subtitles", "ar.tsv")):
+        if not os.path.exists(path):
+            continue
+        for line in open(path, encoding="utf8"):
+            if path.endswith(".po") and not line.startswith(("msgstr", '"')):
+                continue
+            used.update(ord(c) for c in shape(line) if MARKED <= ord(c) < MARKED + 0x80 * len(MARK_SETS))
+    return sorted(used)
+
+
+def place_marks(plain, marked, top, bottom):
+    """The marks' ink = what `marked` has more than `plain`; moved up or down
+    (whole) so that it stays between the rows top and bottom."""
+    ink = ImageChops.subtract(marked, plain).point(lambda v: v if v > 24 else 0)
+    box = ink.getbbox()
+    if not box:
+        return plain
+    dy = max(0, top - box[1])
+    dy = min(dy, max(0, bottom - box[3])) if dy else min(0, bottom - box[3])
+    return ImageChops.lighter(plain, ImageChops.offset(ink, 0, dy) if dy else ink)
+
+
+def draw(font, spec, text, right, left, marks=""):
     """One glyph -> (picture as tall as a cell, right bearing, left bearing)."""
-    kw = dict(direction="rtl", language="ar")
+    # (A bracket drawn right to left would come out turned round.)
+    kw = dict(direction="ltr") if text in NUMBERS + "x" else dict(direction="rtl", language="ar")
     big = UP * spec["size"]
     f = load(font, big, spec["weight"])
     tail = TATWEEL * 2  # the stroke running on: long enough for the outline
@@ -144,6 +204,11 @@ def draw(font, spec, text, right, left):
     img = Image.new("L", (int(length) + 4 * pad * UP, h * UP), 0)
     ox = 2 * pad * UP
     ImageDraw.Draw(img).text((ox, (m + spec["baseline"]) * UP), whole, font=f, fill=255, anchor="ls", **kw)
+    if marks:
+        img2 = Image.new("L", img.size, 0)
+        line = (tail if right else "") + with_marks(text, marks) + (tail if left else "")
+        ImageDraw.Draw(img2).text((ox, (m + spec["baseline"]) * UP), line, font=f, fill=255, anchor="ls", **kw)
+        img = place_marks(img, img2, (m + spec["outline"]) * UP, (m + cell - spec["outline"]) * UP)
     # Sideways scale k around the letter's left edge, that edge on a pixel border.
     edge = pad + 2 + int(x_left * k / UP)
     img = img.transform((w * UP + 8 * UP, h * UP), Image.AFFINE,
@@ -211,7 +276,7 @@ def roomy(rb, lb, right, left, text, outline):
     each side, so two neighbours' outlines lay over each other completely.
     A letter's side that doesn't join: its outline may reach a third of its
     width into the neighbour's, no more. A joined side must not move."""
-    least = -(outline // 3)
+    least = 0 if text in NUMBERS + "x" else -(outline // 3)  # (a number alone is drawn digit by digit: outlines just meet)
     return rb if right else max(rb, least), lb if left else max(lb, least)
 
 
@@ -223,10 +288,15 @@ def bake(font, name, spec, weight=0):
     spec = dict(spec, stroke=(0, 0))
     line = draw(font, spec, TATWEEL, True, True)[0].getbbox()
     spec["stroke"] = (line[1], line[3])
-    todo = forms()
+    todo = [(c, t, r, l, "") for c, t, r, l in forms()]
+    todo += [(ord(c), c, False, False, "") for c in NUMBERS] + [(NUMBER_X, "x", False, False, "")]
+    by_code = {c: (t, r, l) for c, t, r, l in forms()}
+    for code in marked_pairs():
+        marks, base = divmod(code - MARKED, 0x80)
+        todo.append((code, *by_code[0xFE80 + base], MARK_SETS[marks]))
     with ProcessPoolExecutor(max_workers=4) as pool:
-        made = pool.map(draw, *zip(*[(font, spec, t, r, l) for _, t, r, l in todo]), chunksize=8)
-        for (code, text, right, left), (g, rb, lb, clip, px, flush) in zip(todo, made):
+        made = pool.map(draw, *zip(*[(font, spec, t, r, l, k) for _, t, r, l, k in todo]), chunksize=8)
+        for (code, text, right, left, _), (g, rb, lb, clip, px, flush) in zip(todo, made):
             # (px = the letter's space: what the bearings give, it gives.)
             wide_r, wide_l = roomy(rb, lb, right, left, text, spec["outline"])
             px += wide_r - rb + wide_l - lb
@@ -255,12 +325,15 @@ def shape(text):
     for code, base, r, l in forms():
         table[(base, r, l)] = code
     ligs = {("\u0644", a) for a in "\u0622\u0623\u0625\u0627"}
-    items, i = [], 0
-    while i < len(text):
-        if text[i:i + 2] and tuple(text[i:i + 2]) in ligs:
-            items.append(text[i:i + 2]); i += 2
+    items, marks = [], []
+    for c in text:
+        if "\u064B" <= c <= "\u0652":
+            if items:
+                marks[-1] += c
+        elif items and (items[-1], c) in ligs:
+            items[-1] += c
         else:
-            items.append(text[i]); i += 1
+            items.append(c); marks.append("")
     can_left = lambda s: (s, False, True) in table or s == TATWEEL
     can_right = lambda s: (s, True, False) in table or s == TATWEEL
     out = ""
@@ -268,13 +341,17 @@ def shape(text):
         r = n > 0 and can_left(items[n - 1]) and can_right(s)
         l = n + 1 < len(items) and can_left(s) and can_right(items[n + 1])
         code = table.get((s, r, l))
+        k = marks[n]
+        k = SHADDA + k.replace(SHADDA, "") if SHADDA in k else k  # (typed in either order)
+        if code and k in MARK_SETS and 0xFE80 <= code:
+            code = MARKED + 0x80 * MARK_SETS.index(k) + code - 0xFE80
         out += chr(code) if code else s
     return out
 
 
 def proof(sets, font, path):
     """Lines put together from the baked cells, as the game will, on a menu-like blue."""
-    lines = ["لعبة جديدة", "تحميل اللعبة", "الخيارات", "كراش: عقل فوق المسوخ", "هل أنت متأكد؟ نعم، لا", "اضغط للقفز ثم الضرب بقوة", "جزيرة وومبا والمختبر المجاور لشجرة الأفاعي"]
+    lines = ["بداية جديدة", "تحميل التقدّم", "مُفعّل معطّل حُلّ مَلِك", "أولًا مجدّدًا شكرًا جارٍ ثانٍ", "هل أنت متأكّد؟ نعم، لا", "أنقذتَ وصوّب ودوِّخ لا يُروَّض", "جزيرة وومبا والمختبر المجاور لشجرة الأفاعي"]
     img = Image.new("RGB", (1500, 1200), (50, 80, 150))
     y = 10
     for name, glyphs in sets.items():

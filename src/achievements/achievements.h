@@ -139,21 +139,24 @@ BarLook BarOnScreen();
 
 // THE ACHIEVEMENTS SCREEN's pictures (achievements_screen.h) as SPRITES of
 // the game's menu pages (ui/menu_pictures.h): "AchIcon<id>.tga" per
-// achievement (its picture from the title data, 64 x 64) and "AchRing.tga"
-// (a square outline of the port's own: the cells' frames, tinted by the
-// page). The menus' data patch (options/options_page.cpp) adds them to the
+// achievement and, after all of those, "AchGrey<id>.tga" in the same order: how
+// it looks until it's earned. The pictures are the title data's 64 x 64 ones,
+// enlarged and framed for the cards (menu_pictures::Framed: round corners, a
+// light rim). The menus' data patch (options/options_page.cpp) adds them to the
 // packages and builds the grid's picture elements from them. Made once
 // (the title data must have been read: empty before), any thread.
 struct MenuSprite {
-  uint32_t id = 0;     // the achievement (0 = the ring)
+  uint32_t id = 0;     // the achievement
+  bool grey = false;   // the "not earned yet" picture
   std::string name;    // the sprite's name, what a picture element shows
   std::vector<uint8_t> chunk;  // the whole 0x19005 chunk
 };
 const std::vector<MenuSprite>& MenuSprites();
 // An achievement's picture as a FRAME of the multi-picture elements (its
 // place among MenuSprites' pictures: one whose picture couldn't be read is
-// left out, so it isn't the list index). -1 = no picture.
-int SpriteFrame(uint32_t id);
+// left out, so it isn't the list index). -1 = no picture. `grey`: the "not
+// earned yet" one (the Achievements list's elements only).
+int SpriteFrame(uint32_t id, bool grey = false);
 
 
 // Debug FIFO / console: "achievement <command>":

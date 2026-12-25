@@ -40,10 +40,12 @@
 
 #include "../data/data_patcher.h"
 #include "../data/pure3d.h"
+#include "../guest_memory.h"
 #include "../input/keyboard_mouse.h"
 #include "../input/mouse_menus.h"
 #include "../input/prompt_icons.h"
 #include "../language/texts.h"
+#include "../language/arabic.h"
 #include "../native/widescreen.h"
 #include "../ui/game_font.h"
 #include "../ui/marquee.h"
@@ -276,7 +278,7 @@ std::u16string RowName(const Pick& k, int row) {
     // TR: the heroes' names, as the game writes them in this language.
     case kCharacter: return k.coco ? tr(u"Coco") : tr(u"Crash");
     case kLook: return tr(LookOf(k).name);
-    default: return kFurs[k.fur] == 0 ? tr(u"Orange") : std::u16string(outfits::FurWord(kFurs[k.fur]));
+    default: return kFurs[k.fur] == 0 ? tr(u"Original") : std::u16string(outfits::FurWord(kFurs[k.fur]));
   }
 }
 
@@ -356,6 +358,9 @@ void AfterUpdate(PPCContext& ctx, uint8_t* base, uint32_t screen) {
     scrooby::SetVisible(base, e, true);
   }
   if (const uint32_t e = scrooby::FindTextElement(ctx, base, page, "CrashDescription")) {
+    // This page isn't flipped in Arabic (ui/mirror.cpp), so its lines have to
+    // start at the right by themselves (+108: 0 left, 1 right).
+    if (arabic::Running()) *GuestPtr(base, e + 108) = 1;
     scrooby::SetScale(ctx, base, e, kDescScale);
     marquee::FitLines(e, kDescLines, Read32(screen + kShownIndex));
   }
