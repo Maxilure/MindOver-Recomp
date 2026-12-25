@@ -1306,6 +1306,36 @@ int PadIconsSettingOf(uint32_t p) {
   return g_pad_icons[p].load();
 }
 
+// WHOSE LOOK THE SHARED TEXTS HAVE (2026-12-25, playtest: player 1 dropped out,
+// player 2 played on alone, and every hint, Skip prompt and tutorial went on
+// showing player 1's keys). The game has ONE set of button pictures for
+// everything that isn't one player's own text, and it was always player 1's
+// look. Now it is the look of the first player still in the game: player 1
+// while they play, else the lowest number left; back to player 1 when they
+// join again. While nobody plays for a moment (everyone waits to come back, a
+// loading screen) the last answer stays. In the main menus every device
+// answers as player 1. Online: this PC's own player, always.
+// Set every front-end frame on the game's main thread (FrontEndFrame).
+std::atomic<int> g_shared_player{0};
+void DecideSharedPlayer() {
+  int now = g_shared_player.load(std::memory_order_relaxed);
+  if (net::Active() && more_players::InPlay()) {
+    now = std::clamp(net::LocalSlot(), 0, 3);
+  } else if (!more_players::InPlay()) {
+    if (!more_players::Loading()) now = 0;
+  } else {
+    for (int p = 0; p < 4; ++p) {
+      if (!menu_input::PlayerPlays(p)) continue;
+      now = p;
+      break;
+    }
+  }
+  if (g_shared_player.exchange(now) != now) {
+    REXLOG_INFO("Prompt pictures: the shared texts now show player {}'s buttons", now + 1);
+  }
+}
+uint32_t SharedPlayer() { return uint32_t(g_shared_player.load(std::memory_order_relaxed)); }
+
 Look LookOf(uint32_t p) {
   Look l;
   const kbm::KeyboardMouseDriver* driver = kbm::KeyboardMouseDriver::Get();
@@ -1318,11 +1348,15 @@ Look LookOf(uint32_t p) {
   }
   // The controller's style: chosen, or (Automatic) the maker and model of p's
   // controller (PadKeyFor socket p).
-  const int32_t pad_setting = PadIconsSettingOf(p);
+  // (Online this PC's player has a number of their own, 1-4, but the devices and
+  // the setting are this PC's first player's.)
+  const bool guest = net::Active() && more_players::InPlay() && int(p) == net::LocalSlot();
+  const uint32_t owner = guest ? 0 : p;
+  const int32_t pad_setting = PadIconsSettingOf(owner);
   if (pad_setting >= 2 && pad_setting < 2 + int(std::size(kPadSets))) {
     l.pad_style = pad_setting - 2;
   } else if (pad_setting == 0 && assignment) {
-    l.pad_style = StyleOfPad(assignment->PadKeyFor(p));
+    l.pad_style = StyleOfPad(assignment->PadKeyFor(owner));
   }
   return l;
 }
@@ -1710,7 +1744,7 @@ int WorldButtonOwner(uint8_t* base) {
   std::erase_if(g_icons, [base](const IconOwner& o) {
     return Load32(base, o.icon) != kIconVtable || !*GuestPtr(base, o.icon + kIconShown);
   });
-  return g_icons.empty() ? 0 : g_icons.front().player;
+  return g_icons.empty() ? int(SharedPlayer()) : g_icons.front().player;
 }
 
 void RefreshWorldXn();  // FORGET THE LAST MATERIAL (below)
@@ -1752,14 +1786,14 @@ void OnFrameEnd(void*) {
   }
   if (g.pages.empty()) return;
 
-  // Player 1's look: the game's own glyphs (every shared text). Players
-  // 2-4's pictures live in the player slots, each with its own look.
+  // The shared look: the game's own glyphs (every shared text; SharedPlayer).
+  // The other players' pictures live in the player slots, each with its own look.
   // The Options screen's slots (Kind::kSlot: KeyGlyph 'K' and ButtonGlyph
   // 'B') always draw using l.dark and l.pad_style regardless of whether
   // player 1 is currently using the keyboard (l.keys) or a controller, so
   // both l.dark and l.pad_style must be part of `look` to trigger a repaint
   // when Keyboard Icons or Controller Icons is stepped in Options.
-  const Look l = LookOf(0);
+  const Look l = LookOf(SharedPlayer());
   // The game's own B: the look of the first icon's owner (the fallback for
   // a coin that WorldButtonSwap can't match to an icon). Each player's copy
   // is painted below and drawn on the coins that player owns.
@@ -2230,13 +2264,17 @@ char16_t BaseGlyph(char16_t c) {
 }
 
 // A text as player p's (0-3): its prompt glyphs in p's pictures (player
-// slots), or the game's own glyphs for player 1 / a player who looks like
-// player 1 / no slots in the font.
-std::u16string ForPlayer(std::u16string text, int p) {
+// slots), or the game's own glyphs for a player whose look those have now
+// (SharedPlayer) / no slots in the font.
+std::u16string InGlyphs(std::u16string text) {  // back in the game's own characters
   for (char16_t& c : text) c = BaseGlyph(c);
-  if (p <= 0 || p > 3 || !g_player_slots.load(std::memory_order_relaxed)) return text;
+  return text;
+}
+std::u16string ForPlayer(std::u16string text, int p) {
+  text = InGlyphs(std::move(text));
+  if (p < 0 || p > 3 || !g_player_slots.load(std::memory_order_relaxed)) return text;
   const Look look = LookOf(uint32_t(p));
-  if (look.Name() == LookOf(0).Name()) return text;
+  if (look.Name() == LookOf(SharedPlayer()).Name()) return text;
   for (char16_t& c : text) {
     if (SlotGlyph(c)) c = PlayerGlyph(look, c);
   }
@@ -2298,6 +2336,8 @@ std::string PictureKeyOf(const Prompt* prompt, int p) {
 }  // namespace
 
 bool IsPromptGlyph(char16_t c) { return DiscPrompt(c) != nullptr; }
+
+int SharedLookPlayer() { return int(SharedPlayer()); }
 
 std::string PromptPictureKey(char16_t glyph, int p) {
   const Prompt* prompt = DiscPrompt(glyph);
@@ -2425,9 +2465,9 @@ std::u16string ReadText(uint8_t* base, uint32_t text) {
 }
 
 // The second line for a text with "¹¼" in it, or "" for none; in player
-// `p`'s keys / button (the side prompt's per-player lines; 0 = the prompts'
-// own look, player 1's).
-std::u16string SpinLine(const std::u16string& text, int p = 0) {
+// `p`'s keys / button (the side prompt's per-player lines; -1 = the shared
+// look, SharedPlayer).
+std::u16string SpinLine(const std::u16string& text, int p = -1) {
   if (!REXCVAR_GET(simple_spinning)) return {};
   // The button as big as the stick picture it stands for (a big slot) for
   // the picture rows; text-sized in a sentence.
@@ -2435,12 +2475,12 @@ std::u16string SpinLine(const std::u16string& text, int p = 0) {
     return (c >= u'a' && c <= u'z') || (c >= u'A' && c <= u'Z');
   });
   char16_t button = 0;
-  if (p <= 0 ? KeysShown() : LookOf(uint32_t(p)).keys) {
+  if (p < 0 ? KeysShown() : LookOf(uint32_t(p)).keys) {
     if (const kbm::KeyboardMouseDriver* driver = kbm::KeyboardMouseDriver::Get()) {
       const Input key = FirstKey(driver->bindings(), kbm::kSpin);
       if (key != kbm::kNoInput) button = KeyGlyph(key, words ? SlotSize::kText : SlotSize::kBig);
     }
-  } else if (p <= 0) {
+  } else if (p < 0) {
     button = ButtonGlyph("LB", words ? SlotSize::kText : SlotSize::kBig);
   } else {
     button = u'\u00BE';  // the game's own LB: ForPlayer turns it into p's picture
@@ -2462,18 +2502,21 @@ std::u16string SpinLine(const std::u16string& text, int p = 0) {
 }
 
 // One text: its spin line (above) and its prompt characters as player
-// `player`'s (0-3; ForPlayer: the texts that belong to one player).
-void SpinRow(PPCContext& ctx, uint8_t* base, uint32_t text, int player = 0) {
+// `player`'s (0-3; ForPlayer: the texts that belong to one player; -1 = a
+// shared text).
+void SpinRow(PPCContext& ctx, uint8_t* base, uint32_t text, int player = -1) {
   if (!text) return;
   const std::u16string now = ReadText(base, text);
   auto it = g_spun.find(text);
   // Our own text from last time = its original is still the game's; anything
-  // else = the game wrote a new one (in the game's characters; ForPlayer(.., 0)
+  // else = the game wrote a new one (in the game's characters; InGlyphs
   // only matters for a text of ours another player's copy wrote).
   const std::u16string original =
-      it != g_spun.end() && now == it->second.shown ? it->second.original : ForPlayer(now, 0);
+      it != g_spun.end() && now == it->second.shown ? it->second.original : InGlyphs(now);
   const bool spin = original.find(u"\u00B9\u00BC") != std::u16string::npos;
-  const std::u16string line = spin ? SpinLine(original) : std::u16string();
+  // (A player who looks like the shared texts gets their bigger button.)
+  const bool own = player >= 0 && LookOf(uint32_t(player)).Name() != LookOf(SharedPlayer()).Name();
+  const std::u16string line = spin ? SpinLine(original, own ? player : -1) : std::u16string();
   const std::u16string wanted = ForPlayer(line.empty() ? original : original + u"\n" + line, player);
   if (wanted != now) scrooby::SetText(ctx, base, text, wanted);
   if (wanted == original) {
@@ -2761,7 +2804,7 @@ bool SidePromptPerPlayer(PPCContext& ctx, uint8_t* base, uint32_t text) {
   const std::u16string now = ReadText(base, text);
   auto it = g_spun.find(text);
   const bool ours = it != g_spun.end() && now == it->second.shown;
-  const std::u16string original = ours ? it->second.original : ForPlayer(now, 0);
+  const std::u16string original = ours ? it->second.original : InGlyphs(now);
   // A new text from the game: whose spot? Decided here whatever the player
   // count (a partner joining while it shows must find the spot too).
   SidePrompt& side = g_side_prompts[text];
@@ -2933,7 +2976,7 @@ void SpinRows(PPCContext& ctx, uint8_t* base, int owner) {
   // dig spot: "¹¼", shown; the co-op pages' Button text never held a spin).
   if (const uint32_t page = scrooby::FindPage(ctx, base, "InGame_Announcement")) {
     const uint32_t text = scrooby::FindTextElement(ctx, base, page, "AnnouncementText");
-    if (!SidePromptPerPlayer(ctx, base, text)) SpinRow(ctx, base, text, OnlineSide() ? net::LocalSlot() : 0);
+    if (!SidePromptPerPlayer(ctx, base, text)) SpinRow(ctx, base, text, -1);
   }
 }
 
@@ -2992,11 +3035,12 @@ void HudFrame(PPCContext& ctx, uint8_t* base) {
 }
 
 void FrontEndFrame(PPCContext& ctx, uint8_t* base) {
+  DecideSharedPlayer();
   // Whose menu is up (who paused...; menu_input.cpp): its prompts are theirs.
   const int owner =
       g_menu_glyphs.load(std::memory_order_relaxed) && menu_input::MenuOnScreen()
-          ? std::max(0, menu_input::CurrentMenuOwner(ctx, base))
-          : 0;
+          ? menu_input::CurrentMenuOwner(ctx, base)  // (-1 = anyone's: the shared look)
+          : -1;
   SpinRows(ctx, base, owner);
   if (!g_menu_glyphs.load(std::memory_order_relaxed)) return;
   PlayerTexts(ctx, base);

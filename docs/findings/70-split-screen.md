@@ -1554,6 +1554,26 @@ With a partner still near those actors the clean-up was refused.
 original. The areas' housekeeping scripts keep the rule. Checked in split
 screen and online with the partner left behind: one titan in the picture.
 
+## 32. The world missing for a moment after a level load (2026-12-25)
+
+Seen right after "Loading", in split screen and online: the new area not there,
+then there. Recorded frame by frame at 60 fps (a door between two levels), two
+causes:
+
+**Split screen: everything faded in from nothing, half a second.** The distance
+fades have a rule for camera cuts: when the camera's point moved more than 5
+units since the last frame, every fade jumps to its end (section 10). A new
+level's zones have never seen a camera, so in the original its first frame is
+such a jump and the player only sees the picture rise from dark. The walk per
+view keeps that point per view, and for a zone it didn't know yet it wrote the
+camera's present place: no jump, so all objects began at 0, over a bare sky. A
+view's first look at a zone counts as a cut now.
+
+**One full-screen view (online, and alone): no sky in the first frame.** The
+render manager takes the zone whose sky it draws at the END of a frame, so the
+first frame of a level is drawn without one. The views of split screen already
+take theirs before the draw (section 15); the single view does the same now.
+
 ## 27. Test kit (private)
 
 `notes/scratch-tools/split-screen/parity/`: `course.py` / `climb.py` /

@@ -68,7 +68,7 @@
 // both are the 360's A and B.
 //
 // EACH PLAYER'S OWN (2026-10-17, findings/37 s.6): the game's own glyphs
-// follow PLAYER 1's devices (shared texts); the texts that belong to one
+// follow the FIRST PLAYER STILL IN THE GAME (shared texts; SharedLookPlayer); the texts that belong to one
 // player (the "Join Game" corners, the counter prompts, the menu owner's
 // prompt bar and tutorials) get that player's pictures through PLAYER SLOTS
 // (10 glyphs of the small font, lent per look and glyph). A font holds at
@@ -200,6 +200,11 @@ bool KeysShown();
 // game's own prompt pages and ours: slots, player slots, the world's B).
 bool IsPicturePage(uint32_t xn_texture);
 
+// Whose buttons the shared texts show now (0-3): the first player still in the
+// game, player 1 in the menus outside a level; online this PC's own. KeysShown
+// is about them. Any thread.
+int SharedLookPlayer();
+
 // When a controller was last used on socket `p` (0-3), as steady_clock ticks
 // (time_since_epoch().count()); 0 = never. Socket 0 = player 1, and outside
 // play every device answers there. The Wii cursor hides the moment a
@@ -208,8 +213,8 @@ int64_t PadActivity(int p);
 
 // A text the port writes for ONE player (0-3): its prompt characters (± ²...
 // and the menu glyphs) drawn as that player's own device's pictures (player
-// slots, as the co-op corners get them); player 1, or a player whose look is
-// player 1's, keeps the game's own characters. Call it every frame the text
+// slots, as the co-op corners get them); a player whose look the shared
+// texts have now keeps the game's own characters. Call it every frame the text
 // is shown: a slot not asked for is lent to another picture. Game main thread.
 // (The co-op outfit picker's cards, players/outfit_picker.cpp.)
 std::u16string TextForPlayer(std::u16string text, int p);

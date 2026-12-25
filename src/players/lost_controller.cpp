@@ -284,7 +284,7 @@ std::u16string Message(int phase, int p, bool solo, int joiner = -1, bool others
     }
     const std::u16string y(1, prompt_icons::MenuGlyph(kGlyphY));
     return trf(tr(u"Player 1's controller\ndisconnected.\nReconnect it, or press any\nkey to use the keyboard.\nOr {0} to drop out Player 1."),
-               {presser > 0 ? prompt_icons::TextForPlayer(y, presser) : y});
+               {presser >= 0 ? prompt_icons::TextForPlayer(y, presser) : y});
   }
   if (KeyboardCase(p) && phase == kLost) {
     // TR: the question box, 4 lines broken by hand (keep each about as short as the English): player 1's controller was unplugged; they can play on with the keyboard and mouse.

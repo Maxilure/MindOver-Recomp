@@ -1485,15 +1485,16 @@ class Presenter {
   // change of device / binding / style shows at once. Kept once made: the few
   // buttons the lines name, in the looks used.
   Picture* PictureOf(char16_t c) {
-    constexpr int kPlayer = 0;
-    const std::string key = prompt_icons::PromptPictureKey(c, kPlayer);
+    // The first player still in the game (2026-12-25: it was always player 1).
+    const int player = prompt_icons::SharedLookPlayer();
+    const std::string key = prompt_icons::PromptPictureKey(c, player);
     if (key.empty()) return nullptr;
     const std::string full = std::to_string(uint32_t(c)) + " " + key;
     auto it = pictures_.find(full);
     if (it == pictures_.end()) {
       prompt_icons::PromptPictureData data;
       Picture pic;
-      if (prompt_icons::PromptPicture(c, kPlayer, &data) && data.width && data.height) {
+      if (prompt_icons::PromptPicture(c, player, &data) && data.width && data.height) {
         pic.image_width = data.width;
         pic.image_height = data.height;
         pic.rgba = std::move(data.rgba);

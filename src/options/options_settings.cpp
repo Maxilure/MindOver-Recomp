@@ -186,7 +186,7 @@ bool OnKeys(const Env& e) {
   const kbm::PlayerAssignment* players = kbm::PlayerAssignment::Get();
   const int p = e.player >= 0 && e.player < 4 ? e.player : 0;
   if (players && !players->KeyboardAnswersFor(uint32_t(p))) return false;
-  return prompt_icons::KeysShown();
+  return prompt_icons::KeysLookFor(p);
 }
 // The key for a move on keys (the controller's button when it has none),
 // the controller's button on a controller.

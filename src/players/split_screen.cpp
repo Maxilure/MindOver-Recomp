@@ -996,6 +996,15 @@ extern "C" REX_FUNC(sub_822B37D0) {
     } else {
       g_cutscene_zone = 0;  // the next cutscene picks again
     }
+    // THE FIRST FRAME OF A LEVEL HAD NO SKY (2026-12-25, playtest: "the world
+    // vanishes for a moment when a level loads", online too; one frame of black
+    // where the sky should be). One full-screen view was left to the game, which
+    // takes its zone's sky at the END of a frame: a new level's first frame is
+    // drawn without. The zone it is about to be drawn from is taken now instead
+    // (nothing to do on any other frame: it's the same zone already).
+    if (!g_view_zone && camera && Read32(camera) == kVectorCameraVtable && more_players::InPlay()) {
+      SwitchRenderZone(ctx, base, manager, FocusZone(ctx, base));
+    }
     const bool own_zone = g_view_zone != 0;
     // ONLINE: ONE VIEW, THE SAME RULE (2026-12-25 playtest: a player back on
     // the surface still saw the see-through ground around the partner who was
@@ -2840,7 +2849,14 @@ extern "C" REX_FUNC(sub_822B4B08) {
     for (const uint32_t z : zone_list) {  // this view's remembered point (its own camera cuts only)
       ZonePoints& pts = PointsOf(z);
       if (!pts.known[v]) {
-        for (int i = 0; i < 3; ++i) pts.p[v][i] = cams[v][i];
+        // A CAMERA'S FIRST LOOK AT A ZONE IS A CUT (2026-12-25, playtest: "when a
+        // level loads the world vanishes for a moment"). This said "the last
+        // point = where the camera is now", so the game saw no jump and faded
+        // the whole new level in from nothing, over a bare sky, for half a
+        // second. The original's zones are new too, their point far away: the
+        // first frame jumps every fade to its end. So does ours now.
+        constexpr float kFarAway = 1000.0f;  // (the jump: more than 5 units)
+        for (int i = 0; i < 3; ++i) pts.p[v][i] = cams[v][i] + kFarAway;
         pts.known[v] = true;
       }
       for (int i = 0; i < 3; ++i) WriteFloat(z + kZoneLastPoint + 4 * i, pts.p[v][i]);

@@ -781,3 +781,18 @@ corner, then "Join Game" with each one's own button.
 Known limits: texts still name the controller ("Rotate the Left Stick and
 Press Unjack"); the key pictures are as big as the 64 x 64 pages (the same
 resolution as the game's buttons).
+
+## 9. The shared texts follow whoever is still playing (2026-12-25)
+
+The game has one set of button pictures for everything that isn't one player's
+own text: hints, tutorials, a movie's or cutscene's Skip, the subtitles' buttons,
+a floating button without an owner. It always showed player 1's device, also
+after player 1 had dropped out and player 2 played on alone.
+
+Now it shows the first player still in the game (`SharedPlayer`): player 1 while
+they play, else the lowest number left, and player 1 again when they come back.
+Behind a loading screen, or while everybody waits to return, the last answer
+stays. Online it is this PC's own player. A text of one player's own (the "Join
+Game" corners, a menu its owner opened, now also the tab keys of Options) keeps
+that player's pictures, player 1's included: those moved to the player slots
+(section 6), which until now only players 2-4 needed.

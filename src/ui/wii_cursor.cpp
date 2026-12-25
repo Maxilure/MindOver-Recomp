@@ -203,9 +203,9 @@ uint32_t Read32(uint32_t a) {
 // Is player p playing on the keyboard and mouse right now? Player 1 always
 // has the keyboard and may also have a controller (players_setup.h): the
 // device used LAST decides, as for the button pictures (prompt_icons.h
-// KeysShown = player 1's look). Another player the keyboard answers for has
+// KeysLookFor). Another player the keyboard answers for has
 // no other device.
-bool OnKeyboardNow(int p) { return p != 0 || prompt_icons::KeysShown(); }
+bool OnKeyboardNow(int p) { return p != 0 || prompt_icons::KeysLookFor(0); }
 
 // The player the keyboard plays as, if they're on foot in a level and the
 // keyboard is their device right now; else -1 (2026-10-30: player 1 on a
