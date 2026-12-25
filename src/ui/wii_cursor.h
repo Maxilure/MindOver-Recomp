@@ -24,7 +24,7 @@
 // HOW (round 4, 2026-12-19): IN THE GAME'S PICTURE while the native
 // renderer's picture is in the main window (not split screen): a few quads
 // with the game's simple material added to the frame right before it is
-// copied out (native/recorder.h SetBeforeFrontbuffer), its picture an
+// copied out (native/recorder.h AddBeforeFrontbuffer), its picture an
 // ordinary texture in guest memory, placed with the frame's own camera
 // (native/camera_motion.h CurrentCamera); it is in F10 photos. Otherwise
 // (the emulated picture, split screen, dual mode) drawn by us over the

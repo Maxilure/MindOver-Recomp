@@ -19,7 +19,7 @@
 //     every player in the session has one, in their colour; a player whose PC
 //     is in walks off the picture and doesn't come back. A paw still walking
 //     around = someone is still loading.
-//   * THE COUNT, bottom right like the movies' "Skip": "Players Loaded [3/4]";
+//   * THE COUNT, in the bottom right corner: "Players Loaded [3/4]";
 //     while this PC waits for one player only, their name.
 //
 // NOBODY WAITS FOREVER:

@@ -14,9 +14,10 @@
 //      inside a sound that holds several lines (an in-engine cutscene track);
 //   3. the lines on screen: a short list fed by voice_trace.cpp (audio
 //      thread) and read by the drawing (UI thread), under one mutex;
-//   4. the drawing: an ImGui "dialog" with no window, like fps_overlay.cpp:
-//      textured quads of the game font's letters on ImGui's foreground draw
-//      list, which the SDK paints over the guest picture in either renderer.
+//   4. what stands on screen (Presenter: which line, which page of it, its
+//      fades and its place) and the drawing: into the game's own picture
+//      (GameCanvas, native/recorder.h AddOwnDraw), or, where that can't be,
+//      on the layer over it (OverlayCanvas, an ImGui "dialog" without a window).
 //
 // THE PICTURE'S RECTANGLE: the game's 16:9 screen = widescreen::Game(), the
 // middle of the picture the presenter fits into the window (bars at the
@@ -33,6 +34,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -59,12 +61,17 @@
 #include "language/language.h"
 #include "language/texts.h"
 #include "data/fight_tree.h"
-#include "input/movie_skip.h"
+#include "native/frame.h"
+#include "native/guest_picture.h"
 #include "native/native_renderer.h"
+#include "native/recorder.h"
+#include "native/render_targets.h"
 #include "input/prompt_icons.h"
 #include "native/widescreen.h"
 #include "subtitles/button_tags.h"
+#include "subtitles/layout.h"
 #include "ui/font_letters.h"
+#include "ui/hud_scale.h"
 #include "options/options_menu.h"
 #include "players/more_players.h"
 #include "ui/game_font.h"
@@ -88,10 +95,6 @@ REXCVAR_DEFINE_BOOL(subtitles_speakers, true, "CrashMoM",
 REXCVAR_DEFINE_BOOL(subtitles_speaker_colours, true, "CrashMoM",
                     "Each speaker's name in its character's colour (subtitles/speakers.tsv); off = "
                     "every name in yellow");
-REXCVAR_DEFINE_INT32(subtitles_max_lines, 2, "CrashMoM",
-                     "How many subtitles may stand on screen at once (the newest at the bottom, older "
-                     "ones pushed up and dimmed; one more makes the oldest fade out)")
-    .range(1, 4);
 REXCVAR_DEFINE_INT32(subtitles_linger_ms, 2000, "CrashMoM",
                      "How long a subtitle stays after its line has ended (its sound, or the end time "
                      "its text file gives it), in milliseconds, before it fades out")
@@ -111,9 +114,8 @@ using Clock = std::chrono::steady_clock;
 // THE LINGER (subtitles_linger_ms, default 2 s): every line stays this long
 // AFTER its time is up -- after its sound ends, and after the end time its
 // text file gives it (a cutscene track's or a movie's timed line) -- so it
-// can be read to the end; then it fades out (kFadeOutSeconds below). A newer
-// line simply stacks under it meanwhile. A line the game cuts off (a skipped
-// cutscene) still goes at once.
+// can be read to the end; then it fades out. A line the game cuts off (a skipped
+// cutscene) still goes at once, and so does one whose place the next line takes.
 double LingerSeconds() { return std::clamp(int(REXCVAR_GET(subtitles_linger_ms)), 0, 10000) / 1000.0; }
 
 // The voices and movies are FOLLOWED (lines queued, movie clock kept) when
@@ -130,8 +132,8 @@ std::atomic<int64_t> g_menu_seen_ms{0};
 // FROZEN WHILE PAUSED (2026-12-19, playtest: a line that had just appeared
 // when the pause menu opened was gone after resuming: the lines' clocks are
 // the wall clock, so they ran out under the menu). While the pause menu (or
-// the Options screen opened from it) stands over a level the lines STAY on
-// screen exactly as they were, fades included, and their clocks stop:
+// the Options screen opened from it) stands over a level the lines
+// are hidden, their fades stand still and their clocks stop:
 // g_paused_at is "now" for them meanwhile, and at the resume every line's
 // start/end moves on by the time paused. Leaving the pause any other way
 // (Quit, a level exit) clears them at once. Under g_mutex.
@@ -489,7 +491,7 @@ std::u16string SpeakerOf(const Kind& k) {
 // ---------------------------------------------------------------------------
 struct Line {
   uint64_t id = 0;
-  // Which subtitle this is, for the drawing's fades and slides (section 4):
+  // Which subtitle this is, for the drawing's fades and pages (section 4):
   // every queued line gets its own number (g_next_uid); a movie's timed line
   // is named by the movie and its place in the file (MovieUid). 0 = a sample.
   uint64_t uid = 0;
@@ -499,7 +501,9 @@ struct Line {
   ImU32 speaker_colour = 0;
   std::u16string text;
   Clock::time_point start;
-  Clock::time_point end;  // moved earlier by a cut
+  Clock::time_point end;  // with the linger; moved earlier by a cut
+  double spoken = 0;      // how long its voice speaks, seconds
+  double age = 0;         // how long ago it began (filled for the drawing: LinesNow)
 };
 std::mutex g_mutex;
 std::vector<Line> g_lines;  // oldest first; a cue's line may start in the future
@@ -755,6 +759,7 @@ void OnVoiceStart(uint64_t id, const std::string& name, double seconds) {
         line.speaker_colour = ColourOf(*data, c.speaker_key, k.folder);
       }
       line.start = After(now, c.start);
+      line.spoken = std::min(c.end, seconds) - c.start;
       line.end = After(now, std::min(c.end, seconds) + LingerSeconds());
       if (line.end > line.start) add.push_back(std::move(line));
     }
@@ -774,6 +779,7 @@ void OnVoiceStart(uint64_t id, const std::string& name, double seconds) {
       return;  // nothing to show (never an invented line)
     }
     line.start = now;
+    line.spoken = seconds;
     line.end = After(now, seconds + LingerSeconds());
     add.push_back(std::move(line));
   }
@@ -789,6 +795,7 @@ void DebugLine(double seconds, const std::string& text) {
   line.id = 0;  // no sound: never cut
   line.text = TextOf(text);
   line.start = Clock::now();
+  line.spoken = seconds;
   line.end = After(line.start, seconds + LingerSeconds());
   std::lock_guard<std::mutex> lock(g_mutex);
   g_on = true;  // a test line shows even without a text file
@@ -834,47 +841,239 @@ void OnMovieEnd() {
 }
 
 // ---------------------------------------------------------------------------
-// 4. The drawing
+// 4. What stands on screen, and drawing it (findings/63 s.29)
 // ---------------------------------------------------------------------------
 namespace {
 
-constexpr float kCapHeights[3] = {15.0f, 19.0f, 24.0f};  // a capital's height at 720p
-constexpr float kBottomShare = 0.11f;   // the lowest line's bottom: 11 % above the picture's bottom
-constexpr float kWidthShare = 0.70f;    // lines wrap at 70 % of the picture's width
+constexpr float kCapHeights[3] = {15.0f, 20.0f, 27.0f};  // a capital's height at 720p
+constexpr float kWidthShare = 0.74f;    // the widest row, of the game's 16:9 screen
+constexpr int kMaxLetters = 42;         // and its most letters (layout.h)
 constexpr ImU32 kTextColour = IM_COL32(0xFF, 0xFF, 0xFF, 0xFF);
 constexpr ImU32 kSpeakerColour = IM_COL32(0xFF, 0xD9, 0x40, 0xFF);  // the menus' selected yellow
 constexpr ImU32 kOutlineColour = IM_COL32(0, 0, 0, 220);
-// THE MESSAGE BAR (achievements.h BarOnScreen): the game's pop-up at the
-// bottom centre, drawn by the game INSIDE the picture. The subtitles are
-// drawn after the whole picture (this layer), so they are never behind it;
-// over it they would hide its words. So while the bar's page is up the
-// subtitles' bottom moves up to just above it: its top edge at rest, in
-// 720p pixels from the picture's top (options_page.cpp, canvas y up, at
-// 720p y = 720 - 1.5 u): our card's glass top y 87 u -> 589.5; the bar's own
-// wide glass top y 135 u -> 517.5. A gap of kBarGap over it. The move eases
-// over kLiftSeconds so the text doesn't jump.
+
+// WHERE THE LOWEST ROW ENDS (rows of a 720-row picture): 13 % above the
+// bottom, the same in play and in every movie, cutscene and conversation, and
+// clear of "Skip" in the corner (its letters begin at row 638; ui/hud_scale.h
+// kSkipCorner), so nothing jumps when that comes. With players 3-4's HUD up a
+// conversation's "Skip" stands higher (from row 612, SkipBesideHud).
+constexpr float kBottom720 = 628.0f, kBesideHudBottom720 = 602.0f;
+// The game's message bar at the bottom centre (achievements.h BarOnScreen):
+// our card's glass begins at row 589.5, the game's own wide glass at 517.5.
 constexpr float kCardTop720 = 589.5f, kWideBarTop720 = 517.5f, kBarGap720 = 10.0f;
-constexpr float kLiftSeconds = 0.2f;
-// THE SKIP PROMPT (input/movie_skip.h PromptShown, 2026-12-13: a cartoon
-// cutscene's line covered it): "Skip" + its button at the bottom right, its
-// letters from 720p row ~615 (page InGame_MovieSkip, text box canvas y
-// 40-76). While it shows, the lines stand above it, the same eased way.
-constexpr float kSkipTop720 = 612.0f;
 constexpr int32_t kFirstCutsceneState = 517, kLastCutsceneState = 729;  // front end: 3D cutscenes (native_renderer.cpp)
-// THE STACK (SubtitleDialog::StackLines): a line fades in over
-// kFadeInSeconds and out over kFadeOutSeconds (slower, so the eye can
-// finish it); blocks stand kStackGap720 (720p pixels) apart and slide to a
-// new place at kSlideRate (an exponential follow: 1 - e^(-12 t), 95 % in 0.25 s).
-constexpr float kFadeInSeconds = 0.15f, kFadeOutSeconds = 0.40f;
-constexpr float kStackGap720 = 6.0f;
-constexpr float kSlideRate = 12.0f;
-// A button picture (BUTTON TAGS) is drawn at kPictureScale of the size the
-// game draws it at next to letters of the same font (1 = the game's own
-// prompts' proportions: an A button a little taller than the line's cell).
-constexpr float kPictureScale = 1.0f;
-// Older lines (every one above the newest) are drawn at kOlderShare of their
-// opacity, box included, easing there over kDimSeconds.
-constexpr float kOlderShare = 0.6f, kDimSeconds = 0.25f;
+
+// THE FADES, seconds. A line appears fast (it is being spoken) and leaves
+// softly; one that makes room for the next leaves fast, and the next comes
+// only when it is gone: that short gap (~0.1 s) shows the eye that the words
+// have changed.
+constexpr float kFadeIn = 0.10f, kFadeOut = 0.30f, kMakeRoom = 0.08f, kMenuFade = 0.12f;
+constexpr float kLiftRate = 14.0f;  // up above the message bar: an exponential follow, 95 % in 0.2 s
+// A speaker's name comes back after this long even if nobody else spoke.
+constexpr double kNameAgainSeconds = 20.0;
+
+// --- The two canvases ---------------------------------------------------------
+// Everything is laid out in "canvas units" and drawn through this: IN THE
+// GAME'S PICTURE (GameCanvas: draws added to the frame the native renderer
+// records, over the HUD and menus) or OVER IT (OverlayCanvas: the window's
+// ImGui layer), where the first isn't possible. Same letters, same places.
+struct Picture {  // a button picture (BUTTON TAGS above), in font pixels
+  uint32_t image_width = 0, image_height = 0;
+  std::vector<uint8_t> rgba;
+  float width = 0, height = 0, advance = 0;
+  // Made on first use, one per canvas.
+  std::unique_ptr<rex::ui::ImmediateTexture> overlay;
+  native::GuestTexture game;
+  bool game_tried = false;
+};
+struct Quad {
+  float x0, y0, x1, y1, u0, v0, u1, v1;
+};
+class Canvas {
+ public:
+  virtual ~Canvas() = default;
+  // A page of the font, one of its two layers.
+  virtual void Letter(uint32_t page, bool fill, const Quad& q, ImU32 colour) = 0;
+  virtual void Button(Picture& picture, const Quad& q, ImU32 colour) = 0;
+  virtual void Box(float x0, float y0, float x1, float y1, float radius, ImU32 colour) = 0;
+  // What is drawn from here on lies over what was drawn before.
+  virtual void NextLayer() {}
+  float pixel = 1.0f;  // one real pixel of what is drawn into, in canvas units
+  float Snap(float v) const { return std::round(v / pixel) * pixel; }
+};
+
+class OverlayCanvas : public Canvas {
+ public:
+  struct Pages {
+    std::unique_ptr<rex::ui::ImmediateTexture> fill, outline;
+  };
+  OverlayCanvas(ImDrawList* list, rex::ui::ImmediateDrawer* immediate, game_font::Font& font, std::vector<Pages>& pages)
+      : list_(list), immediate_(immediate), font_(font), pages_(pages) {}
+  void Letter(uint32_t page, bool fill, const Quad& q, ImU32 colour) override {
+    if (!immediate_) return;
+    if (pages_.size() <= page) pages_.resize(page + 1);
+    auto& slot = fill ? pages_[page].fill : pages_[page].outline;
+    if (!slot) {
+      const game_font::PageLayers& l = font_.Layers(page);
+      slot = immediate_->CreateTexture(l.width, l.height, rex::ui::ImmediateTextureFilter::kLinear, false,
+                                       fill ? l.fill.data() : l.outline.data());
+    }
+    Image(slot.get(), q, colour);
+  }
+  void Button(Picture& p, const Quad& q, ImU32 colour) override {
+    if (!immediate_) return;
+    if (!p.overlay) {
+      p.overlay = immediate_->CreateTexture(p.image_width, p.image_height, rex::ui::ImmediateTextureFilter::kLinear,
+                                            false, p.rgba.data());
+    }
+    Image(p.overlay.get(), q, colour);
+  }
+  void Box(float x0, float y0, float x1, float y1, float radius, ImU32 colour) override {
+    list_->AddRectFilled(ImVec2(x0, y0), ImVec2(x1, y1), colour, radius);
+  }
+
+ private:
+  void Image(rex::ui::ImmediateTexture* t, const Quad& q, ImU32 colour) {
+    if (!t) return;
+    list_->AddImage(ImTextureID(reinterpret_cast<uintptr_t>(t)), ImVec2(q.x0, q.y0), ImVec2(q.x1, q.y1),
+                    ImVec2(q.u0, q.v0), ImVec2(q.u1, q.v1), colour);
+  }
+  ImDrawList* list_;
+  rex::ui::ImmediateDrawer* immediate_;
+  game_font::Font& font_;
+  std::vector<Pages>& pages_;
+};
+
+// The box's corner for the game's picture: a white square with one rounded
+// corner (top left), its edge soft over one pixel.
+constexpr uint32_t kCornerTexels = 16;
+std::vector<uint8_t> MakeCorner() {
+  std::vector<uint8_t> rgba(size_t(kCornerTexels) * kCornerTexels * 4, 255);
+  const float r = float(kCornerTexels) - 1.0f;
+  for (uint32_t y = 0; y < kCornerTexels; ++y) {
+    for (uint32_t x = 0; x < kCornerTexels; ++x) {
+      const float d = std::hypot(r - float(x), r - float(y));
+      rgba[(size_t(y) * kCornerTexels + x) * 4 + 3] = uint8_t(std::clamp(r + 0.5f - d, 0.0f, 1.0f) * 255 + 0.5f);
+    }
+  }
+  return rgba;
+}
+
+class GameCanvas : public Canvas {
+ public:
+  struct Textures {
+    struct Page {
+      native::GuestTexture fill, outline;
+      bool fill_tried = false, outline_tried = false;
+    };
+    std::vector<Page> pages;
+    native::GuestTexture corner;
+    bool corner_tried = false;
+  };
+  GameCanvas(game_font::Font& font, Textures& textures, float width, float height, float real_pixel)
+      : font_(font), textures_(textures), width_(width), height_(height) {
+    pixel = real_pixel;
+  }
+  void Letter(uint32_t page, bool fill, const Quad& q, ImU32 colour) override {
+    if (textures_.pages.size() <= page) textures_.pages.resize(page + 1);
+    Textures::Page& p = textures_.pages[page];
+    bool& tried = fill ? p.fill_tried : p.outline_tried;
+    native::GuestTexture& t = fill ? p.fill : p.outline;
+    if (!tried) {
+      tried = true;
+      const game_font::PageLayers& l = font_.Layers(page);
+      Made(native::MakeGuestPicture(l.width, l.height, fill ? l.fill.data() : l.outline.data(), &t));
+    }
+    Add(t, q, colour);
+  }
+  void Button(Picture& p, const Quad& q, ImU32 colour) override {
+    if (!p.game_tried) {
+      p.game_tried = true;
+      Made(native::MakeGuestPicture(p.image_width, p.image_height, p.rgba.data(), &p.game));
+    }
+    Add(p.game, q, colour);
+  }
+  void Box(float x0, float y0, float x1, float y1, float r, ImU32 colour) override {
+    if (!textures_.corner_tried) {
+      textures_.corner_tried = true;
+      Made(native::MakeGuestPicture(kCornerTexels, kCornerTexels, MakeCorner().data(), &textures_.corner));
+    }
+    x0 = Snap(x0), y0 = Snap(y0), x1 = Snap(x1), y1 = Snap(y1), r = Snap(r);
+    // 3 x 3 pieces: the corners from the picture (mirrored), the rest from
+    // its solid inside.
+    constexpr float in = (float(kCornerTexels) - 0.5f) / float(kCornerTexels);
+    const float xs[4] = {x0, x0 + r, x1 - r, x1}, ys[4] = {y0, y0 + r, y1 - r, y1};
+    const float from[3] = {0, in, in}, to[3] = {in, in, 0};
+    for (int j = 0; j < 3; ++j) {
+      for (int i = 0; i < 3; ++i) {
+        Add(textures_.corner, Quad{xs[i], ys[j], xs[i + 1], ys[j + 1], from[i], from[j], to[i], to[j]}, colour);
+      }
+    }
+  }
+  void NextLayer() override { layer_ = batches_.size(); }
+
+  // Everything into the frame being recorded (recorder.h AddOwnDraw).
+  void Flush() {
+    native::DrawCommand d;
+    d.material = native::Material::kSimple;
+    d.topology = native::Topology::kTriangleList;
+    d.layout.stride = 24;  // position 3 floats, colour (D3DCOLOR), uv 2 floats
+    d.layout.colour = 12;
+    d.layout.uv = 16;
+    std::fill(std::begin(d.mvp), std::end(d.mvp), 0.0f);  // canvas units -> D3D clip (y up)
+    d.mvp[0] = 2.0f / width_;
+    d.mvp[5] = -2.0f / height_;
+    d.mvp[10] = 1.0f;
+    d.mvp[12] = -1.0f;
+    d.mvp[13] = 1.0f;
+    d.mvp[15] = 1.0f;
+    d.textured = true;
+    d.blend = native::Blend{true, 0, 6, 7};  // src alpha, 1 - src alpha
+    d.colour_mask = 0x7;
+    d.texture_sampler.address_u = d.texture_sampler.address_v = 2;  // clamp to edge
+    d.texture_sampler.linear = d.texture_sampler.min_linear = true;
+    for (const Batch& b : batches_) {
+      d.texture = b.texture;
+      native::recorder::AddOwnDraw(d, b.words.data(), uint32_t(b.words.size() / 6));
+    }
+  }
+
+ private:
+  struct Batch {
+    native::GuestTexture texture;
+    std::vector<uint32_t> words;
+  };
+  void Made(bool ok) {
+    if (!ok) REXLOG_WARN("Subtitles: no guest memory for a picture of the letters");
+  }
+  void Add(const native::GuestTexture& t, const Quad& q, ImU32 colour) {
+    if (!t.present()) return;
+    Batch* batch = nullptr;
+    for (size_t i = layer_; i < batches_.size(); ++i) {
+      if (batches_[i].texture.fetch[1] == t.fetch[1]) batch = &batches_[i];
+    }
+    if (!batch) batch = &batches_.emplace_back(Batch{t, {}});
+    const uint32_t argb = ((colour >> IM_COL32_A_SHIFT) & 0xFF) << 24 | ((colour >> IM_COL32_R_SHIFT) & 0xFF) << 16 |
+                          ((colour >> IM_COL32_G_SHIFT) & 0xFF) << 8 | ((colour >> IM_COL32_B_SHIFT) & 0xFF);
+    const float v[6][4] = {{q.x0, q.y0, q.u0, q.v0}, {q.x1, q.y0, q.u1, q.v0}, {q.x1, q.y1, q.u1, q.v1},
+                           {q.x0, q.y0, q.u0, q.v0}, {q.x1, q.y1, q.u1, q.v1}, {q.x0, q.y1, q.u0, q.v1}};
+    const auto word = [&](float f) {
+      uint32_t w;
+      std::memcpy(&w, &f, 4);
+      batch->words.push_back(w);
+    };
+    for (const auto& p : v) {
+      word(p[0]), word(p[1]), word(0.5f);
+      batch->words.push_back(argb);
+      word(p[2]), word(p[3]);
+    }
+  }
+  game_font::Font& font_;
+  Textures& textures_;
+  float width_, height_;
+  std::vector<Batch> batches_;
+  size_t layer_ = 0;  // batches before this one belong to a layer below
+};
 
 // One piece of a drawn row: a run of characters in one colour.
 struct Run {
@@ -883,147 +1082,64 @@ struct Run {
 };
 using Row = std::vector<Run>;
 
-class SubtitleDialog : public rex::ui::ImGuiDialog {
+// --- The presenter --------------------------------------------------------------
+// Decides what stands on screen each frame and draws it on a canvas. ONE for
+// both canvases (g_presenter, under g_present_mutex), so a line looks and
+// fades the same whichever draws it.
+class Presenter {
  public:
-  SubtitleDialog(rex::ui::ImGuiDrawer* drawer, rex::ui::ImmediateDrawer* immediate)
-      : ImGuiDialog(drawer), immediate_(immediate) {}
+  // `game` = the game's 16:9 screen in canvas units.
+  void Draw(Canvas& canvas, const widescreen::Rect& game) {
+    if (game.w <= 0 || game.h <= 0 || !FontReady()) return;
+    canvas_ = &canvas;
+    pic_ = game;
+    unit_ = game.h / 720.0f;
+    const Clock::time_point now = Clock::now();
+    // Never more than 0.1 s: a hitch would jump the fades.
+    const float dt = std::clamp(std::chrono::duration<float>(now - last_draw_).count(), 0.0f, 0.1f);
+    last_draw_ = now;
 
-  // The window repaints with every game frame anyway.
-  bool WantsContinuousRepaint() const override { return false; }
-
- protected:
-  void OnDraw(ImGuiIO& io) override {
-    if (!FontReady()) return;
-    // The game's 16:9 screen in the window: the middle of the picture,
-    // which itself may be wider than 16:9 (widescreen) and fitted with bars
-    // above and below (a picture shape wider than the window, e.g. 32:9 on a
-    // 16:9 monitor). Assuming a 16:9 picture filling the window's width put
-    // the lines in the black bar UNDER a 32:9 picture.
-    const float window_w = io.DisplaySize.x, window_h = io.DisplaySize.y;
-    if (window_w <= 0 || window_h <= 0) return;
-    const widescreen::Rect game = widescreen::Game(window_w, window_h);
-    if (game.w <= 0 || game.h <= 0) return;
-    pic_x_ = game.x;
-    pic_y_ = game.y;
-    pic_w_ = game.w;
-    pic_h_ = game.h;
-    unit_ = pic_h_ / 720.0f;  // one pixel of the game's 720p picture
-    ImDrawList* list = ImGui::GetForegroundDrawList();
-
-    // THE PAUSE (section 1, g_paused): a menu over a level freezes the lines.
     const bool in_level = more_players::InPlay();
     const bool menu = in_level && (NowMs() - g_menu_seen_ms.load(std::memory_order_relaxed) < 200 ||
                                    options_menu::Open());
     UpdatePause(menu, in_level);
+    if (DrawOptions()) return;
 
-    // THE SAMPLE (the Options screen's Accessibility tab): one line in the
-    // chosen size, box and speaker setting, in the usual place, shown even
-    // with the subtitles off so their look can be judged before turning
-    // them on. Nothing else is drawn meanwhile.
-    // THE OPTIONS SCREEN'S DESCRIPTIONS (2026-12-14, options_menu.h
-    // Description): the selected row's description, its warning under it
-    // ("Note" in front), drawn as subtitles for as long as the row is
-    // selected, whatever the subtitles setting (they replace the screen's
-    // old side card). The sample above them on a subtitle row.
-    std::vector<Line> options_lines;
-    if (options_menu::SubtitlePreview()) {
-      Line sample;
-      if (REXCVAR_GET(subtitles_speakers)) {
-        sample.speaker = u"Aku Aku";
-        std::lock_guard<std::mutex> lock(g_mutex);
-        sample.speaker_colour = ColourOf(*g_data, sample.speaker);
-      }
-      sample.text = tr(u"This is how the subtitles look.");
-      options_lines.push_back(std::move(sample));
-    }
-    if (std::u16string description, warning; options_menu::Description(&description, &warning)) {
-      if (!description.empty()) {
-        Line line;
-        line.text = std::move(description);
-        options_lines.push_back(std::move(line));
-      }
-      if (!warning.empty()) {
-        Line line;
-        // TR: in front of a warning under an option's description (Options screen).
-        line.speaker = tr(u"Note");
-        line.text = std::move(warning);
-        options_lines.push_back(std::move(line));
-      }
-    }
-    if (!options_lines.empty()) {
-      // THE OPTIONS DESCRIPTION AT THE TOP (2026-12-15, playtest: at the
-      // bottom it covered the last rows and the button prompts): the empty
-      // band above the glass and its title. Except on the Brightness row,
-      // whose grey-scale guide stands up there (options_menu::GuideShown).
-      if (options_menu::GuideShown() || options_menu::SubtitlePreview()) {
-        DrawLines(options_lines, list, BaseBottom());
-      } else {
-        DrawLinesFromTop(options_lines, list, pic_y_ + kOptionsTop720 * unit_);
-      }
-      return;
-    }
-
-    std::vector<Line> shown;
     std::string movie;
     double movie_time = 0;
-    {
-      std::lock_guard<std::mutex> lock(g_mutex);
-      const Clock::time_point now = g_paused ? g_paused_at : Clock::now();
-      movie = g_movie;
-      movie_time = g_movie_time;
-      // A movie's lines at its own clock (it stops when the movie pauses).
-      if (!g_movie.empty()) {
-        const auto cues = g_data->movie_cues.find(g_movie);
-        if (cues != g_data->movie_cues.end()) {
-          for (size_t n = 0; n < cues->second.size(); ++n) {
-            const Cue& c = cues->second[n];
-            // Shown from its start until its end + the linger (the movie's
-            // own clock: it stops when the movie pauses).
-            if (g_movie_time < c.start || g_movie_time >= c.end + LingerSeconds()) continue;
-            Line line;
-            line.uid = MovieUid(g_movie, n);
-            line.text = c.text;
-            if (REXCVAR_GET(subtitles_speakers)) {
-              line.speaker = c.speaker;
-              line.speaker_colour = ColourOf(*g_data, c.speaker_key);
-            }
-            shown.push_back(std::move(line));
-          }
-        }
-      }
-      std::erase_if(g_lines, [&](const Line& l) { return l.end <= now; });
-      for (const Line& l : g_lines) {
-        if (l.start <= now) shown.push_back(l);
-      }
-      // (How many stand at once is the drawing's business: StackLines.)
-    }
+    const std::vector<Line> shown = LinesNow(&movie, &movie_time);
+    // THE DEVELOPER CLOCK (debug_subtitle_clock): the movie's name and time.
+    if (REXCVAR_GET(debug_subtitle_clock) && !movie.empty()) DrawClock(movie, movie_time);
 
-    // THE DEVELOPER CLOCK (debug_subtitle_clock): the movie's name and time,
-    // top left, small, apart from the subtitles; gone the moment it's off.
-    if (REXCVAR_GET(debug_subtitle_clock) && !movie.empty()) {
-      const int tenths = int(movie_time * 10.0);
-      Line clock;
-      clock.text = Utf16(fmt::format("[{}] {:02d}:{:02d}.{}", movie, tenths / 600, (tenths / 10) % 60,
-                                     tenths % 10));
-      DrawClock(clock, list);
-    }
-
-    // Shown: the flag on. Under the pause menu (UpdatePause) the stack stays
-    // as it was: dt 0 = no fade, slide or dimming moves until the resume.
     if (!g_on || !REXCVAR_GET(subtitles)) {
-      lifted_ = 0;
-      stack_.clear();
+      entries_.clear();
       return;
     }
-    // A frame's time, never more than 0.1 s (a hitch would jump the fades).
-    const float dt = menu ? 0.0f : std::clamp(io.DeltaTime, 0.0f, 0.1f);
-    StackLines(shown, dt);
-    if (stack_.empty()) {
-      lifted_ = 0;
-      return;
+    // UNDER A MENU the lines are hidden (they lay over its last rows and its
+    // button prompts) and stand still; after it they are back as they were.
+    menu_alpha_ = std::clamp(menu_alpha_ + (menu ? -dt : dt) / kMenuFade, 0.0f, 1.0f);
+    SetScale(kCapHeights[std::clamp(int(REXCVAR_GET(subtitles_size)), 0, 2)]);
+    if (!menu) Step(shown, dt, now);
+    if (entries_.empty()) return;
+    if (!menu) MoveBase(dt);
+    for (const Entry& e : entries_) {
+      if (e.waits) continue;
+      DrawBlock(e.rows, base_, Eased(e.alpha) * Eased(menu_alpha_));
     }
-    DrawStack(list, LiftedBottom(dt), dt);
   }
+
+ private:
+  // One line (one page of it) on screen.
+  struct Entry {
+    uint64_t uid = 0;
+    size_t page = 0;
+    std::vector<Row> rows;
+    bool named = false;    // its first page carries the speaker's name
+    bool leaving = false;  // fading out
+    bool replaced = false;  // ... to make room for the next: fast
+    bool waits = false;    // not begun: the one before is still leaving
+    float alpha = 0;
+  };
 
   // The pause's bookkeeping (g_paused), once per drawn frame. `menu` = the
   // pause menu or Options over a level now; `in_level` = a level is played.
@@ -1039,7 +1155,8 @@ class SubtitleDialog : public rex::ui::ImGuiDialog {
       // 517-729 that the pause stood over) = the clocks go on from where they
       // stopped. Anything else (Quit Game, a level exit) = gone at once.
       const int state = int(fight_tree::CurrentFrontEnd().state);
-      const bool resumed = in_level && (state == 489 || (state >= 517 && state <= 729));
+      const bool resumed =
+          in_level && (state == 489 || (state >= kFirstCutsceneState && state <= kLastCutsceneState));
       if (resumed) {
         const auto paused_for = now - g_paused_at;
         for (Line& l : g_lines) {
@@ -1048,8 +1165,7 @@ class SubtitleDialog : public rex::ui::ImGuiDialog {
         }
       } else {
         g_lines.clear();
-        stack_.clear();
-        lifted_ = 0;
+        entries_.clear();
       }
       REXLOG_INFO("Subtitles: pause over after {} ms (front end state {}): lines {}",
                   std::chrono::duration_cast<std::chrono::milliseconds>(now - g_paused_at).count(), state,
@@ -1058,250 +1174,293 @@ class SubtitleDialog : public rex::ui::ImGuiDialog {
     // A level left (Quit Game from anywhere, the game over): nothing of it stays.
     if (was_in_level_ && !in_level) {
       g_lines.clear();
-      stack_.clear();
-      lifted_ = 0;
+      entries_.clear();
     }
     was_in_level_ = in_level;
   }
 
-  // THE STACK (what the player sees): every subtitle is its own little
-  // block with its own box. The newest stands at the bottom, appearing in
-  // place with a fade; when another line starts, the ones above it are
-  // PUSHED UP, sliding (not jumping) to their new place. A line fades in quickly (kFadeInSeconds) and fades out
-  // a little more slowly (kFadeOutSeconds) once its sound is over; while it
-  // fades out it keeps its place, and the lines above slide down only once
-  // it is gone. At most `subtitles_max_lines` (default 2) are wanted at once:
-  // a newer one makes the oldest start fading out early. Lines above the
-  // newest are dimmed (kOlderShare).
-  struct Entry {
-    Line line;
-    bool wanted = true;   // still to be shown (else fading out)
-    bool placed = false;  // `rise` set yet (the first frame starts it low)
-    float alpha = 0;      // 0..1, before easing (Eased)
-    float dim = 1;        // 1 = the newest line; older ones ease down to kOlderShare
-    float rise = 0;       // its bottom's height above the stack's bottom (screen px)
-  };
+  // Every line between its start and its end (the linger included), oldest
+  // first, with how long it has been spoken.
+  std::vector<Line> LinesNow(std::string* movie, double* movie_time) {
+    std::vector<Line> shown;
+    std::lock_guard<std::mutex> lock(g_mutex);
+    const Clock::time_point now = g_paused ? g_paused_at : Clock::now();
+    *movie = g_movie;
+    *movie_time = g_movie_time;
+    // A movie's lines at its own clock (it stops when the movie pauses).
+    if (!g_movie.empty()) {
+      if (const auto cues = g_data->movie_cues.find(g_movie); cues != g_data->movie_cues.end()) {
+        for (size_t n = 0; n < cues->second.size(); ++n) {
+          const Cue& c = cues->second[n];
+          if (g_movie_time < c.start || g_movie_time >= c.end + LingerSeconds()) continue;
+          Line line;
+          line.uid = MovieUid(g_movie, n);
+          line.text = c.text;
+          line.age = g_movie_time - c.start;
+          line.spoken = c.end - c.start;
+          if (REXCVAR_GET(subtitles_speakers)) {
+            line.speaker = c.speaker;
+            line.speaker_colour = ColourOf(*g_data, c.speaker_key);
+          }
+          shown.push_back(std::move(line));
+        }
+      }
+    }
+    std::erase_if(g_lines, [&](const Line& l) { return l.end <= now; });
+    for (const Line& l : g_lines) {
+      if (l.start > now) continue;
+      shown.push_back(l);
+      shown.back().age = std::chrono::duration<double>(now - l.start).count();
+    }
+    return shown;
+  }
 
-  // Brings the stack up to date with the lines wanted this frame (oldest
-  // first, as gathered in OnDraw): new ones join at the bottom, gone ones
-  // are marked to fade out, the fades step on, faded-out ones leave.
-  void StackLines(const std::vector<Line>& shown, float dt) {
-    const size_t max_lines = size_t(std::clamp(int(REXCVAR_GET(subtitles_max_lines)), 1, 4));
-    const size_t first = shown.size() > max_lines ? shown.size() - max_lines : 0;
-    for (Entry& e : stack_) e.wanted = false;
-    for (size_t i = first; i < shown.size(); ++i) {
-      const Line& l = shown[i];
-      const auto it = std::find_if(stack_.begin(), stack_.end(),
-                                   [&](const Entry& e) { return e.line.uid == l.uid; });
-      if (it != stack_.end()) {
-        it->wanted = true;
-        it->line = l;  // the same line (a reload may have changed its words)
+  // WHAT STANDS ON SCREEN: ONE line, the newest, always in the same place
+  // (one at a time also when two voices overlap: two boxes over each other, or
+  // one moving up for the other, pull the eye away from the game; playtest
+  // 2026-12-25). The next line takes the place the moment it begins.
+  void Step(const std::vector<Line>& shown, float dt, Clock::time_point now) {
+    const Line* const line = shown.empty() ? nullptr : &shown.back();
+    Entry* was = nullptr;
+    for (Entry& e : entries_) {
+      if (e.leaving) continue;
+      if (line && e.uid == line->uid) {
+        was = &e;
       } else {
-        Entry e;
-        e.line = l;
-        stack_.push_back(std::move(e));  // the newest: at the bottom
+        e.leaving = true;
+        e.replaced = line != nullptr;
       }
     }
-    // The newest line still wanted is shown whole; every older one is
-    // DIMMED (kOlderShare), easing there over kDimSeconds, so the eye goes
-    // to the line being spoken.
-    const Entry* newest = nullptr;
-    for (const Entry& e : stack_) {
-      if (e.wanted) newest = &e;
-    }
-    for (Entry& e : stack_) {
-      e.alpha = e.wanted ? std::min(1.0f, e.alpha + dt / kFadeInSeconds)
-                         : std::max(0.0f, e.alpha - dt / kFadeOutSeconds);
-      const float dim_target = &e == newest ? 1.0f : kOlderShare;
-      const float step = (1.0f - kOlderShare) * dt / kDimSeconds;
-      e.dim = e.dim < dim_target ? std::min(dim_target, e.dim + step) : std::max(dim_target, e.dim - step);
-    }
-    std::erase_if(stack_, [](const Entry& e) { return !e.wanted && e.alpha <= 0.0f; });
-  }
-
-  // A fade's 0..1 eased (smoothstep): starts and ends gently.
-  static float Eased(float a) { return a * a * (3.0f - 2.0f * a); }
-
-  // The stack drawn with its lowest block's bottom at `bottom`.
-  void DrawStack(ImDrawList* list, float bottom, float dt) {
-    SetScale();
-    const float max_width = pic_w_ * kWidthShare;
-    const float gap = kStackGap720 * unit_;
-    // Each block's rows and height first, then the targets from the bottom
-    // up (the newest = the last entry = lowest).
-    std::vector<std::vector<Row>> rows(stack_.size());
-    std::vector<float> heights(stack_.size());
-    for (size_t i = 0; i < stack_.size(); ++i) {
-      Wrap(stack_[i].line, max_width, rows[i]);
-      heights[i] = BlockHeight(rows[i]);
-    }
-    // How fast a block slides to its place: 1 - e^(-rate t) of the way per
-    // t seconds (about 95 % of a move within 0.25 s).
-    const float follow = 1.0f - std::exp(-kSlideRate * dt);
-    float above = 0;  // the room taken below the block being placed
-    for (size_t k = stack_.size(); k-- > 0;) {
-      Entry& e = stack_[k];
-      const float target = above;
-      if (!e.placed) {
-        // A new line appears IN its place (it only fades in; the lines above
-        // it are the ones that move up).
-        e.rise = target;
-        e.placed = true;
+    if (line) {
+      const bool named = was ? was->named : NameNow(*line, now);
+      const std::vector<layout::Page> pages = PagesOf(*line, named);
+      // The page being spoken: each has its letters' share of the voice's time.
+      size_t page = 0;
+      const double at = line->spoken > 0 ? line->age / line->spoken : 1.0;
+      while (page + 1 < pages.size() && pages[page + 1].from <= at) ++page;
+      if (!pages.empty()) {
+        std::vector<Row> rows = RowsOf(*line, pages[page], named && page == 0);
+        if (was && was->page == page) {
+          was->rows = std::move(rows);  // (the size, the device or the text file may have changed)
+        } else {
+          if (was) was->leaving = was->replaced = true;
+          Entry e;
+          e.uid = line->uid;
+          e.page = page;
+          e.named = named;
+          e.rows = std::move(rows);
+          entries_.push_back(std::move(e));
+        }
       }
-      e.rise += (target - e.rise) * follow;
-      if (std::fabs(target - e.rise) < 0.25f) e.rise = target;
-      if (!rows[k].empty()) above += heights[k] + gap;
     }
-    for (size_t k = 0; k < stack_.size(); ++k) {
-      if (rows[k].empty()) continue;
-      DrawBlock(rows[k], list, bottom - stack_[k].rise, Eased(stack_[k].alpha) * stack_[k].dim);
+    // The fades.
+    const bool making_room = std::any_of(entries_.begin(), entries_.end(),
+                                         [](const Entry& e) { return e.leaving && e.replaced; });
+    for (Entry& e : entries_) {
+      if (e.leaving) {
+        e.alpha -= dt / (e.replaced ? kMakeRoom : kFadeOut);
+      } else {
+        e.waits = e.alpha <= 0 && making_room;
+        if (!e.waits) e.alpha = std::min(1.0f, e.alpha + dt / kFadeIn);
+      }
     }
+    std::erase_if(entries_, [](const Entry& e) { return e.leaving && (e.alpha <= 0 || e.waits); });
   }
 
-  // The lowest row's bottom where nothing is in the way: 11 % above the
-  // picture's bottom.
-  float BaseBottom() const { return pic_y_ + pic_h_ * (1.0f - kBottomShare); }
+  // THE SPEAKER'S NAME is said once: with the first line after somebody else
+  // (or nobody) spoke, not in front of every sentence.
+  bool NameNow(const Line& l, Clock::time_point now) {
+    const bool again = l.speaker != last_speaker_ ||
+                       now - last_named_ > std::chrono::duration<double>(kNameAgainSeconds);
+    last_speaker_ = l.speaker;
+    if (l.speaker.empty() || !again) return false;
+    last_named_ = now;
+    return true;
+  }
 
-  // The bottom moved up above the message bar while its page is up, eased.
-  float LiftedBottom(float dt) {
-    const float base = BaseBottom();
-    float target = 0;  // how far up, in screen pixels
+  // WHERE THE LINE STANDS (kBottom720), above the message bar while that is
+  // up. Up at once (eased) when something comes; back down only while no line
+  // is on screen.
+  void MoveBase(float dt) {
+    float row = hud_scale::SkipBesideHud() ? kBesideHudBottom720 : kBottom720;
     switch (achievements::BarOnScreen()) {
-      case achievements::BarLook::kCard:
-        target = std::max(0.0f, base - (pic_y_ + (kCardTop720 - kBarGap720) * unit_));
-        break;
-      case achievements::BarLook::kWideBar:
-        target = std::max(0.0f, base - (pic_y_ + (kWideBarTop720 - kBarGap720) * unit_));
-        break;
-      case achievements::BarLook::kNone:
-        break;
+      case achievements::BarLook::kCard: row = std::min(row, kCardTop720 - kBarGap720); break;
+      case achievements::BarLook::kWideBar: row = std::min(row, kWideBarTop720 - kBarGap720); break;
+      case achievements::BarLook::kNone: break;
     }
-    // (3D cutscenes: the prompt's own show / hide isn't readable, so the
-    // lines stand above its place for the whole cutscene; in the wide
-    // cinema frame the prompt lands below them anyway.)
-    const int32_t fe_state = fight_tree::CurrentFrontEnd().state;
-    const bool cutscene = fe_state >= kFirstCutsceneState && fe_state <= kLastCutsceneState;
-    if (movie_skip::PromptShown() || (cutscene && !native::CinemaFrameShown())) {
-      target = std::max(target, base - (pic_y_ + (kSkipTop720 - kBarGap720) * unit_));
-    }
-    const float step = pic_h_ * 0.25f * std::max(dt, 0.0f) / kLiftSeconds;  // a 25 %-of-picture move takes kLiftSeconds
-    if (lifted_ < target) lifted_ = std::min(target, lifted_ + step);
-    else lifted_ = std::max(target, lifted_ - step);
-    return base - lifted_;
+    const bool nothing_yet = std::none_of(entries_.begin(), entries_.end(),
+                                          [&](const Entry& e) { return e.alpha > dt / kFadeIn + 0.001f; });
+    if (nothing_yet) base_row_ = row;
+    else if (row < base_row_) base_row_ += (row - base_row_) * (1.0f - std::exp(-kLiftRate * dt));
+    base_ = canvas_->Snap(pic_.y + base_row_ * unit_);
   }
 
-  // The text's scale for the chosen size (sets scale_).
-  void SetScale() {
-    const int size = std::clamp(int(REXCVAR_GET(subtitles_size)), 0, 2);
-    scale_ = kCapHeights[size] * unit_ / font_.cap_height();
+  static float Eased(float a) {
+    a = std::clamp(a, 0.0f, 1.0f);
+    return a * a * (3.0f - 2.0f * a);
   }
+
+  // THE OPTIONS SCREEN (options_menu.h Description, SubtitlePreview): the
+  // selected row's description and its warning ("Note"), and on a subtitle
+  // row a sample in the chosen look. All of it stands in the EMPTY BAND UNDER
+  // THE GLASS (rows 622-714): at the bottom of the picture it lay over the
+  // last rows and the button prompts, at the top over the scenery and the
+  // cogs. No box there, only the letters' outline. Too long = smaller letters.
+  bool DrawOptions() {
+    constexpr float kTop720 = 624.0f, kBottom720 = 714.0f, kWidth720 = 630.0f;
+    constexpr float kBiggest = 17.0f, kSmallest = 9.0f;  // capitals, 720p rows
+    std::u16string description, warning;
+    options_menu::Description(&description, &warning);
+    const bool sample = options_menu::SubtitlePreview();
+    if (!sample && description.empty() && warning.empty()) return false;
+    float top = pic_.y + kTop720 * unit_;
+    const float bottom = pic_.y + kBottom720 * unit_;
+    if (sample) {
+      Line line;
+      if (REXCVAR_GET(subtitles_speakers)) {
+        line.speaker = u"Aku Aku";
+        std::lock_guard<std::mutex> lock(g_mutex);
+        line.speaker_colour = ColourOf(*g_data, line.speaker);
+      }
+      line.text = tr(u"This is how the subtitles look.");
+      SetScale(kCapHeights[std::clamp(int(REXCVAR_GET(subtitles_size)), 0, 2)]);
+      std::vector<Row> rows(1);
+      if (!line.speaker.empty()) rows[0].push_back(NameOf(line));
+      rows[0].push_back({line.text, kTextColour});
+      const float height = BlockHeight(1);
+      DrawBlock(rows, top + height, 1.0f);
+      top += height + 6.0f * unit_;
+    }
+    std::vector<Line> texts;
+    if (!description.empty()) texts.emplace_back().text = std::move(description);
+    if (!warning.empty()) {
+      Line& line = texts.emplace_back();
+      // TR: in front of a warning under an option's description (Options screen).
+      line.speaker = tr(u"Note");
+      line.text = std::move(warning);
+    }
+    if (texts.empty()) return true;
+    std::vector<Row> rows;
+    for (float cap = kBiggest; cap >= kSmallest; cap -= 0.5f) {
+      SetScale(cap);
+      rows.clear();
+      for (const Line& l : texts) {
+        const Run name = NameOf(l);
+        const float indent = l.speaker.empty() ? 0.0f : Width(name.text);
+        bool first = true;
+        for (std::u16string& s : layout::Wrap(l.text, [&](std::u16string_view t) { return Width(t); },
+                                              kWidth720 * unit_, indent)) {
+          Row& row = rows.emplace_back();
+          if (first && !l.speaker.empty()) row.push_back(name);
+          row.push_back({std::move(s), kTextColour});
+          first = false;
+        }
+      }
+      if (top + BlockHeight(rows.size()) <= bottom) break;
+    }
+    DrawBlock(rows, top + BlockHeight(rows.size()), 1.0f, /*box=*/false);
+    return true;
+  }
+
+  void DrawClock(const std::string& movie, double time) {
+    SetScale(kCapHeights[0]);
+    const int tenths = int(time * 10.0);
+    const Row row{{Utf16(fmt::format("[{}] {:02d}:{:02d}.{}", movie, tenths / 600, (tenths / 10) % 60, tenths % 10)),
+                   kTextColour}};
+    for (int layer = 0; layer < 2; ++layer) {
+      canvas_->NextLayer();
+      DrawRow(row, canvas_->Snap(pic_.x + 12.0f * unit_), canvas_->Snap(pic_.y + 8.0f * unit_), layer, 1.0f);
+    }
+  }
+
+  // --- Letters ---
+  // `cap` = a capital's height in 720p rows.
+  void SetScale(float cap) { scale_ = cap * unit_ / font_.cap_height(); }
   // Rows are this far apart (the font's cell has room above / below).
   float RowHeight() const { return font_.cell_height() * scale_ * 0.78f; }
-  // A block of rows: RowHeight apart, the last one a whole glyph cell tall.
-  float BlockHeight(const std::vector<Row>& rows) const {
-    if (rows.empty()) return 0;
-    return RowHeight() * float(rows.size() - 1) + font_.cell_height() * scale_;
+  float BlockHeight(size_t rows) const {
+    return rows ? RowHeight() * float(rows - 1) + font_.cell_height() * scale_ : 0.0f;
   }
 
-  // Lines (oldest first) as ONE block of wrapped rows, its bottom at
-  // `bottom`, fully shown (the Options screen's sample).
-  void DrawLines(const std::vector<Line>& shown, ImDrawList* list, float bottom) {
-    SetScale();
-    std::vector<Row> rows;
-    for (const Line& l : shown) Wrap(l, pic_w_ * kWidthShare, rows);
-    DrawBlock(rows, list, bottom, 1.0f);
+  Run NameOf(const Line& l) const {
+    const bool own = REXCVAR_GET(subtitles_speaker_colours) && l.speaker_colour != 0;
+    return {l.speaker + u": ", own ? l.speaker_colour : kSpeakerColour};
   }
-  // The same with the block's TOP at `top` (it runs down from there).
-  static constexpr float kOptionsTop720 = 14.0f;  // px of a 720-tall picture
-  void DrawLinesFromTop(const std::vector<Line>& shown, ImDrawList* list, float top) {
-    SetScale();
+  std::vector<layout::Page> PagesOf(const Line& l, bool named) {
+    return layout::Pages(l.text, [&](std::u16string_view t) { return Width(t); }, pic_.w * kWidthShare, kMaxLetters,
+                         named ? Width(NameOf(l).text) : 0.0f);
+  }
+  std::vector<Row> RowsOf(const Line& l, const layout::Page& page, bool name) const {
     std::vector<Row> rows;
-    for (const Line& l : shown) Wrap(l, pic_w_ * kWidthShare, rows);
-    DrawBlock(rows, list, top + BlockHeight(rows), 1.0f);
+    for (const std::u16string& s : page.rows) {
+      Row& row = rows.emplace_back();
+      if (name && rows.size() == 1) row.push_back(NameOf(l));
+      row.push_back({s, kTextColour});
+    }
+    return rows;
   }
 
   // One block: the box, then the outline layer, then the letters, all at
-  // `alpha` (0..1, a fade). Never above the picture's top (a very long line
-  // at Large): then it starts at the top and runs down.
-  void DrawBlock(const std::vector<Row>& rows, ImDrawList* list, float bottom, float alpha) {
+  // `alpha` (0..1, a fade).
+  void DrawBlock(const std::vector<Row>& rows, float bottom, float alpha, bool box = true) {
     if (rows.empty() || alpha <= 0.0f) return;
-    const float block_h = BlockHeight(rows);
-    const float top = std::max(pic_y_, bottom - block_h);
-    bottom = top + block_h;
-    const int opacity = REXCVAR_GET(subtitles_background)
+    const float height = BlockHeight(rows.size());
+    const float top = canvas_->Snap(std::max(pic_.y, bottom - height));
+    const int opacity = box && REXCVAR_GET(subtitles_background)
                             ? std::clamp(int(REXCVAR_GET(subtitles_background_opacity)), 0, 100)
                             : 0;
+    canvas_->NextLayer();
     if (opacity > 0) {
       float widest = 0;
       for (const Row& r : rows) widest = std::max(widest, RowWidth(r));
-      const float pad_x = 14.0f * unit_;  // the cells' own blank space pads it above and below
-      const float cx = pic_x_ + pic_w_ * 0.5f;
-      // The box's own opacity (the setting) times the fade.
-      const int a = int(std::lround(float(opacity) * 2.55f * alpha));
-      list->AddRectFilled(ImVec2(cx - widest * 0.5f - pad_x, top), ImVec2(cx + widest * 0.5f + pad_x, bottom),
-                          IM_COL32(0, 0, 0, a), 6.0f * unit_);
+      const float pad = 14.0f * unit_;  // the cells' own blank space pads it above and below
+      const float cx = pic_.x + pic_.w * 0.5f;
+      // (the cells have less blank room under a "y" than over a capital)
+      canvas_->Box(cx - widest * 0.5f - pad, top, cx + widest * 0.5f + pad, top + height + 3.0f * unit_, 8.0f * unit_,
+                   IM_COL32(0, 0, 0, int(std::lround(float(opacity) * 2.55f * alpha))));
     }
-    const float row_height = RowHeight();
     for (int layer = 0; layer < 2; ++layer) {
+      canvas_->NextLayer();
       float y = top;
       for (const Row& r : rows) {
-        DrawRow(list, r, std::round(pic_x_ + (pic_w_ - RowWidth(r)) * 0.5f), y, layer, alpha);
-        y += row_height;
+        DrawRow(r, canvas_->Snap(pic_.x + (pic_.w - RowWidth(r)) * 0.5f), y, layer, alpha);
+        y += RowHeight();
       }
-    }
-  }
-
-  // The developer clock: one small row in the picture's top left corner.
-  void DrawClock(const Line& l, ImDrawList* list) {
-    scale_ = kCapHeights[0] * unit_ / font_.cap_height();
-    const Row row{{l.text, kTextColour}};
-    for (int layer = 0; layer < 2; ++layer) {
-      DrawRow(list, row, std::round(pic_x_ + 12.0f * unit_), pic_y_ + 8.0f * unit_, layer);
     }
   }
 
   // One row from `pen`, its top at `y`: layer 0 = the dark outline, 1 = the letters.
-  // `alpha` (0..1) scales the colours' own alpha (a fade).
-  void DrawRow(ImDrawList* list, const Row& r, float pen, float y, int layer, float alpha = 1.0f) {
+  void DrawRow(const Row& r, float pen, float y, int layer, float alpha) {
     for (const Run& run : r) {
       for (char16_t c : run.text) {
         // A BUTTON PICTURE (a tag, ReplaceTags): player 1's own picture of it,
-        // with the letters (layer 1; nothing on the outline layer), centred on
-        // the capitals' middle. Its pen step is the font's, as the game's.
+        // with the letters, centred on the capitals' middle.
         if (prompt_icons::IsPromptGlyph(c)) {
-          if (const Picture* pic = PictureOf(c)) {
-            if (layer == 1) DrawPicture(list, *pic, pen, y, alpha);
+          if (Picture* pic = PictureOf(c)) {
+            if (layer == 1) {
+              const float w = pic->width * scale_, h = pic->height * scale_;
+              const float x0 = canvas_->Snap(pen), y0 = canvas_->Snap(y + font_.cap_middle() * scale_ - h * 0.5f);
+              canvas_->Button(*pic, Quad{x0, y0, x0 + w, y0 + h, 0, 0, 1, 1}, Faded(kTextColour, alpha));
+            }
             pen += pic->advance * scale_;
           }
           continue;
         }
-        const ImU32 colour = Faded(layer == 0 ? kOutlineColour : run.colour, alpha);
-        // (Ã ã, Ё ё, « » and the rest the disc's font lacks come from
-        // font_letters' patch, run by game_font on its copy of the font.)
         const game_font::Glyph* g = font_.Find(c);
         if (!g) continue;
-        DrawGlyph(list, *g, pen, y, layer == 1, colour, 1.0f);
+        if (g->width > 0) {
+          const float x0 = canvas_->Snap(pen + g->left * scale_), y0 = canvas_->Snap(y + g->top * scale_);
+          canvas_->Letter(g->page, layer == 1,
+                          Quad{x0, y0, x0 + g->width * scale_, y0 + g->height * scale_, g->u0, g->v0, g->u1, g->v1},
+                          Faded(layer == 0 ? kOutlineColour : run.colour, alpha));
+        }
         pen += g->advance * scale_;
       }
     }
   }
 
- private:
-  // One glyph at pen / y (the row's top); `share` < 1 draws only its top part.
-  void DrawGlyph(ImDrawList* list, const game_font::Glyph& g, float pen, float y, bool fill,
-                 ImU32 colour, float share) {
-    if (g.width <= 0) return;
-    rex::ui::ImmediateTexture* texture = Texture(g.page, fill);
-    if (!texture) return;
-    const ImVec2 a(std::round(pen + g.left * scale_), std::round(y + g.top * scale_));
-    const ImVec2 b(a.x + g.width * scale_, a.y + g.height * scale_ * share);
-    const float v1 = g.v0 + (g.v1 - g.v0) * share;  // v runs top to bottom here (game_font.h)
-    list->AddImage(ImTextureID(reinterpret_cast<uintptr_t>(texture)), a, b, ImVec2(g.u0, g.v0),
-                   ImVec2(g.u1, v1), colour);
-  }
-
   // A line's width: the font's advances (a button picture's own: PictureOf).
-  float Width(std::u16string_view s) const {
+  float Width(std::u16string_view s) {
     float w = 0;
     for (char16_t c : s) {
       if (prompt_icons::IsPromptGlyph(c)) {
@@ -1312,51 +1471,42 @@ class SubtitleDialog : public rex::ui::ImGuiDialog {
     }
     return w * scale_;
   }
+  float RowWidth(const Row& r) {
+    float w = 0;
+    for (const Run& run : r) w += Width(run.text);
+    return w;
+  }
 
-  // THE BUTTON PICTURES (BUTTON TAGS above): one texture per picture (its
-  // key from prompt_icons: which glyph, which look), made on first use and
-  // kept (a handful: the few buttons the lines name, in the looks used).
-  struct Picture {
-    std::unique_ptr<rex::ui::ImmediateTexture> texture;
-    float width = 0, height = 0, advance = 0;  // font pixels
-  };
-  // Player 1's picture of prompt character `c` as it looks NOW, null if it
-  // isn't ready (the game's fonts not read yet). Asked every frame for each
-  // picture on screen: a change of device / binding / style shows at once.
-  const Picture* PictureOf(char16_t c) const {
-    constexpr int kPlayer = 0;  // shared texts follow player 1 (as the game's hints)
+  // Player 1's picture of prompt character `c` as it looks NOW (shared texts
+  // follow player 1, as the game's hints), null if it isn't ready (the game's
+  // fonts not read yet). Asked every frame for each picture on screen: a
+  // change of device / binding / style shows at once. Kept once made: the few
+  // buttons the lines name, in the looks used.
+  Picture* PictureOf(char16_t c) {
+    constexpr int kPlayer = 0;
     const std::string key = prompt_icons::PromptPictureKey(c, kPlayer);
-    if (key.empty() || !immediate_) return nullptr;
+    if (key.empty()) return nullptr;
     const std::string full = std::to_string(uint32_t(c)) + " " + key;
     auto it = pictures_.find(full);
     if (it == pictures_.end()) {
       prompt_icons::PromptPictureData data;
       Picture pic;
       if (prompt_icons::PromptPicture(c, kPlayer, &data) && data.width && data.height) {
-        pic.texture = immediate_->CreateTexture(data.width, data.height,
-                                                rex::ui::ImmediateTextureFilter::kLinear, false,
-                                                data.rgba.data());
-        pic.width = data.draw_width * kPictureScale;
-        pic.height = data.draw_height * kPictureScale;
+        pic.image_width = data.width;
+        pic.image_height = data.height;
+        pic.rgba = std::move(data.rgba);
+        pic.width = data.draw_width;
+        pic.height = data.draw_height;
         // The game's pen step for the picture (its glyph record), less what a
         // narrowed picture gave up (the rotate arrow on keys, drawn square).
         const float record = font_.Measure(std::u16string(1, c));
-        pic.advance = record > 0 ? (record - (float(data.width) - data.draw_width)) * kPictureScale : pic.width;
+        pic.advance = record > 0 ? record - (float(data.width) - data.draw_width) : pic.width;
         REXLOG_INFO("Subtitles: button picture U+{:04X} = {} ({}x{} px, drawn {:.0f}x{:.0f}, step {:.0f})",
                     uint32_t(c), data.key, data.width, data.height, pic.width, pic.height, pic.advance);
       }
       it = pictures_.emplace(full, std::move(pic)).first;  // (a failure is kept too: not retried)
     }
-    return it->second.texture ? &it->second : nullptr;
-  }
-
-  // A picture at `pen`, the row's top at `y`, centred on the capitals' middle.
-  void DrawPicture(ImDrawList* list, const Picture& pic, float pen, float y, float alpha) const {
-    const float w = pic.width * scale_, h = pic.height * scale_;
-    const float mid = y + font_.cap_middle() * scale_;
-    const ImVec2 a(std::round(pen), std::round(mid - h * 0.5f));
-    list->AddImage(ImTextureID(reinterpret_cast<uintptr_t>(pic.texture.get())), a,
-                   ImVec2(a.x + w, a.y + h), ImVec2(0, 0), ImVec2(1, 1), Faded(kTextColour, alpha));
+    return it->second.image_width ? &it->second : nullptr;
   }
 
   // A colour with its alpha scaled by `alpha` (0..1).
@@ -1367,92 +1517,85 @@ class SubtitleDialog : public rex::ui::ImGuiDialog {
     return (colour & ~IM_COL32_A_MASK) | (faded << IM_COL32_A_SHIFT);
   }
 
-  float RowWidth(const Row& r) const {
-    float w = 0;
-    for (const Run& run : r) w += Width(run.text);
-    return w;
-  }
-
-  // Splits one line into rows no wider than `max_width`, at spaces (and at
-  // "\n"); the speaker's name goes in front of the first row, in its
-  // character's colour (speakers.tsv), or yellow when it has none or the
-  // colours are off (subtitles_speaker_colours).
-  void Wrap(const Line& l, float max_width, std::vector<Row>& rows) const {
-    Row row;
-    float row_w = 0;
-    if (!l.speaker.empty()) {
-      const std::u16string label = l.speaker + u": ";
-      const bool own = REXCVAR_GET(subtitles_speaker_colours) && l.speaker_colour != 0;
-      row.push_back({label, own ? l.speaker_colour : kSpeakerColour});
-      row_w = Width(label);
-    }
-    std::u16string current;  // the text run of the row being filled
-    auto flush = [&]() {
-      if (!current.empty()) row.push_back({current, kTextColour});
-      if (!row.empty()) rows.push_back(row);
-      row.clear();
-      current.clear();
-      row_w = 0;
-    };
-    size_t i = 0;
-    const std::u16string& t = l.text;
-    while (i < t.size()) {
-      if (t[i] == u'\n') { flush(); ++i; continue; }
-      size_t j = i;
-      while (j < t.size() && t[j] != u' ' && t[j] != u'\n') ++j;
-      const std::u16string word = t.substr(i, j - i);
-      const std::u16string piece = current.empty() ? word : u" " + word;
-      const float w = Width(piece);
-      if (row_w + w > max_width && (row_w > 0)) {
-        flush();
-        current = word;
-        row_w = Width(word);
-      } else {
-        current += piece;
-        row_w += w;
-      }
-      i = j;
-      while (i < t.size() && t[i] == u' ') ++i;
-    }
-    flush();
-  }
-
   // The font, read on first use (as fps_overlay.cpp). A failure is final.
   bool FontReady() {
     if (font_.loaded()) return true;
     if (font_failed_ || !rex::Runtime::instance()) return false;
     font_failed_ = !font_.Load("Titans_Small");
-    if (!font_failed_) textures_.resize(font_.page_count());
     return !font_failed_;
   }
 
-  // A page's layer as a texture, made on first use (UI thread).
-  rex::ui::ImmediateTexture* Texture(uint32_t page, bool fill) {
-    if (!immediate_ || page >= textures_.size()) return nullptr;
-    std::unique_ptr<rex::ui::ImmediateTexture>& slot =
-        fill ? textures_[page].fill : textures_[page].outline;
-    if (!slot) {
-      const game_font::PageLayers& l = font_.Layers(page);
-      slot = immediate_->CreateTexture(l.width, l.height, rex::ui::ImmediateTextureFilter::kLinear,
-                                       false, fill ? l.fill.data() : l.outline.data());
-    }
-    return slot.get();
-  }
+ public:
+  game_font::Font& font() { return font_; }
+  std::vector<OverlayCanvas::Pages> overlay_pages;
+  GameCanvas::Textures game_textures;
 
-  struct PageTextures {
-    std::unique_ptr<rex::ui::ImmediateTexture> fill, outline;
-  };
-  rex::ui::ImmediateDrawer* immediate_;
+ private:
+  Canvas* canvas_ = nullptr;  // this Draw's
   game_font::Font font_;
   bool font_failed_ = false;
-  std::vector<PageTextures> textures_;
-  mutable std::map<std::string, Picture> pictures_;  // button pictures by "<glyph> <key>": PictureOf
+  std::map<std::string, Picture> pictures_;  // button pictures by "<glyph> <key>": PictureOf
   float scale_ = 1.0f;
-  // The game's 16:9 picture in the window this frame, and 720p's pixel in it.
-  float pic_x_ = 0, pic_y_ = 0, pic_w_ = 0, pic_h_ = 0, unit_ = 1.0f;
+  widescreen::Rect pic_;  // the game's 16:9 screen this frame, and 720p's row in it
+  float unit_ = 1.0f;
+  Clock::time_point last_draw_{};
   bool was_in_level_ = false;  // UpdatePause: a level was played at the last frame
-  float lifted_ = 0;  // how far up the subtitles stand now (screen pixels), LiftedBottom
-  std::vector<Entry> stack_;  // the subtitles on screen, oldest (top) first: StackLines
+  float menu_alpha_ = 1.0f;    // 0 = hidden under a menu
+  float base_row_ = kBottom720, base_ = 0;  // MoveBase: 720p row, canvas units
+  std::vector<Entry> entries_;   // the line on screen, and the one just leaving its place
+  std::u16string last_speaker_;
+  Clock::time_point last_named_{};
+};
+
+std::mutex g_present_mutex;
+Presenter g_presenter;  // under g_present_mutex
+// The game's picture carries the subtitles now (DrawInGame decides, once per
+// recorded frame): the overlay draws nothing.
+std::atomic<bool> g_in_game{false};
+std::atomic<int> g_window_rows{0};  // the picture's height in the window (the overlay's)
+
+// recorder::AddBeforeFrontbuffer's callback (game thread, once per recorded
+// frame). LEFT TO THE OVERLAY:
+//   * a picture drawn with fewer rows than it has in the window (Render
+//     Resolution / Render Scale below it): the letters would be stretched with
+//     it and turn soft;
+//   * the cinema frame (a 3D cutscene in a wide picture): the frame's middle
+//     is shown enlarged, and its edges blurred at the sides.
+void DrawInGame(uint8_t* base, uint32_t surface_width, uint32_t surface_height) {
+  (void)base;
+  const int rows = int(std::lround(float(surface_height) * native::RenderScaleSetting()));
+  const bool in_game = native::MainWindowShowsNative() && rows >= g_window_rows.load() - 1 &&
+                       !native::CinemaFrameShown();
+  g_in_game.store(in_game);
+  if (!in_game) return;
+  std::lock_guard<std::mutex> lock(g_present_mutex);
+  const float w = float(surface_width), h = float(surface_height);
+  // The surface = the whole picture, the game's 16:9 (or 4:3) screen its middle.
+  const float game_w = w / widescreen::Wide();
+  GameCanvas canvas(g_presenter.font(), g_presenter.game_textures, w, h, 1.0f / native::RenderScaleSetting());
+  g_presenter.Draw(canvas, widescreen::Rect{(w - game_w) * 0.5f, 0, game_w, h});
+  canvas.Flush();
+}
+
+class SubtitleDialog : public rex::ui::ImGuiDialog {
+ public:
+  SubtitleDialog(rex::ui::ImGuiDrawer* drawer, rex::ui::ImmediateDrawer* immediate)
+      : ImGuiDialog(drawer), immediate_(immediate) {}
+  // The window repaints with every game frame anyway.
+  bool WantsContinuousRepaint() const override { return false; }
+
+ protected:
+  void OnDraw(ImGuiIO& io) override {
+    const widescreen::Rect game = widescreen::Game(io.DisplaySize.x, io.DisplaySize.y);
+    g_window_rows.store(int(std::lround(game.h)));
+    if (g_in_game.load() && native::MainWindowShowsNative()) return;
+    std::lock_guard<std::mutex> lock(g_present_mutex);
+    OverlayCanvas canvas(ImGui::GetForegroundDrawList(), immediate_, g_presenter.font(), g_presenter.overlay_pages);
+    g_presenter.Draw(canvas, game);
+  }
+
+ private:
+  rex::ui::ImmediateDrawer* immediate_;
 };
 
 // The one dialog, kept for the whole session (as fps_overlay's).
@@ -1461,7 +1604,9 @@ SubtitleDialog* g_dialog = nullptr;
 }  // namespace
 
 void Create(rex::ui::ImGuiDrawer* drawer, rex::ui::ImmediateDrawer* immediate) {
-  if (drawer && !g_dialog) g_dialog = new SubtitleDialog(drawer, immediate);  // registers itself
+  if (!drawer || g_dialog) return;
+  g_dialog = new SubtitleDialog(drawer, immediate);  // registers itself
+  native::recorder::AddBeforeFrontbuffer(&DrawInGame, /*on_top=*/false);
 }
 
 }  // namespace subtitles

@@ -61,6 +61,7 @@ set(CRASHMOM_SOURCES
     src/debug/ghost_watch.cpp  # who shows a not-joined player's hidden Crash (players 3-4 on shoulders)
     src/debug/damage_trace.cpp  # --debug_damage_trace: why a hit broke (or did not break) an object
     src/subtitles/voice_trace.cpp  # --debug_subtitle_trace: when each voice line really plays (findings/63)
+    src/subtitles/layout.cpp     # a spoken line cut into pages of two rows
     src/subtitles/subtitles.cpp  # --subtitles: the spoken lines as text over the picture (findings/63)
     src/audio/sound_out.cpp      # the game's mixed 5.1 sound played by our own SDL output (findings/54)
     src/audio/xma_native.cpp     # the game's XMA sounds unpacked by our own decoder, no emulated chip (findings/54)
@@ -197,6 +198,7 @@ set(CRASHMOM_SOURCES
     src/pddi/intercept.cpp       # wraps every call into the game's renderer (PDDI) + D3D
     src/pddi/trace.cpp           # --debug_pddi_trace_dir: log every renderer call of chosen frames
     src/native/native_renderer.cpp  # our Vulkan renderer (F9: emulated <-> native picture)
+    src/native/guest_picture.cpp    # the port's own pictures as game textures (own draws)
     src/native/recorder.cpp         # shadow mode: turns the game's renderer calls into a frame list
     src/native/d3d_draw_skip.cpp  # Native Only: the game's D3D draws build no GPU commands (findings/59 s.4)
     src/native/camera_motion.cpp    # the camera's movement between frames, for the motion blur option

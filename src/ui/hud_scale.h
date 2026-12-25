@@ -87,6 +87,15 @@ constexpr int kAnnouncementView = 200;
 // player (where - kSkipView)'s view, at the same share of it as on the whole
 // screen. kSkipView + 0..3 (gameplay/talk_skip.h PromptView).
 constexpr int kSkipView = 300;
+// The game's "Skip" prompt (InGame_MovieSkip: movies, cutscenes,
+// conversations) IN THE CORNER. The page ends its text at x 550, the corner of
+// a 4:3 TV; on a 16:9 screen it floated at three quarters of the way across.
+// Moved at its draw to the corner margin the HUD keeps, where the online
+// loading screen's count stands too (net/loading_sync.cpp).
+constexpr int kSkipCorner = 14;
+// ... except while players 3-4's HUD is up during a conversation: player 4's
+// portrait has that corner, "Skip" stays beside it (row 612 of 720 and down).
+bool SkipBesideHud();
 
 // The scale in use now (1 = untouched).
 float Scale();

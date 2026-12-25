@@ -4,6 +4,7 @@
 #include "talk_skip.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <set>
 #include <string>
@@ -94,7 +95,8 @@ struct Talk {
   // The line has ended. Some scripts go on asking the same villager later
   // (still "busy" for the 10 s of Aku Aku's hint after it): that is no talk.
   bool over = false;
-  bool skip = false;       // the player asked: this line and the chain's next ones fade out
+  bool skip = false;       // the player asked: this line fades out, the chain's next ones aren't spoken
+  bool unspoken = false;   // this line came after the skip: the villager was never told to speak
   Clock::time_point began, line, asked, skipped;
   std::set<uint32_t> faded;  // the line's sound instances already told to fade
 };
@@ -172,6 +174,7 @@ struct TalkLock {
   bool gone = false;  // its script vanished without an unlock (level left, restart)
 };
 std::vector<TalkLock> g_locks;
+std::atomic<bool> g_in_conversation{false};  // InConversation
 bool g_talk_lock_call = false;  // inside sub_822962E0 for a talk's lock / unlock
 
 TalkLock* LockOf(uint32_t objective) {
@@ -323,6 +326,8 @@ bool HoldsPlayers() {
   return std::any_of(g_locks.begin(), g_locks.end(), [](const TalkLock& l) { return !l.gone; });
 }
 
+bool InConversation() { return g_in_conversation.load(std::memory_order_relaxed); }
+
 int StoryTalker() {
   for (const TalkLock& l : g_locks) {
     if (l.everyone) continue;
@@ -367,6 +372,7 @@ void FrontEndFrame(PPCContext& ctx, uint8_t* base) {
     l.gone = !more_players::InPlay() || (!menu_input::MenuOnScreen() && Clock::now() - l.at > kLockToLine &&
                                          !Locked(ctx, base, l.talker));
   }
+  g_in_conversation.store(g_screen_shown != 0 || HoldsPlayers(), std::memory_order_relaxed);
   // The conversation this prompt is for: one whose player is held in place
   // (and plays on THIS PC). Asked every frame of a line, for the trace too.
   Talk* talk = nullptr;
@@ -425,9 +431,6 @@ extern "C" REX_FUNC(sub_82297260) {
   const uint32_t game = Read32(base, kGameGlobal);
   const uint32_t actor =
       scrooby::Call(__imp__sub_822E6E08, ctx, base, Read32(base, game + kGameZones), step + kStepActorName);
-  if (g_session) g_session->line(objective, true);
-  __imp__sub_82297260(ctx, base);
-  if (g_session) g_session->line(objective, false);
   const auto now = Clock::now();
   const auto used = LastUse();
   Talk* t = TalkOf(objective);
@@ -435,6 +438,18 @@ extern "C" REX_FUNC(sub_82297260) {
   // pressed "use" again since the first one (or it follows the last line at
   // once: online, a partner may have used something else meanwhile).
   const bool same = t && (used < t->began || (now - t->asked < kNextLine && used < t->asked));
+  // THE REST OF A SKIPPED CONVERSATION IS NOT SPOKEN (2026-12-25 playtest: the
+  // architect of Ratcicle Kingdom and his assistant answer each other). Every
+  // later line used to start and was silenced at once: the next villager
+  // moved their mouth and arms for half a second without a sound, their
+  // subtitle flashed, and the player stayed held for it. Now the villager
+  // isn't told to speak at all, and "finished?" (below) hears yes.
+  const bool unspoken = same && t->skip;
+  if (!unspoken) {
+    if (g_session) g_session->line(objective, true);
+    __imp__sub_82297260(ctx, base);
+    if (g_session) g_session->line(objective, false);
+  }
   if (!same) {
     std::erase_if(g_talks, [&](const Talk& o) { return o.objective == objective || !Waiting(o); });
     t = &g_talks.emplace_back();
@@ -448,11 +463,12 @@ extern "C" REX_FUNC(sub_82297260) {
   t->line = now;
   t->asked = now;
   t->over = false;
+  t->unspoken = unspoken;
   t->faded.clear();
   ++t->lines;
   if (Trace()) {
     REXLOG_INFO("Talk: line {} by actor {:08X} for player {} (objective {:08X}{})", t->lines, actor,
-                t->player + 1, objective, t->skip ? ", being skipped" : "");
+                t->player + 1, objective, unspoken ? ", skipped: not spoken" : "");
     if (!same) TraceObjective(base, objective, step);
   }
 }
@@ -461,8 +477,12 @@ extern "C" REX_FUNC(sub_82297260) {
 extern "C" REX_FUNC(sub_822A2688) {
   using namespace talk_skip;
   const uint32_t step = ctx.r3.u32, objective = ctx.r4.u32;
-  __imp__sub_822A2688(ctx, base);
   Talk* t = TalkOf(objective);
+  if (t && t->unspoken && !t->over) {
+    ctx.r3.u64 = 1;  // (a line that was never begun)
+  } else {
+    __imp__sub_822A2688(ctx, base);
+  }
   if (!t) return;
   if (t->over) return;
   if (t->skip && !(ctx.r3.u32 & 0xFF) && Clock::now() - std::max(t->skipped, t->line) > kSkipLongest) ctx.r3.u64 = 1;

@@ -23,6 +23,7 @@
 #include "../data/pure3d.h"
 #include "../guest_memory.h"
 #include "../language/texts.h"
+#include "../native/widescreen.h"
 #include "../players/more_players.h"
 #include "../ui/scrooby.h"
 #include "leave_session.h"
@@ -94,6 +95,11 @@ HostState g_host;
 std::atomic<uint32_t> g_expected{0}, g_in{0};
 std::u16string g_shown;  // the count on screen now
 bool g_text_ours = false;
+
+// THE COUNT'S BOX (canvas units, y up; the 16:9 screen = x -107..747): its
+// right end 47 units (5.5 %) from the edge, its letters about as far from the
+// bottom. The game's 4:3 mode shows x 0..640 only: ShowCount moves it in.
+constexpr int kCountRight = 700, kCountWidth = 420, kCountY = 23, kCountHeight = 36;
 
 uint32_t Read32(uint32_t a) {
   if (!guest_memory::Readable(a, 4)) return 0;
@@ -190,6 +196,9 @@ void ShowCount(PPCContext& ctx, uint8_t* base, const std::u16string& words) {
   const uint32_t page = scrooby::FindPage(ctx, base, "GameLoad_Loading");
   const uint32_t text = page ? scrooby::FindTextElement(ctx, base, page, "LoadingCount") : 0;
   if (!text) return;
+  const float edge = (853.3f - widescreen::GameCanvasWidth()) / 2;
+  scrooby::SetBox(base, text, float(kCountRight - kCountWidth) - edge, float(kCountY), float(kCountWidth),
+                  float(kCountHeight));
   if (words.empty()) {
     scrooby::ResetText(ctx, base, text);  // its own words: the bank's empty string
   } else {
@@ -377,9 +386,12 @@ std::string DebugStatus() {
 // THE COUNT'S TEXT on the loading page (package b4c85fe7, project GameLoad.prj,
 // GameLoad_Loading.pag): a copy of the prompts' text (FE_Buttons.pag
 // LowerRightText: the font, colour and size of every prompt) as "LoadingCount",
-// in the box the movies' "Skip" has (InGame_MovieSkip.pag: x 400 y 40, 150 x
-// 36, right-justified), widened to the left. In a LAYER OF ITS OWN: the page's
-// first layer fades in and out with the word "Loading".
+// right-justified in the CORNER of the 16:9 screen (kCountRight: as far from its
+// edge as the HUD's portraits). It first had the box of the movies' "Skip"
+// (InGame_MovieSkip.pag), which ends at x 550, the corner of a 4:3 TV: on the
+// black 16:9 loading screen the words floated at three quarters of the way
+// across, belonging to nothing (2026-12-25 playtest). In a LAYER OF ITS OWN:
+// the page's first layer fades in and out with the word "Loading".
 static bool PatchPage(const pure3d::Bytes& host, pure3d::Bytes* out) {
   using namespace pure3d;
   Chunk root;
@@ -413,10 +425,10 @@ static bool PatchPage(const pure3d::Bytes& host, pure3d::Bytes* out) {
           Node text = t;
           SetNodeName(text, "LoadingCount");
           const size_t at = NameEnd(text) + 4;  // (?, x, y, w, h)
-          SetNodeLe32(text, at, 150);
-          SetNodeLe32(text, at + 4, 40);
-          SetNodeLe32(text, at + 8, 400);
-          SetNodeLe32(text, at + 12, 36);
+          SetNodeLe32(text, at, uint32_t(kCountRight - kCountWidth));
+          SetNodeLe32(text, at + 4, uint32_t(kCountY));
+          SetNodeLe32(text, at + 8, uint32_t(kCountWidth));
+          SetNodeLe32(text, at + 12, uint32_t(kCountHeight));
           layer.children = {text};
           SetNodeName(layer, "CountLayer");
           loading->children.push_back(layer);

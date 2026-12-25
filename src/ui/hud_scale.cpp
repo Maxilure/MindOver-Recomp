@@ -2,6 +2,8 @@
 // ui/hud_scale.cpp -- see hud_scale.h
 // =============================================================================
 #include "hud_scale.h"
+#include "../native/native_renderer.h"
+#include "../gameplay/talk_skip.h"
 
 #include "../players/split_screen.h"
 
@@ -163,8 +165,30 @@ float Scale() {
   return s;
 }
 
+bool SkipBesideHud() {
+  return talk_skip::InConversation() && more_players::FourPlayerLayout() && split_screen::ViewCount() < 2;
+}
+
 bool CornerMove(int where, float* s_out, float* sx_out, float* dx_out, float* dy_out) {
   if (where == kNone) return false;
+  if (where == kSkipCorner) {
+    if (SkipBesideHud()) return false;
+    // Canvas units (the 16:9 screen 853.3 wide, 480 high): from its text's
+    // end at 550 to 47 from the screen's edge, and 17 down: just above the
+    // version stamp (version_overlay.h).
+    constexpr float kTextEnd = 550.0f, kMargin = 47.0f, kDown = 17.0f, kMiddle = 320.0f;
+    const float canvas = widescreen::GameCanvasWidth();  // 640 in the game's 4:3 mode
+    float half = canvas / 2, down = kDown;
+    // THE CINEMA FRAME (a 3D cutscene on a wide monitor) shows only the part
+    // between the black bars, 600 of 720 rows, enlarged: the corner is nearer
+    // both ways (18 up puts the prompt at the same height of the screen as
+    // elsewhere, above the version stamp).
+    if (native::CinemaFrameShown()) half *= 600.0f / 720.0f, down = -18.0f;
+    *s_out = 1.0f, *sx_out = 1.0f;
+    *dx_out = (kMiddle + half - kMargin - kTextEnd) / canvas * 2.0f * ViewHalfWidth();
+    *dy_out = -down / 480.0f * 2.0f * ViewHalfHeight();
+    return true;
+  }
   // The stretched kind: x times the picture's width over the game's 16:9
   // (around the screen's centre, x = 0 in the stack's output space).
   const float wide = widescreen::Wide();
@@ -253,12 +277,19 @@ bool CornerMove(int where, float* s_out, float* sx_out, float* dx_out, float* dy
     const float ax = (kAcross - 0.5f) * 2.0f * hw, ay = (0.5f - kDown) * 2.0f * hh;
     // A view in the TOP half ends where the game's big messages stand ("New
     // Mission", 23..77 % across the whole screen): beside them there.
-    const float across = vy1 > 0.6f ? kAcross : vx1 < 0.6f ? 0.2f : vx0 > 0.4f ? 0.8f : 0.88f;
-    const float bx = vx0 + across * (vx1 - vx0) - 0.5f;
-    const float by = (0.5f - (vy0 + kDown * (vy1 - vy0))) * 2.0f * hh;
+    // (Player 4's own HUD has their view's bottom right corner.) Elsewhere
+    // the prompt ends at the view's right margin, like on the whole screen.
+    const bool corner = p != 3 && !(vy1 <= 0.6f && vx1 < 0.6f);
+    const float across = vy1 > 0.6f ? kAcross : 0.2f;
+    // (lower in a corner: the subtitles, across all views, end at 88 %)
+    const float by = (0.5f - (vy0 + (corner ? 0.92f : kDown) * (vy1 - vy0))) * 2.0f * hh;
     split_screen::Shape shape = split_screen::Shape::kQuarter;
     split_screen::ShapeOfPlayer(p, shape);
     const float total = split_screen::HudScaleFor(shape);
+    // Its text's end: 77 % across the 16:9 screen (x 550), 5.5 points right of its middle.
+    constexpr float kMiddleToEnd = 0.055f, kViewMargin = 0.03f;
+    const float middle = corner ? vx1 - kViewMargin - total * kMiddleToEnd : vx0 + across * (vx1 - vx0);
+    const float bx = middle - 0.5f;
     *s_out = total, *sx_out = total;
     *dx_out = bx - total * ax;
     *dy_out = by - total * ay;

@@ -6,17 +6,17 @@
 // default like the original, which had none): the line being spoken,
 // centred near the bottom of the picture, in the game's own font
 // (Titans_Small, ui/game_font.h) with its dark outline, over a dark box
-// (0-100 % opaque, default 70 %), with the speaker's name in front when it is
-// known for sure. Each line is its own block with its own box; they STACK:
-// the newest at the bottom, a new line pushing the older ones up (they
-// slide and dim to 60 %; a new line only fades in where it stands), at most
-// `subtitles_max_lines` (default 2) at once. A line fades in
-// quickly (0.15 s) and out a little more slowly (0.4 s) once its sound is over.
-// Every setting takes effect at once (read each frame); the Accessibility
-// tab shows a sample line while it is open (options_menu.h SubtitlePreview).
-// Hidden while the pause menu or the Options screen is up. Moved up above
-// the game's message bar (achievement card, mission messages) while that is
-// on screen, so neither covers the other (findings/63 s.21).
+// (0-100 % opaque, default 70 %). ONE line at a time, always in the same
+// place, at most two rows of about 40 letters: a longer one is cut into pages
+// where the sentence breathes, each shown while it is spoken (layout.h). The
+// next line takes the place of the one before, also when two voices overlap:
+// never two boxes, nothing that moves up. The speaker's name
+// comes with the first line after a change of speaker, not with every one.
+// Kept out of the way (findings/63 s.29): clear of the place of "Skip" in
+// every movie, cutscene and conversation, above the game's message bar, gone
+// under the pause menu and back after it. The Options screen's descriptions
+// and the sample of the look (options_menu.h) are drawn here too, in the empty
+// band under its glass.
 //
 // WHERE THE TIMING COMES FROM (findings/63 s.16): voice_trace.cpp ties every
 // sound the game decodes to its sound ID and reports
@@ -58,9 +58,11 @@
 // name and clock in the top left corner (for timing lines). Neither is ever
 // part of a subtitle.
 //
-// Drawn by us on the layer over the finished picture (an ImGui foreground
-// draw list textured with the font's pages, like fps_overlay.h): it shows in
-// both renderers, during movies and menu transitions, but not in F10 photos.
+// Drawn into the GAME'S OWN PICTURE, over the HUD and menus (native renderer;
+// in F10 photos too). On the layer over it, looking the same, where that would
+// spoil the letters or can't be done: the emulated picture, a render resolution
+// below the window's (they would be stretched and soft), a 3D cutscene in a wide
+// picture (shown enlarged). subtitles.cpp DrawInGame.
 // =============================================================================
 #pragma once
 

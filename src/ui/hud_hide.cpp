@@ -51,6 +51,20 @@ std::atomic<uint32_t> g_letterbox{0};
 // corners there (hud_scale kMessageBarLift). Also not a HUD page.
 std::atomic<uint32_t> g_message_bar{0};
 
+// "Skip" (hud_scale kSkipCorner). Looked up from the page draws themselves, a
+// few times a second: the HUD's own frame hook rests during movies and
+// cutscenes, the very times it shows.
+uint32_t g_skip_page = 0;  // main thread
+void FindSkipPage(PPCContext& ctx, uint8_t* base) {
+  static std::chrono::steady_clock::time_point last{};
+  const auto now = std::chrono::steady_clock::now();
+  if (now - last < std::chrono::milliseconds(200)) return;
+  last = now;
+  const PPCContext saved = ctx;
+  g_skip_page = scrooby::FindPage(ctx, base, "InGame_MovieSkip");
+  ctx = saved;
+}
+
 bool IsHudPage(uint32_t page) {
   for (const auto& p : g_pages) {
     if (p.load(std::memory_order_relaxed) == page) return true;
@@ -120,7 +134,9 @@ extern "C" REX_FUNC(sub_82371270) {
   // A save screen's message held back a moment (saves/save_screen_waits.h).
   if (save_screen_waits::HidingPage(page)) return;
   const int skip_view = talk_skip::PromptView(page);  // a conversation's "Skip" in split screen
+  hud_hide::FindSkipPage(ctx, base);
   const int where = skip_view >= 0                         ? hud_scale::kSkipView + skip_view
+                    : page && page == hud_hide::g_skip_page  ? hud_scale::kSkipCorner
                     : page == 0                              ? hud_scale::kNone
                     : page == hud_hide::g_letterbox.load() ? hud_scale::kStretchWide
                     : page == hud_hide::g_message_bar.load() ? hud_scale::kMessageBarLift

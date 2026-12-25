@@ -72,6 +72,9 @@ bool KeepsRunning(uint32_t objective);
 // game's lock to its unlock, a pause in between included. Options -> Gameplay
 // greys out Split Screen meanwhile: it decides who is held.
 bool HoldsPlayers();
+// A conversation is on: its "Skip" is on screen or may come (the subtitles
+// keep clear of it, subtitles/subtitles.cpp). Any thread.
+bool InConversation();
 // Who is in a story talk that holds only them (0-3), -1 = nobody.
 int StoryTalker();
 // Split screen: the player whose view this page (the Skip prompt) belongs in,

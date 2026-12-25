@@ -4,6 +4,7 @@
 #include "wii_cursor.h"
 #include "../native/camera_motion.h"
 #include "../native/frame.h"
+#include "../native/guest_picture.h"
 #include "../native/native_renderer.h"
 #include "../native/recorder.h"
 #include "../native/widescreen.h"
@@ -455,7 +456,7 @@ class Trail {
 // The cursor as a thing in the game's own frame: a few quads drawn with the
 // game's simple material (texture x vertex colour, alpha blended) right
 // before the finished picture is copied out (native/recorder.h
-// SetBeforeFrontbuffer: over the HUD and menus, like a pointer), so it is in
+// AddBeforeFrontbuffer: over the HUD and menus, like a pointer), so it is in
 // F10 photos and everything the renderer does. In PLAY it stands at the spot
 // the game cursor's ray hit, projected with the frame's own camera
 // (camera_motion.h CurrentCamera): a real object kWorldAcross world units
@@ -473,45 +474,24 @@ class Trail {
 constexpr int kOverlayTexels = 128;
 constexpr int kGuestTexels[3] = {32, 64, 128};
 struct GuestPick {
-  uint32_t address = 0;
+  bool ready = false;
   native::GuestTexture texture;
 };
 GuestPick g_guest_picks[3];
 bool g_guest_failed = false;
 
 bool GuestPicksReady() {
-  if (g_guest_picks[2].address) return true;
+  if (g_guest_picks[2].ready) return true;
   if (g_guest_failed) return false;
-  auto* memory = rex::system::kernel_memory();
   for (int i = 0; i < 3; ++i) {
     const int n = kGuestTexels[i];
-    const uint32_t row = (uint32_t(n) * 4 + 255) & ~255u;  // linear rows: 256-byte aligned (xenos.h)
-    const uint32_t address = memory ? memory->SystemHeapAlloc(row * uint32_t(n), 0x1000) : 0;
-    if (!address) {
+    GuestPick& pick = g_guest_picks[i];
+    if (!native::MakeGuestPicture(uint32_t(n), uint32_t(n), MakePickRgba(n).data(), &pick.texture)) {
       g_guest_failed = true;
       REXLOG_WARN("Wii cursor: no guest memory for the in-game cursor's picture; the overlay draws it");
       return false;
     }
-    const std::vector<uint8_t> rgba = MakePickRgba(n);
-    uint8_t* out = GuestPtr(memory->virtual_membase(), address);
-    for (int y = 0; y < n; ++y) std::memcpy(out + size_t(y) * row, &rgba[size_t(y) * n * 4], size_t(n) * 4);
-    rex::graphics::xenos::xe_gpu_texture_fetch_t f{};
-    f.type = rex::graphics::xenos::FetchConstantType::kTexture;
-    f.clamp_x = f.clamp_y = f.clamp_z = rex::graphics::xenos::ClampMode::kClampToEdge;
-    f.pitch = uint32_t(row / 4) >> 5;  // texels / 32
-    f.tiled = 0;
-    f.format = rex::graphics::xenos::TextureFormat::k_8_8_8_8;
-    f.endianness = rex::graphics::xenos::Endian::kNone;  // bytes R G B A as written
-    f.base_address = address >> 12;
-    f.size_2d.width = uint32_t(n - 1);
-    f.size_2d.height = uint32_t(n - 1);
-    f.swizzle = 0 | (1 << 3) | (2 << 6) | (3 << 9);  // X Y Z W = R G B A
-    f.mip_min_level = 0;
-    f.mip_max_level = 0;
-    f.dimension = rex::graphics::xenos::DataDimension::k2DOrStacked;
-    GuestPick& pick = g_guest_picks[i];
-    pick.address = address;
-    pick.texture.fetch = {f.dword_0, f.dword_1, f.dword_2, f.dword_3, f.dword_4, f.dword_5};
+    pick.ready = true;
   }
   REXLOG_INFO("Wii cursor: in-game picture ready ({} / {} / {} texels)", kGuestTexels[0], kGuestTexels[1],
               kGuestTexels[2]);
@@ -546,7 +526,7 @@ bool Project(const float vp[16], float x, float y, float z, float sw, float sh, 
   return std::isfinite(sx) && std::isfinite(sy) && std::isfinite(per_unit);
 }
 
-// recorder::SetBeforeFrontbuffer's callback (game thread, once per recorded
+// recorder::AddBeforeFrontbuffer's callback (game thread, once per recorded
 // frame): the trail's copies, then the cursor.
 void DrawInGame(uint8_t* base, uint32_t surface_width, uint32_t surface_height) {
   (void)base;
@@ -783,7 +763,7 @@ CursorDialog* g_dialog = nullptr;
 
 void Install() {
   pddi::AddFrameEndListener(&OnFrameEnd, nullptr);
-  native::recorder::SetBeforeFrontbuffer(&DrawInGame);
+  native::recorder::AddBeforeFrontbuffer(&DrawInGame, /*on_top=*/true);
 }
 
 void SwitchGameCursors(PPCContext& ctx, uint8_t* base) {

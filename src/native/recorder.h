@@ -73,7 +73,9 @@ void MarkView(bool compose, int view, int count, bool stacked = false, uint8_t t
 // game's: it goes through the same renderer, photos, A/B... (the emulated
 // picture never sees it). Main thread.
 using BeforeFrontbufferFn = void (*)(uint8_t* base, uint32_t surface_width, uint32_t surface_height);
-void SetBeforeFrontbuffer(BeforeFrontbufferFn fn);
+// Two places: the subtitles (subtitles/subtitles.cpp) and, `on_top` of them,
+// the Wii cursor. A second call for the same place replaces the first.
+void AddBeforeFrontbuffer(BeforeFrontbufferFn fn, bool on_top);
 // Appends `d` (immediate geometry: `vertex_count` vertices of `d.layout`,
 // host-order 32-bit words) drawn into the bound colour surface over all of
 // it (viewport, targets filled here). Only inside the callback above.

@@ -1318,3 +1318,72 @@ Log: `Subtitles: pause over after N ms (front end state S): lines go on |
 cleared`. Tested by console with a test line (`subtitle 4 <text>`): a 9 s
 pause -> "go on"; pause, Quit Game, Yes -> "cleared" 60 ms after the choice.
 The look under the menu isn't in photos (subtitles are drawn over the picture).
+
+(Changed by section 29: under the menu the lines are hidden now, their clocks
+still stand.)
+
+## 29. The presentation replaced: one place, two rows, out of the way
+
+Sections 25 and 28 described a stack: every line its own block, the newest
+pushing the older ones up. In play it moved while it was being read, a long
+line became a paragraph, it lay over "Skip" in conversations and over the pause
+menu, and as an overlay it was missing from photos.
+
+### 29.1 What other games and the guidelines do
+
+Read: Microsoft's [Xbox Accessibility Guideline 104](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/104),
+Ian Hamilton's [How to do subtitles well](https://www.gamedeveloper.com/audio/how-to-do-subtitles-well-basics-and-good-practices)
+and the summary of his [GDC talk](https://80.lv/articles/10-golden-rules-on-subtitles-for-games),
+Max Deryagin's [What game subs got wrong in 2017](https://md-subs.com/what-game-subs-got-wrong-in-2017).
+
+| Rule | Here |
+|---|---|
+| at most 2 rows, about 38-42 letters each | 2 rows, 42 letters (`layout.cpp`) |
+| split long lines at punctuation, no paragraphs | pages, each shown while its share of the line is spoken |
+| the two rows about even, the upper one longer | the split's cost function |
+| about 46 px at 1080p, adjustable | capitals of 15 / 20 / 27 rows at 720p (Medium, Large grown from 19 / 24) |
+| a short gap between two subtitles | the old one leaves in 0.08 s, then the next appears |
+| one at a time | always: the newest, also while two voices overlap (two boxes, or one moving up for the other, pull the eye away) |
+| the name when the speaker changes, not every time | `NameNow` |
+| bottom centre, clear of prompts | 29.2 |
+
+Run over every shipped line: 1,222 English lines, 1,094 on one page, 128 on
+two, none on three; no letter lost, no row too long.
+
+### 29.2 Out of the way
+
+* **"Skip"** (movies, cutscenes, conversations, online with its votes): the
+  game's page ends it at x 550, the corner of a 4:3 TV, so on a 16:9 screen it
+  floated at 77 % of the way across. It is moved at its draw into the real
+  corner (`hud_scale.h` `kSkipCorner`; its letters begin at row 638 of 720), and
+  the lines end at row 628 everywhere: always clear of it, nothing jumps when it
+  comes. With players 3-4's HUD up, player 4's portrait has that corner during a
+  conversation: "Skip" keeps the old place and the lines stand above row 602.
+* The game's message bar: above it, as before. The lines go up when it comes
+  and only come back down between two lines.
+* The pause menu: hidden, clocks standing still, back after it.
+* **Options**: the descriptions stood over the scenery and the cogs, and the
+  sample over the last rows. Both now stand in the empty band under the glass
+  (rows 624-714), without a box; a long text gets smaller letters.
+
+### 29.3 In the game's picture, and why the letters looked sharper than the game's
+
+The lines are drawn into the frame the native renderer records
+(`recorder::AddOwnDraw`, first made for the Wii cursor), with the font's pages
+copied into game memory as ordinary textures (`native/guest_picture.*`).
+
+The game's own menu text comes from the SAME font pages, but larger than they
+are: a letter cell is 59 pixels high in the font, and the menus draw it 45 rows
+high at 720p = 67 pixels at 1080p. Every pixel of the font is stretched, and
+the letters begin between two pixels. The subtitles draw the cell at 40-54
+pixels (Small / Medium), so it is shrunk, and each letter begins on a whole
+pixel. The button pictures are 64 pixels in the disc's font, drawn 72 wide in
+the menus and 40-55 here. At a render resolution below the window's, everything
+in the picture is stretched once more.
+
+So the overlay stays for the cases where the picture would spoil the letters: a
+render height below the window's, the enlarged cinema frame of a wide 3D
+cutscene, and the emulated picture. One presenter lays out both; they look the
+same.
+
+![A movie with Skip and a conversation: the line stands clear of the prompt](images/subtitles-clear-of-skip.jpg)

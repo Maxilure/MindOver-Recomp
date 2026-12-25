@@ -142,7 +142,7 @@ namespace native {
 bool CinemaFrameShown();
 // The MAIN window shows our picture and it is being recorded (F9 on native,
 // no dual window): the port's own draws in the frame (recorder.h
-// SetBeforeFrontbuffer) are what the player sees there. Any thread.
+// AddBeforeFrontbuffer) are what the player sees there. Any thread.
 bool MainWindowShowsNative();
 }  // namespace native
 

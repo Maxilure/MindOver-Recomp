@@ -167,8 +167,8 @@ struct State {
   uint32_t mesh_context = 0;
   uint32_t mesh_material = 0;
 
-  // SetBeforeFrontbuffer's callback, and whether it ran in this EndFrame.
-  BeforeFrontbufferFn before_frontbuffer = nullptr;
+  // AddBeforeFrontbuffer's callback, and whether it ran in this EndFrame.
+  std::array<BeforeFrontbufferFn, 2> before_frontbuffer{};  // under, on top
   bool own_draws_done = false;
   bool in_own_draws = false;  // AddOwnDraw allowed (inside the callback)
 } g;
@@ -1145,14 +1145,17 @@ void OnD3DResolve(PPCContext& ctx, uint8_t* base, PPCFunc* original) {
     ReadFetchConstant(base, ctx.r6.u32, frontbuffer);
     ab_capture::BeforeFrontbufferResolve(base, frontbuffer);
   }
-  // The port's own draws (SetBeforeFrontbuffer): once, before the first
+  // The port's own draws (AddBeforeFrontbuffer): once, before the first
   // frontbuffer resolve of the frame, onto the surface it copies.
-  if (g.recording && g.in_end_frame && ctx.r6.u32 && !g.own_draws_done && g.before_frontbuffer) {
+  if (g.recording && g.in_end_frame && ctx.r6.u32 && !g.own_draws_done) {
     g.own_draws_done = true;
     if (const Surface* surface = g.frame.FindSurface(g.targets.colour)) {
       FlushResolveClears();
       g.in_own_draws = true;
-      g.before_frontbuffer(base, surface->width, surface->height);
+      const uint32_t width = surface->width, height = surface->height;
+      for (BeforeFrontbufferFn fn : g.before_frontbuffer) {
+        if (fn) fn(base, width, height);
+      }
       g.in_own_draws = false;
     }
   }
@@ -1774,7 +1777,9 @@ void TakeFrame(Frame& out, bool record_next) {
 
 uint32_t CurrentMeshContext() { return g.mesh_context; }
 
-void SetBeforeFrontbuffer(BeforeFrontbufferFn fn) { g.before_frontbuffer = fn; }
+void AddBeforeFrontbuffer(BeforeFrontbufferFn fn, bool on_top) {
+  g.before_frontbuffer[on_top ? 1 : 0] = fn;
+}
 
 void AddOwnDraw(DrawCommand d, const uint32_t* words, uint32_t vertex_count) {
   if (!g.in_own_draws || !vertex_count || !d.layout.stride) return;

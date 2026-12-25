@@ -148,8 +148,9 @@ Options -> **Accessibility**: Subtitles (off by default), Subtitle Size,
 Subtitle Background (how opaque the box behind the text is) and Speaker
 Names. Changes show at once, and the tab shows a sample line. The
 subtitles are in the game's text language, English where a line has no
-translation; they step up above the game's message bar (achievements,
-mission messages) and hide while the pause menu is up.
+translation. They are part of the game's own picture, at most two short rows
+at a time, always in the same place: clear of "Skip" and of the game's message
+bar, and gone while the pause menu is up.
 
 Translations: Brazilian Portuguese (a draft); other languages later.
 

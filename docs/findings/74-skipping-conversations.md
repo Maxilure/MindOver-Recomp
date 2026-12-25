@@ -38,7 +38,13 @@ is over (about half a second later) and the script goes on through every later
 step. Mission messages, flags and gates come exactly as after a line heard to
 its end. No step is jumped over, so there is nothing to repair afterwards.
 
-* A talk of several lines skips the rest of them too.
+* A talk of several lines skips the rest of them too: they are never begun. The
+  architect of Ratcicle Kingdom and his assistant answer each other. The first
+  version let every later line start and silenced it at once, so after a skip
+  the assistant moved her arms and mouth for 0.6 s without a sound and the
+  player stayed held for it. Now `sub_82297260` ("speak") isn't run for a line
+  after the skip and `sub_822A2688` ("finished?") answers yes: the talk ends
+  0.53 s after the button, when the first voice has faded.
 * The prompt is the cutscenes' own screen (`InGame_MovieSkip`).
 * **Only while the player is held.** The short remark a villager repeats later
   doesn't lock the controls: the player walks on, and the button is still their
