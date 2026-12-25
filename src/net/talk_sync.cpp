@@ -36,6 +36,7 @@ std::atomic<int> g_story_talker{-1};
 struct PendingSkip {
   int player;
   uint32_t name;
+  int line;
   Clock::time_point at;
 };
 std::mutex g_mutex;  // g_skips (the network's thread adds)
@@ -45,9 +46,10 @@ std::vector<PendingSkip> g_skips;
 int LastUser() { return session_sync::LastInteractPlayer(); }
 Clock::time_point LastUse() { return session_sync::LastInteractTime(); }
 bool Mine(int player) { return player == net::LocalSlot(); }
-void Skipped(int player, uint32_t name) {
+void Skipped(int player, uint32_t name, int line) {
   const uint8_t pkt[kSkipSize] = {kMsgTalkSkip,        uint8_t(player),     uint8_t(name),
-                                  uint8_t(name >> 8), uint8_t(name >> 16), uint8_t(name >> 24)};
+                                  uint8_t(name >> 8), uint8_t(name >> 16), uint8_t(name >> 24),
+                                  uint8_t(std::min(line, 255))};
   if (net::IsHost()) {
     net::BroadcastFromHost(pkt, sizeof(pkt), /*reliable=*/true);
   } else {
@@ -65,7 +67,7 @@ void OnReceive(const uint8_t* data, size_t size) {
   if (size < kSkipSize || data[1] >= 4) return;
   const uint32_t name = uint32_t(data[2]) | uint32_t(data[3]) << 8 | uint32_t(data[4]) << 16 | uint32_t(data[5]) << 24;
   std::lock_guard lock(g_mutex);
-  g_skips.push_back({int(data[1]), name, Clock::now()});
+  g_skips.push_back({int(data[1]), name, int(data[6]), Clock::now()});
 }
 
 void Tick(PPCContext& ctx, uint8_t* base) {
@@ -86,8 +88,8 @@ void Tick(PPCContext& ctx, uint8_t* base) {
     skips.swap(g_skips);
   }
   for (const PendingSkip& s : skips) {
-    if (talk_skip::SkipPartners(s.player, s.name)) {
-      REXLOG_INFO("Online: P{} skipped their conversation: it ends here too", s.player + 1);
+    if (talk_skip::SkipPartners(s.player, s.name, s.line)) {
+      REXLOG_INFO("Online: P{} skipped line {} of their conversation: here too", s.player + 1, s.line);
     } else if (now - s.at < kKeepSkip) {
       std::lock_guard lock(g_mutex);
       g_skips.push_back(s);

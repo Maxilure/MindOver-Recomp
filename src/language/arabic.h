@@ -32,14 +32,8 @@ namespace arabic {
 // The game runs in Arabic (text_language = "ar"; fixed for the session).
 bool Running();
 
-// Numbers are shown in the digits ٠١٢٣٤٥٦٧٨٩ (the setting arabic_digits; takes
-// effect at once: the digits are changed as each line is laid out, so every
-// number the game makes up follows: counters, dates, percentages).
-bool OwnDigits();
-constexpr char16_t kFirstDigit = 0x0660;
-// A text's digits as shown now (the setting). Those that belong to something in
-// Latin letters stay 0-9 ("1: ABC X24Q5", "1920 x 1080"). True = some changed.
-bool ToOwnDigits(std::u16string* text);
+// NUMBERS stay 0123456789 (a choice of the Arabic-Indic digits, U+0660-0669,
+// existed for a day and was removed, 2026-12-25).
 
 // Letters -> presentation forms. Vowel marks are dropped (the font has none);
 // everything else (Latin, digits, {0}, button pictures) stays as it is.
@@ -70,12 +64,8 @@ Row InDrawingOrder(const Row& row) {
   std::vector<size_t> piece;
   for (size_t i = 0; i < row.size(); ++i)
     for (char16_t c : row[i].text) line += c, piece.push_back(i);
-  const bool digits = ToOwnDigits(&line);
   std::vector<Placed> order;
-  if (!VisualOrderUnmirrored(line.data(), int(line.size()), &order)) {
-    if (!digits) return row;
-    for (int i = 0; i < int(line.size()); ++i) order.push_back({i, line[size_t(i)]});
-  }
+  if (!VisualOrderUnmirrored(line.data(), int(line.size()), &order)) return row;
   Row out;
   for (const Placed& p : order) {
     out.push_back(row[piece[size_t(p.from)]]);

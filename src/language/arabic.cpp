@@ -6,13 +6,7 @@
 #include <algorithm>
 #include <cstring>
 
-#include <rex/cvar.h>
-
 #include "language.h"
-
-REXCVAR_DEFINE_BOOL(arabic_digits, false, "CrashMoM",
-                    "In Arabic: numbers in Arabic digits (the ones Unicode calls Arabic-Indic, U+0660-0669) instead "
-                    "of 0123456789");
 
 namespace arabic {
 namespace {
@@ -51,7 +45,7 @@ bool IsMark(char16_t c) { return (c >= 0x064B && c <= 0x065F) || c == 0x0670; }
 
 // What a character is for the reading direction.
 enum class Dir : uint8_t { kNeutral, kLeft, kRight };  // kLeft = reads left to right (Latin, digits)
-bool IsDigit(char16_t c) { return (c >= u'0' && c <= u'9') || (c >= 0x0660 && c <= 0x0669); }
+bool IsDigit(char16_t c) { return c >= u'0' && c <= u'9'; }
 Dir DirOf(char16_t c) {
   if (IsDigit(c) || (c >= u'A' && c <= u'Z') || (c >= u'a' && c <= u'z')) return Dir::kLeft;
   // (U+00A5-00BE are the font's button pictures: neutral.)
@@ -77,44 +71,13 @@ char16_t TurnedRound(char16_t c) {
 
 }  // namespace
 
-// Which digits change: not those that are part of something Latin (2026-12-25,
-// playtest: the monitor "1: ABC X24Q5" came out with both kinds in one name).
-// "Part of" = in one left-to-right stretch with a Latin letter, the same
-// stretches VisualOrder makes: "1: ABC X24Q5", "1920 x 1080", "2x", "Xbox 360".
-bool ToOwnDigits(std::u16string* text) {
-  if (!OwnDigits()) return false;
-  bool any = false;
-  const size_t n = text->size();
-  for (size_t i = 0; i < n;) {
-    if (DirOf((*text)[i]) != Dir::kLeft) {
-      ++i;
-      continue;
-    }
-    size_t end = i;
-    bool latin = false;
-    for (; end < n && (*text)[end] != u'\n' && DirOf((*text)[end]) != Dir::kRight; ++end) {
-      latin |= DirOf((*text)[end]) == Dir::kLeft && !IsDigit((*text)[end]);
-    }
-    for (size_t k = i; k < end && !latin; ++k) {
-      char16_t& c = (*text)[k];
-      if (c >= u'0' && c <= u'9') c = char16_t(kFirstDigit + (c - u'0')), any = true;
-    }
-    i = end;
-  }
-  return any;
-}
-
-std::u16string InDrawingOrder(const std::u16string& given) {
-  std::u16string line = given;
-  ToOwnDigits(&line);
+std::u16string InDrawingOrder(const std::u16string& line) {
   std::vector<Placed> order;
   if (!VisualOrderUnmirrored(line.data(), int(line.size()), &order)) return line;
   std::u16string out;
   for (const Placed& p : order) out += p.as;
   return out;
 }
-
-bool OwnDigits() { return Running() && REXCVAR_GET(arabic_digits); }
 
 bool Running() {
   const int i = language::RunningText();

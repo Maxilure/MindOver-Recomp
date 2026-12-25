@@ -19,7 +19,7 @@
 //     every later step (rewards, story flags, gates) happens there as before;
 //   * a line of one conversation doesn't silence another player's (the step
 //     that makes a villager speak fades all speech out first);
-//   * the talker's "Skip" ends the conversation on every PC (kMsgTalkSkip):
+//   * the talker's "Skip" ends that line on every PC (kMsgTalkSkip):
 //     else a gate would open 20 s later on the others' screens;
 //   * a partner coming into the villagers' area doesn't break it off (the
 //     area's script restarts the villagers' ones: split_screen.cpp);
@@ -39,9 +39,10 @@
 namespace net::talk_sync {
 
 // Talker -> host -> all (reliable): [0] type, [1] player, [2..5] the
-// villager's name hash (little-endian; the same on every PC).
+// name hash of the villager who began the talk (little-endian; the same on every
+// PC), [6] which line of it (1 = the first).
 constexpr uint8_t kMsgTalkSkip = 41;
-constexpr size_t kSkipSize = 6;
+constexpr size_t kSkipSize = 7;
 void OnReceive(const uint8_t* data, size_t size);  // any thread
 
 // Once a frame, main thread (session_sync TickFrame).

@@ -103,9 +103,9 @@ def forms():
         kind = d[0]  # <isolated> <final> <initial> <medial>
         out.append((code, text, kind in ("<final>", "<medial>"), kind in ("<initial>", "<medial>")))
     out.append((ord(TATWEEL), TATWEEL, True, True))
-    # Punctuation of its own: comma, semicolon, question mark. And the digits
-    # ٠١٢٣٤٥٦٧٨٩ (U+0660-0669, the setting arabic_digits).
-    for c in "\u060C\u061B\u061F" + "".join(chr(0x660 + n) for n in range(10)):
+    # Punctuation of its own: comma, semicolon, question mark.
+    # (Numbers use the game's own digits.)
+    for c in "\u060C\u061B\u061F":
         out.append((ord(c), c, False, False))
     return out
 
@@ -206,16 +206,11 @@ def dilate(img, r):
 
 def roomy(rb, lb, right, left, text, outline):
     """The two bearings with enough room beside the letter (2026-12-25, from a
-    playtest: numbers and separate letters stood too close). The fonts space
+    playtest: separate letters stood too close). The fonts space
     their letters without an outline; ours reaches `outline` pixels further on
     each side, so two neighbours' outlines lay over each other completely.
-    A DIGIT gets nearly what the game's own digits have (one free pixel on each
-    side; these are narrower and slant, so with that they looked spaced out):
-    its outline just meets the next one's.
     A letter's side that doesn't join: its outline may reach a third of its
     width into the neighbour's, no more. A joined side must not move."""
-    if len(text) == 1 and "\u0660" <= text <= "\u0669":
-        return -1, -1
     least = -(outline // 3)
     return rb if right else max(rb, least), lb if left else max(lb, least)
 

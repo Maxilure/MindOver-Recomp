@@ -76,6 +76,10 @@ constexpr auto kFresh = std::chrono::milliseconds(200);
 // The script then waited with that player's controls still taken (they
 // couldn't join again) until somebody came by. After this long it goes on.
 constexpr auto kSkipLongest = std::chrono::milliseconds(1500);
+// Between two lines the prompt stays up this long (measured: the next speaker
+// begins within a frame or two of the last one's end).
+constexpr auto kPromptGap = std::chrono::milliseconds(700);
+constexpr int kAllLines = 1 << 30;
 
 uint32_t Read32(uint8_t* base, uint32_t a) {
   const uint8_t* p = GuestPtr(base, a);
@@ -95,8 +99,13 @@ struct Talk {
   // The line has ended. Some scripts go on asking the same villager later
   // (still "busy" for the 10 s of Aku Aku's hint after it): that is no talk.
   bool over = false;
-  bool skip = false;       // the player asked: this line fades out, the chain's next ones aren't spoken
-  bool unspoken = false;   // this line came after the skip: the villager was never told to speak
+  bool skip = false;       // the player asked: THIS line fades out (the next one is spoken again)
+  // Lines up to this number are skipped: a partner's PC was ahead (online), or
+  // the talker is gone (all of them). One that hasn't begun isn't spoken at all.
+  int skip_through = 0;
+  bool unspoken = false;   // such a line: the villager was never told to speak
+  bool more = false;       // another speaking step follows this line in its script
+  uint32_t first = 0;      // who spoke the first line (hash): names the talk between PCs
   Clock::time_point began, line, asked, skipped;
   std::set<uint32_t> faded;  // the line's sound instances already told to fade
 };
@@ -272,11 +281,15 @@ Talk* TalkOf(uint32_t objective) {
   return nullptr;
 }
 
-void Skip(Talk& t) {
+// ONE PRESS = ONE LINE (2026-12-25; before, a press ended the whole talk). The
+// villager who is speaking falls silent, the next one has their say, with a
+// Skip of its own. `through` = the last line that is skipped.
+void Skip(Talk& t, int through) {
   t.skip = true;
+  t.skip_through = std::max(t.skip_through, through);
   t.skipped = Clock::now();
-  REXLOG_INFO("Talk: player {} skips the conversation after {:.1f} s (line {})", t.player + 1,
-              Seconds(t.skipped - t.began), t.lines);
+  REXLOG_INFO("Talk: player {} skips line {} after {:.1f} s{}", t.player + 1, t.lines, Seconds(t.skipped - t.line),
+              through == kAllLines ? " and all that follow" : t.more ? " (another follows)" : "");
 }
 
 // ONE CONVERSATION AT A TIME WITH PARTNERS (rule of 2026-12-23): while a
@@ -349,10 +362,12 @@ bool Talking(uint32_t but_not) {
   return false;
 }
 
-bool SkipPartners(int player, uint32_t name) {
+bool SkipPartners(int player, uint32_t name, int line) {
   for (Talk& t : g_talks) {
-    if (t.name != name || t.player != player || !Waiting(t)) continue;
-    if (!t.skip) Skip(t);
+    if (t.first != name || t.player != player || Clock::now() - t.asked > kNextLine) continue;
+    if (line < t.lines) return true;  // (that line is over here already)
+    if (line > t.lines) t.skip_through = std::max(t.skip_through, line);  // (this PC is behind)
+    if (!t.skip && Waiting(t)) Skip(t, line);
     return true;
   }
   return false;
@@ -373,6 +388,9 @@ void FrontEndFrame(PPCContext& ctx, uint8_t* base) {
                                          !Locked(ctx, base, l.talker));
   }
   g_in_conversation.store(g_screen_shown != 0 || HoldsPlayers(), std::memory_order_relaxed);
+  // Between two lines of a talk (the skipped voice fades, the next villager is
+  // about to begin) the prompt stays: it went and came back with every line.
+  Talk* between = nullptr;
   // The conversation this prompt is for: one whose player is held in place
   // (and plays on THIS PC). Asked every frame of a line, for the trace too.
   Talk* talk = nullptr;
@@ -383,12 +401,16 @@ void FrontEndFrame(PPCContext& ctx, uint8_t* base) {
       // end. It ends by itself. (Online the others hear it out.)
       if (Waiting(t) && !t.skip && !g_session && !menu_input::PlayerPlays(t.player)) {
         REXLOG_INFO("Talk: player {} is gone: their conversation ends", t.player + 1);
-        Skip(t);
+        Skip(t, kAllLines);
       }
       if (Waiting(t) && (!g_session || g_session->mine(t.player)) && PlayerHeld(ctx, base, t) && !t.skip) talk = &t;
+      if ((t.skip || t.over) && t.more && g_screen_shown && t.player == g_words_player &&
+          t.skip_through != kAllLines && Clock::now() - std::max(t.asked, t.skipped) < kPromptGap) {
+        between = &t;
+      }
     }
   }
-  const bool offer = talk && REXCVAR_GET(skip_conversations) && !menu_input::MenuOnScreen();
+  const bool offer = (talk || between) && REXCVAR_GET(skip_conversations) && !menu_input::MenuOnScreen();
   // The prompt: only over an EMPTY front-end screen (a menu, a tutorial page
   // or the message box keeps its place), and only OUR showing is taken away.
   if (offer && !shown) {
@@ -404,8 +426,10 @@ void FrontEndFrame(PPCContext& ctx, uint8_t* base) {
     if (shown == g_screen_shown) scrooby::Call(__imp__sub_82262730, ctx, base, fe, 0);
     g_screen_shown = 0;
   }
-  if (offer && g_screen_shown) ShowWords(ctx, base, talk->player);
-  if (!offer || Clock::now() - talk->line < kListenDelay) return;
+  if (offer && g_screen_shown) ShowWords(ctx, base, talk ? talk->player : between->player);
+  // (A press between two lines does nothing: it can't skip a line nobody heard
+  // begin. Pressed again and again, each line goes 0.3 s after it began.)
+  if (!offer || !talk || Clock::now() - talk->line < kListenDelay) return;
   // The button, asked the way a cutscene asks it, of the player who talks
   // (a partner's jump elsewhere in the level isn't an answer).
   const PPCContext saved = ctx;
@@ -418,8 +442,8 @@ void FrontEndFrame(PPCContext& ctx, uint8_t* base) {
   const bool pressed = ctx.r3.u32 & 0xFF;
   ctx = saved;
   if (!pressed) return;
-  Skip(*talk);
-  if (g_session) g_session->skipped(talk->player, talk->name);
+  Skip(*talk, talk->lines);
+  if (g_session) g_session->skipped(talk->player, talk->first, talk->lines);
 }
 
 }  // namespace talk_skip
@@ -438,13 +462,10 @@ extern "C" REX_FUNC(sub_82297260) {
   // pressed "use" again since the first one (or it follows the last line at
   // once: online, a partner may have used something else meanwhile).
   const bool same = t && (used < t->began || (now - t->asked < kNextLine && used < t->asked));
-  // THE REST OF A SKIPPED CONVERSATION IS NOT SPOKEN (2026-12-25 playtest: the
-  // architect of Ratcicle Kingdom and his assistant answer each other). Every
-  // later line used to start and was silenced at once: the next villager
-  // moved their mouth and arms for half a second without a sound, their
-  // subtitle flashed, and the player stayed held for it. Now the villager
-  // isn't told to speak at all, and "finished?" (below) hears yes.
-  const bool unspoken = same && t->skip;
+  // A line skipped before it began (Talk::skip_through) isn't spoken: started
+  // and silenced at once, the villager would move their mouth and arms for half
+  // a second without a sound. "Finished?" (below) then hears yes.
+  const bool unspoken = same && t->lines + 1 <= t->skip_through;
   if (!unspoken) {
     if (g_session) g_session->line(objective, true);
     __imp__sub_82297260(ctx, base);
@@ -457,7 +478,10 @@ extern "C" REX_FUNC(sub_82297260) {
     t->began = now;
     const int who = LastUser();
     t->player = who >= 0 ? who : 0;
+    t->first = Read32(base, step + kStepActorName);
   }
+  t->skip = unspoken;
+  t->more = SpeaksBeforeUnlock(base, Read32(base, step + 4));
   t->name = Read32(base, step + kStepActorName);
   t->actor = actor;
   t->line = now;

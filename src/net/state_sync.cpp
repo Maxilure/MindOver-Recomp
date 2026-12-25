@@ -189,7 +189,7 @@ constexpr uint8_t kFlagHasHealth = 1u << 7;
 // (findings/72 s.14). Version 5 introduced defender-authoritative partner hits.
 // Version 11 adds who can join, the player limit and "started" to the lobby
 // state, and the friends-of-friends question (lobby.h, findings/72 s.22).
-constexpr uint16_t kProtocolVersion = 16;  // 16: items, story flags and missions are everybody's (progress_sync), warps take everybody (kMsgWarp), scripts' additions with the numbers, stick directions in world space; 15: a left titan's number, the pocketed one's health (titan_sync); 14: one roll per drop, a pickup names its orb (orb_sync); 13: one loading screen (kMsgLoading); 12: level scripts follow the host, enemies removed, spawn rounds; 10: kMsgTalkSkip, only the talker is held; 9: kMsgMask state byte carries "dying"
+constexpr uint16_t kProtocolVersion = 17;  // 17: kMsgTalkSkip names the line; 16: items, story flags and missions are everybody's (progress_sync), warps take everybody (kMsgWarp), scripts' additions with the numbers, stick directions in world space; 15: a left titan's number, the pocketed one's health (titan_sync); 14: one roll per drop, a pickup names its orb (orb_sync); 13: one loading screen (kMsgLoading); 12: level scripts follow the host, enemies removed, spawn rounds; 10: kMsgTalkSkip, only the talker is held; 9: kMsgMask state byte carries "dying"
 constexpr uint32_t kCodeStart = 0x820B0000, kCodeEnd = 0x824D0000;
 // kRefuseKicked: the host removed this player (net/lobby.h Kick); sent to a
 // guest who is IN the session too, and to its later Hellos (by client id).

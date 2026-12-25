@@ -75,7 +75,22 @@ class PageScope {
   PageScope(const PageScope&) = delete;
 
  private:
-  bool counted_ = false, in_place_ = false, as_typed_ = false, follows_ = false;
+  bool counted_ = false, in_place_ = false, follows_ = false;
+};
+
+// Around a 3D MODEL drawn on a flipped page (ui/voodoo_card.cpp): it isn't
+// flipped, or it would be its own mirror image (a doll's stitches on the other
+// side). Whoever draws it puts it where the page's flip puts its place instead:
+// Flipped() = negate its x in the page's output space (0 = the screen's middle).
+class ModelScope {
+ public:
+  ModelScope();
+  ~ModelScope();
+  ModelScope(const ModelScope&) = delete;
+  bool Flipped() const { return flipped_; }
+
+ private:
+  bool flipped_ = false;
 };
 
 // This page (0 = none) isn't flipped while it's named here, and left / right on
@@ -92,12 +107,12 @@ class TextScope {
   TextScope(const TextScope&) = delete;
 
  private:
-  bool in_place_ = false, typed_ = false;
+  bool in_place_ = false;
 };
 // Is this element one of them? (Its hit test takes the pointer as it is.)
 bool TextStaysInPlace(const uint8_t* base, uint32_t element);
 
-// A line with Arabic letters or digits is being written (its glyph quads).
+// A line with Arabic letters is being written (its glyph quads).
 // Game's main thread. native/recorder.cpp draws such a line's outlines first,
 // its letters after (HoldLetters there).
 bool WritesArabic();

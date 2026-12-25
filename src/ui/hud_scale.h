@@ -68,7 +68,9 @@ constexpr int kStretchWide = 12;
 // (InGame_MessageBar, bottom centre; our achievement / message cards ride
 // on it) LIFTED above players 3-4's bottom corners while they're shown:
 // a 4:3 screen is too narrow for the card between their health bars.
-// Elsewhere: untouched (at 16:9 the corners are farther apart).
+// At 16:9 the corners are farther apart: lifted only while a text in one of them
+// is long enough to reach the card (2026-12-25: "Join Game" in German, Spanish,
+// Dutch, Norwegian, Swedish and Portuguese ran into it): NoteBottomCornerText.
 // SPLIT SCREEN with half-height views (Top and Bottom, 3-4 players): the bar
 // shrunk to 75 % around its bottom edge (2026-12-18).
 constexpr int kMessageBarLift = 13;
@@ -96,6 +98,12 @@ constexpr int kSkipCorner = 14;
 // ... except while players 3-4's HUD is up during a conversation: player 4's
 // portrait has that corner, "Skip" stays beside it (row 612 of 720 and down).
 bool SkipBesideHud();
+
+// Every frame: the width (canvas units at full size, 0 = none) of the longest
+// text shown in player 3's or 4's corner.
+void NoteBottomCornerText(float width);
+// How far the message bar is lifted now, in pixels of a 720-high picture. Any thread.
+float MessageBarLiftPx();
 
 // The scale in use now (1 = untouched).
 float Scale();

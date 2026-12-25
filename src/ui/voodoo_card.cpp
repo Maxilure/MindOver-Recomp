@@ -251,6 +251,7 @@ bool DrawDoll(PPCContext& ctx, uint8_t* base, int k) {
     g_shown = Clock::now();
     REXLOG_INFO("Voodoo card: doll {} on the card (model {:08X})", kKinds[k], model);
   }
+  const mirror::ModelScope way;  // (Arabic: the doll at the card's other end, itself not mirrored)
   CallSlot(ctx, base, context, kSlotPush);
   const uint32_t top = CallSlot(ctx, base, context, kSlotGetTop);
   if (top) {
@@ -280,6 +281,7 @@ bool DrawDoll(PPCContext& ctx, uint8_t* base, int k) {
         m[r * 4 + col] = v;
       }
     }
+    if (way.Flipped()) m[12] = -m[12];
     for (int i = 0; i < 16; ++i) WriteFloat(g_scratch + kScratchMatrix + 4 * i, m[i]);
     CallSlot(ctx, base, context, kSlotLoad, 0, g_scratch + kScratchMatrix);
     static bool logged = false;
@@ -413,6 +415,7 @@ bool DrawCharacter(PPCContext& ctx, uint8_t* base, uint32_t actor) {
   }
   for (int j = 0; j < 3; ++j) inv[12 + j] = -(p[0] * r[j][0] + p[1] * r[j][1] + p[2] * r[j][2]);
   inv[15] = 1;
+  const mirror::ModelScope way;  // (as the doll)
   CallSlot(ctx, base, context, kSlotPush);
   const uint32_t top = CallSlot(ctx, base, context, kSlotGetTop);
   float t[16];
@@ -446,6 +449,7 @@ bool DrawCharacter(PPCContext& ctx, uint8_t* base, uint32_t actor) {
     float l[16], m[16];
     mul(inv, spot, l);
     mul(l, t, m);
+    if (way.Flipped()) m[12] = -m[12];
     for (int i = 0; i < 16; ++i) WriteFloat(g_scratch + kScratchMatrix + 4 * i, m[i]);
     CallSlot(ctx, base, context, kSlotLoad, 0, g_scratch + kScratchMatrix);
     const uint32_t state = Read32(context + 140);

@@ -39,7 +39,6 @@
 #include "../ui/window_mode.h"
 #include "../native/render_targets.h"
 #include "../native/widescreen.h"
-#include "../language/arabic.h"
 #include "../language/language.h"
 #include "../language/texts.h"
 #include "global_options.h"
@@ -49,7 +48,6 @@
 #include "../net/state_sync.h"
 
 REXCVAR_DECLARE(int32_t, fps_cap);
-REXCVAR_DECLARE(bool, arabic_digits);  // language/arabic.cpp
 REXCVAR_DECLARE(bool, native_only);
 REXCVAR_DECLARE(bool, coop_camera);
 
@@ -1625,19 +1623,6 @@ Row TextLanguageRow() {
   return r;
 }
 
-// Arabic only: which digits numbers are written in (language/arabic.h). At
-// once, no restart.
-Row ArabicDigitsRow() {
-  Row r;
-  r.label = tr(u"Numbers");
-  // TR: which digits numbers are written in: 0123456789 or the Arabic ones
-  r.values = [](Env&) { return std::vector<std::u16string>{trc("digits", u"Western"), trc("digits", u"Arabic")}; };
-  r.get = [](Env&) { return REXCVAR_GET(arabic_digits) ? 1 : 0; };
-  r.set = [](Env&, int i) { SetFlag("arabic_digits", i == 1 ? "true" : "false"); };
-  r.describe = [](Env&, int) { return std::u16string(tr(u"The digits numbers are written in.")); };
-  return r;
-}
-
 Row VoiceLanguageRow() {
   Row r;
   r.label = tr(u"Voices");
@@ -1987,7 +1972,6 @@ std::vector<Tab> Build() {
   tabs.push_back({tr(u"Controls"), ControlsRows()});
   tabs.push_back({tr(u"Gameplay"), GameplayRows()});
   tabs.push_back({tr(u"Language"), {TextLanguageRow(), VoiceLanguageRow()}});
-  if (arabic::Running()) tabs.back().rows.push_back(ArabicDigitsRow());
   // The subtitles' rows under their heading (cyan, like Display's "HUD"),
   // with a sample line on screen while one of them has the cursor.
   tabs.push_back({tr(u"Accessibility"),

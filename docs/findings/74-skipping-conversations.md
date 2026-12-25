@@ -38,13 +38,17 @@ is over (about half a second later) and the script goes on through every later
 step. Mission messages, flags and gates come exactly as after a line heard to
 its end. No step is jumped over, so there is nothing to repair afterwards.
 
-* A talk of several lines skips the rest of them too: they are never begun. The
-  architect of Ratcicle Kingdom and his assistant answer each other. The first
-  version let every later line start and silenced it at once, so after a skip
-  the assistant moved her arms and mouth for 0.6 s without a sound and the
-  player stayed held for it. Now `sub_82297260` ("speak") isn't run for a line
-  after the skip and `sub_822A2688` ("finished?") answers yes: the talk ends
-  0.53 s after the button, when the first voice has faded.
+* **One press, one line.** The architect of Ratcicle Kingdom and his assistant
+  answer each other. A press ends the part of whoever is speaking; the next one
+  has their say, and the same button skips that too. (The first versions ended
+  the whole talk with one press.) Between two lines the prompt stays on screen: a
+  line's script tells whether another speaking step follows before the unlock.
+* **Pressing it again and again** is safe. A press counts from 0.3 s after a line
+  began, and none counts while the skipped voice fades (about 0.55 s), so every
+  line really starts and ends the way the script expects. Hammered every 0.1 s,
+  a line takes about 0.9 s. Checked: the two-line talk twice in a row; the gate
+  keeper's, whose hint from Aku Aku still played in full (15 s) under the
+  presses; the player could walk afterwards each time.
 * The prompt is the cutscenes' own screen (`InGame_MovieSkip`).
 * **Only while the player is held.** The short remark a villager repeats later
   doesn't lock the controls: the player walks on, and the button is still their
@@ -103,7 +107,10 @@ when split screen is switched off in the middle.
   "Story on Hold"); the totem's button disappears. The same online.
 * The Split Screen option is greyed out during a talk, from the lock to the
   unlock. Pausing works.
-* A talker who drops out ends their conversation. With nobody near, the
+* A talker who drops out ends their conversation, all its remaining lines
+  included: those are never begun (`sub_82297260`, "speak", isn't run for them and
+  `sub_822A2688`, "finished?", answers yes), or each villager would mime half a
+  second in silence. With nobody near, the
   villager's area sleeps and he never reports his line over, so a skipped line
   counts as over after 1.5 s; otherwise that player could not join again.
 * Restarts of the talk by a partner's arrival are refused, as online (below).
@@ -121,7 +128,9 @@ PC, so one player talking froze all the others. Now only the talker is held.
   and walked 9 units away in the first version.
 * The conversation still runs on every PC: everybody hears it, and flags,
   missions and gates change everywhere.
-* The talker's skip ends it on every PC (message 41).
+* The talker's skip ends the same line on every PC: message 41 names who began the
+  talk and the line's number (protocol 17). A PC that is behind doesn't begin that
+  line; one that is ahead ignores the message.
 * A partner walking into the villagers' area, or stepping off a titan there,
   runs the area's "somebody came in" script. It restarts the villagers' scripts
   (`CActionRestartObjective`) and broke the conversation off after 1.5 s. Such

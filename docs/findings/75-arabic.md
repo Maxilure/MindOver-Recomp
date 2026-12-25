@@ -81,7 +81,7 @@ rule that remained: what is READ in a menu goes right to left, nothing else.
 | Not flipped | How it is told apart |
 |---|---|
 | the world, movies, the players' portraits and bars, markers, the reticle | not drawn by a page |
-| the HUD's pages, messages, the announcement | by page name (`kPagesInPlace`) |
+| the HUD's pages, the announcement | by page name (`kPagesInPlace`) |
 | the title's logo, the main menu's N. V. frame and door, concept art, movie and enemy screens, the name keyboard | by page name |
 | the tab row of Options and the online Players screen: Q / LB is the left key in every language, so "previous" stays on the left | by element name (`kTextsInPlace`) |
 | the Players screen: its four cards stand as the players do on a shared screen, player 1 on the left | told by its screen (`KeepPageInPlace`: it borrows the Options' page) |
@@ -97,14 +97,8 @@ Options descriptions) do that too.
 
 ## 4. Numbers
 
-Options -> Language -> Numbers: 0123456789 or the Arabic digits (setting
-`arabic_digits`, at once). Step 1 above fits the line from a copy with its digits
-exchanged, so every number the game makes up follows: counters, dates,
-percentages, the mission list.
-
-Digits that belong to something in Latin letters stay 0-9, or one name would mix
-two kinds: a monitor's "1: ABC X24Q5", "1920 x 1080", "2x". So do the name keyboard and the names typed on it (`kTypedTexts`). "Belong to" = the same
-left-to-right stretch of the line (`arabic.cpp ToOwnDigits`).
+Numbers are always 0123456789. A choice of the Arabic-Indic digits existed for a
+day and was removed again, with their pictures in the font sheets.
 
 ## 5. State
 
@@ -118,7 +112,7 @@ left-to-right stretch of the line (`arabic.cpp ToOwnDigits`).
   English: their text library can't join or order Arabic letters.
 - Needs the native renderer (the default). With the emulated picture the texts
   still read right, but nothing is flipped.
-- Not tested: Windows, split screen, an online session, the outfit chest, the name
+- Not tested: Windows, split screen (co-op on one shared picture is), an online session, the outfit chest, the name
   keyboard, the enemy / movie / concept art screens, 4:3 and wide pictures.
 
 ## 6. Letters that stood wrong: gaps, overlaps, crowded digits
@@ -181,3 +175,31 @@ but the question on top of it is flipped: Yes on the right. The page is still
 drawn underneath, so the input kept *its* directions: right, D and the pointer
 over Yes all chose No. While the game's question box is up, left and right are now
 always swapped (`ui/mirror.cpp FlipsMenuInput`), for keys, sticks and the mouse.
+
+## 9. The message card, and prompts for several players
+
+![Arabic cards and co-op prompts](../images/arabic-cards-and-prompts.jpg)
+
+**The card** of achievements, level-ups, voodoo dolls and other messages
+(`InGame_MessageBar`) first counted as HUD and stayed left to right. It is read like
+a menu, so it is flipped now: picture at the right, words from the right, counter at
+the left. It stands in the middle of the screen, so it keeps its place. Its
+pictures are flipped back like the other ones in a row (`kUpright`). A voodoo doll
+or a character on it is a 3D model: flipped, it would be its own mirror image, so
+it is drawn unflipped at the mirrored spot (`mirror::ModelScope`).
+
+**The prompt with a line per player** ("P1: ...") coloured the three leftmost
+letters of each line, the label's place and length in English. In Arabic those were
+the line's end, and button pictures got tinted. The label's length now comes
+from the translation, its end from the reading direction, button pictures are
+told apart by their font page, and right-to-left lines end at one edge
+(`marquee::TintLabels`). A drawn line also holds slivers up to 1.5 units wide where
+glyphs overlap, and spaces as cells 6.5 wide: only the slivers aren't characters.
+
+**The same check in all 13 text languages** showed two more things:
+
+- "Or press ..." in a hint was only recognised as a sentence by a-z, so Russian and
+  Arabic sentences would have been repeated behind an "OR".
+- Player 3's "Join Game" ran into the card in German, Spanish, Dutch, Norwegian,
+  Swedish and Portuguese. While such a text is up, the card stands 64 pixels higher
+  (of 720), as it does in the 4:3 mode (`hud_scale::NoteBottomCornerText`).

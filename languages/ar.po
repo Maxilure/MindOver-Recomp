@@ -42,13 +42,13 @@ msgstr ""
 msgid "Achievement Unlocked"
 msgstr "فُتح إنجاز"
 
-#: src/achievements/achievements_screen.cpp:34 src/options/options_menu.cpp:1168 src/options/options_menu.cpp:3402 src/options/options_settings.cpp:1974
+#: src/achievements/achievements_screen.cpp:34 src/options/options_menu.cpp:1182 src/options/options_menu.cpp:3419 src/options/options_settings.cpp:1959
 #, fuzzy
 msgid "Achievements"
 msgstr "الإنجازات"
 
 #. The in-game Players screen online: its two tabs.
-#: src/achievements/achievements_screen.cpp:45 src/options/options_menu.cpp:2523 src/options/options_menu.cpp:2530 launcher/settings_page.cpp:496
+#: src/achievements/achievements_screen.cpp:45 src/options/options_menu.cpp:2537 src/options/options_menu.cpp:2544 launcher/settings_page.cpp:496
 #, fuzzy
 msgid "Players"
 msgstr "اللاعبون"
@@ -80,41 +80,41 @@ msgstr "الخروج من اللعبة"
 msgid "Are you sure you want to quit the game?"
 msgstr "هل تريد فعلا الخروج من اللعبة؟"
 
-#: src/gameplay/talk_skip.cpp:700 src/net/session_sync.cpp:1242
+#: src/gameplay/talk_skip.cpp:724 src/net/session_sync.cpp:1241
 #, fuzzy
 msgid "Exit on Hold"
 msgstr "المخرج بالانتظار"
 
-#: src/gameplay/talk_skip.cpp:700
+#: src/gameplay/talk_skip.cpp:724
 #, fuzzy
 msgid "Story on Hold"
 msgstr "القصة بالانتظار"
 
-#: src/gameplay/talk_skip.cpp:701 src/net/session_sync.cpp:1243
+#: src/gameplay/talk_skip.cpp:725 src/net/session_sync.cpp:1242
 #, fuzzy
 msgid "Waiting for Player {0} to finish talking."
 msgstr "بانتظار أن ينهي اللاعب {0} حديثه."
 
 #. a tutorial's extra line: {0} = the Spin key / LB button's picture.
-#: src/input/prompt_icons.cpp:2450
+#: src/input/prompt_icons.cpp:2496
 #, fuzzy
 msgid "Or press {0}"
 msgstr "أو اضغط {0}"
 
 #. a tutorial's 2nd line (capitals like the game's tutorials): {0} = the Spin key / LB button's picture.
-#: src/input/prompt_icons.cpp:2455
+#: src/input/prompt_icons.cpp:2501
 #, fuzzy
 msgid "OR Hold {0}"
 msgstr "أو اضغط مطولا {0}"
 
 #. a tutorial's 2nd line (capitals like the game's tutorials): {0} = the game's own line with the Spin key's picture.
-#: src/input/prompt_icons.cpp:2461
+#: src/input/prompt_icons.cpp:2507
 #, fuzzy
 msgid "OR {0}"
 msgstr "أو {0}"
 
 #. the side prompt in co-op, one line per player: {0} = the player's number, {1} = the game's prompt in their buttons.
-#: src/input/prompt_icons.cpp:2896
+#: src/input/prompt_icons.cpp:2942
 #, fuzzy
 msgid "P{0}: {1}"
 msgstr "اللاعب {0}: {1}"
@@ -146,27 +146,27 @@ msgstr "هكذا تظهر الترجمة."
 msgid "Note"
 msgstr "ملاحظة"
 
-#: src/saves/save_library.cpp:777
+#: src/saves/save_library.cpp:776
 #, fuzzy
 msgid "Create New Save"
 msgstr "إنشاء حفظ جديد"
 
-#: src/saves/save_library.cpp:861
+#: src/saves/save_library.cpp:860
 #, fuzzy
 msgid "Delete"
 msgstr "حذف"
 
-#: src/saves/save_library.cpp:863
+#: src/saves/save_library.cpp:862
 #, fuzzy
 msgid "Rename"
 msgstr "إعادة تسمية"
 
-#: src/saves/save_library.cpp:1103
+#: src/saves/save_library.cpp:1102
 #, fuzzy
 msgid "Are you sure you wish to delete this save file? It will be moved to the Deleted saves folder."
 msgstr "هل تريد فعلا حذف ملف الحفظ هذا؟ سيُنقل إلى مجلد Deleted saves."
 
-#: src/saves/save_library.cpp:1995
+#: src/saves/save_library.cpp:1991
 #, fuzzy
 msgid "Backspace"
 msgstr "مسح"
@@ -189,7 +189,7 @@ msgstr "جار التحميل..."
 msgid "Saving..."
 msgstr "جار الحفظ..."
 
-#: src/net/leave_session.cpp:262 src/net/online_menu.cpp:488 src/net/online_menu.cpp:503 src/players/lost_controller.cpp:867
+#: src/net/leave_session.cpp:297 src/net/online_menu.cpp:488 src/net/online_menu.cpp:503 src/players/lost_controller.cpp:867
 #, fuzzy
 msgid "The host ended the session."
 msgstr "أنهى المضيف الجلسة."
@@ -278,7 +278,7 @@ msgstr "جار الاتصال..."
 msgid "Connecting to {0}..."
 msgstr "جار الاتصال بـ {0}..."
 
-#: src/net/online_menu.cpp:230 src/options/options_menu.cpp:1472 launcher/folder_page.cpp:246 launcher/installer.cpp:1730 launcher/setup.cpp:2290
+#: src/net/online_menu.cpp:230 src/options/options_menu.cpp:1486 launcher/folder_page.cpp:246 launcher/installer.cpp:1730 launcher/setup.cpp:2290
 #, fuzzy
 msgid "Cancel"
 msgstr "إلغاء"
@@ -312,7 +312,7 @@ msgid "The host isn't responding."
 msgstr "المضيف لا يستجيب."
 
 #. Main menu item: opens the online play choices (host / join).
-#: src/net/online_menu.cpp:552 src/options/options_menu.cpp:3404
+#: src/net/online_menu.cpp:552 src/options/options_menu.cpp:3421
 #, fuzzy
 msgid "Play Online"
 msgstr "اللعب عبر الإنترنت"
@@ -342,14 +342,14 @@ msgid "Load Game"
 msgstr "تحميل لعبة"
 
 #. Main menu, Play Online: join another player's game (a friend's lobby, or a typed address).
-#: src/net/online_menu.cpp:564 src/options/options_menu.cpp:2353
+#: src/net/online_menu.cpp:564 src/options/options_menu.cpp:2367
 #, fuzzy
 msgid "Join Game"
 msgstr "الانضمام إلى لعبة"
 
 #. Main menu, Play Online, after Host Game: who can join, how many players, the session's rules.
 #. Play Online, Host Game: the screen with who can join, how many players and the session's rules.
-#: src/net/online_menu.cpp:567 src/options/options_settings.cpp:2035
+#: src/net/online_menu.cpp:567 src/options/options_settings.cpp:2019
 #, fuzzy
 msgid "Session Settings"
 msgstr "إعدادات الجلسة"
@@ -651,106 +651,73 @@ msgstr "أعد توصيلها، أو تابع بلوحة المفاتيح"
 msgid "Waiting to join back"
 msgstr "بانتظار العودة"
 
-#: src/players/outfit_picker.cpp:516
+#: src/players/outfit_rows.cpp:181
 #, fuzzy
 msgid "Normal"
 msgstr "عادي"
 
-#: src/players/outfit_picker.cpp:516
+#: src/players/outfit_rows.cpp:181
 #, fuzzy
 msgid "Greeny"
 msgstr "الأخضر"
 
-#: src/players/outfit_picker.cpp:516
+#: src/players/outfit_rows.cpp:181
 #, fuzzy
 msgid "Bluey"
 msgstr "الأزرق"
 
-#: src/players/outfit_picker.cpp:517
+#: src/players/outfit_rows.cpp:182
 #, fuzzy
 msgid "Reddy"
 msgstr "الأحمر"
 
-#: src/players/outfit_picker.cpp:517
+#: src/players/outfit_rows.cpp:182
 #, fuzzy
 msgid "Snipe"
 msgstr "سنايب"
 
-#: src/players/outfit_picker.cpp:517
+#: src/players/outfit_rows.cpp:182
 #, fuzzy
 msgid "Ratcicle"
 msgstr "راتسيكل"
 
-#: src/players/outfit_picker.cpp:518
+#: src/players/outfit_rows.cpp:183
 #, fuzzy
 msgid "Magmadon"
 msgstr "ماغمادون"
 
-#: src/players/outfit_picker.cpp:518
+#: src/players/outfit_rows.cpp:183
 #, fuzzy
 msgid "Skeleton"
 msgstr "الهيكل العظمي"
 
-#: src/players/outfit_picker.cpp:518
+#: src/players/outfit_rows.cpp:183
 #, fuzzy
 msgid "Spike"
 msgstr "سبايك"
 
 #. the heroes' names, as the game writes them in this language.
-#: src/players/outfit_picker.cpp:519 src/players/outfit_picker.cpp:533
+#: src/players/outfit_rows.cpp:184 src/players/outfit_rows.cpp:277
 #, fuzzy
 msgid "Coco"
 msgstr "كوكو"
 
-#: src/players/outfit_picker.cpp:519
+#: src/players/outfit_rows.cpp:184
 #, fuzzy
 msgid "Old School"
 msgstr "كلاسيكي"
 
-#: src/players/outfit_picker.cpp:530
-#, fuzzy
-msgid "Orange"
-msgstr "برتقالي"
-
 #. the heroes' names, as the game writes them in this language.
 #. an outfit's name: {0} = its fur colour ("Ruby"), {1} = the look ("Crash", "Ratcicle"). Swap them if your language puts the colour after.
-#: src/players/outfit_picker.cpp:533 src/players/outfit_picker.cpp:555 src/players/outfits.cpp:1093
+#: src/players/outfit_rows.cpp:277 src/players/outfits.cpp:1093
 #, fuzzy
 msgid "Crash"
 msgstr "كراش"
 
-#: src/players/outfit_picker.cpp:1107 src/options/options_menu.cpp:1467 src/options/options_menu.cpp:1481 src/options/options_menu.cpp:2119 src/options/options_menu.cpp:2323 launcher/installer.cpp:836 launcher/installer.cpp:943 launcher/installer.cpp:1007
+#: src/players/outfit_rows.cpp:279
 #, fuzzy
-msgid "Back"
-msgstr "رجوع"
-
-#: src/players/outfit_picker.cpp:1108
-#, fuzzy
-msgid "Wear"
-msgstr "ارتداء"
-
-#. the chest: this player has picked an outfit.
-#: src/players/outfit_picker.cpp:1375 src/players/outfit_picker.cpp:1483
-#, fuzzy
-msgid "Ready!"
-msgstr "جاهز!"
-
-#. {0} = the B button's picture (change the pick again).
-#: src/players/outfit_picker.cpp:1377 src/players/outfit_picker.cpp:1485
-#, fuzzy
-msgid "{0} Change"
-msgstr "{0} تغيير"
-
-#: src/players/outfit_picker.cpp:1416 src/players/outfit_picker.cpp:1511
-#, fuzzy
-msgid "Loading"
-msgstr "جار التحميل"
-
-#. {0} = the A button's picture (wear this outfit).
-#: src/players/outfit_picker.cpp:1424 src/players/outfit_picker.cpp:1514
-#, fuzzy
-msgid "{0} Wear"
-msgstr "{0} ارتداء"
+msgid "Orange"
+msgstr "برتقالي"
 
 #: src/players/outfits.cpp:223
 #, fuzzy
@@ -829,2441 +796,2422 @@ msgstr "{0} {1}"
 msgid "Drop Out"
 msgstr "انسحاب"
 
-#: src/options/options_menu.cpp:942 src/options/options_menu.cpp:993
+#: src/options/options_menu.cpp:956 src/options/options_menu.cpp:1007
 #, fuzzy
 msgid "Press a Key"
 msgstr "اضغط مفتاحا"
 
 #. {0} = the move's name ("Jump"), {1} = the Esc key's picture, {2} = the B button's picture.
-#: src/options/options_menu.cpp:1003
+#: src/options/options_menu.cpp:1017
 #, fuzzy
 msgid "Press the new second key or mouse button for {0}. {1} or {2}: cancel."
 msgstr "اضغط المفتاح الثاني الجديد أو زر الفأرة لـ {0}. {1} أو {2}: إلغاء."
 
-#: src/options/options_menu.cpp:1004
+#: src/options/options_menu.cpp:1018
 #, fuzzy
 msgid "Press the new key or mouse button for {0}. {1} or {2}: cancel."
 msgstr "اضغط المفتاح الجديد أو زر الفأرة لـ {0}. {1} أو {2}: إلغاء."
 
-#: src/options/options_menu.cpp:1021
+#: src/options/options_menu.cpp:1035
 #, fuzzy
 msgid "Second Key"
 msgstr "مفتاح ثان"
 
-#: src/options/options_menu.cpp:1027
+#: src/options/options_menu.cpp:1041
 #, fuzzy
 msgid "Remove Key"
 msgstr "إزالة المفتاح"
 
-#: src/options/options_menu.cpp:1201
+#: src/options/options_menu.cpp:1215
 #, fuzzy
 msgid "Locked"
 msgstr "مقفل"
 
-#: src/options/options_menu.cpp:1466
+#: src/options/options_menu.cpp:1480
 #, fuzzy
 msgid "Confirm"
 msgstr "تأكيد"
 
-#: src/options/options_menu.cpp:1470
+#: src/options/options_menu.cpp:1481 src/options/options_menu.cpp:1495 src/options/options_menu.cpp:2133 src/options/options_menu.cpp:2337 launcher/installer.cpp:836 launcher/installer.cpp:943 launcher/installer.cpp:1007
+#, fuzzy
+msgid "Back"
+msgstr "رجوع"
+
+#: src/options/options_menu.cpp:1484
 #, fuzzy
 msgid "Swap"
 msgstr "تبديل"
 
-#: src/options/options_menu.cpp:1470
+#: src/options/options_menu.cpp:1484
 #, fuzzy
 msgid "Move Here"
 msgstr "نقل إلى هنا"
 
-#: src/options/options_menu.cpp:1475
+#: src/options/options_menu.cpp:1489
 #, fuzzy
 msgid "Buttons"
 msgstr "الأزرار"
 
-#: src/options/options_menu.cpp:1478
+#: src/options/options_menu.cpp:1492
 #, fuzzy
 msgid "Move"
 msgstr "نقل"
 
-#: src/options/options_menu.cpp:1479
+#: src/options/options_menu.cpp:1493
 #, fuzzy
 msgid "Remove"
 msgstr "إزالة"
 
-#: src/options/options_menu.cpp:1607
+#: src/options/options_menu.cpp:1621
 #, fuzzy
 msgid "No room for this player"
 msgstr "لا مكان لهذا اللاعب"
 
-#: src/options/options_menu.cpp:1611 src/options/options_menu.cpp:1619
+#: src/options/options_menu.cpp:1625 src/options/options_menu.cpp:1633
 #, fuzzy
 msgid "Keyboard and Mouse"
 msgstr "لوحة المفاتيح والفأرة"
 
 #. {0} = a player's number (1-4).
-#: src/options/options_menu.cpp:1616
+#: src/options/options_menu.cpp:1630
 #, fuzzy
 msgid "Moving to Player {0}"
 msgstr "نقل إلى اللاعب {0}"
 
 #. {0} = a player's number (1-4).
-#: src/options/options_menu.cpp:1616
+#: src/options/options_menu.cpp:1630
 #, fuzzy
 msgid "Pick a player"
 msgstr "اختر لاعبا"
 
-#: src/options/options_menu.cpp:1621
+#: src/options/options_menu.cpp:1635
 #, fuzzy
 msgid "Press any button to join"
 msgstr "اضغط أي زر للانضمام"
 
 #. The online lobby's prompt: the host removes the selected player.
-#: src/options/options_menu.cpp:2114 src/options/options_menu.cpp:2132
+#: src/options/options_menu.cpp:2128 src/options/options_menu.cpp:2146
 #, fuzzy
 msgid "Kick"
 msgstr "طرد"
 
 #. The online lobby's prompt: the host starts the game for everyone.
-#: src/options/options_menu.cpp:2127
+#: src/options/options_menu.cpp:2141
 #, fuzzy
 msgid "Start"
 msgstr "ابدأ"
 
 #. The online lobby: Start can't be used yet. {0} = how many players aren't Ready.
-#: src/options/options_menu.cpp:2129
+#: src/options/options_menu.cpp:2143
 #, fuzzy
 msgid "({0} not ready)"
 msgstr "({0} غير جاهزين)"
 
 #. The online lobby's prompts: a guest says it's ready to play / takes it back.
-#: src/options/options_menu.cpp:2136
+#: src/options/options_menu.cpp:2150
 #, fuzzy
 msgid "Not Ready"
 msgstr "غير جاهز"
 
 #. The online lobby's prompts: a guest says it's ready to play / takes it back.
-#: src/options/options_menu.cpp:2136
+#: src/options/options_menu.cpp:2150
 #, fuzzy
 msgid "Ready"
 msgstr "جاهز"
 
 #. The online lobby's prompt: leave (a host: closes the session).
-#: src/options/options_menu.cpp:2139
+#: src/options/options_menu.cpp:2153
 #, fuzzy
 msgid "Leave"
 msgstr "مغادرة"
 
-#: src/options/options_menu.cpp:2221 src/options/options_settings.cpp:1291
+#: src/options/options_menu.cpp:2235 src/options/options_settings.cpp:1289
 #, fuzzy
 msgid "Friendly Fire"
 msgstr "نيران صديقة"
 
-#: src/options/options_menu.cpp:2221 src/options/options_menu.cpp:2223 src/options/options_settings.cpp:352 src/options/options_settings.cpp:437 src/options/options_settings.cpp:731 src/options/options_settings.cpp:973 src/options/options_settings.cpp:1291 src/options/options_settings.cpp:1356 src/options/options_settings.cpp:1381 src/options/options_settings.cpp:1410 src/options/options_settings.cpp:1530 src/options/options_settings.cpp:1683 src/options/options_settings.cpp:1688 src/options/options_settings.cpp:1782 src/options/options_settings.cpp:1814 src/options/options_settings.cpp:1840 src/options/options_settings.cpp:1899 src/options/options_settings.cpp:1909
+#: src/options/options_menu.cpp:2235 src/options/options_menu.cpp:2237 src/options/options_settings.cpp:350 src/options/options_settings.cpp:435 src/options/options_settings.cpp:729 src/options/options_settings.cpp:971 src/options/options_settings.cpp:1289 src/options/options_settings.cpp:1354 src/options/options_settings.cpp:1379 src/options/options_settings.cpp:1408 src/options/options_settings.cpp:1528 src/options/options_settings.cpp:1668 src/options/options_settings.cpp:1673 src/options/options_settings.cpp:1767 src/options/options_settings.cpp:1799 src/options/options_settings.cpp:1825 src/options/options_settings.cpp:1884 src/options/options_settings.cpp:1894
 #, fuzzy
 msgid "On"
 msgstr "تشغيل"
 
-#: src/options/options_menu.cpp:2221 src/options/options_menu.cpp:2223 src/options/options_settings.cpp:352 src/options/options_settings.cpp:372 src/options/options_settings.cpp:437 src/options/options_settings.cpp:710 src/options/options_settings.cpp:791 src/options/options_settings.cpp:973 src/options/options_settings.cpp:1153 src/options/options_settings.cpp:1180 src/options/options_settings.cpp:1291 src/options/options_settings.cpp:1356 src/options/options_settings.cpp:1381 src/options/options_settings.cpp:1410 src/options/options_settings.cpp:1530 src/options/options_settings.cpp:1683 src/options/options_settings.cpp:1688 src/options/options_settings.cpp:1734 src/options/options_settings.cpp:1782 src/options/options_settings.cpp:1799 src/options/options_settings.cpp:1814 src/options/options_settings.cpp:1840 src/options/options_settings.cpp:1899 src/options/options_settings.cpp:1909
+#: src/options/options_menu.cpp:2235 src/options/options_menu.cpp:2237 src/options/options_settings.cpp:350 src/options/options_settings.cpp:370 src/options/options_settings.cpp:435 src/options/options_settings.cpp:708 src/options/options_settings.cpp:789 src/options/options_settings.cpp:971 src/options/options_settings.cpp:1151 src/options/options_settings.cpp:1178 src/options/options_settings.cpp:1289 src/options/options_settings.cpp:1354 src/options/options_settings.cpp:1379 src/options/options_settings.cpp:1408 src/options/options_settings.cpp:1528 src/options/options_settings.cpp:1668 src/options/options_settings.cpp:1673 src/options/options_settings.cpp:1719 src/options/options_settings.cpp:1767 src/options/options_settings.cpp:1784 src/options/options_settings.cpp:1799 src/options/options_settings.cpp:1825 src/options/options_settings.cpp:1884 src/options/options_settings.cpp:1894
 #, fuzzy
 msgid "Off"
 msgstr "إيقاف"
 
-#: src/options/options_menu.cpp:2222 src/options/options_settings.cpp:1296
+#: src/options/options_menu.cpp:2236 src/options/options_settings.cpp:1294
 #, fuzzy
 msgid "Partner Hits"
 msgstr "ضربات الشريك"
 
-#: src/options/options_menu.cpp:2222 src/options/options_settings.cpp:1296
+#: src/options/options_menu.cpp:2236 src/options/options_settings.cpp:1294
 #, fuzzy
 msgid "End Combos"
 msgstr "تنهي الضربات المتتالية"
 
-#: src/options/options_menu.cpp:2222 src/options/options_settings.cpp:1296
+#: src/options/options_menu.cpp:2236 src/options/options_settings.cpp:1294
 #, fuzzy
 msgid "Keep Combos"
 msgstr "تبقي الضربات المتتالية"
 
-#: src/options/options_menu.cpp:2223 src/options/options_settings.cpp:1356
+#: src/options/options_menu.cpp:2237 src/options/options_settings.cpp:1354
 #, fuzzy
 msgid "Allow Cheats"
 msgstr "السماح بالغش"
 
 #. Online Session Settings: who can join the host's session.
-#: src/options/options_menu.cpp:2228 src/options/options_settings.cpp:1305
+#: src/options/options_menu.cpp:2242 src/options/options_settings.cpp:1303
 #, fuzzy
 msgid "Who Can Join"
 msgstr "من يمكنه الانضمام"
 
 #. Online Session Settings and the lobby: the most players in the session, the host included.
-#: src/options/options_menu.cpp:2229 src/options/options_settings.cpp:1341
+#: src/options/options_menu.cpp:2243 src/options/options_settings.cpp:1339
 #, fuzzy
 msgid "Max Players"
 msgstr "أقصى عدد للاعبين"
 
 #. The online lobby, under the game's name, on a guest's screen. {0} = the host's name.
-#: src/options/options_menu.cpp:2295 src/options/options_menu.cpp:2557 src/options/options_menu.cpp:2566
+#: src/options/options_menu.cpp:2309 src/options/options_menu.cpp:2571 src/options/options_menu.cpp:2580
 #, fuzzy
 msgid "{0}'s game"
 msgstr "لعبة {0}"
 
 #. Join Game's list of open lobbies: a friend of this player is in that lobby. {0} = the friend's name.
-#: src/options/options_menu.cpp:2299
+#: src/options/options_menu.cpp:2313
 #, fuzzy
 msgid "with {0}"
 msgstr "مع {0}"
 
 #. Join Game's list of open lobbies: no place left (capitals).
-#: src/options/options_menu.cpp:2304
+#: src/options/options_menu.cpp:2318
 #, fuzzy
 msgid "FULL"
 msgstr "ممتلئة"
 
 #. Join Game's list of open lobbies: join the selected one.
-#: src/options/options_menu.cpp:2321
+#: src/options/options_menu.cpp:2335
 #, fuzzy
 msgid "Join"
 msgstr "انضمام"
 
 #. Join Game on Steam, under the title: what the list shows.
-#: src/options/options_menu.cpp:2356
+#: src/options/options_menu.cpp:2370
 #, fuzzy
 msgid "Open lobbies your Steam friends are in"
 msgstr "الغرف المفتوحة التي فيها أصدقاؤك على Steam"
 
 #. Join Game on Steam: the list's heading, over the open lobbies to pick from.
-#: src/options/options_menu.cpp:2362
+#: src/options/options_menu.cpp:2376
 #, fuzzy
 msgid "Choose a Lobby"
 msgstr "اختر غرفة"
 
 #. Join Game on Steam: the list is empty.
-#: src/options/options_menu.cpp:2381
+#: src/options/options_menu.cpp:2395
 #, fuzzy
 msgid "No open lobbies right now."
 msgstr "لا توجد غرف مفتوحة الآن."
 
 #. The in-game Players screen online: its two tabs.
-#: src/options/options_menu.cpp:2530 launcher/main.cpp:1115
+#: src/options/options_menu.cpp:2544 launcher/main.cpp:1115
 #, fuzzy
 msgid "Settings"
 msgstr "الإعدادات"
 
 #. The in-game Players screen online, Settings tab: the heading over the session's settings, which nobody can change now.
 #. The in-game Players screen online, on the host's screen.
-#: src/options/options_menu.cpp:2554
+#: src/options/options_menu.cpp:2568
 #, fuzzy
 msgid "Set by the host for this session"
 msgstr "حددها المضيف لهذه الجلسة"
 
-#: src/options/options_menu.cpp:2555
+#: src/options/options_menu.cpp:2569
 #, fuzzy
 msgid "You are hosting this game"
 msgstr "أنت تستضيف هذه اللعبة"
 
 #. The online lobby, under the game's name, on the host's screen: the session is on Steam, invites are sent in Steam.
-#: src/options/options_menu.cpp:2560
+#: src/options/options_menu.cpp:2574
 #, fuzzy
 msgid "Hosting on Steam. Invite friends from your Steam friends list."
 msgstr "تستضيف على Steam. ادع أصدقاءك من قائمة أصدقاء Steam."
 
 #. The online lobby, under the game's name: the port others join on. {0} = port number.
-#: src/options/options_menu.cpp:2563
+#: src/options/options_menu.cpp:2577
 #, fuzzy
 msgid "Hosting on port {0}"
 msgstr "تستضيف على المنفذ {0}"
 
 #. The online lobby: how many players are in. {0} = players here, {1} = the most there can be.
-#: src/options/options_menu.cpp:2585
+#: src/options/options_menu.cpp:2599
 #, fuzzy
 msgid "{0} of {1}"
 msgstr "{0} من {1}"
 
-#: src/options/options_menu.cpp:2612
+#: src/options/options_menu.cpp:2626
 #, fuzzy
 msgid "Empty"
 msgstr "فارغ"
 
-#: src/options/options_menu.cpp:2613
+#: src/options/options_menu.cpp:2627
 #, fuzzy
 msgid "Waiting for a player..."
 msgstr "بانتظار لاعب..."
 
 #. The online lobby: a player row nobody can take (the host's Max Players is lower).
-#: src/options/options_menu.cpp:2615
+#: src/options/options_menu.cpp:2629
 #, fuzzy
 msgid "Closed"
 msgstr "مغلق"
 
 #. The online lobby: this PC's own row.
-#: src/options/options_menu.cpp:2630
+#: src/options/options_menu.cpp:2644
 #, fuzzy
 msgid "You"
 msgstr "أنت"
 
 #. The in-game Players screen online: the host's row, under the name.
-#: src/options/options_menu.cpp:2634
+#: src/options/options_menu.cpp:2648
 #, fuzzy
 msgid "Host"
 msgstr "المضيف"
 
-#: src/options/options_menu.cpp:2638
+#: src/options/options_menu.cpp:2652
 #, fuzzy
 msgid "{0} ms"
 msgstr "{0} م.ث"
 
 #. The in-game Players screen online: a player row's tag (capitals).
-#: src/options/options_menu.cpp:2651
+#: src/options/options_menu.cpp:2665
 #, fuzzy
 msgid "OUT"
 msgstr "خارج اللعب"
 
 #. The in-game Players screen online: the player has a menu open (capitals).
-#: src/options/options_menu.cpp:2653
+#: src/options/options_menu.cpp:2667
 #, fuzzy
 msgid "IN A MENU"
 msgstr "في قائمة"
 
 #. The in-game Players screen online: the player rides a partner as a mask (capitals).
-#: src/options/options_menu.cpp:2655
+#: src/options/options_menu.cpp:2669
 #, fuzzy
 msgid "MASK"
 msgstr "قناع"
 
 #. The in-game Players screen online: the player is playing (capitals).
-#: src/options/options_menu.cpp:2657
+#: src/options/options_menu.cpp:2671
 #, fuzzy
 msgid "PLAYING"
 msgstr "يلعب"
 
 #. The online lobby: the host's row tag (capitals).
 #. The online lobby: a player who is playing a level right now (capitals).
-#: src/options/options_menu.cpp:2661
+#: src/options/options_menu.cpp:2675
 #, fuzzy
 msgid "IN GAME"
 msgstr "في اللعبة"
 
-#: src/options/options_menu.cpp:2662
+#: src/options/options_menu.cpp:2676
 #, fuzzy
 msgid "HOST"
 msgstr "المضيف"
 
 #. The online lobby: a guest's state, seen by everyone (capitals).
-#: src/options/options_menu.cpp:2664
+#: src/options/options_menu.cpp:2678
 #, fuzzy
 msgid "READY"
 msgstr "جاهز"
 
-#: src/options/options_menu.cpp:2665
+#: src/options/options_menu.cpp:2679
 #, fuzzy
 msgid "NOT READY"
 msgstr "غير جاهز"
 
 #. The online lobby: the host's question before removing a player. {0} = the player's name.
-#: src/options/options_menu.cpp:2694
+#: src/options/options_menu.cpp:2708
 #, fuzzy
 msgid "Kick {0}? They can't come back to this session."
 msgstr "طرد {0}؟ لن يتمكن من العودة إلى هذه الجلسة."
 
-#: src/options/options_menu.cpp:2959
+#: src/options/options_menu.cpp:2973
 #, fuzzy
 msgid "Not changed."
 msgstr "لم يتغير شيء."
 
 #. {0} = a key's name ("Enter"), {1} = a menu move's name ("Menu: Confirm").
-#: src/options/options_menu.cpp:2966
+#: src/options/options_menu.cpp:2980
 #, fuzzy
 msgid "{0} is the menus' {1}: pick another key."
 msgstr "{0} هو زر القوائم {1}: اختر مفتاحا آخر."
 
-#: src/options/options_menu.cpp:2978
+#: src/options/options_menu.cpp:2992
 #, fuzzy
 msgid "{0} was {1}'s key: it's {2}'s now."
 msgstr "كان {0} مفتاح {1}: أصبح الآن مفتاح {2}."
 
-#: src/options/options_menu.cpp:2999
+#: src/options/options_menu.cpp:3013
 #, fuzzy
 msgid "No key to remove."
 msgstr "لا يوجد مفتاح لإزالته."
 
 #. {0} = a key's name.
-#: src/options/options_menu.cpp:3007
+#: src/options/options_menu.cpp:3021
 #, fuzzy
 msgid "{0} removed."
 msgstr "تمت إزالة {0}."
 
-#: src/options/options_settings.cpp:200
+#: src/options/options_settings.cpp:198
 #, fuzzy
 msgid "Frame-rate Cap"
 msgstr "حد معدل الإطارات"
 
-#: src/options/options_settings.cpp:204
+#: src/options/options_settings.cpp:202
 #, fuzzy
 msgid "30 (original)"
 msgstr "30 (الأصلي)"
 
-#: src/options/options_settings.cpp:204 launcher/settings_page.cpp:348 launcher/settings_page.cpp:356
+#: src/options/options_settings.cpp:202 launcher/settings_page.cpp:348 launcher/settings_page.cpp:356
 #, fuzzy
 msgid "Unlimited"
 msgstr "بلا حدود"
 
-#: src/options/options_settings.cpp:217
+#: src/options/options_settings.cpp:215
 #, fuzzy
 msgid "The original runs at 30."
 msgstr "اللعبة الأصلية تعمل بمعدل 30."
 
-#: src/options/options_settings.cpp:222
+#: src/options/options_settings.cpp:220
 #, fuzzy
 msgid "Above 60, jumps and timings may feel different."
 msgstr "فوق 60 قد تختلف القفزات والتوقيتات."
 
-#: src/options/options_settings.cpp:235 launcher/settings_page.cpp:393
+#: src/options/options_settings.cpp:233 launcher/settings_page.cpp:393
 #, fuzzy
 msgid "Renderer"
 msgstr "محرك العرض"
 
-#: src/options/options_settings.cpp:244 src/options/options_settings.cpp:246
+#: src/options/options_settings.cpp:242 src/options/options_settings.cpp:244
 #, fuzzy
 msgid "Native Only"
 msgstr "الأصيل فقط"
 
-#: src/options/options_settings.cpp:245 src/options/options_settings.cpp:246
+#: src/options/options_settings.cpp:243 src/options/options_settings.cpp:244
 #, fuzzy
 msgid "Emulated"
 msgstr "المحاكى"
 
-#: src/options/options_settings.cpp:246
+#: src/options/options_settings.cpp:244
 #, fuzzy
 msgid "Emulated Only"
 msgstr "المحاكى فقط"
 
-#: src/options/options_settings.cpp:246
+#: src/options/options_settings.cpp:244
 #, fuzzy
 msgid "Native"
 msgstr "الأصيل"
 
-#: src/options/options_settings.cpp:266
+#: src/options/options_settings.cpp:264
 #, fuzzy
 msgid "The port reads the game's graphics commands itself this session (a launch setting): only its own renderer can show the picture."
 msgstr "يقرأ البرنامج أوامر الرسوم بنفسه في هذه الجلسة (إعداد تشغيل): محرك العرض الخاص به وحده يمكنه إظهار الصورة."
 
-#: src/options/options_settings.cpp:273
+#: src/options/options_settings.cpp:271
 #, fuzzy
 msgid "Imitates the Xbox 360's graphics chip. The heaviest."
 msgstr "يحاكي شريحة رسوم Xbox 360. الأثقل."
 
-#: src/options/options_settings.cpp:277
+#: src/options/options_settings.cpp:275
 #, fuzzy
 msgid "Only the imitated Xbox 360 graphics chip: the port's own renderer stays off, and the {0} Tools menu doesn't switch."
 msgstr "شريحة رسوم Xbox 360 المحاكاة فقط: محرك العرض الخاص بالبرنامج متوقف، وقائمة الأدوات {0} لا تبدّل بينهما."
 
-#: src/options/options_settings.cpp:281
+#: src/options/options_settings.cpp:279
 #, fuzzy
 msgid "The Xbox 360's graphics chip, imitated step by step: looks like the original. The {0} Tools menu switches to the port's renderer."
 msgstr "شريحة رسوم Xbox 360 محاكاة خطوة بخطوة: تبدو كالأصل. قائمة الأدوات {0} تنتقل إلى محرك البرنامج."
 
-#: src/options/options_settings.cpp:285
+#: src/options/options_settings.cpp:283
 #, fuzzy
 msgid "The port's own renderer, made for PC. The imitation keeps drawing behind it: the {0} Tools menu switches back at once."
 msgstr "محرك العرض الخاص بالبرنامج، مصنوع للحاسوب. تستمر المحاكاة في الرسم خلفه: قائمة الأدوات {0} تعود إليها فورا."
 
-#: src/options/options_settings.cpp:287
+#: src/options/options_settings.cpp:285
 #, fuzzy
 msgid "The port's own renderer. The lightest."
 msgstr "محرك العرض الخاص بالبرنامج. الأخف."
 
-#: src/options/options_settings.cpp:293
+#: src/options/options_settings.cpp:291
 #, fuzzy
 msgid "Still being finished: an effect may look wrong."
 msgstr "ما زال قيد الإكمال: قد يظهر تأثير ما بشكل خاطئ."
 
-#: src/options/options_settings.cpp:304
+#: src/options/options_settings.cpp:302
 #, fuzzy
 msgid "Dual Mode"
 msgstr "الوضع المزدوج"
 
-#: src/options/options_settings.cpp:326
+#: src/options/options_settings.cpp:324
 #, fuzzy
 msgid "Brightness"
 msgstr "السطوع"
 
-#: src/options/options_settings.cpp:331
+#: src/options/options_settings.cpp:329
 #, fuzzy
 msgid "0 (original)"
 msgstr "0 (الأصلي)"
 
-#: src/options/options_settings.cpp:343
+#: src/options/options_settings.cpp:341
 #, fuzzy
 msgid "Raise it until the darkest squares can just be told apart."
 msgstr "ارفعه حتى تتمكن بالكاد من تمييز المربعات الأغمق."
 
-#: src/options/options_settings.cpp:352
+#: src/options/options_settings.cpp:350
 #, fuzzy
 msgid "V-sync"
 msgstr "المزامنة العمودية"
 
-#: src/options/options_settings.cpp:353
+#: src/options/options_settings.cpp:351
 #, fuzzy
 msgid "Matches your monitor: whole pictures only, no tearing, and the game runs at most at its refresh rate."
 msgstr "تطابق شاشتك: صور كاملة فقط دون تمزق، وتعمل اللعبة بمعدل تحديث الشاشة على الأكثر."
 
-#: src/options/options_settings.cpp:355
+#: src/options/options_settings.cpp:353
 #, fuzzy
 msgid "Pictures show the moment they're ready: the least delay, but the picture can tear."
 msgstr "تظهر الصور فور جاهزيتها: أقل تأخير، لكن قد تتمزق الصورة."
 
-#: src/options/options_settings.cpp:370
+#: src/options/options_settings.cpp:368
 #, fuzzy
 msgid "FPS Counter"
 msgstr "عداد الإطارات"
 
-#: src/options/options_settings.cpp:372
+#: src/options/options_settings.cpp:370
 #, fuzzy
 msgid "Simple"
 msgstr "بسيط"
 
-#: src/options/options_settings.cpp:372
+#: src/options/options_settings.cpp:370
 #, fuzzy
 msgid "Average"
 msgstr "المتوسط"
 
-#: src/options/options_settings.cpp:372
+#: src/options/options_settings.cpp:370
 #, fuzzy
 msgid "Detailed"
 msgstr "مفصل"
 
-#: src/options/options_settings.cpp:379
+#: src/options/options_settings.cpp:377
 #, fuzzy
 msgid "Frames per second."
 msgstr "عدد الإطارات في الثانية."
 
-#: src/options/options_settings.cpp:380
+#: src/options/options_settings.cpp:378
 #, fuzzy
 msgid "Also the average and the slowest 1 %."
 msgstr "مع المتوسط وأبطأ 1%."
 
-#: src/options/options_settings.cpp:381
+#: src/options/options_settings.cpp:379
 #, fuzzy
 msgid "Also how long a frame takes, and where the time goes."
 msgstr "مع مدة كل إطار وأين يذهب الوقت."
 
-#: src/options/options_settings.cpp:389
+#: src/options/options_settings.cpp:387
 #, fuzzy
 msgid "FPS Position"
 msgstr "مكان العداد"
 
-#: src/options/options_settings.cpp:391
+#: src/options/options_settings.cpp:389
 #, fuzzy
 msgid "Top Left"
 msgstr "أعلى اليسار"
 
-#: src/options/options_settings.cpp:391
+#: src/options/options_settings.cpp:389
 #, fuzzy
 msgid "Top Centre"
 msgstr "أعلى الوسط"
 
-#: src/options/options_settings.cpp:391
+#: src/options/options_settings.cpp:389
 #, fuzzy
 msgid "Top Right"
 msgstr "أعلى اليمين"
 
-#: src/options/options_settings.cpp:391
+#: src/options/options_settings.cpp:389
 #, fuzzy
 msgid "Bottom Left"
 msgstr "أسفل اليسار"
 
-#: src/options/options_settings.cpp:392
+#: src/options/options_settings.cpp:390
 #, fuzzy
 msgid "Bottom Right"
 msgstr "أسفل اليمين"
 
-#: src/options/options_settings.cpp:410
+#: src/options/options_settings.cpp:408
 #, fuzzy
 msgid "HUD Size"
 msgstr "حجم الواجهة"
 
-#: src/options/options_settings.cpp:431
+#: src/options/options_settings.cpp:429
 #, fuzzy
 msgid "Each piece shrinks toward its own corner."
 msgstr "ينكمش كل جزء نحو زاويته."
 
-#: src/options/options_settings.cpp:437
+#: src/options/options_settings.cpp:435
 #, fuzzy
 msgid "Smaller for 3-4 Players"
 msgstr "أصغر مع 3-4 لاعبين"
 
-#: src/options/options_settings.cpp:438
+#: src/options/options_settings.cpp:436
 #, fuzzy
 msgid "With 3-4 players the HUD is at most 80% so four corners fit."
 msgstr "مع 3-4 لاعبين لا يتجاوز حجم الواجهة 80% لتتسع الزوايا الأربع."
 
-#: src/options/options_settings.cpp:439
+#: src/options/options_settings.cpp:437
 #, fuzzy
 msgid "The HUD keeps its size with any number of players."
 msgstr "تحافظ الواجهة على حجمها مهما كان عدد اللاعبين."
 
-#: src/options/options_settings.cpp:449
+#: src/options/options_settings.cpp:447
 #, fuzzy
 msgid "Window Mode"
 msgstr "وضع النافذة"
 
-#: src/options/options_settings.cpp:451 launcher/settings_page.cpp:450
+#: src/options/options_settings.cpp:449 launcher/settings_page.cpp:450
 #, fuzzy
 msgid "Windowed"
 msgstr "نافذة"
 
-#: src/options/options_settings.cpp:451 launcher/settings_page.cpp:450
+#: src/options/options_settings.cpp:449 launcher/settings_page.cpp:450
 #, fuzzy
 msgid "Fullscreen"
 msgstr "ملء الشاشة"
 
-#: src/options/options_settings.cpp:451
+#: src/options/options_settings.cpp:449
 #, fuzzy
 msgid "Borderless Window"
 msgstr "نافذة بلا حدود"
 
-#: src/options/options_settings.cpp:463
+#: src/options/options_settings.cpp:461
 #, fuzzy
 msgid "A window without a border that fills the monitor. Switching programs and overlays work as in a window."
 msgstr "نافذة بلا إطار تملأ الشاشة. التنقل بين البرامج والنوافذ العلوية يعمل كما في النافذة العادية."
 
-#: src/options/options_settings.cpp:477 src/options/options_settings.cpp:484 launcher/settings_page.cpp:466 launcher/settings_page.cpp:473
+#: src/options/options_settings.cpp:475 src/options/options_settings.cpp:482 launcher/settings_page.cpp:466 launcher/settings_page.cpp:473
 #, fuzzy
 msgid "Monitor"
 msgstr "الشاشة"
 
-#: src/options/options_settings.cpp:488 src/options/options_settings.cpp:937 src/options/options_settings.cpp:1108 launcher/settings_page.cpp:468
+#: src/options/options_settings.cpp:486 src/options/options_settings.cpp:935 src/options/options_settings.cpp:1106 launcher/settings_page.cpp:468
 #, fuzzy
 msgid "Automatic"
 msgstr "تلقائي"
 
 #. {0} = the monitor's number.
-#: src/options/options_settings.cpp:496
+#: src/options/options_settings.cpp:494
 #, fuzzy
 msgid "{0}: Not Connected"
 msgstr "{0}: غير متصلة"
 
-#: src/options/options_settings.cpp:508
+#: src/options/options_settings.cpp:506
 #, fuzzy
 msgid "Not connected: the game stays on its current monitor."
 msgstr "غير متصلة: تبقى اللعبة على شاشتها الحالية."
 
-#: src/options/options_settings.cpp:540
+#: src/options/options_settings.cpp:538
 #, fuzzy
 msgid "Needs the port's renderer: set Renderer to Native on the Graphics tab."
 msgstr "يحتاج إلى محرك العرض الأصيل: اختره من تبويب الرسوم."
 
-#: src/options/options_settings.cpp:552
+#: src/options/options_settings.cpp:550
 #, fuzzy
 msgid "Needs Renderer: Native Only on the Graphics tab."
 msgstr "يحتاج إلى محرك العرض: الأصيل فقط، من تبويب الرسوم."
 
-#: src/options/options_settings.cpp:564
+#: src/options/options_settings.cpp:562
 #, fuzzy
 msgid "Aspect Ratio"
 msgstr "نسبة العرض"
 
-#: src/options/options_settings.cpp:565
+#: src/options/options_settings.cpp:563
 #, fuzzy
 msgid "Match Window"
 msgstr "مطابقة النافذة"
 
-#: src/options/options_settings.cpp:565
+#: src/options/options_settings.cpp:563
 #, fuzzy
 msgid "4:3"
 msgstr "4:3"
 
-#: src/options/options_settings.cpp:565
+#: src/options/options_settings.cpp:563
 #, fuzzy
 msgid "16:9 (original)"
 msgstr "16:9 (الأصلية)"
 
-#: src/options/options_settings.cpp:565
+#: src/options/options_settings.cpp:563
 #, fuzzy
 msgid "21:9"
 msgstr "21:9"
 
-#: src/options/options_settings.cpp:565
+#: src/options/options_settings.cpp:563
 #, fuzzy
 msgid "32:9"
 msgstr "32:9"
 
-#: src/options/options_settings.cpp:566
+#: src/options/options_settings.cpp:564
 #, fuzzy
 msgid "A wider window shows more of the world. Nothing is stretched."
 msgstr "النافذة الأعرض تُظهر جزءا أكبر من العالم. لا شيء يتمدد."
 
-#: src/options/options_settings.cpp:567
+#: src/options/options_settings.cpp:565
 #, fuzzy
 msgid "The game's own mode for old 4:3 TVs."
 msgstr "وضع اللعبة الخاص بشاشات 4:3 القديمة."
 
-#: src/options/options_settings.cpp:568
+#: src/options/options_settings.cpp:566
 #, fuzzy
 msgid "The original shape. Wider windows get black bars."
 msgstr "الشكل الأصلي. تظهر أشرطة سوداء في النوافذ الأعرض."
 
-#: src/options/options_settings.cpp:569
+#: src/options/options_settings.cpp:567
 #, fuzzy
 msgid "More of the world at the sides. Nothing is stretched."
 msgstr "جزء أكبر من العالم على الجانبين. لا شيء يتمدد."
 
-#: src/options/options_settings.cpp:570
+#: src/options/options_settings.cpp:568
 #, fuzzy
 msgid "Much more of the world at the sides."
 msgstr "جزء أكبر بكثير من العالم على الجانبين."
 
-#: src/options/options_settings.cpp:584
+#: src/options/options_settings.cpp:582
 #, fuzzy
 msgid "Widescreen HUD"
 msgstr "الواجهة في الشاشة العريضة"
 
-#: src/options/options_settings.cpp:584
+#: src/options/options_settings.cpp:582
 #, fuzzy
 msgid "In Place"
 msgstr "في مكانها"
 
-#: src/options/options_settings.cpp:584
+#: src/options/options_settings.cpp:582
 #, fuzzy
 msgid "Screen Edges"
 msgstr "عند حواف الشاشة"
 
-#: src/options/options_settings.cpp:585
+#: src/options/options_settings.cpp:583
 #, fuzzy
 msgid "Wide pictures: the HUD stays where it is at 16:9."
 msgstr "في الصور العريضة: تبقى الواجهة في مكانها كما في 16:9."
 
-#: src/options/options_settings.cpp:586
+#: src/options/options_settings.cpp:584
 #, fuzzy
 msgid "Wide pictures: the HUD moves out to the screen's corners."
 msgstr "في الصور العريضة: تنتقل الواجهة إلى زوايا الشاشة."
 
-#: src/options/options_settings.cpp:595
+#: src/options/options_settings.cpp:593
 #, fuzzy
 msgid "Movie Sides"
 msgstr "جوانب الأفلام"
 
-#: src/options/options_settings.cpp:595
+#: src/options/options_settings.cpp:593
 #, fuzzy
 msgid "Black"
 msgstr "سوداء"
 
-#: src/options/options_settings.cpp:595
+#: src/options/options_settings.cpp:593
 #, fuzzy
 msgid "Blurred"
 msgstr "ضبابية"
 
-#: src/options/options_settings.cpp:595
+#: src/options/options_settings.cpp:593
 #, fuzzy
 msgid "Aurora"
 msgstr "شفق"
 
-#: src/options/options_settings.cpp:596
+#: src/options/options_settings.cpp:594
 #, fuzzy
 msgid "Wide pictures: black bars beside movies."
 msgstr "في الصور العريضة: أشرطة سوداء بجانب الأفلام."
 
-#: src/options/options_settings.cpp:597
+#: src/options/options_settings.cpp:595
 #, fuzzy
 msgid "Wide pictures: a blurred copy beside movies and cutscenes."
 msgstr "في الصور العريضة: نسخة ضبابية بجانب الأفلام والمشاهد."
 
-#: src/options/options_settings.cpp:598
+#: src/options/options_settings.cpp:596
 #, fuzzy
 msgid "Wide pictures: the movie's edge colours glow beside it."
 msgstr "في الصور العريضة: تتوهج ألوان حواف الفيلم بجانبه."
 
-#: src/options/options_settings.cpp:605
+#: src/options/options_settings.cpp:603
 #, fuzzy
 msgid "Motion Blur"
 msgstr "ضبابية الحركة"
 
-#: src/options/options_settings.cpp:605 src/options/options_settings.cpp:731 src/options/options_settings.cpp:779
+#: src/options/options_settings.cpp:603 src/options/options_settings.cpp:729 src/options/options_settings.cpp:777
 #, fuzzy
 msgid "Off (original)"
 msgstr "إيقاف (الأصلي)"
 
-#: src/options/options_settings.cpp:605 src/options/options_settings.cpp:779 src/options/options_settings.cpp:1180 src/options/options_settings.cpp:1799
+#: src/options/options_settings.cpp:603 src/options/options_settings.cpp:777 src/options/options_settings.cpp:1178 src/options/options_settings.cpp:1784
 #, fuzzy
 msgid "Low"
 msgstr "منخفضة"
 
-#: src/options/options_settings.cpp:605 src/options/options_settings.cpp:779 src/options/options_settings.cpp:1799 src/options/options_settings.cpp:1855
+#: src/options/options_settings.cpp:603 src/options/options_settings.cpp:777 src/options/options_settings.cpp:1784 src/options/options_settings.cpp:1840
 #, fuzzy
 msgid "Medium"
 msgstr "متوسطة"
 
-#: src/options/options_settings.cpp:605 src/options/options_settings.cpp:779 src/options/options_settings.cpp:1180
+#: src/options/options_settings.cpp:603 src/options/options_settings.cpp:777 src/options/options_settings.cpp:1178
 #, fuzzy
 msgid "High"
 msgstr "عالية"
 
-#: src/options/options_settings.cpp:607
+#: src/options/options_settings.cpp:605
 #, fuzzy
 msgid "The scenery smears a little when the camera moves. Players stay sharp."
 msgstr "يتلطخ المشهد قليلا عند تحرك الكاميرا. يبقى اللاعبون واضحين."
 
-#: src/options/options_settings.cpp:608
+#: src/options/options_settings.cpp:606
 #, fuzzy
 msgid "More smear when the camera moves. Players stay sharp."
 msgstr "تلطخ أكبر عند تحرك الكاميرا. يبقى اللاعبون واضحين."
 
-#: src/options/options_settings.cpp:609
+#: src/options/options_settings.cpp:607
 #, fuzzy
 msgid "A strong smear. Players stay sharp."
 msgstr "تلطخ قوي. يبقى اللاعبون واضحين."
 
-#: src/options/options_settings.cpp:631
+#: src/options/options_settings.cpp:629
 #, fuzzy
 msgid "Resolution"
 msgstr "الدقة"
 
-#: src/options/options_settings.cpp:636
+#: src/options/options_settings.cpp:634
 #, fuzzy
 msgid "Match Window ({0})"
 msgstr "مطابقة النافذة ({0})"
 
-#: src/options/options_settings.cpp:638
+#: src/options/options_settings.cpp:636
 #, fuzzy
 msgid "{0} (original)"
 msgstr "{0} (الأصلية)"
 
-#: src/options/options_settings.cpp:658
+#: src/options/options_settings.cpp:656
 #, fuzzy
 msgid "The window's own size. Heavy on big screens."
 msgstr "حجم النافذة نفسه. ثقيل على الشاشات الكبيرة."
 
-#: src/options/options_settings.cpp:659
+#: src/options/options_settings.cpp:657
 #, fuzzy
 msgid "The Xbox 360's size."
 msgstr "دقة Xbox 360."
 
-#: src/options/options_settings.cpp:660
+#: src/options/options_settings.cpp:658
 #, fuzzy
 msgid "Below the Xbox 360's size: a softer picture, much lighter for small GPUs."
 msgstr "أقل من دقة Xbox 360: صورة أنعم وأخف بكثير على بطاقات الرسوم الضعيفة."
 
-#: src/options/options_settings.cpp:663 src/options/options_settings.cpp:714
+#: src/options/options_settings.cpp:661 src/options/options_settings.cpp:712
 #, fuzzy
 msgid "The heaviest."
 msgstr "الأثقل."
 
-#: src/options/options_settings.cpp:676
+#: src/options/options_settings.cpp:674
 #, fuzzy
 msgid "Render Scale"
 msgstr "مقياس العرض"
 
-#: src/options/options_settings.cpp:683
+#: src/options/options_settings.cpp:681
 #, fuzzy
 msgid "{0} (full)"
 msgstr "{0} (كامل)"
 
-#: src/options/options_settings.cpp:684
+#: src/options/options_settings.cpp:682
 #, fuzzy
 msgid "{0} ({1})"
 msgstr "{0} ({1})"
 
-#: src/options/options_settings.cpp:699
+#: src/options/options_settings.cpp:697
 #, fuzzy
 msgid "Draws fewer pixels and scales the picture up to the window: much lighter for small GPUs, softer. "
 msgstr "يرسم بكسلات أقل ويكبّر الصورة إلى حجم النافذة: أخف بكثير على بطاقات الرسوم الضعيفة، وأنعم. "
 
-#: src/options/options_settings.cpp:710
+#: src/options/options_settings.cpp:708
 #, fuzzy
 msgid "Anti-aliasing"
 msgstr "تنعيم الحواف"
 
-#: src/options/options_settings.cpp:710
+#: src/options/options_settings.cpp:708
 #, fuzzy
 msgid "2x (original)"
 msgstr "2x (الأصلي)"
 
-#: src/options/options_settings.cpp:710
+#: src/options/options_settings.cpp:708
 #, fuzzy
 msgid "4x"
 msgstr "4x"
 
-#: src/options/options_settings.cpp:710
+#: src/options/options_settings.cpp:708
 #, fuzzy
 msgid "8x"
 msgstr "8x"
 
-#: src/options/options_settings.cpp:711
+#: src/options/options_settings.cpp:709
 #, fuzzy
 msgid "Jagged edges. The lightest."
 msgstr "حواف مسننة. الأخف."
 
-#: src/options/options_settings.cpp:712 src/options/options_settings.cpp:744 src/options/options_settings.cpp:756
+#: src/options/options_settings.cpp:710 src/options/options_settings.cpp:742 src/options/options_settings.cpp:754
 #, fuzzy
 msgid "Like the Xbox 360."
 msgstr "مثل Xbox 360."
 
-#: src/options/options_settings.cpp:731
+#: src/options/options_settings.cpp:729
 #, fuzzy
 msgid "Smooth Leaves"
 msgstr "أوراق شجر ناعمة"
 
-#: src/options/options_settings.cpp:732
+#: src/options/options_settings.cpp:730
 #, fuzzy
 msgid "Leaves, fences and other cut-out shapes keep their hard, shimmering edges, like the original game."
 msgstr "تحتفظ الأوراق والأسوار والأشكال المقصوصة بحوافها الحادة المتلألئة كاللعبة الأصلية."
 
-#: src/options/options_settings.cpp:734
+#: src/options/options_settings.cpp:732
 #, fuzzy
 msgid "Smooths the edges of leaves, fences and other cut-out shapes. Needs Anti-aliasing on."
 msgstr "ينعّم حواف الأوراق والأسوار والأشكال المقصوصة. يحتاج إلى تنعيم الحواف."
 
-#: src/options/options_settings.cpp:743
+#: src/options/options_settings.cpp:741
 #, fuzzy
 msgid "Texture Sharpness"
 msgstr "حدة الأسطح"
 
-#: src/options/options_settings.cpp:743 src/options/options_settings.cpp:754 src/options/options_settings.cpp:791 src/options/options_settings.cpp:1395 src/options/options_settings.cpp:1472 src/options/options_settings.cpp:1520 src/options/options_settings.cpp:1701 src/options/options_settings.cpp:1799
+#: src/options/options_settings.cpp:741 src/options/options_settings.cpp:752 src/options/options_settings.cpp:789 src/options/options_settings.cpp:1393 src/options/options_settings.cpp:1470 src/options/options_settings.cpp:1518 src/options/options_settings.cpp:1686 src/options/options_settings.cpp:1784
 #, fuzzy
 msgid "Original"
 msgstr "الأصلية"
 
-#: src/options/options_settings.cpp:743 src/options/options_settings.cpp:754
+#: src/options/options_settings.cpp:741 src/options/options_settings.cpp:752
 #, fuzzy
 msgid "Sharper"
 msgstr "أكثر حدة"
 
-#: src/options/options_settings.cpp:743
+#: src/options/options_settings.cpp:741
 #, fuzzy
 msgid "Sharpest"
 msgstr "الأكثر حدة"
 
-#: src/options/options_settings.cpp:745
+#: src/options/options_settings.cpp:743
 #, fuzzy
 msgid "Crisper in the distance."
 msgstr "أوضح في البعيد."
 
-#: src/options/options_settings.cpp:746
+#: src/options/options_settings.cpp:744
 #, fuzzy
 msgid "Crispest, with a little shimmer when moving."
 msgstr "الأوضح، مع تلألؤ بسيط أثناء الحركة."
 
-#: src/options/options_settings.cpp:754
+#: src/options/options_settings.cpp:752
 #, fuzzy
 msgid "Shadow Softness"
 msgstr "نعومة الظلال"
 
-#: src/options/options_settings.cpp:754
+#: src/options/options_settings.cpp:752
 #, fuzzy
 msgid "Softer"
 msgstr "أنعم"
 
-#: src/options/options_settings.cpp:754
+#: src/options/options_settings.cpp:752
 #, fuzzy
 msgid "Softest"
 msgstr "الأنعم"
 
-#: src/options/options_settings.cpp:755
+#: src/options/options_settings.cpp:753
 #, fuzzy
 msgid "Crisper shadow edges."
 msgstr "حواف ظلال أوضح."
 
-#: src/options/options_settings.cpp:768
+#: src/options/options_settings.cpp:766
 #, fuzzy
 msgid "Particle Resolution"
 msgstr "دقة الجزيئات"
 
-#: src/options/options_settings.cpp:768
+#: src/options/options_settings.cpp:766
 #, fuzzy
 msgid "Full (original)"
 msgstr "كاملة (الأصلية)"
 
-#: src/options/options_settings.cpp:768
+#: src/options/options_settings.cpp:766
 #, fuzzy
 msgid "Half"
 msgstr "نصف"
 
-#: src/options/options_settings.cpp:768
+#: src/options/options_settings.cpp:766
 #, fuzzy
 msgid "Quarter"
 msgstr "ربع"
 
-#: src/options/options_settings.cpp:770
+#: src/options/options_settings.cpp:768
 #, fuzzy
 msgid "Glows and smoke at half size: much lighter for the GPU, looks the same."
 msgstr "التوهج والدخان بنصف الدقة: أخف بكثير على بطاقة الرسوم وبالمظهر نفسه."
 
-#: src/options/options_settings.cpp:771
+#: src/options/options_settings.cpp:769
 #, fuzzy
 msgid "Lightest. Edges of mist and glows look a little blocky."
 msgstr "الأخف. تبدو حواف الضباب والتوهج متكتلة قليلا."
 
-#: src/options/options_settings.cpp:779
+#: src/options/options_settings.cpp:777
 #, fuzzy
 msgid "Sharpening"
 msgstr "زيادة الوضوح"
 
-#: src/options/options_settings.cpp:783
+#: src/options/options_settings.cpp:781
 #, fuzzy
 msgid "May look grainy in places."
 msgstr "قد تبدو الصورة محببة في بعض الأماكن."
 
-#: src/options/options_settings.cpp:791
+#: src/options/options_settings.cpp:789
 #, fuzzy
 msgid "Depth of Field"
 msgstr "عمق المجال"
 
-#: src/options/options_settings.cpp:791
+#: src/options/options_settings.cpp:789
 #, fuzzy
 msgid "Strong"
 msgstr "قوي"
 
-#: src/options/options_settings.cpp:793
+#: src/options/options_settings.cpp:791
 #, fuzzy
 msgid "The distance is gently blurred."
 msgstr "يصبح البعيد ضبابيا قليلا."
 
-#: src/options/options_settings.cpp:861
+#: src/options/options_settings.cpp:859
 #, fuzzy
 msgid "Device"
 msgstr "الجهاز"
 
-#: src/options/options_settings.cpp:886
+#: src/options/options_settings.cpp:884
 #, fuzzy
 msgid "Output Device"
 msgstr "جهاز الإخراج"
 
-#: src/options/options_settings.cpp:892
+#: src/options/options_settings.cpp:890
 #, fuzzy
 msgid "System Default"
 msgstr "الافتراضي في النظام"
 
-#: src/options/options_settings.cpp:894
+#: src/options/options_settings.cpp:892
 #, fuzzy
 msgid "Not Connected"
 msgstr "غير متصل"
 
 #. {0} = the sound device's full name.
-#: src/options/options_settings.cpp:917
+#: src/options/options_settings.cpp:915
 #, fuzzy
 msgid "Follows the system's sound output."
 msgstr "يتبع إخراج الصوت في النظام."
 
-#: src/options/options_settings.cpp:918
+#: src/options/options_settings.cpp:916
 #, fuzzy
 msgid "Follows the system's sound output (now: {0})."
 msgstr "يتبع إخراج الصوت في النظام (الآن: {0})."
 
 #. {0} = the sound device's full name.
-#: src/options/options_settings.cpp:924
+#: src/options/options_settings.cpp:922
 #, fuzzy
 msgid "{0} isn't connected: the system's output plays instead."
 msgstr "{0} غير متصل: يعمل إخراج النظام بدلا منه."
 
-#: src/options/options_settings.cpp:935
+#: src/options/options_settings.cpp:933
 #, fuzzy
 msgid "Speakers"
 msgstr "السماعات"
 
-#: src/options/options_settings.cpp:937
+#: src/options/options_settings.cpp:935
 #, fuzzy
 msgid "Stereo"
 msgstr "ستيريو"
 
-#: src/options/options_settings.cpp:937
+#: src/options/options_settings.cpp:935
 #, fuzzy
 msgid "Headphones"
 msgstr "سماعات الرأس"
 
-#: src/options/options_settings.cpp:938
+#: src/options/options_settings.cpp:936
 #, fuzzy
 msgid "5.1 Surround"
 msgstr "محيطي 5.1"
 
-#: src/options/options_settings.cpp:938
+#: src/options/options_settings.cpp:936
 #, fuzzy
 msgid "7.1 Surround"
 msgstr "محيطي 7.1"
 
-#: src/options/options_settings.cpp:947
+#: src/options/options_settings.cpp:945
 #, fuzzy
 msgid "Surround sound folded into two speakers."
 msgstr "الصوت المحيطي مدموج في سماعتين."
 
-#: src/options/options_settings.cpp:948
+#: src/options/options_settings.cpp:946
 #, fuzzy
 msgid "Each side leaks a little into the other ear, like speakers in a room."
 msgstr "يتسرب قليل من كل جانب إلى الأذن الأخرى، كسماعات في غرفة."
 
-#: src/options/options_settings.cpp:949
+#: src/options/options_settings.cpp:947
 #, fuzzy
 msgid "As the game mixes it."
 msgstr "كما تمزجه اللعبة."
 
-#: src/options/options_settings.cpp:950
+#: src/options/options_settings.cpp:948
 #, fuzzy
 msgid "The surround pair plays on the side and back speakers."
 msgstr "تعمل قناتا الصوت المحيطي على السماعات الجانبية والخلفية."
 
-#: src/options/options_settings.cpp:951
+#: src/options/options_settings.cpp:949
 #, fuzzy
 msgid "Your system fits the game's surround sound to your speakers."
 msgstr "يلائم نظامك الصوت المحيطي للعبة مع سماعاتك."
 
-#: src/options/options_settings.cpp:972
+#: src/options/options_settings.cpp:970
 #, fuzzy
 msgid "Invert Axis"
 msgstr "عكس المحور"
 
-#: src/options/options_settings.cpp:1013
+#: src/options/options_settings.cpp:1011
 #, fuzzy
 msgid "Move up."
 msgstr "التحرك للأعلى."
 
-#: src/options/options_settings.cpp:1013
+#: src/options/options_settings.cpp:1011
 #, fuzzy
 msgid "{0} up."
 msgstr "{0} للأعلى."
 
-#: src/options/options_settings.cpp:1014
+#: src/options/options_settings.cpp:1012
 #, fuzzy
 msgid "Move down."
 msgstr "التحرك للأسفل."
 
-#: src/options/options_settings.cpp:1014
+#: src/options/options_settings.cpp:1012
 #, fuzzy
 msgid "{0} down."
 msgstr "{0} للأسفل."
 
-#: src/options/options_settings.cpp:1015
+#: src/options/options_settings.cpp:1013
 #, fuzzy
 msgid "Move left."
 msgstr "التحرك لليسار."
 
-#: src/options/options_settings.cpp:1015
+#: src/options/options_settings.cpp:1013
 #, fuzzy
 msgid "{0} left."
 msgstr "{0} لليسار."
 
-#: src/options/options_settings.cpp:1016
+#: src/options/options_settings.cpp:1014
 #, fuzzy
 msgid "Move right."
 msgstr "التحرك لليمين."
 
-#: src/options/options_settings.cpp:1016
+#: src/options/options_settings.cpp:1014
 #, fuzzy
 msgid "{0} right."
 msgstr "{0} لليمين."
 
-#: src/options/options_settings.cpp:1017
+#: src/options/options_settings.cpp:1015
 #, fuzzy
 msgid "Hold while moving to walk instead of run."
 msgstr "اضغط مطولا أثناء التحرك لتمشي بدلا من الجري."
 
-#: src/options/options_settings.cpp:1017
+#: src/options/options_settings.cpp:1015
 #, fuzzy
 msgid "lean {0} part of the way."
 msgstr "أمل {0} جزئيا."
 
-#: src/options/options_settings.cpp:1018
+#: src/options/options_settings.cpp:1016
 #, fuzzy
 msgid "The spin attack."
 msgstr "هجوم الدوران."
 
-#: src/options/options_settings.cpp:1019
+#: src/options/options_settings.cpp:1017
 #, fuzzy
 msgid "Jump. Press again in the air to double jump."
 msgstr "القفز. اضغط مرة أخرى في الهواء لقفزة مزدوجة."
 
-#: src/options/options_settings.cpp:1022
+#: src/options/options_settings.cpp:1020
 #, fuzzy
 msgid "Use a save totem, or jump on a stunned titan. Again to get off."
 msgstr "استخدم عمود الحفظ، أو اقفز على عملاق فقد توازنه. ومرة أخرى للنزول."
 
-#: src/options/options_settings.cpp:1023
+#: src/options/options_settings.cpp:1021
 #, fuzzy
 msgid "A quick attack."
 msgstr "هجوم سريع."
 
-#: src/options/options_settings.cpp:1024
+#: src/options/options_settings.cpp:1022
 #, fuzzy
 msgid "A strong attack."
 msgstr "هجوم قوي."
 
-#: src/options/options_settings.cpp:1025
+#: src/options/options_settings.cpp:1023
 #, fuzzy
 msgid "Hold to block attacks."
 msgstr "اضغط مطولا لصد الهجمات."
 
-#: src/options/options_settings.cpp:1026
+#: src/options/options_settings.cpp:1024
 #, fuzzy
 msgid "Your titan's special attack."
 msgstr "الهجوم الخاص لعملاقك."
 
-#: src/options/options_settings.cpp:1027
+#: src/options/options_settings.cpp:1025
 #, fuzzy
 msgid "Store your titan, and bring it back later."
 msgstr "خزّن عملاقك وأعده لاحقا."
 
-#: src/options/options_settings.cpp:1028
+#: src/options/options_settings.cpp:1026
 #, fuzzy
 msgid "Open the map. In the pause menu: drop out (someone else stays in)."
 msgstr "افتح الخريطة. في قائمة الإيقاف: انسحاب (ويبقى لاعب آخر)."
 
-#: src/options/options_settings.cpp:1051
+#: src/options/options_settings.cpp:1049
 #, fuzzy
 msgctxt "key name"
 msgid "Left Mouse"
 msgstr "زر الفأرة الأيسر"
 
-#: src/options/options_settings.cpp:1051
+#: src/options/options_settings.cpp:1049
 #, fuzzy
 msgctxt "key name"
 msgid "Right Mouse"
 msgstr "زر الفأرة الأيمن"
 
-#: src/options/options_settings.cpp:1052
+#: src/options/options_settings.cpp:1050
 #, fuzzy
 msgctxt "key name"
 msgid "Middle Mouse"
 msgstr "زر الفأرة الأوسط"
 
-#: src/options/options_settings.cpp:1052
+#: src/options/options_settings.cpp:1050
 #, fuzzy
 msgctxt "key name"
 msgid "Mouse 4 (Back)"
 msgstr "زر الفأرة 4 (خلف)"
 
-#: src/options/options_settings.cpp:1053
+#: src/options/options_settings.cpp:1051
 #, fuzzy
 msgctxt "key name"
 msgid "Mouse 5 (Forward)"
 msgstr "زر الفأرة 5 (أمام)"
 
-#: src/options/options_settings.cpp:1053
+#: src/options/options_settings.cpp:1051
 #, fuzzy
 msgctxt "key name"
 msgid "Wheel Up"
 msgstr "العجلة للأعلى"
 
-#: src/options/options_settings.cpp:1054
+#: src/options/options_settings.cpp:1052
 #, fuzzy
 msgctxt "key name"
 msgid "Wheel Down"
 msgstr "العجلة للأسفل"
 
-#: src/options/options_settings.cpp:1054
+#: src/options/options_settings.cpp:1052
 #, fuzzy
 msgctxt "key name"
 msgid "Space"
 msgstr "المسافة"
 
-#: src/options/options_settings.cpp:1055
+#: src/options/options_settings.cpp:1053
 msgctxt "key name"
 msgid "Enter"
 msgstr ""
 
-#: src/options/options_settings.cpp:1055
+#: src/options/options_settings.cpp:1053
 msgctxt "key name"
 msgid "Backspace"
 msgstr ""
 
-#: src/options/options_settings.cpp:1056
+#: src/options/options_settings.cpp:1054
 msgctxt "key name"
 msgid "Caps Lock"
 msgstr ""
 
-#: src/options/options_settings.cpp:1056
+#: src/options/options_settings.cpp:1054
 #, fuzzy
 msgctxt "key name"
 msgid "Up Arrow"
 msgstr "السهم الأعلى"
 
-#: src/options/options_settings.cpp:1057
+#: src/options/options_settings.cpp:1055
 #, fuzzy
 msgctxt "key name"
 msgid "Down Arrow"
 msgstr "السهم الأسفل"
 
-#: src/options/options_settings.cpp:1057
+#: src/options/options_settings.cpp:1055
 #, fuzzy
 msgctxt "key name"
 msgid "Left Arrow"
 msgstr "السهم الأيسر"
 
-#: src/options/options_settings.cpp:1058
+#: src/options/options_settings.cpp:1056
 #, fuzzy
 msgctxt "key name"
 msgid "Right Arrow"
 msgstr "السهم الأيمن"
 
-#: src/options/options_settings.cpp:1058
+#: src/options/options_settings.cpp:1056
 msgctxt "key name"
 msgid "Insert"
 msgstr ""
 
-#: src/options/options_settings.cpp:1059
+#: src/options/options_settings.cpp:1057
 msgctxt "key name"
 msgid "Delete"
 msgstr ""
 
-#: src/options/options_settings.cpp:1059
+#: src/options/options_settings.cpp:1057
 msgctxt "key name"
 msgid "Home"
 msgstr ""
 
-#: src/options/options_settings.cpp:1060
+#: src/options/options_settings.cpp:1058
 msgctxt "key name"
 msgid "End"
 msgstr ""
 
-#: src/options/options_settings.cpp:1060
+#: src/options/options_settings.cpp:1058
 msgctxt "key name"
 msgid "Page Up"
 msgstr ""
 
-#: src/options/options_settings.cpp:1061
+#: src/options/options_settings.cpp:1059
 msgctxt "key name"
 msgid "Page Down"
 msgstr ""
 
-#: src/options/options_settings.cpp:1061
+#: src/options/options_settings.cpp:1059
 msgctxt "key name"
 msgid "Pause"
 msgstr ""
 
-#: src/options/options_settings.cpp:1062
+#: src/options/options_settings.cpp:1060
 msgctxt "key name"
 msgid "Scroll Lock"
 msgstr ""
 
-#: src/options/options_settings.cpp:1062
+#: src/options/options_settings.cpp:1060
 msgctxt "key name"
 msgid "Num Lock"
 msgstr ""
 
-#: src/options/options_settings.cpp:1063
+#: src/options/options_settings.cpp:1061
 msgctxt "key name"
 msgid "Print Screen"
 msgstr ""
 
-#: src/options/options_settings.cpp:1063
+#: src/options/options_settings.cpp:1061
 msgctxt "key name"
 msgid "Menu Key"
 msgstr ""
 
-#: src/options/options_settings.cpp:1076
+#: src/options/options_settings.cpp:1074
 #, fuzzy
 msgid "The keyboard and mouse are turned off."
 msgstr "لوحة المفاتيح والفأرة متوقفتان."
 
-#: src/options/options_settings.cpp:1084
+#: src/options/options_settings.cpp:1082
 #, fuzzy
 msgid "Keyboard Icons"
 msgstr "أيقونات لوحة المفاتيح"
 
-#: src/options/options_settings.cpp:1085
+#: src/options/options_settings.cpp:1083
 #, fuzzy
 msgid "Light"
 msgstr "فاتحة"
 
-#: src/options/options_settings.cpp:1085
+#: src/options/options_settings.cpp:1083
 #, fuzzy
 msgid "Dark"
 msgstr "داكنة"
 
 #. {0} = a key's picture (Jump's key), drawn in this style.
-#: src/options/options_settings.cpp:1096
+#: src/options/options_settings.cpp:1094
 #, fuzzy
 msgid "Dark keys in the button prompts, like {0}"
 msgstr "مفاتيح داكنة في إرشادات الأزرار، مثل {0}"
 
 #. {0} = a key's picture (Jump's key), drawn in this style.
-#: src/options/options_settings.cpp:1096
+#: src/options/options_settings.cpp:1094
 #, fuzzy
 msgid "Light keys in the button prompts, like {0}"
 msgstr "مفاتيح فاتحة في إرشادات الأزرار، مثل {0}"
 
-#: src/options/options_settings.cpp:1104
+#: src/options/options_settings.cpp:1102
 #, fuzzy
 msgid "Controller Icons"
 msgstr "أيقونات يد التحكم"
 
-#: src/options/options_settings.cpp:1119
+#: src/options/options_settings.cpp:1117
 #, fuzzy
 msgid "Matches the controller in use."
 msgstr "تطابق يد التحكم المستخدمة."
 
-#: src/options/options_settings.cpp:1120
+#: src/options/options_settings.cpp:1118
 #, fuzzy
 msgid "The game's own buttons."
 msgstr "أزرار اللعبة الأصلية."
 
-#: src/options/options_settings.cpp:1121
+#: src/options/options_settings.cpp:1119
 #, fuzzy
 msgid "Always these buttons."
 msgstr "هذه الأزرار دائما."
 
-#: src/options/options_settings.cpp:1129
+#: src/options/options_settings.cpp:1127
 #, fuzzy
 msgid "Default Keys"
 msgstr "المفاتيح الافتراضية"
 
-#: src/options/options_settings.cpp:1132
+#: src/options/options_settings.cpp:1130
 #, fuzzy
 msgid "Every key back as it came."
 msgstr "يعود كل مفتاح كما كان."
 
-#: src/options/options_settings.cpp:1135
+#: src/options/options_settings.cpp:1133
 #, fuzzy
 msgid "Revert Keybinds to Defaults?"
 msgstr "إعادة المفاتيح إلى الوضع الافتراضي؟"
 
-#: src/options/options_settings.cpp:1153
+#: src/options/options_settings.cpp:1151
 #, fuzzy
 msgid "Mouse Aiming"
 msgstr "التصويب بالفأرة"
 
-#: src/options/options_settings.cpp:1153
+#: src/options/options_settings.cpp:1151
 #, fuzzy
 msgid "Reticle"
 msgstr "المؤشر"
 
-#: src/options/options_settings.cpp:1153
+#: src/options/options_settings.cpp:1151
 #, fuzzy
 msgid "Crosshair"
 msgstr "علامة التصويب"
 
-#: src/options/options_settings.cpp:1154
+#: src/options/options_settings.cpp:1152
 #, fuzzy
 msgid "The reticle moves with the movement keys."
 msgstr "يتحرك المؤشر بمفاتيح الحركة."
 
-#: src/options/options_settings.cpp:1155
+#: src/options/options_settings.cpp:1153
 #, fuzzy
 msgid "Control the reticle with your mouse."
 msgstr "تحكم بالمؤشر بالفأرة."
 
-#: src/options/options_settings.cpp:1156
+#: src/options/options_settings.cpp:1154
 #, fuzzy
 msgid "Like the Wii version: your mouse pointer becomes the Wii cursor. It pulls in mojo, and the reticle follows it."
 msgstr "مثل نسخة Wii: يصبح مؤشر الفأرة مؤشر Wii. يجذب الموجو ويتبعه مؤشر التصويب."
 
-#: src/options/options_settings.cpp:1166
+#: src/options/options_settings.cpp:1164
 #, fuzzy
 msgid "Cursor Fades"
 msgstr "اختفاء المؤشر"
 
-#: src/options/options_settings.cpp:1166
+#: src/options/options_settings.cpp:1164
 #, fuzzy
 msgid "Never"
 msgstr "أبدا"
 
-#: src/options/options_settings.cpp:1166
+#: src/options/options_settings.cpp:1164
 #, fuzzy
 msgid "After 1 s"
 msgstr "بعد ثانية"
 
-#: src/options/options_settings.cpp:1166
+#: src/options/options_settings.cpp:1164
 #, fuzzy
 msgid "After 3 s"
 msgstr "بعد 3 ثوان"
 
-#: src/options/options_settings.cpp:1166
+#: src/options/options_settings.cpp:1164
 #, fuzzy
 msgid "After 5 s"
 msgstr "بعد 5 ثوان"
 
-#: src/options/options_settings.cpp:1180
+#: src/options/options_settings.cpp:1178
 #, fuzzy
 msgid "Vibration"
 msgstr "الاهتزاز"
 
-#: src/options/options_settings.cpp:1183
+#: src/options/options_settings.cpp:1181
 #, fuzzy
 msgid "Twice the original strength."
 msgstr "ضعف القوة الأصلية."
 
-#: src/options/options_settings.cpp:1197
+#: src/options/options_settings.cpp:1195
 #, fuzzy
 msgid "Window Not Focused"
 msgstr "عند الخروج من النافذة"
 
-#: src/options/options_settings.cpp:1197
+#: src/options/options_settings.cpp:1195
 #, fuzzy
 msgid "Keep Playing"
 msgstr "متابعة اللعب"
 
-#: src/options/options_settings.cpp:1197 src/options/options_settings.cpp:2074
+#: src/options/options_settings.cpp:1195 src/options/options_settings.cpp:2058
 #, fuzzy
 msgid "Pause"
 msgstr "إيقاف مؤقت"
 
-#: src/options/options_settings.cpp:1198
+#: src/options/options_settings.cpp:1196
 #, fuzzy
 msgid "Controllers keep playing while another window is in front. The keyboard and mouse stop until you click back into the game."
 msgstr "تستمر أيدي التحكم في اللعب ونافذة أخرى في الأمام. تتوقف لوحة المفاتيح والفأرة حتى تنقر على اللعبة."
 
-#: src/options/options_settings.cpp:1200
+#: src/options/options_settings.cpp:1198
 #, fuzzy
 msgid "The game pauses when its window loses focus."
 msgstr "تتوقف اللعبة مؤقتا عندما تفقد نافذتها التركيز."
 
-#: src/options/options_settings.cpp:1205
+#: src/options/options_settings.cpp:1203
 #, fuzzy
 msgid "The game keeps going online."
 msgstr "تستمر اللعبة عبر الإنترنت."
 
-#: src/options/options_settings.cpp:1219
+#: src/options/options_settings.cpp:1217
 #, fuzzy
 msgid "Mouse"
 msgstr "الفأرة"
 
-#: src/options/options_settings.cpp:1220
+#: src/options/options_settings.cpp:1218
 #, fuzzy
 msgid "Button Pictures"
 msgstr "صور الأزرار"
 
-#: src/options/options_settings.cpp:1222
+#: src/options/options_settings.cpp:1220
 #, fuzzy
 msgid "Keyboard and Mouse Keys"
 msgstr "مفاتيح لوحة المفاتيح والفأرة"
 
 #. {0} = the LB button's picture, {1} = the left stick's picture.
-#: src/options/options_settings.cpp:1237
+#: src/options/options_settings.cpp:1235
 #, fuzzy
 msgid "{0}, or circle {1}"
 msgstr "{0}، أو أدر {1}"
 
 #. {0} = the left stick's picture.
-#: src/options/options_settings.cpp:1239
+#: src/options/options_settings.cpp:1237
 #, fuzzy
 msgid "circle {0}"
 msgstr "أدر {0}"
 
 #. {0} = what the move does (a sentence above), {1} = how a controller does it, with its picture.
-#: src/options/options_settings.cpp:1245
+#: src/options/options_settings.cpp:1243
 #, fuzzy
 msgid "{0} Controller: {1}"
 msgstr "{0} يد التحكم: {1}"
 
 #. {0} = the left stick's picture.
-#: src/options/options_settings.cpp:1258
+#: src/options/options_settings.cpp:1256
 #, fuzzy
 msgid "To spin, circle a controller's {0}, or turn on Simple Spinning (Gameplay tab) to spin with this key."
 msgstr "للدوران، أدر {0} في يد التحكم، أو فعّل الدوران البسيط (تبويب اللعب) لتدور بهذا المفتاح."
 
 #. Options, a greyed row during an online session, seen by the HOST:
 #. "Session Settings" = Play Online -> Host Game -> Session Settings (same words as there).
-#: src/options/options_settings.cpp:1284
+#: src/options/options_settings.cpp:1282
 #, fuzzy
 msgid "Set in Session Settings before hosting."
 msgstr "حدده من إعدادات الجلسة قبل الاستضافة."
 
 #. Options, a greyed row during an online session, seen by a GUEST.
-#: src/options/options_settings.cpp:1286
+#: src/options/options_settings.cpp:1284
 #, fuzzy
 msgid "Only the host can change this setting."
 msgstr "المضيف وحده يمكنه تغيير هذا الإعداد."
 
-#: src/options/options_settings.cpp:1292
+#: src/options/options_settings.cpp:1290
 #, fuzzy
 msgid "Players' attacks hurt each other."
 msgstr "هجمات اللاعبين تؤذي بعضهم."
 
-#: src/options/options_settings.cpp:1293
+#: src/options/options_settings.cpp:1291
 #, fuzzy
 msgid "A partner's hits do nothing."
 msgstr "ضربات الشريك لا تفعل شيئا."
 
-#: src/options/options_settings.cpp:1297
+#: src/options/options_settings.cpp:1295
 #, fuzzy
 msgid "A partner's hit ends your combo."
 msgstr "ضربة الشريك تنهي ضرباتك المتتالية."
 
 #. Online Session Settings, Who Can Join = Friends Only.
-#: src/options/options_settings.cpp:1325
+#: src/options/options_settings.cpp:1323
 #, fuzzy
 msgid "Your Steam friends see your lobby in Join Game and can join it."
 msgstr "يرى أصدقاؤك على Steam غرفتك ويمكنهم الانضمام إليها."
 
-#: src/options/options_settings.cpp:1328
+#: src/options/options_settings.cpp:1326
 #, fuzzy
 msgid "Steam friends of any player in the lobby can join it too, without being your friend."
 msgstr "يمكن أيضا لأصدقاء أي لاعب في الغرفة الانضمام دون أن يكونوا أصدقاءك."
 
 #. Online Session Settings, Who Can Join = Invite Only.
-#: src/options/options_settings.cpp:1330
+#: src/options/options_settings.cpp:1328
 #, fuzzy
 msgid "Only players invited through Steam can join. Nobody else sees the lobby."
 msgstr "ينضم فقط من تمت دعوته عبر Steam. لا يرى الغرفة أحد غيرهم."
 
 #. Online Session Settings, Who Can Join, greyed out: the network is Direct IP.
-#: src/options/options_settings.cpp:1336
+#: src/options/options_settings.cpp:1334
 #, fuzzy
 msgid "On Direct IP, anyone with your address can join."
 msgstr "عبر IP المباشر، يمكن لأي شخص لديه عنوانك الانضمام."
 
 #. Online Session Settings, Max Players = 1.
-#: src/options/options_settings.cpp:1347
+#: src/options/options_settings.cpp:1345
 #, fuzzy
 msgid "You play alone: nobody can join."
 msgstr "تلعب وحدك: لا يمكن لأحد الانضمام."
 
 #. Online Session Settings, Max Players = 2 to 4. {0} = the number.
-#: src/options/options_settings.cpp:1349
+#: src/options/options_settings.cpp:1347
 #, fuzzy
 msgid "Up to {0} players, you included."
 msgstr "حتى {0} لاعبين وأنت منهم."
 
-#: src/options/options_settings.cpp:1354 src/options/options_settings.cpp:1379
+#: src/options/options_settings.cpp:1352 src/options/options_settings.cpp:1377
 #, fuzzy
 msgid "Friendly Fire is off: partners can't hit you."
 msgstr "النيران الصديقة متوقفة: لا يمكن للشركاء ضربك."
 
 #. Online Session Settings, Allow Cheats = On.
-#: src/options/options_settings.cpp:1358
+#: src/options/options_settings.cpp:1356
 #, fuzzy
 msgid "Every player can use the cheat menu. Using it turns achievements off for everyone."
 msgstr "يمكن لكل لاعب استخدام قائمة الغش. استخدامها يوقف الإنجازات للجميع."
 
 #. Online Session Settings, Allow Cheats = Off.
-#: src/options/options_settings.cpp:1360
+#: src/options/options_settings.cpp:1358
 #, fuzzy
 msgid "Nobody can use the cheat menu in this session."
 msgstr "لا يمكن لأحد استخدام قائمة الغش في هذه الجلسة."
 
-#: src/options/options_settings.cpp:1361
+#: src/options/options_settings.cpp:1359
 #, fuzzy
 msgid "Rules"
 msgstr "القواعد"
 
-#: src/options/options_settings.cpp:1381
+#: src/options/options_settings.cpp:1379
 #, fuzzy
 msgid "Simple Spinning"
 msgstr "الدوران البسيط"
 
 #. {0} = the spin button's or key's picture.
-#: src/options/options_settings.cpp:1389
+#: src/options/options_settings.cpp:1387
 #, fuzzy
 msgid "{0} spins."
 msgstr "{0} للدوران."
 
 #. {0} = the left stick's picture.
-#: src/options/options_settings.cpp:1392
+#: src/options/options_settings.cpp:1390
 #, fuzzy
 msgid "Circle {0} to spin."
 msgstr "أدر {0} للدوران."
 
-#: src/options/options_settings.cpp:1393
+#: src/options/options_settings.cpp:1391
 #, fuzzy
 msgid "Circle the movement keys to spin."
 msgstr "أدر مفاتيح الحركة للدوران."
 
-#: src/options/options_settings.cpp:1395
+#: src/options/options_settings.cpp:1393
 #, fuzzy
 msgid "Keep Spinning"
 msgstr "مواصلة الدوران"
 
-#: src/options/options_settings.cpp:1395
+#: src/options/options_settings.cpp:1393
 #, fuzzy
 msgid "Hold to Spin"
 msgstr "اضغط مطولا للدوران"
 
 #. {0} = the spin button's or key's picture.
-#: src/options/options_settings.cpp:1399
+#: src/options/options_settings.cpp:1397
 #, fuzzy
 msgid "Hold {0} to keep spinning."
 msgstr "اضغط مطولا {0} لمواصلة الدوران."
 
 #. {0} = the light attack's button or key picture.
-#: src/options/options_settings.cpp:1401
+#: src/options/options_settings.cpp:1399
 #, fuzzy
 msgid "Spin, then tap {0} to keep spinning."
 msgstr "در، ثم اضغط {0} لمواصلة الدوران."
 
-#: src/options/options_settings.cpp:1406
+#: src/options/options_settings.cpp:1404
 #, fuzzy
 msgid "Turn on Simple Spinning first."
 msgstr "فعّل الدوران البسيط أولا."
 
-#: src/options/options_settings.cpp:1410 src/options/options_settings.cpp:1543
+#: src/options/options_settings.cpp:1408 src/options/options_settings.cpp:1541
 #, fuzzy
 msgid "Split Screen"
 msgstr "تقسيم الشاشة"
 
-#: src/options/options_settings.cpp:1411
+#: src/options/options_settings.cpp:1409
 #, fuzzy
 msgid "Every player gets their own view and camera."
 msgstr "لكل لاعب صورته وكاميرته الخاصة."
 
-#: src/options/options_settings.cpp:1420 src/options/options_settings.cpp:1453 src/options/options_settings.cpp:1524
+#: src/options/options_settings.cpp:1418 src/options/options_settings.cpp:1451 src/options/options_settings.cpp:1522
 #, fuzzy
 msgid "Not Available in Online Mode"
 msgstr "غير متوفر أثناء اللعب عبر الإنترنت"
 
-#: src/options/options_settings.cpp:1431
+#: src/options/options_settings.cpp:1429
 #, fuzzy
 msgid "Available after the conversation."
 msgstr "يتوفر بعد انتهاء المحادثة."
 
-#: src/options/options_settings.cpp:1438
+#: src/options/options_settings.cpp:1436
 #, fuzzy
 msgid "Two Players View"
 msgstr "عرض اللاعبَين"
 
-#: src/options/options_settings.cpp:1440
+#: src/options/options_settings.cpp:1438
 #, fuzzy
 msgid "Side by Side"
 msgstr "جنبا إلى جنب"
 
-#: src/options/options_settings.cpp:1440
+#: src/options/options_settings.cpp:1438
 #, fuzzy
 msgid "Top and Bottom"
 msgstr "أعلى وأسفل"
 
-#: src/options/options_settings.cpp:1445
+#: src/options/options_settings.cpp:1443
 #, fuzzy
 msgid "Two players: one tall view each."
 msgstr "لاعبان: صورة طويلة لكل منهما."
 
-#: src/options/options_settings.cpp:1446
+#: src/options/options_settings.cpp:1444
 #, fuzzy
 msgid "Two players: one wide view each."
 msgstr "لاعبان: صورة عريضة لكل منهما."
 
-#: src/options/options_settings.cpp:1459
+#: src/options/options_settings.cpp:1457
 #, fuzzy
 msgid "Turn on Split Screen first."
 msgstr "فعّل تقسيم الشاشة أولا."
 
-#: src/options/options_settings.cpp:1469
+#: src/options/options_settings.cpp:1467
 #, fuzzy
 msgid "Two Players Lens"
 msgstr "عدسة اللاعبَين"
 
-#: src/options/options_settings.cpp:1472 src/options/options_settings.cpp:1495
+#: src/options/options_settings.cpp:1470 src/options/options_settings.cpp:1493
 #, fuzzy
 msgid "Wide"
 msgstr "عريضة"
 
-#: src/options/options_settings.cpp:1472
+#: src/options/options_settings.cpp:1470
 #, fuzzy
 msgid "Wider"
 msgstr "أعرض"
 
-#: src/options/options_settings.cpp:1472
+#: src/options/options_settings.cpp:1470
 #, fuzzy
 msgid "Widest"
 msgstr "الأعرض"
 
-#: src/options/options_settings.cpp:1484
+#: src/options/options_settings.cpp:1482
 #, fuzzy
 msgid "The game's own lens: close up."
 msgstr "عدسة اللعبة الأصلية: قريبة."
 
-#: src/options/options_settings.cpp:1485
+#: src/options/options_settings.cpp:1483
 #, fuzzy
 msgid "A wider lens: more of the world around each player."
 msgstr "عدسة أعرض: جزء أكبر من العالم حول كل لاعب."
 
-#: src/options/options_settings.cpp:1493
+#: src/options/options_settings.cpp:1491
 #, fuzzy
 msgid "Three Players View"
 msgstr "عرض ثلاثة لاعبين"
 
-#: src/options/options_settings.cpp:1495
+#: src/options/options_settings.cpp:1493
 #, fuzzy
 msgid "Blurred Sides"
 msgstr "جوانب ضبابية"
 
-#: src/options/options_settings.cpp:1495
+#: src/options/options_settings.cpp:1493
 #, fuzzy
 msgid "Black Sides"
 msgstr "جوانب سوداء"
 
-#: src/options/options_settings.cpp:1500
+#: src/options/options_settings.cpp:1498
 #, fuzzy
 msgid "Player 3's view takes its whole row."
 msgstr "تأخذ صورة اللاعب 3 صفها كاملا."
 
-#: src/options/options_settings.cpp:1502
+#: src/options/options_settings.cpp:1500
 #, fuzzy
 msgid "Player 3's view is a quarter, its picture blurred beside it."
 msgstr "صورة اللاعب 3 ربع الشاشة، وبجانبها نسخة ضبابية."
 
-#: src/options/options_settings.cpp:1504
+#: src/options/options_settings.cpp:1502
 #, fuzzy
 msgid "Player 3's view is a quarter, black beside it."
 msgstr "صورة اللاعب 3 ربع الشاشة، وبجانبها سواد."
 
-#: src/options/options_settings.cpp:1508
+#: src/options/options_settings.cpp:1506
 #, fuzzy
 msgid "Third Player's Row"
 msgstr "صف اللاعب الثالث"
 
-#: src/options/options_settings.cpp:1509
+#: src/options/options_settings.cpp:1507
 #, fuzzy
 msgid "Bottom"
 msgstr "أسفل"
 
-#: src/options/options_settings.cpp:1509
+#: src/options/options_settings.cpp:1507
 #, fuzzy
 msgid "Top"
 msgstr "أعلى"
 
-#: src/options/options_settings.cpp:1513
+#: src/options/options_settings.cpp:1511
 #, fuzzy
 msgid "Player 3 at the bottom."
 msgstr "اللاعب 3 في الأسفل."
 
-#: src/options/options_settings.cpp:1514
+#: src/options/options_settings.cpp:1512
 #, fuzzy
 msgid "Player 3 at the top."
 msgstr "اللاعب 3 في الأعلى."
 
-#: src/options/options_settings.cpp:1520
+#: src/options/options_settings.cpp:1518
 #, fuzzy
 msgid "Co-op Camera"
 msgstr "كاميرا اللعب التعاوني"
 
-#: src/options/options_settings.cpp:1520
+#: src/options/options_settings.cpp:1518
 #, fuzzy
 msgid "Frame Everyone"
 msgstr "إظهار الجميع"
 
-#: src/options/options_settings.cpp:1521
+#: src/options/options_settings.cpp:1519
 #, fuzzy
 msgid "The camera pulls back to keep everyone on screen."
 msgstr "تتراجع الكاميرا ليبقى الجميع على الشاشة."
 
-#: src/options/options_settings.cpp:1530
+#: src/options/options_settings.cpp:1528
 #, fuzzy
 msgid "Skip Conversations"
 msgstr "تخطي المحادثات"
 
-#: src/options/options_settings.cpp:1532
+#: src/options/options_settings.cpp:1530
 #, fuzzy
 msgid "Characters you talk to always finish what they say."
 msgstr "تنهي الشخصيات كلامها دائما."
 
 #. {0} = the jump button's or key's picture.
-#: src/options/options_settings.cpp:1535
+#: src/options/options_settings.cpp:1533
 #, fuzzy
 msgid "{0} skips what a character you talk to is saying."
 msgstr "{0} يتخطى كلام الشخصية التي تحدثها."
 
-#: src/options/options_settings.cpp:1539 launcher/settings_page.cpp:494
+#: src/options/options_settings.cpp:1537 launcher/settings_page.cpp:494
 #, fuzzy
 msgid "Co-op"
 msgstr "اللعب التعاوني"
 
-#: src/options/options_settings.cpp:1574
+#: src/options/options_settings.cpp:1572
 #, fuzzy
 msgid "Takes effect after a restart."
 msgstr "يعمل بعد إعادة التشغيل."
 
-#: src/options/options_settings.cpp:1576
+#: src/options/options_settings.cpp:1574
 #, fuzzy
 msgid "Restart Now"
 msgstr "إعادة التشغيل الآن"
 
-#: src/options/options_settings.cpp:1580
+#: src/options/options_settings.cpp:1578
 #, fuzzy
 msgid "Restart now? Anything since your last save will be lost."
 msgstr "إعادة التشغيل الآن؟ سيضيع كل شيء منذ آخر حفظ."
 
 #. Question box before a restart during an online session, seen by the HOST.
-#: src/options/options_settings.cpp:1585
+#: src/options/options_settings.cpp:1583
 #, fuzzy
 msgid "This will close the online session and disconnect everyone. Restart?"
 msgstr "سيغلق هذا جلسة الإنترنت ويفصل الجميع. إعادة التشغيل؟"
 
 #. Question box before a restart during an online session, seen by a GUEST.
-#: src/options/options_settings.cpp:1587
+#: src/options/options_settings.cpp:1585
 #, fuzzy
 msgid "You will leave the online session. Restart?"
 msgstr "ستغادر جلسة الإنترنت. إعادة التشغيل؟"
 
-#: src/options/options_settings.cpp:1600
+#: src/options/options_settings.cpp:1598
 #, fuzzy
 msgid "Text"
 msgstr "النصوص"
 
-#: src/options/options_settings.cpp:1614
+#: src/options/options_settings.cpp:1612
 msgid "The port's own menus in this language. The game's own texts stay in English: the disc has no Portuguese."
 msgstr ""
 
-#: src/options/options_settings.cpp:1620
+#: src/options/options_settings.cpp:1618
 #, fuzzy
 msgid "The port's own texts are a machine translation, not yet checked by a native speaker."
 msgstr "نصوص البرنامج ترجمة آلية لم يراجعها متحدث باللغة بعد."
 
-#: src/options/options_settings.cpp:1632
-#, fuzzy
-msgid "Numbers"
-msgstr "الأرقام"
-
-#. which digits numbers are written in: 0123456789 or the Arabic ones
-#: src/options/options_settings.cpp:1634
-#, fuzzy
-msgctxt "digits"
-msgid "Western"
-msgstr "الغربية"
-
-#. which digits numbers are written in: 0123456789 or the Arabic ones
-#: src/options/options_settings.cpp:1634
-#, fuzzy
-msgctxt "digits"
-msgid "Arabic"
-msgstr "العربية"
-
-#: src/options/options_settings.cpp:1637
-#, fuzzy
-msgid "The digits numbers are written in."
-msgstr "شكل الأرقام المستخدمة في الكتابة."
-
-#: src/options/options_settings.cpp:1643
+#: src/options/options_settings.cpp:1628
 #, fuzzy
 msgid "Voices"
 msgstr "الأصوات"
 
-#: src/options/options_settings.cpp:1646
+#: src/options/options_settings.cpp:1631
 #, fuzzy
 msgid "Same as Text"
 msgstr "مثل النصوص"
 
-#: src/options/options_settings.cpp:1668
+#: src/options/options_settings.cpp:1653
 #, fuzzy
 msgid "The disc has no voices in the text's language: English plays."
 msgstr "لا توجد في القرص أصوات بلغة النصوص: تعمل الإنجليزية."
 
 #. {0} = the language's name in its own language ("Deutsch").
-#: src/options/options_settings.cpp:1671
+#: src/options/options_settings.cpp:1656
 #, fuzzy
 msgid "Same as the text: {0}."
 msgstr "مثل النصوص: {0}."
 
-#: src/options/options_settings.cpp:1683
+#: src/options/options_settings.cpp:1668
 #, fuzzy
 msgid "Notifications"
 msgstr "الإشعارات"
 
-#: src/options/options_settings.cpp:1685
+#: src/options/options_settings.cpp:1670
 #, fuzzy
 msgid "Achievements are still earned."
 msgstr "تُكتسب الإنجازات على أي حال."
 
-#: src/options/options_settings.cpp:1688
+#: src/options/options_settings.cpp:1673
 #, fuzzy
 msgid "Sound"
 msgstr "الصوت"
 
-#: src/options/options_settings.cpp:1689
+#: src/options/options_settings.cpp:1674
 #, fuzzy
 msgid "The sound you hear when you earn an achievement."
 msgstr "الصوت الذي تسمعه عند كسب إنجاز."
 
-#: src/options/options_settings.cpp:1690
+#: src/options/options_settings.cpp:1675
 #, fuzzy
 msgid "No sound when you earn an achievement."
 msgstr "لا صوت عند كسب إنجاز."
 
-#: src/options/options_settings.cpp:1693
+#: src/options/options_settings.cpp:1678
 #, fuzzy
 msgid "Notifications are off."
 msgstr "الإشعارات متوقفة."
 
-#: src/options/options_settings.cpp:1701 src/options/options_settings.cpp:1972
+#: src/options/options_settings.cpp:1686 src/options/options_settings.cpp:1957
 #, fuzzy
 msgid "Messages"
 msgstr "الرسائل"
 
-#: src/options/options_settings.cpp:1701 src/options/options_settings.cpp:1712
+#: src/options/options_settings.cpp:1686 src/options/options_settings.cpp:1697
 #, fuzzy
 msgid "Card"
 msgstr "بطاقة"
 
-#: src/options/options_settings.cpp:1702
+#: src/options/options_settings.cpp:1687
 #, fuzzy
 msgid "The game's messages at the bottom (voodoo dolls, missions) use the achievement card, with the voodoo doll turning on it."
 msgstr "تظهر رسائل اللعبة في الأسفل (دمى الفودو والمهمات) على بطاقة الإنجازات، والدمية تدور عليها."
 
-#: src/options/options_settings.cpp:1704
+#: src/options/options_settings.cpp:1689
 #, fuzzy
 msgid "The game's own message bar."
 msgstr "شريط رسائل اللعبة الأصلي."
 
-#: src/options/options_settings.cpp:1712
+#: src/options/options_settings.cpp:1697
 #, fuzzy
 msgid "Level Ups"
 msgstr "ارتفاع المستوى"
 
-#: src/options/options_settings.cpp:1712
+#: src/options/options_settings.cpp:1697
 #, fuzzy
 msgid "Screen"
 msgstr "شاشة"
 
-#: src/options/options_settings.cpp:1713
+#: src/options/options_settings.cpp:1698
 #, fuzzy
 msgid "A card at the bottom: play goes on."
 msgstr "بطاقة في الأسفل: يستمر اللعب."
 
-#: src/options/options_settings.cpp:1714
+#: src/options/options_settings.cpp:1699
 #, fuzzy
 msgid "The game's own \"Level Up!\" screen, which pauses the game until it is closed."
 msgstr "شاشة \"ارتفع المستوى!\" الأصلية، وهي توقف اللعبة حتى تُغلق."
 
-#: src/options/options_settings.cpp:1719
+#: src/options/options_settings.cpp:1704
 #, fuzzy
 msgid "Always a card with two or more players: the screen would pause everyone."
 msgstr "بطاقة دائما مع لاعبين أو أكثر: فالشاشة توقف الجميع."
 
-#: src/options/options_settings.cpp:1733
+#: src/options/options_settings.cpp:1718
 #, fuzzy
 msgid "Correction"
 msgstr "التصحيح"
 
-#: src/options/options_settings.cpp:1734
+#: src/options/options_settings.cpp:1719
 #, fuzzy
 msgid "Protanopia"
 msgstr "عمى الأحمر"
 
-#: src/options/options_settings.cpp:1734
+#: src/options/options_settings.cpp:1719
 #, fuzzy
 msgid "Protanomaly"
 msgstr "ضعف الأحمر"
 
-#: src/options/options_settings.cpp:1734
+#: src/options/options_settings.cpp:1719
 #, fuzzy
 msgid "Deuteranopia"
 msgstr "عمى الأخضر"
 
-#: src/options/options_settings.cpp:1735
+#: src/options/options_settings.cpp:1720
 #, fuzzy
 msgid "Deuteranomaly"
 msgstr "ضعف الأخضر"
 
-#: src/options/options_settings.cpp:1735
+#: src/options/options_settings.cpp:1720
 #, fuzzy
 msgid "Tritanopia"
 msgstr "عمى الأزرق"
 
-#: src/options/options_settings.cpp:1735
+#: src/options/options_settings.cpp:1720
 #, fuzzy
 msgid "Tritanomaly"
 msgstr "ضعف الأزرق"
 
-#: src/options/options_settings.cpp:1735
+#: src/options/options_settings.cpp:1720
 #, fuzzy
 msgid "Achromatopsia"
 msgstr "عمى الألوان الكلي"
 
-#: src/options/options_settings.cpp:1736
+#: src/options/options_settings.cpp:1721
 #, fuzzy
 msgid "Achromatomaly"
 msgstr "ضعف الألوان الكلي"
 
-#: src/options/options_settings.cpp:1738
+#: src/options/options_settings.cpp:1723
 #, fuzzy
 msgid "No red cones: reds and greens that look alike are pushed apart."
 msgstr "غياب مخاريط الأحمر: تُباعد درجات الأحمر والأخضر المتشابهة."
 
-#: src/options/options_settings.cpp:1739
+#: src/options/options_settings.cpp:1724
 #, fuzzy
 msgid "Weak red cones: reds and greens that look alike are pushed apart."
 msgstr "ضعف مخاريط الأحمر: تُباعد درجات الأحمر والأخضر المتشابهة."
 
-#: src/options/options_settings.cpp:1740
+#: src/options/options_settings.cpp:1725
 #, fuzzy
 msgid "No green cones: greens and reds that look alike are pushed apart."
 msgstr "غياب مخاريط الأخضر: تُباعد درجات الأخضر والأحمر المتشابهة."
 
-#: src/options/options_settings.cpp:1741
+#: src/options/options_settings.cpp:1726
 #, fuzzy
 msgid "Weak green cones: greens and reds that look alike are pushed apart."
 msgstr "ضعف مخاريط الأخضر: تُباعد درجات الأخضر والأحمر المتشابهة."
 
-#: src/options/options_settings.cpp:1742
+#: src/options/options_settings.cpp:1727
 #, fuzzy
 msgid "No blue cones: blues and yellows that look alike are pushed apart."
 msgstr "غياب مخاريط الأزرق: تُباعد درجات الأزرق والأصفر المتشابهة."
 
-#: src/options/options_settings.cpp:1743
+#: src/options/options_settings.cpp:1728
 #, fuzzy
 msgid "Weak blue cones: blues and yellows that look alike are pushed apart."
 msgstr "ضعف مخاريط الأزرق: تُباعد درجات الأزرق والأصفر المتشابهة."
 
-#: src/options/options_settings.cpp:1744
+#: src/options/options_settings.cpp:1729
 #, fuzzy
 msgid "No colour vision: colours of the same brightness get a little lighter or darker."
 msgstr "غياب رؤية الألوان: تصبح الألوان المتساوية في السطوع أفتح أو أغمق قليلا."
 
-#: src/options/options_settings.cpp:1745
+#: src/options/options_settings.cpp:1730
 #, fuzzy
 msgid "Weak colour vision: colours of the same brightness get a little lighter or darker."
 msgstr "ضعف رؤية الألوان: تصبح الألوان المتساوية في السطوع أفتح أو أغمق قليلا."
 
-#: src/options/options_settings.cpp:1754
+#: src/options/options_settings.cpp:1739
 #, fuzzy
 msgid "Correction Strength"
 msgstr "قوة التصحيح"
 
-#: src/options/options_settings.cpp:1782
+#: src/options/options_settings.cpp:1767
 #, fuzzy
 msgid "Reduce Screen Flashes"
 msgstr "تقليل ومضات الشاشة"
 
-#: src/options/options_settings.cpp:1783
+#: src/options/options_settings.cpp:1768
 #, fuzzy
 msgid "Flashes and glows are much weaker."
 msgstr "تصبح الومضات والتوهجات أضعف بكثير."
 
-#: src/options/options_settings.cpp:1799
+#: src/options/options_settings.cpp:1784
 #, fuzzy
 msgid "Camera Shake"
 msgstr "اهتزاز الكاميرا"
 
-#: src/options/options_settings.cpp:1800
+#: src/options/options_settings.cpp:1785
 #, fuzzy
 msgid "No shaking in play. Cutscenes are unchanged."
 msgstr "لا اهتزاز أثناء اللعب. لا تتغير المشاهد."
 
-#: src/options/options_settings.cpp:1801
+#: src/options/options_settings.cpp:1786
 #, fuzzy
 msgid "A little shaking in play. Cutscenes are unchanged."
 msgstr "اهتزاز قليل أثناء اللعب. لا تتغير المشاهد."
 
-#: src/options/options_settings.cpp:1802
+#: src/options/options_settings.cpp:1787
 #, fuzzy
 msgid "About half the shaking in play. Cutscenes are unchanged."
 msgstr "نحو نصف الاهتزاز أثناء اللعب. لا تتغير المشاهد."
 
-#: src/options/options_settings.cpp:1814
+#: src/options/options_settings.cpp:1799
 #, fuzzy
 msgid "Reduce Motion"
 msgstr "تقليل الحركة"
 
-#: src/options/options_settings.cpp:1815
+#: src/options/options_settings.cpp:1800
 #, fuzzy
 msgid "Menus appear without sliding or bouncing, nothing pulses, slow-motion moments run at normal speed and motion blur stays off."
 msgstr "تظهر القوائم دون انزلاق أو ارتداد، ولا شيء ينبض، وتعمل لحظات الحركة البطيئة بالسرعة العادية، وتبقى ضبابية الحركة متوقفة."
 
-#: src/options/options_settings.cpp:1839
+#: src/options/options_settings.cpp:1824
 #, fuzzy
 msgid "Show Subtitles"
 msgstr "إظهار الترجمة"
 
-#: src/options/options_settings.cpp:1844
+#: src/options/options_settings.cpp:1829
 #, fuzzy
 msgid "The spoken lines as text at the bottom of the screen: the story cartoons, cutscenes, characters and Aku Aku."
 msgstr "الكلام المنطوق مكتوبا أسفل الشاشة: أفلام القصة والمشاهد والشخصيات وأكو أكو."
 
-#: src/options/options_settings.cpp:1853
+#: src/options/options_settings.cpp:1838
 #, fuzzy
 msgid "Subtitle Size"
 msgstr "حجم الترجمة"
 
-#: src/options/options_settings.cpp:1855
+#: src/options/options_settings.cpp:1840
 #, fuzzy
 msgid "Small"
 msgstr "صغير"
 
-#: src/options/options_settings.cpp:1855
+#: src/options/options_settings.cpp:1840
 #, fuzzy
 msgid "Large"
 msgstr "كبير"
 
-#: src/options/options_settings.cpp:1872
+#: src/options/options_settings.cpp:1857
 #, fuzzy
 msgid "Subtitle Background"
 msgstr "خلفية الترجمة"
 
-#: src/options/options_settings.cpp:1891
+#: src/options/options_settings.cpp:1876
 #, fuzzy
 msgid "Only the letters and their outline."
 msgstr "الحروف وإطارها فقط."
 
-#: src/options/options_settings.cpp:1899
+#: src/options/options_settings.cpp:1884
 #, fuzzy
 msgid "Speaker Names"
 msgstr "أسماء المتحدثين"
 
-#: src/options/options_settings.cpp:1909
+#: src/options/options_settings.cpp:1894
 #, fuzzy
 msgid "Character Colours"
 msgstr "ألوان الشخصيات"
 
-#: src/options/options_settings.cpp:1922
+#: src/options/options_settings.cpp:1907
 #, fuzzy
 msgid "Stay on Screen"
 msgstr "البقاء على الشاشة"
 
-#: src/options/options_settings.cpp:1960
+#: src/options/options_settings.cpp:1945
 #, fuzzy
 msgid "Display"
 msgstr "العرض"
 
-#: src/options/options_settings.cpp:1962
+#: src/options/options_settings.cpp:1947
 #, fuzzy
 msgid "Frame Rate"
 msgstr "معدل الإطارات"
 
-#: src/options/options_settings.cpp:1963
+#: src/options/options_settings.cpp:1948
 #, fuzzy
 msgid "Movies"
 msgstr "الأفلام"
 
-#: src/options/options_settings.cpp:1965
+#: src/options/options_settings.cpp:1950
 #, fuzzy
 msgid "Graphics"
 msgstr "الرسوم"
 
-#: src/options/options_settings.cpp:1967
+#: src/options/options_settings.cpp:1952
 #, fuzzy
 msgid "Detail"
 msgstr "التفاصيل"
 
-#: src/options/options_settings.cpp:1968
+#: src/options/options_settings.cpp:1953
 #, fuzzy
 msgid "Effects"
 msgstr "التأثيرات"
 
-#: src/options/options_settings.cpp:1970
+#: src/options/options_settings.cpp:1955
 #, fuzzy
 msgid "Interface"
 msgstr "الواجهة"
 
-#: src/options/options_settings.cpp:1976
+#: src/options/options_settings.cpp:1961
 #, fuzzy
 msgid "Audio"
 msgstr "الصوت"
 
-#: src/options/options_settings.cpp:1980
+#: src/options/options_settings.cpp:1965
 #, fuzzy
 msgid "Music"
 msgstr "الموسيقى"
 
-#: src/options/options_settings.cpp:1981
+#: src/options/options_settings.cpp:1966
 #, fuzzy
 msgid "Also the music and effects in movies."
 msgstr "مع الموسيقى والمؤثرات في الأفلام."
 
-#: src/options/options_settings.cpp:1982
+#: src/options/options_settings.cpp:1967
 #, fuzzy
 msgid "Dialogue"
 msgstr "الحوار"
 
-#: src/options/options_settings.cpp:1983
+#: src/options/options_settings.cpp:1968
 #, fuzzy
 msgid "Also the dialogue in movies."
 msgstr "مع الحوار في الأفلام."
 
-#: src/options/options_settings.cpp:1984
+#: src/options/options_settings.cpp:1969
 #, fuzzy
 msgid "SFX"
 msgstr "المؤثرات"
 
-#: src/options/options_settings.cpp:1985
+#: src/options/options_settings.cpp:1970
 #, fuzzy
 msgid "Hits, crates, footsteps and the rest."
 msgstr "الضربات والصناديق والخطوات وغيرها."
 
-#: src/options/options_settings.cpp:1986
+#: src/options/options_settings.cpp:1971
 #, fuzzy
 msgid "Output"
 msgstr "الإخراج"
 
-#: src/options/options_settings.cpp:1987 launcher/settings_page.cpp:532
+#: src/options/options_settings.cpp:1972 launcher/settings_page.cpp:532
 #, fuzzy
 msgid "Controls"
 msgstr "التحكم"
 
-#: src/options/options_settings.cpp:1988
+#: src/options/options_settings.cpp:1973
 #, fuzzy
 msgid "Gameplay"
 msgstr "اللعب"
 
-#: src/options/options_settings.cpp:1989
+#: src/options/options_settings.cpp:1974
 #, fuzzy
 msgid "Language"
 msgstr "اللغة"
 
-#: src/options/options_settings.cpp:1993
+#: src/options/options_settings.cpp:1977
 #, fuzzy
 msgid "Accessibility"
 msgstr "تسهيلات"
 
-#: src/options/options_settings.cpp:1994
+#: src/options/options_settings.cpp:1978
 #, fuzzy
 msgid "Colour Blindness"
 msgstr "عمى الألوان"
 
-#: src/options/options_settings.cpp:1995
+#: src/options/options_settings.cpp:1979
 #, fuzzy
 msgid "Visual Sensitivity"
 msgstr "الحساسية البصرية"
 
-#: src/options/options_settings.cpp:1996
+#: src/options/options_settings.cpp:1980
 #, fuzzy
 msgid "Motion"
 msgstr "الحركة"
 
-#: src/options/options_settings.cpp:1997
+#: src/options/options_settings.cpp:1981
 #, fuzzy
 msgid "Subtitles"
 msgstr "الترجمة"
 
-#: src/options/options_settings.cpp:2050 launcher/main.cpp:954
+#: src/options/options_settings.cpp:2034 launcher/main.cpp:954
 #, fuzzy
 msgid "None"
 msgstr "بلا"
 
-#: src/options/options_settings.cpp:2072
+#: src/options/options_settings.cpp:2056
 #, fuzzy
 msgid "Move Up"
 msgstr "تحرك للأعلى"
 
-#: src/options/options_settings.cpp:2072
+#: src/options/options_settings.cpp:2056
 #, fuzzy
 msgid "Move Down"
 msgstr "تحرك للأسفل"
 
-#: src/options/options_settings.cpp:2072
+#: src/options/options_settings.cpp:2056
 #, fuzzy
 msgid "Move Left"
 msgstr "تحرك لليسار"
 
-#: src/options/options_settings.cpp:2072
+#: src/options/options_settings.cpp:2056
 #, fuzzy
 msgid "Move Right"
 msgstr "تحرك لليمين"
 
-#: src/options/options_settings.cpp:2072
+#: src/options/options_settings.cpp:2056
 #, fuzzy
 msgid "Walk (Hold)"
 msgstr "مشي (ضغط مطول)"
 
-#: src/options/options_settings.cpp:2073
+#: src/options/options_settings.cpp:2057
 #, fuzzy
 msgid "Spin"
 msgstr "دوران"
 
-#: src/options/options_settings.cpp:2073
+#: src/options/options_settings.cpp:2057
 #, fuzzy
 msgid "Jump"
 msgstr "قفز"
 
-#: src/options/options_settings.cpp:2073
+#: src/options/options_settings.cpp:2057
 #, fuzzy
 msgid "Light Attack"
 msgstr "هجوم خفيف"
 
-#: src/options/options_settings.cpp:2073
+#: src/options/options_settings.cpp:2057
 #, fuzzy
 msgid "Heavy Attack"
 msgstr "هجوم قوي"
 
-#: src/options/options_settings.cpp:2073
+#: src/options/options_settings.cpp:2057
 #, fuzzy
 msgid "Block (Hold)"
 msgstr "صد (ضغط مطول)"
 
-#: src/options/options_settings.cpp:2074
+#: src/options/options_settings.cpp:2058
 #, fuzzy
 msgid "Jack / Use"
 msgstr "سيطرة / استخدام"
 
-#: src/options/options_settings.cpp:2074
+#: src/options/options_settings.cpp:2058
 #, fuzzy
 msgid "Titan Special Attack"
 msgstr "هجوم العملاق الخاص"
 
-#: src/options/options_settings.cpp:2074
+#: src/options/options_settings.cpp:2058
 #, fuzzy
 msgid "Pocket / Unpocket"
 msgstr "تخزين / إخراج"
 
-#: src/options/options_settings.cpp:2074
+#: src/options/options_settings.cpp:2058
 #, fuzzy
 msgid "Map"
 msgstr "الخريطة"
 
-#: src/options/options_settings.cpp:2075
+#: src/options/options_settings.cpp:2059
 #, fuzzy
 msgid "Menu: Confirm"
 msgstr "القائمة: تأكيد"
 
-#: src/options/options_settings.cpp:2075
+#: src/options/options_settings.cpp:2059
 #, fuzzy
 msgid "Menu: Back"
 msgstr "القائمة: رجوع"
 
-#: src/options/options_settings.cpp:2075
+#: src/options/options_settings.cpp:2059
 #, fuzzy
 msgid "Menu: Previous Tab"
 msgstr "القائمة: التبويب السابق"
 
-#: src/options/options_settings.cpp:2075
+#: src/options/options_settings.cpp:2059
 #, fuzzy
 msgid "Menu: Next Tab"
 msgstr "القائمة: التبويب التالي"
 
-#: src/options/options_settings.cpp:2076
+#: src/options/options_settings.cpp:2060
 #, fuzzy
 msgid "Menu: X Action"
 msgstr "القائمة: وظيفة X"
 
-#: src/options/options_settings.cpp:2076
+#: src/options/options_settings.cpp:2060
 #, fuzzy
 msgid "Menu: Y Action"
 msgstr "القائمة: وظيفة Y"
 
-#: src/options/options_settings.cpp:2076
+#: src/options/options_settings.cpp:2060
 #, fuzzy
 msgid "D-pad Up"
 msgstr "زر الاتجاه الأعلى"
 
-#: src/options/options_settings.cpp:2076
+#: src/options/options_settings.cpp:2060
 #, fuzzy
 msgid "D-pad Down"
 msgstr "زر الاتجاه الأسفل"
 
-#: src/options/options_settings.cpp:2076
+#: src/options/options_settings.cpp:2060
 #, fuzzy
 msgid "D-pad Left"
 msgstr "زر الاتجاه الأيسر"
 
-#: src/options/options_settings.cpp:2077
+#: src/options/options_settings.cpp:2061
 #, fuzzy
 msgid "D-pad Right"
 msgstr "زر الاتجاه الأيمن"
 
-#: src/options/options_settings.cpp:2077
+#: src/options/options_settings.cpp:2061
 #, fuzzy
 msgid "Right Stick Up"
 msgstr "العصا اليمنى للأعلى"
 
-#: src/options/options_settings.cpp:2077
+#: src/options/options_settings.cpp:2061
 #, fuzzy
 msgid "Right Stick Down"
 msgstr "العصا اليمنى للأسفل"
 
-#: src/options/options_settings.cpp:2077
+#: src/options/options_settings.cpp:2061
 #, fuzzy
 msgid "Right Stick Left"
 msgstr "العصا اليمنى لليسار"
 
-#: src/options/options_settings.cpp:2078
+#: src/options/options_settings.cpp:2062
 #, fuzzy
 msgid "Right Stick Right"
 msgstr "العصا اليمنى لليمين"
 
-#: src/options/options_settings.cpp:2078
+#: src/options/options_settings.cpp:2062
 #, fuzzy
 msgid "Left Bumper"
 msgstr "الزر العلوي الأيسر"
 
-#: src/options/options_settings.cpp:2078
+#: src/options/options_settings.cpp:2062
 #, fuzzy
 msgid "Left Stick Click"
 msgstr "ضغط العصا اليسرى"
 
-#: src/options/options_settings.cpp:2078
+#: src/options/options_settings.cpp:2062
 #, fuzzy
 msgid "Right Stick Click"
 msgstr "ضغط العصا اليمنى"
@@ -5365,3 +5313,23 @@ msgstr ""
 #: launcher/update.cpp:680
 msgid "Keeping the current game, in case the new one doesn't build"
 msgstr ""
+
+#, fuzzy
+#~ msgid "Wear"
+#~ msgstr "ارتداء"
+
+#, fuzzy
+#~ msgid "Ready!"
+#~ msgstr "جاهز!"
+
+#, fuzzy
+#~ msgid "{0} Change"
+#~ msgstr "{0} تغيير"
+
+#, fuzzy
+#~ msgid "Loading"
+#~ msgstr "جار التحميل"
+
+#, fuzzy
+#~ msgid "{0} Wear"
+#~ msgstr "{0} ارتداء"

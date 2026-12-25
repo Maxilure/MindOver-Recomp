@@ -172,7 +172,7 @@ uint32_t SidesExchanged(const uint8_t* base, uint32_t record) {
 }
 bool IsArabicForm(char16_t c) { return c >= 0xFE70 && c <= 0xFEFF; }
 
-bool g_line_arabic = false;  // the line fitted last has Arabic letters or digits
+bool g_line_arabic = false;  // the line fitted last has Arabic letters
 
 }  // namespace
 
@@ -326,21 +326,22 @@ void OnEndPrims(uint8_t* base) {
 struct Page {
   std::string_view name;
   bool own_input;  // its left / right stay the player's left / right too
-  bool as_typed = false;  // its digits stay 0-9: what is typed there must look as it was typed
 };
 constexpr Page kPagesInPlace[] = {
     // The HUD (2026-12-25, playtest: it reads better in its usual places).
     {"InGame", false}, {"InGame_Announcement", false}, {"InGame_CoOp_Player1", false},
     {"InGame_CoOp_Player2", false}, {"InGame_CoOp_Player3", false}, {"InGame_CoOp_Player4", false},
-    {"InGame_CollectableCounter", false}, {"InGame_MessageBar", false}, {"InGame_MovieSkip", false},
-    {"InGame_LetterBox", false},
+    {"InGame_CollectableCounter", false}, {"InGame_MovieSkip", false}, {"InGame_LetterBox", false},
+    // (InGame_MessageBar is NOT here: the card of achievements, level-ups, voodoo
+    // dolls and messages is read like a menu's, picture first: at the right.
+    // It stands in the middle of the screen, so flipping leaves it in its place.)
     // The title's logo; the main menu's N. V. frame with its gears; its door.
     {"GameStart_Title", false}, {"FE_NV_Frame", false}, {"GameStart_NV_Door", false},
     // Screens composed around a picture or a 3D model beside it, off centre.
     {"GameStart_ConceptArt", true}, {"GameStart_MovieSelection", true}, {"GameStart_EnemyInfo", true},
     {"GameStart_SkinSelection", true},
     // The keyboard for names: Latin letters, left to right.
-    {"GameStart_NameEntry", true, true}};
+    {"GameStart_NameEntry", true}};
 // Pictures that stay where they are, on pages that are flipped:
 constexpr std::string_view kInPlace[] = {
     // the gears and the hinge that hold a glass panel
@@ -352,14 +353,10 @@ constexpr std::string_view kInPlace[] = {
 // panel. Its two ends are the keys / shoulder buttons that turn it (Q and E,
 // LB and RB), and those have a left and a right of their own: Q is the left
 // key in every language. So "previous" stays on the left, "next" on the right.
-// (Names somebody typed: their digits stay as typed, wherever they're shown.)
-constexpr std::string_view kTypedTexts[] = {"Slot1_Name", "Slot2_Name", "Slot3_Name"};
 constexpr std::string_view kTextsInPlace[] = {
     // Options (options_page.cpp) and the online Players screen
     "OptTabPrev", "OptTab", "OptTabNext", "OptTabLB", "OptTabRB", "LobTab0", "LobTab1", "LobTabLB", "LobTabRB"};
 std::unordered_map<uint64_t, bool> g_texts_in_place;  // their keys (made at the first text drawn)
-std::unordered_map<uint64_t, bool> g_typed_texts;
-int g_as_typed = 0;  // drawing one of those, or on a page `as_typed`
 
 // The Players screen (2026-12-25, playtest): its four cards stand where the
 // players do on a shared screen, player 1 on the left. It borrows the Options'
@@ -371,7 +368,8 @@ void KeepPageInPlace(uint32_t page) { g_kept_page = page; }
 constexpr std::string_view kUpright[] = {
     "Slot1_Art", "Slot2_Art", "Slot3_Art", "BinkLogo", "ProLogic",
     // the port's own: achievement pictures, the Players screen's controllers
-    "AchCardIcon0", "AchCardIcon1", "AchCardIcon2", "PlyPic0", "PlyPic1", "PlyPic2",
+    // (AchBar*: the message card's picture, a level-up's face and the disc behind it)
+    "AchBarIcon", "AchBarPortrait", "AchBarDisc", "AchCardIcon0", "AchCardIcon1", "AchCardIcon2", "PlyPic0", "PlyPic1", "PlyPic2",
     "PlyPic3", "PlyPairKeys", "PlyPairPad"};
 // (Everything else is flipped with the layout: arrows, stars, lines, cards.)
 
@@ -396,24 +394,27 @@ PageScope::PageScope(PPCContext& ctx, uint8_t* base, uint32_t element) {
     follows_ = true;
     ++g_follows_panel;
   }
-  if (page->as_typed) as_typed_ = true, ++g_as_typed;
   if (page->own_input) g_own_input_page = Clock::now().time_since_epoch().count();
 }
 PageScope::~PageScope() {
-  if (as_typed_) --g_as_typed;
   if (follows_) --g_follows_panel;
   if (in_place_) --g_in_place;
   if (counted_) --g_menu_pages;
 }
 
 
+ModelScope::ModelScope() : flipped_(FlipsNow()) {
+  if (flipped_) ++g_in_place;
+}
+ModelScope::~ModelScope() {
+  if (flipped_) --g_in_place;
+}
+
 TextScope::TextScope(PPCContext& ctx, uint8_t* base, uint32_t text) {
   if (!text || !On()) return;
   if (g_texts_in_place.empty()) {
     for (const auto name : kTextsInPlace) g_texts_in_place[scrooby::KeyOf(ctx, base, name)] = true;
-    for (const auto name : kTypedTexts) g_typed_texts[scrooby::KeyOf(ctx, base, name)] = true;
   }
-  if (g_typed_texts.contains(scrooby::KeyAt(base, text))) typed_ = true, ++g_as_typed;
   if (!TextStaysInPlace(base, text)) return;
   // (As a picture that stays: it follows its panel while a menu slides in.)
   in_place_ = true;
@@ -421,7 +422,6 @@ TextScope::TextScope(PPCContext& ctx, uint8_t* base, uint32_t text) {
   ++g_in_place;
 }
 TextScope::~TextScope() {
-  if (typed_) --g_as_typed;
   if (!in_place_) return;
   g_sprite_in_place = false;
   --g_in_place;
@@ -483,23 +483,6 @@ extern "C" REX_FUNC(sub_823C4B38) {
   const uint32_t font = ctx.r3.u32, string = ctx.r4.u32;
   const bool shadows = (ctx.r8.u32 & 0xFF) != 0;
   g_line_arabic = false;
-  if (string && g_as_typed == 0 && arabic::OwnDigits()) {
-    // Arabic digits: this line is fitted from a copy of the text with its
-    // digits exchanged (measured, broken and drawn as what it shows). Nothing
-    // later reads the characters but for the line's end, which is the same.
-    // (Those in a Latin name or value stay: arabic::ToOwnDigits.)
-    std::u16string copy;
-    for (int i = 0; i < kMaxLine; ++i) {
-      const uint8_t* p = GuestPtr(base, string + 2 * uint32_t(i));
-      const char16_t c = char16_t(p[0] << 8 | p[1]);
-      if (!c) break;
-      copy += c;
-    }
-    if (arabic::ToOwnDigits(&copy)) {
-      ctx.r4.u64 = scrooby::GuestUtf16(copy);
-      g_line_arabic = true;
-    }
-  }
   __imp__sub_823C4B38(ctx, base);
   const int count = int(ctx.r3.s32);
   if (count < 1 || count > kMaxLine) return;

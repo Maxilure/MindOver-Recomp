@@ -41,6 +41,7 @@
 #include "../ui/game_font.h"
 #include "../ui/scrooby.h"
 #include "../ui/marquee.h"
+#include "../ui/hud_scale.h"
 #include "bindings.h"
 #include "keyboard_mouse.h"
 #include "players.h"
@@ -60,6 +61,7 @@ extern "C" REX_FUNC(__imp__sub_82370A58);  // element: reset its transform
 extern "C" REX_FUNC(__imp__sub_82370E98);  // element: move by (r4, r5) pixels
 extern "C" REX_FUNC(__imp__sub_82370888);  // element: alpha = f1 (0..1)
 extern "C" REX_FUNC(__imp__sub_8225B928);  // announcement display: clear (r4 = 0: whoever shows it)
+#include "../language/arabic.h"
 #include "../language/texts.h"
 
 REXCVAR_DEFINE_BOOL(coop_spots_for_players_3_4, true, "CrashMoM",
@@ -2471,8 +2473,12 @@ std::u16string SpinLine(const std::u16string& text, int p = -1) {
   if (!REXCVAR_GET(simple_spinning)) return {};
   // The button as big as the stick picture it stands for (a big slot) for
   // the picture rows; text-sized in a sentence.
+  // (Letters of any alphabet: U+00A5-00BE are the button pictures. Until
+  // 2026-12-25 only a-z counted: a Russian or Arabic sentence was taken for a row
+  // of pictures and got "OR" + the whole sentence again.)
   const bool words = std::any_of(text.begin(), text.end(), [](char16_t c) {
-    return (c >= u'a' && c <= u'z') || (c >= u'A' && c <= u'Z');
+    return (c >= u'a' && c <= u'z') || (c >= u'A' && c <= u'Z') || (c >= 0x00C0 && c <= 0x06FF) ||
+           (c >= 0xFB50 && c <= 0xFEFF);
   });
   char16_t button = 0;
   if (p < 0 ? KeysShown() : LookOf(uint32_t(p)).keys) {
@@ -2932,12 +2938,17 @@ bool SidePromptPerPlayer(PPCContext& ctx, uint8_t* base, uint32_t text) {
   g_side_views = {};
   marquee::TintLetters(text, 0);
   std::u16string wanted;
+  // TR: the side prompt in co-op, one line per player: {0} = the player's number, {1} = the game's prompt in their buttons.
+  const std::u16string form = tr(u"P{0}: {1}");
   for (int p = 0; p < 4; ++p) {
     if (!(mask & (1u << p))) continue;
     if (!wanted.empty()) wanted += u"\n";
-    // TR: the side prompt in co-op, one line per player: {0} = the player's number, {1} = the game's prompt in their buttons.
-    wanted += trf(tr(u"P{0}: {1}"), {std::u16string(1, char16_t(u'1' + p)), line_of(p, true)});
+    wanted += trf(form, {std::u16string(1, char16_t(u'1' + p)), line_of(p, true)});
   }
+  // The label is what stands before the prompt, whatever its length in this
+  // language ("P1:", Arabic "اللاعب 1:").
+  std::u16string label = trf(form.substr(0, form.find(u"{1}")), {u"1"});
+  while (!label.empty() && label.back() == u' ') label.pop_back();
   if (wanted != now) scrooby::SetText(ctx, base, text, wanted);
   g_spun[text] = {original, wanted};
   // Each "P<n>:" in its player's colour (the Players screen's: red, blue,
@@ -2957,7 +2968,8 @@ bool SidePromptPerPlayer(PPCContext& ctx, uint8_t* base, uint32_t text) {
   for (int p = 0; p < 4; ++p) {
     if (mask & (1u << p)) colours.push_back(players_setup::kPlayerColour[p]);
   }
-  marquee::TintLabels(text, colours, side.whitened ? (side.colour | 0xFF000000u) : 0u);
+  marquee::TintLabels(text, colours, side.whitened ? (side.colour | 0xFF000000u) : 0u, int(label.size()),
+                      arabic::Running());
   return true;
 }
 
@@ -2992,13 +3004,22 @@ void SpinRows(PPCContext& ctx, uint8_t* base, int owner) {
 // (found with the console's `who` on the text's string word +156).
 void PlayerTexts(PPCContext& ctx, uint8_t* base) {
   const uint32_t ingame = scrooby::FindPage(ctx, base, "InGame");
+  float widest = 0;
   for (int p = 0; p < 4; ++p) {
     const std::string digit = std::to_string(p + 1);
     if (const uint32_t page = scrooby::FindPage(ctx, base, ("InGame_CoOp_Player" + digit).c_str())) {
       for (const char* name : {"Message", "Button"}) SpinRow(ctx, base, scrooby::FindTextElement(ctx, base, page, name), p);
     }
+    if (p >= 2) {  // (players 3-4's "Join Game" reaches the message card in some languages)
+      const uint32_t page = scrooby::FindPage(ctx, base, ("InGame_CoOp_Player" + digit).c_str());
+      const uint32_t text = page ? scrooby::FindTextElement(ctx, base, page, "Message") : 0;
+      if (text && scrooby::Visible(base, page) && scrooby::Visible(base, text)) {
+        widest = std::max(widest, scrooby::TextWidth(ReadText(base, text), 1.0f));
+      }
+    }
     if (ingame) SpinRow(ctx, base, scrooby::FindTextElement(ctx, base, ingame, ("CounterButtonPlayer" + digit).c_str()), p);
   }
+  hud_scale::NoteBottomCornerText(widest);
 }
 
 // THE COUNTDOWN UNDER OUR PICTURE (2026-10-23). A dead player's corner

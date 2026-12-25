@@ -26,8 +26,10 @@
 // call the game itself uses (sub_822DD8F0, 200 ms). Nothing else is touched:
 // the villager notices its line is over by itself, and the chain goes on
 // through every later step (giving the player's controls back, rewards,
-// story flags) exactly as if the line had been heard to its end. A
-// conversation of several lines skips the rest of them the same way.
+// story flags) exactly as if the line had been heard to its end.
+// ONE PRESS = ONE LINE: in a conversation of several lines the next villager
+// has their say, with a Skip of its own. Pressing again and again is safe: a
+// press counts from 0.3 s after a line began, never between two lines.
 //
 // SPLIT SCREEN (and online): only the talker is held, the others play on; a
 // level exit waits until the talk is over; the prompt is in the talker's view.
@@ -61,7 +63,8 @@ struct Session {
   int (*last_user)();  // the player (0-3) who last used something, on any PC
   std::chrono::steady_clock::time_point (*last_use)();
   bool (*mine)(int player);                       // do they play on this PC?
-  void (*skipped)(int player, uint32_t name);     // our player skipped this villager's line
+  // Our player skipped line number `line` (1 = the first) of the talk that this villager began.
+  void (*skipped)(int player, uint32_t name, int line);
   void (*line)(uint32_t objective, bool before);  // around "speak": before, after
 };
 // Online: this script has a player in a story talk, so other scripts must not
@@ -81,7 +84,8 @@ int StoryTalker();
 // -1 = not ours / not split (ui/hud_hide.cpp asks at every page drawn).
 int PromptView(uint32_t page);
 void SetSession(const Session* session);  // nullptr = offline
-// A partner skipped theirs: ends here too. False = it isn't playing here.
-bool SkipPartners(int player, uint32_t name);
+// A partner skipped that line of theirs: here too (one already over here stays
+// so; one still to come isn't spoken). False = their talk isn't playing here.
+bool SkipPartners(int player, uint32_t name, int line);
 
 }  // namespace talk_skip

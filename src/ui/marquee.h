@@ -70,16 +70,23 @@ void Fit(uint32_t text, float width, float room);
 void FitLines(uint32_t text, int max_lines, uint64_t content);
 
 // COLOURED LABELS (2026-12-15, the co-op side prompt "P1: ... / P2: ..."):
-// each line's first three glyphs ("P", the digit, ":") drawn in that line's
+// each line's label (its first `glyphs` characters: "P", the
+// digit, ":") drawn in that line's
 // colour (`colours[i]` = 0xAARRGGBB of line i, top line first; alpha kept
-// as the game draws it). The lines and the labels' right edge are measured
+// as the game draws it). `right` = a right-to-left text (2026-12-25: Arabic
+// had its three LEFTMOST letters coloured, the end of the line, not its
+// label): the label stands at the right end, and the lines, which the game
+// starts at one left edge, are moved to end at one right edge, the widest
+// line's. The lines and the labels' edge are measured
 // from one draw (the glyphs' own x per line, button pictures on other font
 // pages included) and the colours applied from the next. Call it every frame
 // while it applies; an empty list = draws as the game draws it again.
-// `rest` (0xAARRGGBB, 0 = leave them): the other letters of the label's own
-// batches, for a caller that made the text white (its letters' colour comes
-// from the font page's palette, which the vertex colour multiplies).
-void TintLabels(uint32_t text, const std::vector<uint32_t>& colours, uint32_t rest = 0);
+// `rest` (0xAARRGGBB, 0 = leave them): all other letters, for a caller that
+// made the text white (its letters' colour comes
+// from the font page's palette, which the vertex colour multiplies). Button
+// pictures keep their own colours.
+void TintLabels(uint32_t text, const std::vector<uint32_t>& colours, uint32_t rest = 0, int glyphs = 3,
+                bool right = false);
 
 // LETTERS IN ONE COLOUR (2026-12-18, the side prompt in split screen): every
 // letter of the text drawn `colour` (0xAARRGGBB; alpha kept as the game draws

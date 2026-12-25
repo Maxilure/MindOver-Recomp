@@ -3,11 +3,13 @@
 // =============================================================================
 #include "hud_scale.h"
 #include "../native/native_renderer.h"
+#include "../achievements/achievements.h"
 #include "../gameplay/talk_skip.h"
 
 #include "../players/split_screen.h"
 
 #include <algorithm>
+#include <atomic>
 #include <array>
 #include <chrono>
 #include <cstring>
@@ -170,6 +172,36 @@ bool SkipBesideHud() {
   return talk_skip::InConversation() && more_players::FourPlayerLayout() && split_screen::ViewCount() < 2;
 }
 
+namespace {
+constexpr float kMessageBarLiftPx = 64.0f;
+std::atomic<float> g_text_lift{0};  // 0 = the bar in its place .. 1 = lifted, for a long corner text
+}  // namespace
+
+void NoteBottomCornerText(float width) {
+  // From the 16:9 screen's edge (canvas units; measured 2026-12-25): the text
+  // begins at 181.7 and shrinks into the corner with the HUD size; the card
+  // begins at 253.7.
+  constexpr float kTextStart = 181.7f, kCardStart = 253.7f, kGap = 6.0f, kMoveSeconds = 0.2f;
+  const bool reaches = width > 0 && split_screen::ViewCount() < 2 && Scale() * (kTextStart + width) > kCardStart - kGap;
+  static std::chrono::steady_clock::time_point last;
+  const auto now = std::chrono::steady_clock::now();
+  const float dt = std::min(0.1f, std::chrono::duration<float>(now - last).count());
+  last = now;
+  float lift = g_text_lift.load(std::memory_order_relaxed);
+  if (achievements::BarOnScreen() == achievements::BarLook::kNone) {
+    lift = reaches ? 1.0f : 0.0f;  // (nothing to see: the next card comes up in the right place)
+  } else if (reaches) {
+    lift = std::min(1.0f, lift + dt / kMoveSeconds);
+  }  // (the text went first: the card stays where it is until it leaves)
+  g_text_lift.store(lift, std::memory_order_relaxed);
+}
+
+float MessageBarLiftPx() {
+  if (split_screen::ViewCount() >= 2) return 0;
+  if (widescreen::Original43() && more_players::FourPlayerLayout()) return kMessageBarLiftPx;
+  return kMessageBarLiftPx * g_text_lift.load(std::memory_order_relaxed);
+}
+
 bool CornerMove(int where, float* s_out, float* sx_out, float* dx_out, float* dy_out) {
   if (where == kNone) return false;
   if (where == kSkipCorner) {
@@ -203,7 +235,6 @@ bool CornerMove(int where, float* s_out, float* sx_out, float* dx_out, float* dy
   // 720-high picture (the card was 584..688 of 720, their health bars at
   // 650..680; photo 2026-12-14), a little more than the bars' height.
   if (where == kMessageBarLift) {
-    constexpr float kMessageBarLiftPx = 64.0f;
     // SPLIT SCREEN WITH HALF-HEIGHT VIEWS (2026-12-18, playtest: "cards
     // should be slightly sized down in split screen wide mode, since it
     // covers the screen under by a lot"): Top and Bottom, three players,
@@ -220,11 +251,10 @@ bool CornerMove(int where, float* s_out, float* sx_out, float* dx_out, float* dy
       *dy_out = anchor_y * (1.0f - kSplitCardSize);
       return true;
     }
-    if (!widescreen::Original43() || !more_players::FourPlayerLayout() || split_screen::Active()) {
-      return false;
-    }
+    const float lift = MessageBarLiftPx();
+    if (lift <= 0 || split_screen::Active()) return false;
     *s_out = 1.0f, *sx_out = 1.0f, *dx_out = 0.0f;
-    *dy_out = kMessageBarLiftPx / 720.0f * 2.0f * ViewHalfHeight();
+    *dy_out = lift / 720.0f * 2.0f * ViewHalfHeight();
     return true;
   }
   // SPLIT SCREEN, a whole-screen drawing into a player's view (kWholeView).

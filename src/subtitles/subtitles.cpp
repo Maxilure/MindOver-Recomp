@@ -1285,8 +1285,8 @@ class Presenter {
   void MoveBase(float dt) {
     float row = hud_scale::SkipBesideHud() ? kBesideHudBottom720 : kBottom720;
     switch (achievements::BarOnScreen()) {
-      case achievements::BarLook::kCard: row = std::min(row, kCardTop720 - kBarGap720); break;
-      case achievements::BarLook::kWideBar: row = std::min(row, kWideBarTop720 - kBarGap720); break;
+      case achievements::BarLook::kCard: row = std::min(row, kCardTop720 - kBarGap720 - hud_scale::MessageBarLiftPx()); break;
+      case achievements::BarLook::kWideBar: row = std::min(row, kWideBarTop720 - kBarGap720 - hud_scale::MessageBarLiftPx()); break;
       case achievements::BarLook::kNone: break;
     }
     const bool nothing_yet = std::none_of(entries_.begin(), entries_.end(),

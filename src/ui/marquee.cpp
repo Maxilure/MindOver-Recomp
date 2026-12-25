@@ -68,13 +68,24 @@ struct Text {
   float cur_line_ref = 0;  // this draw's first batch's line (VS c7.y)
   bool y_down = true;  // the lines go down the page as y grows
   // COLOURED LABELS (TintLabels): the colours, top line first; per line
-  // (keyed by its transform's y, VS c7.y) the labels' right edge from the
+  // (keyed by its transform's y, VS c7.y) the labels' inner edge from the
   // last draw, and this draw's glyph left / right edges per line.
   bool labels = false;
   std::vector<uint32_t> label_colours;
   uint32_t label_rest = 0;  // the other letters' colour (0 = leave them)
-  std::vector<std::pair<int, float>> label_lines;  // last draw: (line key, label's right edge), top first
-  std::map<int, std::vector<std::pair<float, float>>> cur_glyphs;
+  int label_glyphs = 3;       // how many letters the label has
+  bool label_right = false;   // it stands at the line's right end (right to left)
+  struct Line {
+    int key = 0;       // its transform's y
+    float edge = 0;    // the label's inner edge (its right one; right to left: its left one)
+    float shift = 0;   // right to left: how far the line moves to end where the widest does
+  };
+  std::vector<Line> label_lines;  // last draw, top first
+  struct Glyph {
+    float x0 = 0, x1 = 0;
+    bool picture = false;
+  };
+  std::map<int, std::vector<Glyph>> cur_glyphs;
   uint32_t letters = 0;  // TintLetters: the letters' colour (0 = not that mode)
 };
 
@@ -92,7 +103,7 @@ struct Batch {
   uint32_t vertices = 0, stride = 0, count = 0, prim_type = 0;
   int uv = -1, colour = -1;
   float line_y = 0, scale_y = 0;  // UP AND DOWN: the transform's y translation and y scale (VS c7.y, c5.y)
-  bool picture = false;  // TintLetters: a page of button pictures (left alone)
+  bool picture = false;  // TintLetters / TintLabels: a page of button pictures (left alone)
 } g_batch;
 
 float LoadF(const uint8_t* base, uint32_t a) {
@@ -167,7 +178,7 @@ void FitLines(uint32_t text, int max_lines, uint64_t content) {
   }
 }
 
-void TintLabels(uint32_t text, const std::vector<uint32_t>& colours, uint32_t rest) {
+void TintLabels(uint32_t text, const std::vector<uint32_t>& colours, uint32_t rest, int glyphs, bool right) {
   if (!text) return;
   std::lock_guard lock(g_mutex);
   if (colours.empty()) {
@@ -180,6 +191,8 @@ void TintLabels(uint32_t text, const std::vector<uint32_t>& colours, uint32_t re
   t.last_fit = Clock::now();
   t.label_colours = colours;
   t.label_rest = rest;
+  t.label_glyphs = std::max(1, glyphs);
+  t.label_right = right;
 }
 
 void TintLetters(uint32_t text, uint32_t colour) {
@@ -208,9 +221,9 @@ void Stop(uint32_t text) {
 void OnBeginPrims(uint8_t* base, uint32_t xn_context, uint32_t prim_type, uint32_t material) {
   if (!g_active.load(std::memory_order_relaxed)) return;
   g_batch = {};
-  // TintLetters: which page this batch draws (the simple material's
+  // TintLetters / TintLabels: which page this batch draws (the simple material's
   // xnTexture, guest.h kSimpleTexture): a page of button pictures stays.
-  if (g_active.load(std::memory_order_relaxed)->letters && material) {
+  if (const Text* a = g_active.load(std::memory_order_relaxed); (a->letters || a->labels) && material) {
     g_batch.picture = prompt_icons::IsPicturePage(native::guest::Load32(base, material + native::guest::shader::kSimpleTexture));
   }
   const uint32_t stream = native::guest::Load32(base, xn_context + native::guest::context::kPrimStream);
@@ -322,19 +335,19 @@ void OnEndPrimsLabels(uint8_t* base, Text* t, const Batch& b) {
   const uint32_t group = list ? 3 : 4;
   const int key = int(std::lround(b.line_y * 10000.0f));
   ++t->batches;
-  // Last draw's line with this key: its colour and the labels' right edge.
+  // Last draw's line with this key: its colour and the label's inner edge (the
+  // middle of its last letter: half a unit past it is still the label).
   int index = -1;
-  float label_right = 0;
+  Text::Line line;
   for (size_t i = 0; i < t->label_lines.size(); ++i) {
-    if (std::abs(t->label_lines[i].first - key) <= 2) index = int(i), label_right = t->label_lines[i].second;
+    if (std::abs(t->label_lines[i].key - key) <= 2) index = int(i), line = t->label_lines[i];
   }
-  const bool tint = index >= 0 && size_t(index) < t->label_colours.size() && b.colour >= 0;
-  // The glyphs' left / right (measured for the next draw) and whether this
-  // batch holds part of the label: only such a batch is a page of LETTERS
-  // for sure (the button pictures come in batches of their own, and keep
-  // their own colours).
+  // The glyphs' left / right, measured for the next draw (as the game placed
+  // them), then the letters coloured: a page of letters is a page that isn't
+  // one of button pictures (prompt_icons::IsPicturePage). (Before 2026-12-25 it
+  // was a page that held part of the label. A word whose letters came from
+  // other pages stayed white, and with a longer label pictures were tinted.)
   auto& glyphs = t->cur_glyphs[key];
-  bool has_label = false;
   const size_t first = glyphs.size();
   for (uint32_t g0 = 0; g0 < b.count; g0 += group) {
     float x0 = 1e30f, x1 = -1e30f;
@@ -343,20 +356,23 @@ void OnEndPrimsLabels(uint8_t* base, Text* t, const Batch& b) {
       if (!std::isfinite(x)) return;
       x0 = std::min(x0, x), x1 = std::max(x1, x);
     }
-    glyphs.push_back({x0, x1});
-    has_label = has_label || (x0 + x1) / 2 <= label_right;
+    glyphs.push_back({x0, x1, b.picture});
   }
-  if (!tint || !has_label) return;
+  if (index < 0) return;
   // The letters' colour comes from their font page's palette (the text's own
   // colour: the game recolours a white palette per text), times the vertex
   // colour. The caller made the text WHITE (TintLabels' `rest` = its colour
   // before): the label gets the player's colour, the other letters `rest`.
+  const uint32_t label = size_t(index) < t->label_colours.size() ? t->label_colours[size_t(index)] : t->label_rest;
   for (uint32_t g0 = 0, i = 0; g0 < b.count; g0 += group, ++i) {
-    const auto [x0, x1] = glyphs[first + i];
-    const uint32_t c = (x0 + x1) / 2 <= label_right ? t->label_colours[size_t(index)] : t->label_rest;
-    if (!c) continue;
+    const float middle = (glyphs[first + i].x0 + glyphs[first + i].x1) / 2;
+    const bool in_label = t->label_right ? middle >= line.edge - 0.5f : middle <= line.edge + 0.5f;
+    const uint32_t c = in_label ? label : t->label_rest;
     for (uint32_t v = g0; v < g0 + group; ++v) {
-      uint8_t* p = GuestPtr(base, b.vertices + v * b.stride + uint32_t(b.colour));  // ARGB, big-endian: A first
+      const uint32_t at = b.vertices + v * b.stride;
+      if (line.shift > 0) StoreF(base, at, LoadF(base, at) + line.shift);
+      if (!c || b.picture || b.colour < 0) continue;
+      uint8_t* p = GuestPtr(base, at + uint32_t(b.colour));  // ARGB, big-endian: A first
       p[1] = uint8_t(c >> 16), p[2] = uint8_t(c >> 8), p[3] = uint8_t(c);
     }
   }
@@ -513,24 +529,37 @@ extern "C" REX_FUNC(sub_82371D68) {
   g_active = nullptr;
   g_batch.open = false;
   if (t->batches > 0 && t->labels) {
-    // Each line's label = its 3 leftmost glyphs ("P", digit, ":"; a glyph
-    // comes as two triangles: the same left edge = one glyph; the game also
-    // draws empty glyphs, under a unit wide: not counted). Lines
+    // Each line's label = its first `label_glyphs` letters from the end it is
+    // read from ("P", digit, ":"; a glyph
+    // comes as two triangles: the same edges = one glyph; a space is a cell like
+    // a letter, 6.5 wide; between two glyphs come slivers that join them, 0 to
+    // 1.5 wide where they overlap: not counted; button pictures aren't letters). Lines
     // top first = the largest transform y first (a lower line = c7.y down).
-    std::vector<std::pair<int, float>> lines;
+    std::vector<Text::Line> lines;
+    std::vector<float> ends;
+    const bool rtl = t->label_right;
     for (auto& [key, glyphs] : t->cur_glyphs) {
-      std::sort(glyphs.begin(), glyphs.end());
+      std::sort(glyphs.begin(), glyphs.end(), [rtl](const Text::Glyph& a, const Text::Glyph& b) {
+        return rtl ? a.x1 + a.x0 > b.x1 + b.x0 : a.x1 + a.x0 < b.x1 + b.x0;
+      });
       int seen = 0;
-      float last_left = -1e30f, right = -1e30f;
-      for (const auto& [x0, x1] : glyphs) {
-        if (x1 - x0 < 1.0f) continue;  // (empty glyphs the game draws too: 0-0.5 units wide)
-        if (std::fabs(x0 - last_left) > 1e-3f) ++seen, last_left = x0;
-        if (seen > 3) break;
-        right = std::max(right, x1);
+      float last_middle = 1e30f, edge = rtl ? 1e30f : -1e30f, end = -1e30f;
+      for (const auto& g : glyphs) {
+        if (g.x1 - g.x0 < 3.0f) continue;  // (the slivers)
+        end = std::max(end, g.x1);
+        if (g.picture) continue;
+        const float middle = (g.x0 + g.x1) / 2;
+        if (std::fabs(middle - last_middle) > 1e-3f) ++seen, last_middle = middle;
+        if (seen <= t->label_glyphs) edge = rtl ? std::min(edge, middle) : std::max(edge, middle);
       }
-      lines.push_back({key, right});
+      lines.push_back({key, edge, 0});
+      ends.push_back(end);
     }
-    std::sort(lines.begin(), lines.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    if (rtl && !ends.empty()) {
+      const float widest = *std::max_element(ends.begin(), ends.end());
+      for (size_t i = 0; i < lines.size(); ++i) lines[i].shift = ends[i] > -1e29f ? widest - ends[i] : 0;
+    }
+    std::sort(lines.begin(), lines.end(), [](const auto& a, const auto& b) { return a.key > b.key; });
     t->label_lines = std::move(lines);
   } else if (t->batches > 0 && t->vertical) {
     // The lines along the page: the first glyph's line is the first line, so
