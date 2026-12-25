@@ -498,3 +498,25 @@ pointer (0.5 / 0.3 -> 640 / 216 px), a still cursor fills with cyan around a
 darker middle, a swipe leaves shrinking copies, the pause menu and the main menu show it at
 the menu size (hover follows it). Not yet checked: a moving camera, high
 frame rates, render scales above 1.
+
+## 14. Stuck in the lower left corner (fixed, 2026-12-25)
+
+Playtest: talking to Coco with a partner in the game, the cursor suddenly stood in
+the lower left corner and didn't follow the mouse any more. The talk had nothing
+to do with it: the partner had been far away and turned into a mask.
+
+Every Crash has a `CGameplayCursorBehaviour`, and the game switches a MASK's on by
+itself. Then two of them cast a ray each frame through the same call
+(`0x82140120`), and the port drew its cursor where the last one pointed: at the
+mask's reticle, which starts at (0, 0) of the canvas = 160, 720 of the 1280 x 720
+picture and stays there until that player aims. The mouse's own aim was right
+all along, only the picture stood elsewhere.
+
+Now the behaviour's Update (`sub_82140038`, r4 = its Crash) tells whose ray it is.
+Only a player on foot (nobody but the port switches theirs on) moves the mouse
+cursor. In split screen a mask's ray goes through its own player's view, and a
+partner's hidden, unused reticle doesn't pick up mojo.
+
+Checked with the same pointer spots in both builds
+(`--debug_wii_cursor_trace`): before, (160, 720) for every one of them; after,
+each spot to within 0.1 pixel.

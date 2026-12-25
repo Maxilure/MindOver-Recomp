@@ -46,6 +46,7 @@
 #include "../input/players.h"
 #include "../pddi/intercept.h"
 #include "../players/more_players.h"
+#include "../players/reticle_idle.h"
 #include "../net/aim_sync.h"
 
 // THE BUBBLE SLEEPS (2026-11-08, playtest: it sat in every menu and cutscene
@@ -886,19 +887,51 @@ void KeepSpotSane(uint8_t* base, uint32_t result) {
   for (int i = 0; i < 3; ++i) WriteFloat(base, result + kResultSpot + 4 * i, kParked[i]);
 }
 
+// WHOSE CURSOR (2026-12-25, playtest: the mouse cursor stuck in the lower left
+// corner from the moment player 2 became a mask). Every Crash has this
+// behaviour, and the game switches a MASK's on by itself: two cursors cast
+// their rays each frame, and ours was drawn where the last one pointed, at a
+// mask's spot that never moved (0, 0 = that corner). The Update (sub_82140038,
+// r4 = its Crash) says whose ray it is; only a player's on foot, which nobody
+// but us switches on, tells the mouse cursor where to stand.
+uint32_t g_updating_crash = 0;  // game thread
+extern "C" REX_FUNC(__imp__sub_82140038);
+extern "C" REX_FUNC(sub_82140038) {
+  const uint32_t before = g_updating_crash;
+  g_updating_crash = ctx.r4.u32;
+  __imp__sub_82140038(ctx, base);
+  g_updating_crash = before;
+}
+
 extern "C" REX_FUNC(sub_8224C6C0) {
   // Online: a mask's aim cast goes through the owner's WORLD segment (net/aim_sync.h).
   if (net::aim_sync::HandleAimRay(ctx, base)) return;
   const bool cursor = uint32_t(ctx.lr) == 0x82140124;
   const uint32_t query = ctx.r5.u32, cursor_result = ctx.r6.u32;
+  int owner = -1;  // whose cursor (0-3)
+  if (cursor) {
+    for (int p = 0; p < 4 && owner < 0; ++p) {
+      if (g_updating_crash && more_players::CharacterOfPlayer(p) == g_updating_crash) owner = p;
+    }
+  }
+  // (On foot = co-op state 2: only the mouse cursor's is ever on there.)
+  const bool ours = owner < 0 || wii_cursor::Read32(wii_cursor::kCoOpState + 4 * uint32_t(owner)) == 2;
   {
-    // Split screen: the ray goes through the keyboard player's own view
+    // Split screen: the ray goes through its player's own view
     // camera and lens (split_screen::AimCamera), like their reticle's aim.
-    split_screen::AimCamera aim(base, cursor ? wii_cursor::g_keyboard_socket.load() : -1);
+    split_screen::AimCamera aim(base, owner);
     __imp__sub_8224C6C0(ctx, base);
   }
   if (!cursor) return;
   KeepSpotSane(base, cursor_result);  // before the Update places its vacuum there
+  if (!ours) {
+    // A partner's (a mask's): the game's own, but it picks nothing up while its
+    // reticle is hidden for not being used (players/reticle_idle.h).
+    if (reticle_idle::Idle(owner)) {
+      for (int i = 0; i < 3; ++i) WriteFloat(base, cursor_result + kResultSpot + 4 * i, kParked[i]);
+    }
+    return;
+  }
   const bool hit = (ctx.r3.u32 & 0xFF) != 0;
   const float distance = ReadFloat(base, hit ? cursor_result + kResultDistance : query + kQueryReach);
   if (std::isfinite(distance) && distance > 0.0f) {

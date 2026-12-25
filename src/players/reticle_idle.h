@@ -57,6 +57,10 @@ void NoteReticleUpdate(PPCContext& ctx, uint8_t* base, int player, bool on, bool
 // Game thread: true = this behaviour's reticle should be hidden now (rule).
 bool Hidden(uint32_t behaviour);
 
+// The same for a player who is a mask, without asking about the titan: not
+// aimed for a while (or not yet since the reticle came on).
+bool Idle(int player);
+
 // The player whose aiming behaviour is inside its Update right now (its ray's
 // screen spot was read for them by sub_822AD0A0); -1 = none / not known yet.
 // Online mask aiming (net/aim_sync.h) uses it to know whose aim ray is cast.

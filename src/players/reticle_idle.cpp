@@ -202,6 +202,13 @@ bool Hidden(uint32_t behaviour) {
   const uint32_t owner = it->second.owner;
   for (int q = 0; q < more_players::LocalPlayerCount() && q < kPlayers; ++q)
     if (owner && more_players::TitanOfPlayer(q) == owner) return false;
+  return Idle(p);
+}
+
+bool Idle(int p) {
+  const int32_t idle_ms = REXCVAR_GET(reticle_hide_idle_ms);
+  if (p < 0 || p >= kPlayers || idle_ms <= 0) return false;
+  if (net::Active() && net::LocalSlot() >= 0 && p != net::LocalSlot()) return false;
   if (!g_aimed_ever[p]) return true;
   return Clock::now() - g_last_aimed[p] > std::chrono::milliseconds(idle_ms);
 }
