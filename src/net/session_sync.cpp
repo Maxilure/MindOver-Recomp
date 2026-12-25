@@ -353,7 +353,7 @@ struct State {
 
 State g_ss;
 // Requirement -> "starts a level exit" (RequirementLeadsToExit), forgotten at every load.
-std::unordered_map<uint32_t, bool> g_exit_requirements;
+std::unordered_map<uint32_t, uint8_t> g_exit_requirements;  // -> LeadsOut
 // Exits refused while a menu was open and still SHUT (RefuseExitTrigger): one
 // stays shut, menu closed or not, until its volume is empty on this PC; then a
 // player has to walk in again to use it (design rule, 2026-11-28 playtest:
@@ -2287,9 +2287,18 @@ bool EventHolds(uint8_t* base, uint32_t e, uint32_t req, int depth = 0) {
          EventHolds(base, ReadU32(base, e + 0xC), req, depth + 1);
 }
 
-bool RequirementLeadsToExit(uint8_t* base, uint32_t req) {
-  if (auto it = g_exit_requirements.find(req); it != g_exit_requirements.end()) return it->second;
-  bool exit = false;
+// DOORS INSIDE A LEVEL (2026-12-25). "Trigger volume -> CActionTeleportActor ->
+// restart" takes everybody to another place of the same level (22 such scripts
+// on Wumpa Island). For the player in a menu, at a save totem or in a
+// conversation that is no different from an exit, and it wasn't refused: they
+// found themselves somewhere else afterwards. Same rule now. NOT a dig spot
+// (the same step + CActionForceEnterBackpack: it moves its digger only).
+enum LeadsOut : uint8_t { kNowhere = 0, kExit = 1, kDoor = 2 };
+constexpr uint32_t kTeleportVt = 0x820405C0u, kDigSpotVt = 0x8203F8E8u;
+
+LeadsOut RequirementLeadsToExit(uint8_t* base, uint32_t req) {
+  if (auto it = g_exit_requirements.find(req); it != g_exit_requirements.end()) return LeadsOut(it->second);
+  LeadsOut exit = kNowhere;
   const uint32_t uber = ReadU32(base, kUberGlobal);
   const uint32_t mgr = uber ? ReadU32(base, uber + kObjectiveManagerSlot) : 0;
   if (mgr && ReadU32(base, mgr) == 0x8203F10Cu) {
@@ -2299,19 +2308,31 @@ bool RequirementLeadsToExit(uint8_t* base, uint32_t req) {
       for (uint32_t at = begin; at < end && !exit; at += 4) {
         const uint32_t objective = ReadU32(base, at);
         if (!objective || !guest_memory::Readable(objective + 0x10, 8)) continue;
-        bool has_req = false, changes_level = false;
+        bool has_req = false, changes_level = false, moves = false, dig = false;
         uint32_t e = ReadU32(base, objective + 0x10);
         for (int n = 0; e && n < 64 && guest_memory::Readable(e, 8); ++n, e = ReadU32(base, e + 4)) {
           if (EventHolds(base, e, req)) has_req = true;
           const uint32_t vt = ReadU32(base, e);
           if (vt == kBeginChangeLevelVt || vt == kChangeLevelVt) changes_level = true;
+          if (vt == kTeleportVt) moves = true;
+          if (vt == kDigSpotVt) dig = true;
         }
-        exit = has_req && changes_level;
+        if (has_req) exit = changes_level ? kExit : moves && !dig ? kDoor : kNowhere;
       }
     }
   }
   g_exit_requirements[req] = exit;
   return exit;
+}
+
+// Is this PC's player falling fast? (CPhysicsBehaviour, actor +308: velocity
+// +104; a jump's own way down stays below 20.)
+bool OwnPlayerFalls(uint8_t* base) {
+  const int slot = net::LocalSlot();
+  const uint32_t body = slot >= 0 ? more_players::CharacterOfPlayer(slot) : 0;
+  const uint32_t physics = body && !more_players::TitanOfPlayer(slot) ? ReadU32(base, body + 308) : 0;
+  return physics && guest_memory::Readable(physics, 0xA0) && ReadU32(base, physics) == 0x82032FC4u &&
+         ReadF32(base, physics + 108) < -20.0f;
 }
 
 // The volume answered "nobody inside" (the game's own answer): a shut exit opens again.
@@ -2331,7 +2352,10 @@ bool RefuseExitTrigger(PPCContext& ctx, uint8_t* base, uint32_t req) {
   }
   const bool menu_open = ExitsWait(base);
   if (!menu_open && !g_exit_shut.count(req)) return false;
-  if (!RequirementLeadsToExit(base, req)) return false;
+  const LeadsOut leads = RequirementLeadsToExit(base, req);
+  if (leads == kNowhere) return false;
+  // A door that catches somebody who FALLS (a pit's rescue) always works.
+  if (leads == kDoor && !g_exit_shut.count(req) && OwnPlayerFalls(base)) return false;
   if (g_exit_shut.insert(req).second) {
     REXLOG_INFO("Online: exit {:08X} shut until its volume is empty", req);
   }

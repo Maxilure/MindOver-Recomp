@@ -177,10 +177,15 @@ void PlaceEverybody(PPCContext& ctx, uint8_t* base, uint32_t action, uint32_t fi
   for (int p = 0; p < more_players::LocalPlayerCount() && p < kMaxPlayers; ++p) {
     const uint32_t body = BodyOf(ctx, base, p);
     if (!body) continue;
-    // Somebody dug in stays (their way out is where they went in); they can
-    // come after as a mask.
-    if (more_players::Underground(p)) {
-      REXLOG_INFO("Victory scenes: player {} is under the ground: not moved", p + 1);
+    // Somebody dug in comes up first and along (2026-12-25; until then they
+    // stayed behind, dug in where nobody was any more: more_players.cpp LEFT
+    // DIGGING). Another PC's digger: their own PC does it, and their copy here
+    // jumps after them (NoteCopyDig: no walking there through the ground).
+    if (more_players::Underground(p) && !more_players::BringUpDigger(ctx, base, p)) {
+      if (p != net::LocalSlot()) net::NoteCopyDig(p);
+      REXLOG_INFO("Victory scenes: player {} is under the ground: {}", p + 1,
+                  p == net::LocalSlot() ? "not moved" : "their own PC brings them along");
+      if (InGame(p)) ++on_foot;  // (their place stays theirs)
       continue;
     }
     const int k = InGame(p) ? on_foot++ : 0;  // (not on foot: a rider, to the first spot)
@@ -294,6 +299,10 @@ extern "C" REX_FUNC(sub_8229E3C8) {
   if (net::Active() && first && Scratch()) {
     PlaceEverybody(ctx, base, action, first, second);
     return;
+  }
+  // (Split screen: whoever is digging comes up and along, as online above.)
+  if (!dig && more_players::DigAloneRules()) {
+    for (int p = 0; p < kMaxPlayers; ++p) more_players::BringUpDigger(ctx, base, p);
   }
   __imp__sub_8229E3C8(ctx, base);
   REXLOG_INFO("Victory scenes: the players are moved to two spots ({:08X}, {:08X}); {} local players, focus "

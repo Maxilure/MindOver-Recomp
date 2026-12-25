@@ -62,8 +62,11 @@ void OnReceive(const uint8_t* data, size_t size);
 bool WantsMask(int p);
 // The player whose Crash p's mask should ride (owner's), -1 = any.
 int WantedHost(int p);
-// Fight-tree states of the mask round trip, played by the forced switch
-// on copies (never forced by action_sync).
+// Does player p's own PC say they are dying / dead right now?
+bool OwnerSaysDying(int p);
+// Fight-tree states of the mask round trip and of being out of the game,
+// played by the forced switch / the drop-out on copies (never forced by
+// action_sync).
 bool IsMaskTransitionNode(int node);
 // Player p's owner's newest word is "on foot" (co-op state 2). False when
 // nothing was heard yet, or they said out (0), a mask (1) or entering (3).

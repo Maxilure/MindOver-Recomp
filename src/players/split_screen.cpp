@@ -997,7 +997,16 @@ extern "C" REX_FUNC(sub_822B37D0) {
       g_cutscene_zone = 0;  // the next cutscene picks again
     }
     const bool own_zone = g_view_zone != 0;
+    // ONLINE: ONE VIEW, THE SAME RULE (2026-12-25 playtest: a player back on
+    // the surface still saw the see-through ground around the partner who was
+    // digging). The other PCs' players dig here too (their copies), and this
+    // one picture is this PC's player's, exactly like a split screen view: a
+    // player on the surface sees nobody's hole. Offline with one picture for
+    // everybody it stays the original's: that picture shows every dig.
+    const bool own_digs = net::Active() && more_players::InPlay();
+    if (own_digs) more_players::HideOtherUndergroundViewers(more_players::OnlineViewPlayer());
     __imp__sub_822B37D0(ctx, base);
+    if (own_digs) more_players::ShowUndergroundViewersAgain();
     g_view_zone = 0;
     if (own_zone) SwitchRenderZone(ctx, base, manager, FocusZone(ctx, base));
     return;
@@ -2787,7 +2796,12 @@ extern "C" REX_FUNC(sub_822B4B08) {
                     n, ViewPlayers(vp, at), camera, camera ? Read32(camera) : 0, zones, g_drawing_player + 1);
       }
     }
+    // ONLINE: buried orbs appear around THIS PC's digger only (the draw above
+    // hides the partners' holes; their orbs would lie bare on the ground).
+    const int w = net::Active() && more_players::InPlay() ? more_players::OnlineViewPlayer() : -1;
+    if (w >= 0) more_players::UndergroundViewersForFadeRun(w);
     __imp__sub_822B4B08(ctx, base);
+    if (w >= 0) more_players::EndUndergroundFadeRun();
     return;
   }
   const uint32_t z0 = Read32(zones + kZonesBegin), z1 = Read32(zones + kZonesEnd);

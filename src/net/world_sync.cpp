@@ -48,6 +48,7 @@
 #include "../players/more_players.h"
 #include "../world/breakable_hooks.h"
 #include "action_sync.h"
+#include "copy_facing.h"
 #include "enemy_input.h"
 #include "hit_sync.h"
 #include "state_sync.h"
@@ -1386,14 +1387,7 @@ void FinishRemoteEntityPhysics(uint8_t* base, uint32_t physics_behaviour) {
   WriteF32(base, physics_behaviour + kPhysicsStuckTimer, 0.0f);
   uint32_t mat = 0;
   if (ReadU32(base, actor + kActorMatrix, mat) && mat) {
-    const float s = std::sin(yaw);
-    const float c = std::cos(yaw);
-    WriteF32(base, mat + 0, c);
-    WriteF32(base, mat + 4, 0.0f);
-    WriteF32(base, mat + 8, -s);
-    WriteF32(base, mat + 32, s);
-    WriteF32(base, mat + 36, 0.0f);
-    WriteF32(base, mat + 40, c);
+    net::WriteCopyFacing(base, actor, mat, yaw);
   }
 }
 

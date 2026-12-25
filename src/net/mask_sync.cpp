@@ -446,12 +446,27 @@ bool OwnerDied(int p, bool take) {
   return true;
 }
 
+bool OwnerSaysDying(int p) {
+  if (p < 0 || p >= kPlayers || !On()) return false;
+  std::lock_guard lock(g_mutex);
+  return g_wanted[p].valid && (g_wanted[p].dying || g_wanted[p].dead);
+}
+
 bool CopyIsMask(int p) {
   return p >= 0 && p < kPlayers && On() && CoOp(p) == 1;
 }
 
 bool IsMaskTransitionNode(int node) {
-  return node == kNodeEnterMask || node == kNodeMask || node == kNodeLeaveMask;
+  // OUT OF THE GAME (Crash.bfig 1051 CoOpNotJoinedGame, 1053 CanJoinGame, 1055
+  // CoOpPlayerDead) too, 2026-12-25: the copy goes there by itself with its
+  // drop-out (Follow, state 0). The owner's 1055 often gets here a moment
+  // earlier (at high frame rates it always did), and put on a copy that is
+  // still in the game it hides + attaches a player who counts as playing: the
+  // drop-out right after it found him "hidden already" and left his body's
+  // parts switched on. Seen as the dead partner lying on your shoulder.
+  constexpr int kNodeOut = 1051, kNodeCanJoin = 1053, kNodeDeadOut = 1055;
+  return node == kNodeEnterMask || node == kNodeMask || node == kNodeLeaveMask || node == kNodeOut ||
+         node == kNodeCanJoin || node == kNodeDeadOut;
 }
 
 void Forget(int p) {

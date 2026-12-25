@@ -224,6 +224,10 @@ struct State {
 };
 State g;
 
+// The controllers Steam Input handles, in SDL's form ("0x045e/0x0b12,..."), as
+// Steam's library wrote them at start-up ("" = it wrote none).
+std::string g_handled_controllers;
+
 // A SteamNetworkingIdentity holding one Steam ID. 136 bytes in Steam; the
 // buffer is larger on purpose (a future bigger struct still fits).
 struct Identity {
@@ -295,32 +299,49 @@ void SetEnv(const char* key, const std::string& value) {
 #endif
 }
 
-// CONTROLLERS STAY OURS (2026-12-24). While it starts, Steam's library writes
-// settings for SDL (our controller code) into this process's environment, as
-// Steam does for a game it launches itself:
+// CONTROLLERS STAY OURS (2026-12-24, Windows half corrected 2026-12-25;
+// findings/72 s.26 and s.28). While it starts, Steam's library writes settings
+// for SDL (our controller code) into this process's environment, as Steam does
+// for a game it launches itself:
 //   SDL_GAMECONTROLLER_IGNORE_DEVICES                 every controller Steam
 //       Input handles (hundreds, the plugged in ones among them): SDL then
 //       acts as if they weren't there
-//   SDL_GAMECONTROLLER_ALLOW_STEAM_VIRTUAL_GAMEPAD=1  use the virtual pad
-//       Steam makes in their place
-//   SDL_GAMECONTROLLER_USE_BUTTON_LABELS, SDL_JOYSTICK_HIDAPI_STEAMXBOX,
-//   SteamVirtualGamepadInfo                           details of the same
-// But Steam makes that virtual pad only for a game started FROM Steam. Started
-// any other way, the real pad was hidden and nothing came in its place: with
-// Steam picked in Play Online no controller worked, not even after plugging it
-// in again. (Found with a list of every setenv call: all five come from
-// steamclient.so, inside SteamAPI_Init.)
-// So the five are put back to what they were before. Started from Steam they
-// were already set by then: they stay, and Steam Input works (Steam Deck).
+//   SDL_GAMECONTROLLER_ALLOW_STEAM_VIRTUAL_GAMEPAD=1  accept the virtual pad
+//       Steam makes in their place (SDL drops it without this)
+//   SteamVirtualGamepadInfo                           a file: which real pad
+//       each virtual one stands for (name, maker, model)
+//   SDL_GAMECONTROLLER_USE_BUTTON_LABELS, SDL_JOYSTICK_HIDAPI_STEAMXBOX
+//                                                     details of the same
+//
+// WHERE THE VIRTUAL PAD COMES FROM differs per system, so the answer does too:
+//   LINUX: a system-wide device, made only for a game started FROM Steam.
+//       Started any other way, the real pad was hidden and nothing came in its
+//       place: with Steam picked in Play Online no controller worked. (Found
+//       with a list of every setenv call: all five come from steamclient.so,
+//       inside SteamAPI_Init.) All five are put back to what they were.
+//       Started from Steam they were set before: they stay (Steam Deck).
+//   WINDOWS: made INSIDE this process. SteamAPI_Init loads Steam's overlay
+//       (gameoverlayrenderer64.dll) however the game was started, and the
+//       overlay answers the game's controller calls (XInput, DirectInput, ...)
+//       itself: the real pad is gone from them, Steam's stands there instead.
+//       Putting all five back made SDL drop that one too = no controller at
+//       all (a player's two logs of one PC, three minutes apart: pad listed
+//       without steam_api64.dll next to the game, none with it). So the two
+//       settings that let SDL see and name Steam's pad STAY. The ignore list
+//       still goes: a pad Steam does not take over must keep working. Should
+//       both a pad and Steam's copy of it show up, the copy is used and the
+//       real one skipped (input/native_controllers.cpp SteamDuplicates).
 class ControllerEnvironment {
  public:
   ControllerEnvironment() {
     for (size_t i = 0; i < kNames.size(); ++i) before_[i] = Get(kNames[i]);
   }
-  // Returns how many had been changed.
+  // Returns how many had been changed and were put back.
   int Restore() const {
+    // Steam's list of the controllers it handles, before it goes.
+    if (const auto list = Get(kNames[0])) g_handled_controllers = *list;
     int changed = 0;
-    for (size_t i = 0; i < kNames.size(); ++i) {
+    for (size_t i = 0; i < kPutBack; ++i) {
       if (Get(kNames[i]) == before_[i]) continue;
       Put(kNames[i], before_[i]);
       ++changed;
@@ -330,8 +351,15 @@ class ControllerEnvironment {
 
  private:
   static constexpr std::array<const char*, 5> kNames = {
-      "SDL_GAMECONTROLLER_IGNORE_DEVICES", "SDL_GAMECONTROLLER_ALLOW_STEAM_VIRTUAL_GAMEPAD",
-      "SDL_GAMECONTROLLER_USE_BUTTON_LABELS", "SDL_JOYSTICK_HIDAPI_STEAMXBOX", "SteamVirtualGamepadInfo"};
+      "SDL_GAMECONTROLLER_IGNORE_DEVICES", "SDL_GAMECONTROLLER_USE_BUTTON_LABELS",
+      "SDL_JOYSTICK_HIDAPI_STEAMXBOX",
+      // (Windows keeps Steam's value of these two)
+      "SDL_GAMECONTROLLER_ALLOW_STEAM_VIRTUAL_GAMEPAD", "SteamVirtualGamepadInfo"};
+#ifdef _WIN32
+  static constexpr size_t kPutBack = 3;
+#else
+  static constexpr size_t kPutBack = kNames.size();
+#endif
 
   static std::optional<std::string> Get(const char* name) {
 #ifdef _WIN32
@@ -619,6 +647,10 @@ bool Init() {
   if (const int changed = controllers.Restore()) {
     REXLOG_INFO("Steam: {} controller settings it made put back (the game reads the controllers itself)", changed);
   }
+#ifdef _WIN32
+  REXLOG_INFO("Steam: its overlay is {} (it answers the game's controller calls when it is)",
+              GetModuleHandleW(L"gameoverlayrenderer64.dll") ? "in the game" : "not in the game");
+#endif
   if (!started) {
     g.problem = Problem::kNotRunning;
     REXLOG_INFO("Steam: not used: {}", g.why);
@@ -698,6 +730,34 @@ void Tick() {
     CloseSession(MySteamId());
     REXLOG_INFO("Steam: self-test {}", g.self_result);
   }
+}
+
+const std::string& HandledControllers() { return g_handled_controllers; }
+
+std::string WindowsControllerSlots() {
+#ifdef _WIN32
+  // XInput's unnamed function 108 = XInputGetCapabilitiesEx, which also says
+  // the maker and model (SDL asks the same one). SDL has the library loaded.
+  const HMODULE xinput = GetModuleHandleW(L"XInput1_4.dll");
+  using GetCapabilitiesEx = DWORD(WINAPI*)(DWORD one, DWORD slot, DWORD flags, void* out);
+  const auto ask = xinput ? reinterpret_cast<GetCapabilitiesEx>(GetProcAddress(xinput, MAKEINTRESOURCEA(108)))
+                          : nullptr;
+  if (!ask) return "XInput not loaded";
+  std::string out;
+  for (DWORD slot = 0; slot < 4; ++slot) {
+    // The plain capabilities (20 bytes), then maker, model, version (16 bits
+    // each) and two unknown fields; the buffer is larger on purpose.
+    alignas(8) std::array<uint8_t, 128> caps{};
+    if (ask(1, slot, 0, caps.data()) != ERROR_SUCCESS) continue;
+    uint16_t vendor = 0, product = 0;
+    std::memcpy(&vendor, caps.data() + 20, 2);
+    std::memcpy(&product, caps.data() + 22, 2);
+    out += fmt::format("{}slot {} = {:04x}:{:04x}", out.empty() ? "" : ", ", slot + 1, vendor, product);
+  }
+  return out.empty() ? "all empty" : out;
+#else
+  return {};
+#endif
 }
 
 uint64_t MySteamId() { return g.up ? g.api.User_GetSteamID(g.user) : 0; }

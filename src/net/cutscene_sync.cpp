@@ -7,6 +7,7 @@
 #include <array>
 #include <cstring>
 #include <bit>
+#include <chrono>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -27,6 +28,7 @@ namespace net::cutscene_sync {
 namespace {
 
 constexpr int kPlayers = 4;
+using Clock = std::chrono::steady_clock;
 enum Kind : uint8_t { kNothing = 0, kScene = 1, kMovie = 2 };
 
 // The four questions (cutscene_sync.h).
@@ -124,6 +126,19 @@ void ShowCount(PPCContext& ctx, uint8_t* base, int votes, int needed) {
   scrooby::SetText(ctx, base, g_text, s);
 }
 
+// ONE YES PER SKIP (2026-12-25). In the original the answer is a button press:
+// yes for one frame. A finished vote stays finished, so it said yes in EVERY
+// frame until the movie was gone, and the movie player (sub_82187EF0) starts
+// its sound at each yes: some ten copies of it at once, far too loud (online
+// only). Asked again a second later (the skip didn't take) = another yes.
+bool SkipOnce(Kind kind) {
+  static Clock::time_point last[kMovie + 1];
+  const auto now = Clock::now();
+  if (now - last[kind] < std::chrono::seconds(1)) return false;
+  last[kind] = now;
+  return true;
+}
+
 }  // namespace
 
 bool InCutsceneOrMovie() { return net::Active() && KindNow() != kNothing; }
@@ -140,7 +155,7 @@ bool Answer(PPCContext& ctx, uint8_t* base, uint32_t lr, uint32_t button, bool l
   const Kind kind = scene ? kScene : kMovie;
   // Another PC already LEFT this cutscene (skipped or ended): ours follows
   // through its own prompt (session_sync's answer, both questions).
-  if (scene && net::session_sync::AnswerRemoteSceneSkip(lr, button)) return true;
+  if (scene && net::session_sync::AnswerRemoteSceneSkip(lr, button)) return start_question || SkipOnce(kind);
   int votes = 0, needed = 0;
   bool voted_now = false;
   const uint32_t voters = Voters();
@@ -174,7 +189,10 @@ bool Answer(PPCContext& ctx, uint8_t* base, uint32_t lr, uint32_t button, bool l
     REXLOG_INFO("Skip vote: everyone voted ({}/{}): the {} skips here", votes, needed,
                                  scene ? "cutscene" : "movie");
   }
-  return all;
+  // (A movie's skip counts only while its prompt is up; a yes before that
+  // would be the one yes, unheard. The START answer above brings it up.)
+  if (!all || (!scene && !movie_skip::PromptShown())) return false;
+  return SkipOnce(kind);
 }
 
 void Tick(PPCContext& ctx, uint8_t* base) {

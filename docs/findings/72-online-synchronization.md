@@ -1446,6 +1446,9 @@ controller settings it made put back" in the log). With an ignore list set
 before the start, as Steam would: still respected. Not tested: Windows, and a
 real start from Steam with its virtual controller.
 
+**Windows was wrong:** there the same fix took the last controller away.
+Section 28.
+
 ## 27. Ten problems from a playtest: one view per PC, and what split screen had already solved (2026-12-24)
 
 A long online session between Linux and Windows brought ten reports. Most of
@@ -1574,3 +1577,176 @@ this work ended itself once about a second after launch (the C library found
 damaged memory, in the sound thread). Both builds then ran clean under glibc's
 strict memory checker (start, a save, a walk through a door), so its cause is
 unknown and may still be in the game.
+
+## 28. Windows: Steam's controller is the only one left (2026-12-25)
+
+After section 26's fix, a Windows player's controller did nothing. Two logs of
+the same build on the same PC, three minutes apart:
+
+| `steam_api64.dll` next to the game | Log |
+|---|---|
+| no | "Xbox One Controller = player 1" |
+| yes | "5 controller settings it made put back", then only "Keyboard and mouse" |
+
+**Cause.** Section 26 took from Linux that no virtual controller comes for a
+game started outside Steam. On Windows one does, by another road:
+
+* Valve's documentation on [gamepad emulation](https://partner.steamgames.com/doc/features/steam_controller/steam_input_gamepad_emulation_bestpractices):
+  on macOS and Linux a driver provides it, on Windows Steam's overlay hooks
+  XInput, DirectInput, RawInput and Windows.Gaming.Input inside the game and
+  puts an emulated Xbox controller there.
+* That overlay is always in the game. Disassembled, `SteamAPI_Init` in
+  `steam_api64.dll` ends with: is `gameoverlayrenderer64.dll` loaded? If not,
+  load it from Steam's folder. The only app left out is number 769, Steam
+  itself. Who started the game plays no part.
+* SDL drops Steam's controller (USB maker `28de`, model `11ff`) unless
+  `SDL_GAMECONTROLLER_ALLOW_STEAM_VIRTUAL_GAMEPAD` is set
+  (`SDL_ShouldIgnoreGamepad`), and reads that variable afresh every time. It
+  was one of the five put back.
+
+So the overlay had replaced the real controller, and the replacement was
+refused.
+
+**Fix** (`ControllerEnvironment`, `src/net/steam_api.cpp`). On Windows two of
+the five stay as Steam wrote them: the one above, and `SteamVirtualGamepadInfo`,
+a file that says which real controller each virtual one stands for. The ignore
+list is still put back, for controllers Steam doesn't take over. Linux is
+unchanged.
+
+**One controller, two players?** With the ignore list gone, a controller that
+SDL reads by a road the overlay doesn't cover could show up twice, as itself
+and as Steam's copy, and take two places. `SteamDuplicates`
+(`src/input/native_controllers.cpp`) skips one real controller for each copy:
+the model the copy names, or, for a copy that names none, one on Steam's list.
+The button pictures follow the real model behind a copy.
+
+**The log now says what is connected**, at the start, after five seconds and at
+every change: `Native controllers: connected: ...`, on Windows with what XInput
+answers in this process (`slot 1 = 28de:11ff` = Steam's stands there), and
+whether the overlay is in the game.
+
+**Checks (Linux).** The skipping rule with controllers made inside a test
+program (SDL's virtual joysticks): none, copy only, copy + original in both
+orders, a second controller Steam doesn't handle, two copies: 8 of 8 as
+intended. Then the game itself, with a stand-in for Steam's library that writes
+the same settings, and test controllers with the makers' real numbers:
+
+| State | Result |
+|---|---|
+| setting missing (Windows before this fix, as far as SDL is concerned) | Steam's controller isn't listed at all |
+| setting there, Steam's copy + the original + another controller | two players, the original skipped, button presses arrive through the copy |
+| the copy doesn't say what it stands for | the same, by Steam's list |
+| the copy appears during play and goes again | the same player keeps playing, first on the copy, then on the original |
+
+**Open:** real Steam on Windows. The cause is read from the two logs, Valve's
+documentation and the code of both libraries; nobody has seen the fix work there
+yet.
+
+## 29. Mirrored bodies, a full list, digging and spectating (2026-12-25)
+
+Eight things from the first long session on exp-3, each reproduced with two
+copies on one PC (60 ms delay between them, frame rates of 60 to 400), fixed and
+measured again. Seven were ours; the eighth turned out to be the original's own
+timing.
+
+### 29.1 Models switched inside out
+
+![A mirrored enemy on the host's and the guest's screen](../images/online-inside-out-copies.jpg)
+
+Enemies, now and then a partner, stood there showing their insides until they did
+something. Joint rotations, scales and animations were all sound. The world
+matrix wasn't: the host's copy of such an enemy had determinant -1, the guest's
++1.
+
+**The game mirrors bodies on purpose.** An animation made for one side is played
+for the other side on a body flipped left to right. Message `0x11` says so (kind
+0 = toggle, else the value at `+0x14`), and two parts of a character listen:
+
+| Part | What it does |
+|---|---|
+| physics, `sub_8217E330` | bit `0x08` of the byte at `+0x110` of its placement record; the matrix writer `sub_8217BC40` then writes the right-hand row negated |
+| drawing, `sub_8218AEC8` | bit `0x80` of the drawable's `+0x194`: the other side of each triangle is the outside |
+
+Every place that turns a copy the way its owner faces it wrote a plain matrix, so
+"draw the other side" was left without the flip it belongs to. Enemies start
+mirrored about every second time, and an action often toggles it back.
+
+**Fix:** one function for all three places (`src/net/copy_facing.*`) that keeps
+the flip. Counted over the skeletons of new enemies: before, 94 of 94 mirrored
+samples on the guest were drawn wrong; after, 0 of 399.
+
+### 29.2 A story trigger that never fires
+
+In front of N. Gin's lab nothing happened, on either PC. The level's script was
+right where it should be, but the trigger volume it waits for was "none".
+
+All trigger volumes of the loaded areas stand in one list (`0x825A549C` begin,
+end, room), and a script looks for its volume there once, when an area has
+finished loading. The list has room for **84**; `sub_82175A98` leaves out what
+doesn't fit without a word. One player's area and its neighbours never need more.
+Online play and split screen keep the areas around every player, and on Wumpa
+Island that is 84 of 84 with the lab's volume left out. Which trigger is lost
+depends on the way the players came, so it can be any of them.
+
+**Fix:** before a volume goes on with the list full, the list moves to an array
+four times the size (`src/world/trigger_volume_hooks.cpp`). The scene now starts
+on both PCs with the host as a mask, out of the game, or far away.
+
+### 29.3 Digging
+
+* **The partner's see-through ground on your own screen.** Only split screen's
+  views hid other players' holes. One picture per PC is a view like that too
+  (`split_screen.cpp`, the single-view road), also for the buried orbs around a
+  hole. Checked with one player going in at the moment the other comes out.
+* **Left behind at a door.** A script that moves everybody to another place of
+  the level skipped whoever was digging. In the original that can't happen:
+  with one picture everybody else becomes the digger's mask. Now the digger comes
+  up first and along (`BringUpDigger`), in split screen as well.
+* **Digging in the open.** A player who lets go of a mask asks the level flag
+  `PlayerDigging` whether to appear under the ground. One flag for the level: with
+  a digger anywhere, or one who left without the spot's exit, every mask did so
+  wherever it was, over and over. The question means "is the one carrying me
+  digging?", and that is answered now.
+* **Doors inside a level** follow the rule of level exits: refused, with the
+  card, while a partner has a menu open, stands at a save totem or is in a
+  conversation. A door that catches somebody who is falling always works.
+
+### 29.4 Out of the game: the body on a shoulder, the camera on a rock
+
+* **The body.** The owner's fight state "dead, out of the game" (1055) reached the
+  partner's PC a moment before the news that they are out, at high frame rates
+  always. Put on a copy that still counted as playing, it hid and attached him
+  once, and the real drop-out right after found him hidden already and left his
+  parts switched on. The states of being out (1051, 1053, 1055) are now left to
+  the drop-out itself.
+* **The camera.** A dig carries the partner's copy through the ground, past the
+  level's death zone (`CDeathTriggerVolumeBehaviour`, `sub_8213D120`). The zone's
+  message also tells the camera to stay where it is while somebody falls, and
+  that point stayed on the copy for good. Whoever watched that partner from then
+  on, dead or as their mask, looked at a rock. A copy's life is its own PC's
+  decision, so the zone's message no longer reaches it unless that PC says they
+  are dying. Both PCs' cameras are now within 0.3 units of each other through
+  digs, masks and deaths.
+
+### 29.5 Skipping movies
+
+* **The flashing prompt.** A guest's PC presses START by itself until its player
+  is in the game. During a movie START shows and hides the Skip prompt: eight
+  times in nine seconds. No such presses in cutscenes and movies any more.
+* **The loud skip.** A finished vote answered "yes" in every frame until the movie
+  was gone, and each yes started the sound again. Peak level right after the
+  skip: 28,735 of 32,767 before, 2,873 now. One yes per skip.
+
+### 29.6 Collectibles: not late
+
+A pickup was measured in both directions. The partner's count, message and
+counter follow the collector's by the network delay and a frame or two (0.14 s at
+60 ms delay; in the session itself the doll cards came 0.03 to 0.05 s apart).
+What makes them feel late is the original: an item flies half a second before it
+counts, and the first capacitron's script waits two seconds between "Capacitron
+Collected" and "1/6".
+
+### 29.7 Open
+
+A door during a partner's conversation uses the same check as the save totem,
+which was tested; the conversation itself wasn't.

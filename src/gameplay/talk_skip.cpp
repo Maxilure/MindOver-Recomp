@@ -632,10 +632,17 @@ Pull LeadsTo(uint8_t* base, F&& asks) {
       if (objective < 0x40000000 || !guest_memory::Readable(objective + 0x10, 4)) continue;
       bool ours = false;
       Pull pull = kNothing;
+      bool dig = false, door = false;
       EachStep(base, Read32(base, objective + 0x10), [&](uint32_t step, uint32_t vt) {
         if (pull == kNothing) pull = PullOf(vt);
         if (!ours) ours = asks(step, vt);
+        // CActionTeleportActor: everybody to another place of the level, the
+        // talker too (2026-12-25). A dig spot's (CActionForceEnterBackpack in
+        // the same script) moves its digger only.
+        door |= vt == 0x820405C0;
+        dig |= vt == 0x8203F8E8;
       });
+      if (pull == kNothing && door && !dig) pull = kExit;
       if (ours && pull != kNothing) return pull;
     }
   }

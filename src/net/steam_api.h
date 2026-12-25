@@ -85,6 +85,15 @@ Problem WhatsWrong();
 // frame from the online tick, hosting or not.
 void Tick();
 
+// CONTROLLERS (steam_api.cpp ControllerEnvironment): the ones Steam Input
+// handles, as Steam wrote them at start-up in SDL's form ("0x045e/0x0b12,...";
+// "" = none, or Steam not used). For input/native_controllers.cpp.
+const std::string& HandledControllers();
+// For the log: what Windows' own controller interface (XInput) answers in this
+// process, "slot 1 = 045e:0b12" (28de:11ff = Steam's virtual controller stands
+// there). "" on Linux.
+std::string WindowsControllerSlots();
+
 // This PC's Steam ID and Steam name ("" / 0 when not available).
 uint64_t MySteamId();
 std::string MyName();

@@ -139,6 +139,10 @@ void EndUndergroundFadeRun();
 // Every frame (the HUD update): split screen just switched OFF while someone
 // digs = the original's dig rule now (everyone else in game becomes a mask).
 void DigWhenSplitEnds(PPCContext& ctx, uint8_t* base);
+// Everybody is taken to another place (a door inside a level, a scene) while
+// player p digs: up out of the ground first, standing (victory_scenes.cpp).
+// False = p isn't underground, or it's another PC's player (their PC does it).
+bool BringUpDigger(PPCContext& ctx, uint8_t* base, int p);
 
 // Moves every mask riding player `from` (except `to` itself) onto player
 // `to`, who must be on foot: detach from `from` + attach to `to`, the game's

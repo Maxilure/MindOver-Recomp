@@ -5,12 +5,18 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cstdlib>
 #include <cstring>
 #include <map>
 #include <mutex>
+#include <span>
+#include <string>
+#include <vector>
 
 #include <SDL3/SDL_gamepad.h>
 #include <SDL3/SDL_init.h>
+
+#include <fmt/format.h>
 
 #include <rex/cvar.h>
 #include <rex/input/input_system.h>
@@ -22,6 +28,7 @@
 #include "../guest_memory.h"
 #include "players.h"
 #include "../net/state_sync.h"
+#include "../net/steam_api.h"  // which controllers Steam Input handles
 
 REXCVAR_DEFINE_BOOL(native_controller_state, true, "CrashMoM",
                     "Use the port's SDL controller backend (false = original ReXGlue input)")
@@ -80,6 +87,10 @@ std::array<DeviceId, 4> g_active_devices{};
 std::function<bool()> g_active_check;
 Clock::time_point g_next_poll;
 bool g_sdl = false;
+// The controller list as last written to the log (LogControllers).
+std::vector<SDL_JoystickID> g_logged_ids, g_logged_hidden;
+std::string g_logged_slots;
+Clock::time_point g_log_again;  // one more look a few seconds after the start
 
 memory::PageAccess GuestAccess(uint32_t address, uint32_t size) {
   if (!address || !size) return memory::PageAccess::kNoAccess;
@@ -104,6 +115,98 @@ Pad* FindPad(DeviceId id) {
   return found == g_pads.end() ? nullptr : &found->second;
 }
 
+// STEAM'S COPIES (2026-12-25, findings/72 s.28). With Steam connected, a
+// controller can come from Steam Input instead of the hardware: a virtual pad
+// (maker 28de, model 11ff) that repeats a real one. On Windows Steam's overlay
+// puts it INTO this process in the real pad's place, however the game was
+// started; on Linux it's a system device, only for games started from Steam.
+// Normally only one of the two is visible. When both are (Windows, for a pad
+// SDL reads by a road the overlay doesn't cover), one controller would play as
+// two players: Steam's copy is used, the real pad it repeats is skipped.
+constexpr uint32_t kSteamPad = 0x28DE'11FF;  // maker << 16 | model
+
+// Maker and model of the device itself, from its GUID.
+uint32_t HardwareOf(SDL_JoystickID id) {
+  uint16_t vendor = 0, product = 0;
+  SDL_GetJoystickGUIDInfo(SDL_GetJoystickGUIDForID(id), &vendor, &product, nullptr, nullptr);
+  return uint32_t(vendor) << 16 | product;
+}
+// The same, but for Steam's pad the REAL controller behind it, when Steam says
+// which (SDL reads the file named by SteamVirtualGamepadInfo); kSteamPad if not.
+uint32_t RealControllerOf(SDL_JoystickID id) {
+  return uint32_t(SDL_GetJoystickVendorForID(id)) << 16 | SDL_GetJoystickProductForID(id);
+}
+// Is it on Steam's list of controllers it handles ("0x045e/0x0b12,...")?
+bool SteamHandles(uint32_t controller) {
+  const std::string& list = net::steam::HandledControllers();
+  for (const char* at = list.c_str(); (at = std::strstr(at, "0x")) != nullptr;) {
+    char* end = nullptr;
+    const auto vendor = uint32_t(std::strtoul(at, &end, 16));
+    const char* second = std::strstr(end, "0x");
+    if (!second) break;
+    const auto product = uint32_t(std::strtoul(second, &end, 16));
+    if (controller == (vendor << 16 | (product & 0xFFFF))) return true;
+    at = end;
+  }
+  return false;
+}
+
+// The real pads to skip: one for each of Steam's.
+std::vector<SDL_JoystickID> SteamDuplicates(std::span<const SDL_JoystickID> ids) {
+  std::vector<SDL_JoystickID> hidden;
+  auto hide_one = [&](auto&& matches) {
+    for (const auto id : ids) {
+      const uint32_t hardware = HardwareOf(id);
+      if (hardware == kSteamPad || std::ranges::find(hidden, id) != hidden.end()) continue;
+      if (!matches(hardware)) continue;
+      hidden.push_back(id);
+      return;
+    }
+  };
+  // Copies that say what they repeat first; then the nameless ones, each for
+  // any pad left that Steam handles (a pad it doesn't handle has no copy).
+  for (const bool named : {true, false}) {
+    for (const auto id : ids) {
+      if (HardwareOf(id) != kSteamPad) continue;
+      const uint32_t real = RealControllerOf(id);
+      if ((real != kSteamPad) != named) continue;
+      hide_one([&](uint32_t hardware) { return named ? hardware == real : SteamHandles(hardware); });
+    }
+  }
+  return hidden;
+}
+
+// Every change of the controller list in the log: what SDL sees and, on
+// Windows, what the system's own interface answers in this process. (Added
+// when a player's controller was missing and nothing in the log said why.)
+void LogControllers(std::span<const SDL_JoystickID> ids, const std::vector<SDL_JoystickID>& hidden,
+                    Clock::time_point now) {
+  const bool again = g_log_again != Clock::time_point{} && now >= g_log_again;
+  if (again) g_log_again = {};
+  if (!again && std::ranges::equal(ids, g_logged_ids) && hidden == g_logged_hidden) return;
+  const std::string slots = net::steam::WindowsControllerSlots();
+  if (again && slots == g_logged_slots) return;  // the second look found nothing new
+  g_logged_ids.assign(ids.begin(), ids.end());
+  g_logged_hidden = hidden;
+  g_logged_slots = slots;
+  std::string text;
+  for (const auto id : ids) {
+    const char* name = SDL_GetJoystickNameForID(id);
+    const uint32_t hardware = HardwareOf(id), real = RealControllerOf(id);
+    text += fmt::format("{}{} ({:04x}:{:04x})", text.empty() ? "" : ", ", name ? name : "?", hardware >> 16,
+                        hardware & 0xFFFF);
+    if (hardware == kSteamPad && real != kSteamPad) {
+      text += fmt::format(" = Steam's copy of {:04x}:{:04x}", real >> 16, real & 0xFFFF);
+    } else if (hardware == kSteamPad) {
+      text += " = Steam's";
+    } else if (std::ranges::find(hidden, id) != hidden.end()) {
+      text += " skipped: Steam's copy plays";
+    }
+  }
+  REXLOG_INFO("Native controllers: connected: {}{}{}", text.empty() ? "none" : text,
+              slots.empty() ? "" : "; Windows (XInput): ", slots);
+}
+
 void Refresh() {
   if (!g_assignment) return;
   const auto now = Clock::now();
@@ -116,19 +219,32 @@ void Refresh() {
     std::unique_ptr<SDL_JoystickID, decltype(&SDL_free)> ids(SDL_GetGamepads(&count), SDL_free);
     if (ids) {
       auto* end = ids.get() + count;
+      const std::span<const SDL_JoystickID> all(ids.get(), size_t(count));
+      const auto hidden = SteamDuplicates(all);
+      auto skipped = [&](SDL_JoystickID id) { return std::ranges::find(hidden, id) != hidden.end(); };
+      LogControllers(all, hidden, now);
       std::erase_if(g_pads, [&](const auto& entry) {
-        return std::find(ids.get(), end, entry.first) == end;
+        return std::find(ids.get(), end, entry.first) == end || skipped(entry.first);
       });
       for (const auto* id = ids.get(); id != end; ++id) {
-        if (g_pads.contains(*id)) continue;
+        if (g_pads.contains(*id) || skipped(*id)) continue;
         Pad pad;
         pad.handle.reset(SDL_OpenGamepad(*id));
         if (!pad.handle) continue;
         pad.info.id = PhysicalId(*id);
         if (const char* name = SDL_GetGamepadName(pad.handle.get())) pad.info.name = name;
+        SDL_GUID identity = SDL_GetJoystickGUID(SDL_GetGamepadJoystick(pad.handle.get()));
+        // Steam's copy carries the maker and model of the controller behind it
+        // (bytes 4-5 and 8-9, little-endian): the button pictures follow it
+        // (prompt_icons.cpp StyleOfPad).
+        if (const uint32_t real = RealControllerOf(*id); HardwareOf(*id) == kSteamPad && real != kSteamPad) {
+          identity.data[4] = uint8_t(real >> 16);
+          identity.data[5] = uint8_t(real >> 24);
+          identity.data[8] = uint8_t(real);
+          identity.data[9] = uint8_t(real >> 8);
+        }
         char guid[33]{};
-        SDL_GUIDToString(SDL_GetJoystickGUID(SDL_GetGamepadJoystick(pad.handle.get())), guid,
-                         sizeof(guid));
+        SDL_GUIDToString(identity, guid, sizeof(guid));
         pad.info.guid = guid;
         // Preserve live pads' ordinals when another pad disconnects.
         uint32_t ordinal = 0;
@@ -337,6 +453,7 @@ void Start(std::unique_ptr<kbm::PlayerAssignment> assignment, std::unique_ptr<In
     REXLOG_WARN("Native controllers: SDL gamepad initialization failed: {}", SDL_GetError());
   }
   g_next_poll = {};
+  g_log_again = Clock::now() + std::chrono::seconds(5);
   Refresh();
 }
 

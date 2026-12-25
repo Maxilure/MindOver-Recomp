@@ -26,6 +26,7 @@
 #include <set>
 #include <string>
 #include <tuple>
+#include <utility>
 
 #include <fmt/format.h>
 #include <rex/logging.h>
@@ -2266,6 +2267,33 @@ struct RemoteAliveForCheck {
 }  // namespace
 }  // namespace more_players
 
+// THE LEVEL'S DEATH ZONES AND ANOTHER PC'S PLAYER (2026-12-25, findings/72
+// s.29). Under every level lies a CDeathTriggerVolumeBehaviour (vtable
+// 0x8202D864; slot 19 = sub_8213D120: somebody came in, r4 = the actor): it
+// sends the actor message 12 / 1, "you are falling to your death". Two answers
+// matter here: the Crash's life ends, and his camera interest (sub_82105B50)
+// takes the spot he is at as a FIXED camera point (+0x20, flag +0x38 bit
+// 0x10), so the camera stays up while he falls.
+// A partner's dig carries his COPY through the ground, past that zone, while
+// he himself goes straight to the spot below on his PC. His copy "died" (that
+// was refused already, RemoteAliveForCheck above) and kept the fixed camera
+// point for good: whoever watched him from then on, dead or as his mask, looked
+// at a piece of rock (playtest: "the camera doesn't follow him any more").
+// A copy's life is its own PC's decision, so the zone has nothing to say to
+// it, unless that PC says they are dying: then it falls like its owner.
+extern "C" REX_FUNC(__imp__sub_8213D120);
+extern "C" REX_FUNC(sub_8213D120) {
+  using namespace more_players;
+  const uint32_t actor = ctx.r4.u32;
+  for (int p = 0; actor && net::Active() && p < kMaxPlayers; ++p) {
+    if (p == net::LocalSlot() || (actor != CharacterOfPlayer(p) && actor != TitanOfPlayer(p))) continue;
+    if (net::mask_sync::OwnerSaysDying(p)) break;
+    REXLOG_INFO("Online: player {}'s copy passes a death zone of the level: not this PC's call", p + 1);
+    return;
+  }
+  __imp__sub_8213D120(ctx, base);
+}
+
 extern "C" REX_FUNC(__imp__sub_822A01E8);
 extern "C" REX_FUNC(sub_822A01E8) {
   const RemoteAliveForCheck remote_alive;  // ONLINE (above)
@@ -2876,6 +2904,8 @@ int16_t g_tree_node[kMaxPlayers] = {};       // every player's Crash tree: the l
 uint32_t g_tree_node_sets[kMaxPlayers] = {};  // PlayerSetsMade() when noted (a new level = stale)
 bool g_split_was_on = false;                  // DigWhenSplitEnds: split screen on last frame
 int g_snap_to_host[kMaxPlayers] = {-1, -1, -1, -1};  // a mask let go under ground: onto this player's spot
+uint32_t g_tree_of[kMaxPlayers] = {};         // every player's Crash tree (as old as g_tree_node)
+int8_t g_pocket_news[kMaxPlayers] = {-1, -1, -1, -1};  // 0 / 1: tell player p "pocket shut / open" next frame
 }  // namespace
 
 bool SplitDigRules() { return split_screen::On(); }
@@ -2924,6 +2954,7 @@ extern "C" REX_FUNC(sub_820C1578) {
       // host's spot, next frame (DigWhenSplitEnds), where the exit is.
       if (number == 829 && g_tree_node[p] != 829 && Read32(kState + 4 * p) == 1 && DigAloneRules() &&
           DigSpotForThisPc(p)) {
+        g_pocket_news[p] = 0;  // (a digger now: LEFT DIGGING below)
         for (int q = 0; q < LocalPlayers(); ++q) {
           if (q != p && Underground(q)) g_snap_to_host[p] = q;
         }
@@ -2933,6 +2964,11 @@ extern "C" REX_FUNC(sub_820C1578) {
       }
       g_tree_node[p] = number;
       g_tree_node_sets[p] = PlayerSetsMade();
+      g_tree_of[p] = ctx.r3.u32;
+      // Up without the dig spot's exit (a mask, a death): LEFT DIGGING below.
+      if (was && !Underground(p) && number != kNodeDigExit && DigAloneRules() && DigSpotForThisPc(p)) {
+        g_pocket_news[p] = 1;
+      }
       if (number == kNodeTitanOut) g_titan_out_at = std::chrono::steady_clock::now();
       // (--debug_coop_trace: the dig's and the mask's nodes, Crash.bfig 820-840 / 990-1060)
       if (REXCVAR_GET(debug_coop_trace) && ((number >= 820 && number <= 840) || (number >= 990 && number <= 1060))) {
@@ -3172,6 +3208,91 @@ extern "C" REX_FUNC(sub_82299540) {
   }
 }
 
+// =============================================================================
+// LEFT DIGGING (2026-12-25, docs/findings/72 s.29). With one screen a digger is
+// never alone: everybody else becomes his mask, so nobody can walk through a
+// door while he is under, and whoever lets go of his mask is under too. With
+// everyone digging alone (DigAloneRules) three things of the original no
+// longer hold, all seen in one playtest:
+//   1. A DOOR INSIDE THE LEVEL takes everybody along (victory_scenes.cpp). The
+//      digger was left where he was. He is brought up first now
+//      (BringUpDigger): his tree goes to 316, "Ground" (standing), and he is
+//      moved with the others.
+//   2. "PlayerDigging" IS ONE FLAG FOR THE LEVEL (0x82035188; the flag of the
+//      dig objectives above). A mask letting go asks it (sub_821A8510: set ->
+//      exit 1035, state 829 Digging; else 1036). So with a digger anywhere, or
+//      one who left without the spot's exit, EVERY mask that let go anywhere
+//      went into the digging state, standing in the open, over and over. The
+//      question means "is the Crash carrying me digging?", and that is
+//      answered now, per player.
+//   3. THE POCKET (step 4, CActionSetMIPUnStoreActive: the mutant in the
+//      pocket can't come out under ground) opened again only at a spot's
+//      exit. A digger who leaves in any other way gets the same message.
+// =============================================================================
+namespace more_players {
+namespace {
+constexpr int kNodeGround = 316;                       // Crash.bfig "Ground": standing
+constexpr uint32_t kTreeNodes = 0x1C;                  // tree +0x1C -> its nodes by number
+constexpr uint32_t kDiggingName = 0x82035188;          // "PlayerDigging"
+constexpr uint32_t kControllerMask = 0xD4, kMaskPlayer = 0x24;  // Crash's controller -> mask part -> player
+
+// The dig spots' step 4 for one player: r3 = a step, of which it reads only
+// the byte at +8 (0 = pocket shut, 1 = open).
+void SetPocketOpen(PPCContext& ctx, uint8_t* base, int p, bool open) {
+  static uint32_t step = 0;
+  if (!step) step = rex::system::kernel_memory()->SystemHeapAlloc(32);
+  const uint32_t crash = CharacterOfPlayer(p), game = 0x825B0008;
+  if (!step || !crash) return;
+  std::memset(Guest(step), 0, 32);
+  *Guest(step + 8) = open;
+  const uint32_t slot1 = Read32(game + 16), slot2 = Read32(game + 20);
+  Write32(game + 16, crash);
+  Write32(game + 20, 0);
+  CallGame(__imp__sub_82299540, ctx, base, step);
+  Write32(game + 16, slot1);
+  Write32(game + 20, slot2);
+}
+}  // namespace
+
+bool BringUpDigger(PPCContext& ctx, uint8_t* base, int p) {
+  if (!Underground(p) || !DigSpotForThisPc(p)) return false;
+  const uint32_t tree = g_tree_of[p], crash = CharacterOfPlayer(p);
+  if (!guest_memory::Readable(tree, 0x50) || Read32(tree + 16) != crash) return false;
+  const uint32_t nodes = Read32(Read32(tree + kTreeNodes)), node = Read32(nodes + 4 * kNodeGround);
+  if (!guest_memory::Readable(node, 0x20) || (Read32(node + 28) & 0xFFFF) != uint32_t(kNodeGround)) return false;
+  CallGame(sub_820C1578, ctx, base, tree, node, 0);
+  g_pocket_news[p] = -1;
+  SetPocketOpen(ctx, base, p, true);
+  // Nobody left under: the level's flag too (one screen again = it counts).
+  bool others = false;
+  for (int q = 0; q < kMaxPlayers; ++q) others |= Underground(q);
+  if (!others && !g_dig_flag_checks.empty()) {
+    const uint32_t flag = Read32(*g_dig_flag_checks.begin() + 8);
+    if (guest_memory::Readable(flag, 8)) *Guest(flag + 4) &= 0x7F;
+  }
+  REXLOG_INFO("Co-op: player {} comes up from digging: everybody is taken to another place", p + 1);
+  return !Underground(p);
+}
+}  // namespace more_players
+
+// A level flag by its name (r3 = the asking controller, r4 = the name).
+extern "C" REX_FUNC(__imp__sub_8221F4B0);
+extern "C" REX_FUNC(sub_8221F4B0) {
+  const uint32_t controller = ctx.r3.u32, name = ctx.r4.u32;
+  __imp__sub_8221F4B0(ctx, base);
+  if (name != kDiggingName || !DigAloneRules()) return;
+  const uint32_t mask = Read32(controller + kControllerMask);
+  const int p = mask ? int(Read32(mask + kMaskPlayer)) : -1;
+  if (p < 0 || p >= kMaxPlayers) return;
+  const int host = MaskHostOf(p);
+  const bool under = host >= 0 && host != p && Underground(host);
+  if (((ctx.r3.u32 & 0xFF) != 0) != under) {
+    REXLOG_INFO("Co-op: player {} lets go of the mask: player {} carrying it {} (the level's flag said {})", p + 1,
+                host + 1, under ? "digs" : "doesn't dig", under ? "nobody digs" : "somebody digs");
+  }
+  ctx.r3.u64 = under ? 1 : 0;
+}
+
 // SPLIT SCREEN SWITCHED OFF WHILE SOMEONE DIGS (block above): one screen
 // again, so the original's rule applies at once: every player in game who is
 // NOT underground (and not already being forced in / dropped out) becomes a
@@ -3181,6 +3302,10 @@ extern "C" REX_FUNC(sub_82299540) {
 // two can in the original (a mask that let go of a digging host). Every
 // frame, from the HUD update.
 void more_players::DigWhenSplitEnds(PPCContext& ctx, uint8_t* base) {
+  for (int p = 0; p < kMaxPlayers; ++p) {  // the pocket of who went under / came up by another way (LEFT DIGGING)
+    const int8_t open = std::exchange(g_pocket_news[p], int8_t(-1));
+    if (open >= 0 && InPlay() && !Loading()) SetPocketOpen(ctx, base, p, open != 0);
+  }
   // A mask that let go under ground: onto its host's dig spot (block above).
   for (int p = 0; p < kMaxPlayers; ++p) {
     const int host = g_snap_to_host[p];

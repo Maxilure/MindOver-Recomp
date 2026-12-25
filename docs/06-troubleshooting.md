@@ -473,6 +473,12 @@ slow: frame rates above 60 are **experimental**. Set the cap back to 60 (or
 Any controller SDL recognizes as a gamepad works. Some unusual ones need
 Steam Input or a driver to look like an Xbox controller.
 
+**Windows, 0.3.0-alpha-exp-3, with `steam_api64.dll` in the `program` folder:**
+this build doesn't see any controller while Steam is connected. Update to a
+newer build. Until then, pick **Play Online** → **Network: Direct IP** and
+start the game again: the controller is back (playing through Steam isn't
+possible that way).
+
 ### A controller was unplugged during play
 
 The game asks whether that player wants to drop out. Plug it back in and

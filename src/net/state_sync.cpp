@@ -63,6 +63,7 @@
 #include "orb_sync.h"
 #include "trigger_sync.h"
 #include "action_sync.h"
+#include "copy_facing.h"
 #include "mask_sync.h"
 #include "titan_sync.h"
 #include "../players/lost_controller.h"
@@ -1907,8 +1908,13 @@ void FilterControllerState(uint32_t user, uint8_t* gamepad_be12, uint32_t& xinpu
     // On a client (slot 1..3), if our Crash hasn't joined this level yet,
     // pulse START automatically so our player spawns into the world.
     // (The host's own only when nobody but a lost PC's player is left in.)
+    // (Not during a cutscene or movie: START is also "show me the Skip prompt"
+    // there and hides it again, so the prompt flashed twice a second for as
+    // long as the join waited: 2026-12-25 playtest, the opening movie. Nobody
+    // can join in one; the join follows right after it.)
     if ((g_net.local_slot > 0 || lost_controller::LocalPlayerWanted()) &&
-        ReadCoOpState(base, g_net.local_slot) == 0 && !more_players::Loading()) {
+        ReadCoOpState(base, g_net.local_slot) == 0 && !more_players::Loading() &&
+        !cutscene_sync::InCutsceneOrMovie()) {
       if (g_net.local_join_pulse_frames++ == 0) g_net.local_out_since = std::chrono::steady_clock::now();
       if (JoinPulseDue(g_net.local_out_since) && (g_net.local_join_pulse_frames % 16) < 4) {
         SetBeButtons(gamepad_be12, GetBeButtons(gamepad_be12) | kBtnStart);
@@ -1950,7 +1956,9 @@ void FilterControllerState(uint32_t user, uint8_t* gamepad_be12, uint32_t& xinpu
     // out and came back (as a mask or on foot) never rejoined on the other PCs
     // (2026-11-27 test: "P1 says co-op state 1" heard, copy stayed not joined).
     // START from a not-joined socket 0 is the game's own rejoin (findings/26 s.31).
-    if (local_state == 0 && latest.coop_state >= 1 && !more_players::Loading()) {
+    // (Not during a cutscene or movie, as for our own player above.)
+    if (local_state == 0 && latest.coop_state >= 1 && !more_players::Loading() &&
+        !cutscene_sync::InCutsceneOrMovie()) {
       ++rs.join_pulse_frames;
       if (JoinPulseDue(rs.out_since) && (rs.join_pulse_frames % 16) < 4) {
         SetBeButtons(gamepad_be12, kBtnStart);
@@ -2299,14 +2307,7 @@ void FinishRemotePhysics(uint8_t* base, uint32_t physics_behaviour) {
   }
   uint32_t mat = 0;
   if (ReadGuestU32(base, actor + kActorMatrix, mat) && mat) {
-    const float s = std::sin(target_yaw);
-    const float c = std::cos(target_yaw);
-    WriteGuestF32(base, mat + 0, c);
-    WriteGuestF32(base, mat + 4, 0.0f);
-    WriteGuestF32(base, mat + 8, -s);
-    WriteGuestF32(base, mat + 32, s);
-    WriteGuestF32(base, mat + 36, 0.0f);
-    WriteGuestF32(base, mat + 40, c);
+    net::WriteCopyFacing(base, actor, mat, target_yaw);
   }
 }
 

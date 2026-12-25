@@ -18,6 +18,7 @@
 // a real jump through the physics; health is never touched by a state.
 // =============================================================================
 #include "action_sync.h"
+#include "copy_facing.h"
 
 #include <algorithm>
 #include <array>
@@ -359,9 +360,7 @@ void TakePlace(uint32_t actor, int player, const Wanted& w) {
   if (!w.has_place || !guest_memory::Readable(actor + 0x2C, 4)) return;
   const uint32_t m = Read32(actor + 0x2C);
   if (!m || !guest_memory::Readable(m, 64)) return;
-  const float s = std::sin(w.yaw), c = std::cos(w.yaw);
-  WriteF32Be(m + 0, c), WriteF32Be(m + 4, 0.0f), WriteF32Be(m + 8, -s);
-  WriteF32Be(m + 32, s), WriteF32Be(m + 36, 0.0f), WriteF32Be(m + 40, c);
+  net::WriteCopyFacing(Guest(0), actor, m, w.yaw);
   {
     std::lock_guard lock(g_mutex);
     if (g_facing.size() > 256) g_facing.clear();  // actors come and go

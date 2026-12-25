@@ -145,6 +145,7 @@ set(CRASHMOM_SOURCES
     src/net/online_menu.cpp     # online S2: main menu Play Online (Host / Join / Start), status line
     src/net/session_start.cpp   # online S2: the host starts the game, its save goes to every guest
     src/net/leave_session.cpp   # online: a guest whose host is gone goes back to the main menu (S1)
+    src/net/copy_facing.cpp   # a copy turned as its owner faces it, mirrored bodies kept mirrored
     src/net/action_sync.cpp   # online players by actions (fight-tree states), not buttons
     src/net/aim_sync.cpp      # online mask aiming: the owner's world aim segment
     src/net/mask_sync.cpp     # online masks: the owner announces mask / on foot, copies follow
