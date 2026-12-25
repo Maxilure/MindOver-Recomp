@@ -163,6 +163,7 @@ class TextureCache {
     bool watched = false;
     uint64_t ticket = 0;
     uint32_t cooldown = 0;
+    uint32_t revision = 0;  // GuestTexture::revision of what was uploaded
   };
 
   void DestroyImage(Image& image);

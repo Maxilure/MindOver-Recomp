@@ -75,8 +75,32 @@ class PageScope {
   PageScope(const PageScope&) = delete;
 
  private:
-  bool counted_ = false, in_place_ = false;
+  bool counted_ = false, in_place_ = false, as_typed_ = false, follows_ = false;
 };
+
+// This page (0 = none) isn't flipped while it's named here, and left / right on
+// it stay the player's: a page that holds a screen of the port's on top of one
+// of the game's (the Players screen).
+void KeepPageInPlace(uint32_t page);
+
+// Around a Scrooby text's draw (sub_82371D68, ui/marquee.cpp): the few that
+// stay where they are on a flipped page (kTextsInPlace: the tabs).
+class TextScope {
+ public:
+  TextScope(PPCContext& ctx, uint8_t* base, uint32_t text);
+  ~TextScope();
+  TextScope(const TextScope&) = delete;
+
+ private:
+  bool in_place_ = false, typed_ = false;
+};
+// Is this element one of them? (Its hit test takes the pointer as it is.)
+bool TextStaysInPlace(const uint8_t* base, uint32_t element);
+
+// A line with Arabic letters or digits is being written (its glyph quads).
+// Game's main thread. native/recorder.cpp draws such a line's outlines first,
+// its letters after (HoldLetters there).
+bool WritesArabic();
 
 // Around a Scrooby picture's draw (sub_82374098, voodoo_card.cpp).
 void BeginSprite(PPCContext& ctx, uint8_t* base, uint32_t element);

@@ -77,15 +77,40 @@ char16_t TurnedRound(char16_t c) {
 
 }  // namespace
 
-char16_t WithOwnDigit(char16_t c) {
-  return c >= u'0' && c <= u'9' && OwnDigits() ? char16_t(kFirstDigit + (c - u'0')) : c;
+// Which digits change: not those that are part of something Latin (2026-12-25,
+// playtest: the monitor "1: ABC X24Q5" came out with both kinds in one name).
+// "Part of" = in one left-to-right stretch with a Latin letter, the same
+// stretches VisualOrder makes: "1: ABC X24Q5", "1920 x 1080", "2x", "Xbox 360".
+bool ToOwnDigits(std::u16string* text) {
+  if (!OwnDigits()) return false;
+  bool any = false;
+  const size_t n = text->size();
+  for (size_t i = 0; i < n;) {
+    if (DirOf((*text)[i]) != Dir::kLeft) {
+      ++i;
+      continue;
+    }
+    size_t end = i;
+    bool latin = false;
+    for (; end < n && (*text)[end] != u'\n' && DirOf((*text)[end]) != Dir::kRight; ++end) {
+      latin |= DirOf((*text)[end]) == Dir::kLeft && !IsDigit((*text)[end]);
+    }
+    for (size_t k = i; k < end && !latin; ++k) {
+      char16_t& c = (*text)[k];
+      if (c >= u'0' && c <= u'9') c = char16_t(kFirstDigit + (c - u'0')), any = true;
+    }
+    i = end;
+  }
+  return any;
 }
 
-std::u16string InDrawingOrder(const std::u16string& line) {
+std::u16string InDrawingOrder(const std::u16string& given) {
+  std::u16string line = given;
+  ToOwnDigits(&line);
   std::vector<Placed> order;
   if (!VisualOrderUnmirrored(line.data(), int(line.size()), &order)) return line;
   std::u16string out;
-  for (const Placed& p : order) out += WithOwnDigit(p.as);
+  for (const Placed& p : order) out += p.as;
   return out;
 }
 

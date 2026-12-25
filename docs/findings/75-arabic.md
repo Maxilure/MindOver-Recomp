@@ -83,6 +83,8 @@ rule that remained: what is READ in a menu goes right to left, nothing else.
 | the world, movies, the players' portraits and bars, markers, the reticle | not drawn by a page |
 | the HUD's pages, messages, the announcement | by page name (`kPagesInPlace`) |
 | the title's logo, the main menu's N. V. frame and door, concept art, movie and enemy screens, the name keyboard | by page name |
+| the tab row of Options and the online Players screen: Q / LB is the left key in every language, so "previous" stays on the left | by element name (`kTextsInPlace`) |
+| the Players screen: its four cards stand as the players do on a shared screen, player 1 on the left | told by its screen (`KeepPageInPlace`: it borrows the Options' page) |
 | gears and hinges of the glass panels, the marks on the 3D world map | by element name (`kInPlace`) |
 
 The gears stay put but must follow their panel while a menu slides in (the
@@ -100,6 +102,10 @@ Options -> Language -> Numbers: 0123456789 or the Arabic digits (setting
 exchanged, so every number the game makes up follows: counters, dates,
 percentages, the mission list.
 
+Digits that belong to something in Latin letters stay 0-9, or one name would mix
+two kinds: a monitor's "1: ABC X24Q5", "1920 x 1080", "2x". So do the name keyboard and the names typed on it (`kTypedTexts`). "Belong to" = the same
+left-to-right stretch of the line (`arabic.cpp ToOwnDigits`).
+
 ## 5. State
 
 - The game's text: 848 of 1,158 strings (`languages/game/ar.po`). Left in
@@ -114,3 +120,56 @@ percentages, the mission list.
   still read right, but nothing is flipped.
 - Not tested: Windows, split screen, an online session, the outfit chest, the name
   keyboard, the enemy / movie / concept art screens, 4:3 and wide pictures.
+
+## 6. Letters that stood wrong: gaps, overlaps, crowded digits
+
+Seen in play: gaps between some joined letters, letters covering parts of each
+other, digits run together. Four separate causes.
+
+**Gaps and overlaps in the HUD and the announcements.** A glyph record says how
+far its picture reaches out of the letter's own space on the side drawn first,
+and on the other. The Arabic records were made for flipped pages, where the
+first side is the right one. On pages that aren't flipped it is the left one, so
+every letter stood off by the difference of the two, up to 8 pixels: a gap on
+one side, an overlap on the other. `ui/mirror.cpp SidesExchanged` hands the game
+a copy of the record with the two exchanged; the game's own letters and digits
+get the same in a flipped menu.
+
+**A neighbour's outline over a letter.** The outline is baked around each letter
+and the game draws glyph after glyph, so an outline covers what it reaches of
+the letters before it: a dot under the arm of a kaf, for example. Section 7.
+
+**Crowded digits and separate letters.** A font spaces its letters without an
+outline. Digits now stand so that their outlines just meet, and on a side that
+doesn't join, an outline may reach a third of its width into the next one
+(`make_arabic_font.py roomy`; only the tables changed, not the pictures).
+
+**Clicks.** Pointing was flipped with the menus, clicking wasn't: a click on
+"Select" in the corner was taken for "Back" (`mouse_menus.cpp ClickAt`).
+
+Test: console `cheat hudtest announce` shows such a line in Arabic.
+
+## 7. A line drawn as one picture
+
+With the letters in the right places, two things still showed where joined ones
+meet: a hairline where neither picture quite covers a pixel, and a darker patch
+where two outlines, each a little see-through, lie over each other. Neither can
+be moved away: they come from drawing a stroke in two pieces.
+
+So the native renderer puts a line with Arabic in it together first
+(`native/line_picture.cpp`): the letters' pixels, copied from the font's pages
+into one picture, the stronger one winning wherever two fall on each other
+(letter over outline over nothing), then drawn as one rectangle. The widths and
+bearings are whole pixels (section 1), so everything lands exactly. Strength can
+be compared because a text's palette is a ramp (measured): entries 0-64 the
+outline's colour, more and more opaque, 64-127 from there to the letter's colour.
+
+- Finished lines are kept (up to 6 MB) and put together once.
+- The game draws a cell of 59 or 89 rows one row higher than it is, and a space
+  as an empty cell stretched to its width: both had to be allowed for.
+- A key's or button's picture in the line has a palette of its own, not a ramp:
+  it's drawn as ever. (Taken for letters once, it lost its writing: a blank key.)
+- A scrolling line, or one in several colours, can't be joined: it is drawn in two
+  passes, all outlines, then all letters (`recorder.cpp ReleaseLetters`).
+- It takes about 2 % of the main thread on a screen full of text (Options), less
+  than the two passes did. Other languages are drawn as before.

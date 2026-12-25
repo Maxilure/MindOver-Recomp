@@ -139,6 +139,10 @@ struct GuestTexture {
   // memory read at the frame's end held the colours of a LATER text: player
   // 1's "P1" in the chest's 4-player picker came out blue (docs/findings/09 s.10).
   uint32_t snapshot = 0;
+  // Pictures the port makes itself (native/line_picture.h): a number that
+  // changes with the content, so nobody has to look at the pixels to know
+  // whether they changed. 0 = the game's own texture.
+  uint32_t revision = 0;
   bool present() const { return fetch[1] != 0; }  // word 1 holds the address
 };
 

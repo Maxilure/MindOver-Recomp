@@ -139,6 +139,16 @@ bool PointerCanvas(float* cx, float* cy, uint32_t* moves) {
   return true;
 }
 
+// A click waiting, where it was made, as the menus' layout has it: flipped in
+// Arabic like the pointer above (2026-12-25: only the pointer was, so a click
+// on the corner "Select" was taken for "Back"), but not over an `element`
+// that stays in its place (the tabs, mirror::TextStaysInPlace).
+bool ClickAt(const uint8_t* base, kbm::KeyboardMouseDriver& driver, uint32_t element, float* px, float* py) {
+  if (!driver.PeekMenuClick(px, py)) return false;
+  if (mirror::FlipsMenuInput() && !mirror::TextStaysInPlace(base, element)) *px = 1.0f - *px;
+  return true;
+}
+
 struct Rect {
   float x0 = 0, y0 = 0, x1 = -1, y1 = -1;  // canvas units, y up; empty if x1 < x0
   bool empty() const { return x1 < x0; }
@@ -318,7 +328,7 @@ bool TakeClickOver(uint8_t* base, uint32_t element, uint32_t page, uint32_t laye
   if (g_mouse_blocked.load(std::memory_order_relaxed)) return false;
   kbm::KeyboardMouseDriver* driver = kbm::KeyboardMouseDriver::Get();
   float px = 0, py = 0;
-  if (!driver || !driver->PeekMenuClick(&px, &py)) return false;
+  if (!driver || !ClickAt(base, *driver, element, &px, &py)) return false;
   // Where the click was made (see PeekMenuClick).
   if (!Inside(base, element, widescreen::CanvasX(px), widescreen::CanvasY(py), page, layer)) {
     return false;
@@ -346,7 +356,7 @@ bool TakeClickNear(uint8_t* base, uint32_t element, float half_w, float half_h, 
   if (g_mouse_blocked.load(std::memory_order_relaxed)) return false;
   kbm::KeyboardMouseDriver* driver = kbm::KeyboardMouseDriver::Get();
   float px = 0, py = 0;
-  if (!driver || !driver->PeekMenuClick(&px, &py)) return false;
+  if (!driver || !ClickAt(base, *driver, element, &px, &py)) return false;
   if (!Cell(base, element, half_w, half_h, page)
            .contains(widescreen::CanvasX(px), widescreen::CanvasY(py))) {
     return false;
@@ -409,7 +419,7 @@ int HoverAndClickImpl(PPCContext& ctx, uint8_t* base, uint32_t menu, const uint3
   const int hovered = item_at(cx, cy);
   AgeClick(base);
   float kx = 0, ky = 0;
-  const bool click_waiting = driver->PeekMenuClick(&kx, &ky);
+  const bool click_waiting = ClickAt(base, *driver, 0, &kx, &ky);
   const int clicked = click_waiting ? item_at(widescreen::CanvasX(kx), widescreen::CanvasY(ky)) : -1;
   // A slide (no menu input) or a click still pending: the clicked item stays
   // selected, nothing else follows the pointer. A new click on the SAME item

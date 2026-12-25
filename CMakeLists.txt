@@ -200,6 +200,7 @@ set(CRASHMOM_SOURCES
     src/pddi/intercept.cpp       # wraps every call into the game's renderer (PDDI) + D3D
     src/pddi/trace.cpp           # --debug_pddi_trace_dir: log every renderer call of chosen frames
     src/native/native_renderer.cpp  # our Vulkan renderer (F9: emulated <-> native picture)
+    src/native/line_picture.cpp     # a line of Arabic drawn as one picture (no splits between letters)
     src/native/guest_picture.cpp    # the port's own pictures as game textures (own draws)
     src/native/recorder.cpp         # shadow mode: turns the game's renderer calls into a frame list
     src/native/d3d_draw_skip.cpp  # Native Only: the game's D3D draws build no GPU commands (findings/59 s.4)

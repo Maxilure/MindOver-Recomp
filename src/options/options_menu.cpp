@@ -24,6 +24,7 @@
 
 #include "../data/fight_tree.h"
 #include "../guest_memory.h"
+#include "../ui/mirror.h"
 #include "../ui/game_font.h"
 #include "../achievements/achievements.h"
 #include "../achievements/achievements_screen.h"
@@ -166,6 +167,7 @@ struct Screen {
   uint16_t seen = 0;    // the owner's buttons at the last Update
   bool main_menu = false;  // the main menu's copy (B is ours to answer; no Music preview)
   // Elements, found once per visit.
+  std::u16string tab_keys;  // the keys beside the tabs, as shown (TabKeys)
   uint32_t tab_prev = 0, tab_text = 0, tab_next = 0;  // the three tab names (options_page.h)
   std::array<uint32_t, kRows> label{}, value{};
   std::array<std::array<uint32_t, 2>, kRows> head_line{};  // OptHeadL / OptHeadR (options_page.h)
@@ -696,13 +698,25 @@ void FindElements(PPCContext& ctx, uint8_t* base) {
               scrooby::Item(base, g.menu, 0), g.desc);
 }
 
+// The tab keys beside the tabs, in the pictures of the player whose menu this
+// is (2026-12-25: they were always player 1's). Every frame: the pictures are
+// lent (prompt_icons::TextForPlayer), and the device in use can change.
+void TabKeys(PPCContext& ctx, uint8_t* base) {
+  const std::u16string keys = prompt_icons::TextForPlayer(
+      {prompt_icons::MenuGlyph(kGlyphLB), prompt_icons::MenuGlyph(kGlyphRB)}, Owner(base));
+  if (keys == g.tab_keys || keys.size() != 2) return;
+  g.tab_keys = keys;
+  scrooby::SetText(ctx, base, g.lb, keys.substr(0, 1));
+  scrooby::SetText(ctx, base, g.rb, keys.substr(1, 1));
+}
+
 // The texts that never change while the screen is up.
 void SetUpFixedTexts(PPCContext& ctx, uint8_t* base) {
   scrooby::SetScale(ctx, base, g.tab_prev, kTab);
   scrooby::SetScale(ctx, base, g.tab_text, kSelectedTab);
   scrooby::SetScale(ctx, base, g.tab_next, kTab);
-  scrooby::SetText(ctx, base, g.lb, std::u16string(1, prompt_icons::MenuGlyph(kGlyphLB)));
-  scrooby::SetText(ctx, base, g.rb, std::u16string(1, prompt_icons::MenuGlyph(kGlyphRB)));
+  g.tab_keys.clear();
+  TabKeys(ctx, base);
   // The stars, smaller than the volume screen's (rows are closer here).
   for (int r = 0; r < kRows; ++r) {
     for (int k = 0; k < kStars; ++k) scrooby::SetScale(ctx, base, g.star[r][k], kStarScale);
@@ -3394,6 +3408,9 @@ extern "C" REX_FUNC(sub_820D2828) {
   }
   scrooby::SetVisible(base, g.tab_text, true);
   if (!g.achievements) ShowAchievementElements(base, false);  // (shown by RefreshAchievements)
+  // Its cards stay where they are in Arabic too (ui/mirror.h); the online
+  // lobby's rows are read, so they're flipped like any list.
+  mirror::KeepPageInPlace(g.players && !g.lobby ? g.page : 0);
   if (!g.players) ShowPlayersElements(base, false);            // (shown by RefreshPlayers)
   if (!g.lobby) ShowLobbyElements(base, false);                // (shown by RefreshLobby)
   g.title = main_menu ? scrooby::FindTextElement(ctx, base, g.page, "OptTitle") : 0;
@@ -3576,6 +3593,7 @@ extern "C" REX_FUNC(sub_820D2A00) {
   {
     const bool takes_input = fe && (*GuestPtr(base, fe + kMenuFlags) & 0x40);
     if (g.asking_row < 0 && !OtherMode() && !g.host_settings) {
+      TabKeys(ctx, base);
       scrooby::SetVisible(base, g.lb, takes_input);
       scrooby::SetVisible(base, g.rb, takes_input);
     }
@@ -3789,6 +3807,7 @@ extern "C" REX_FUNC(sub_820D2F08) {
       ShowOptionsFurniture(ctx, base, true);
       PutBackAfterList(base);
       g.players = false;
+      mirror::KeepPageInPlace(0);
       if (g.lobby) ShowLobbyElements(base, false);
       g.lobby = false;
       g.lobby_asking = -1;

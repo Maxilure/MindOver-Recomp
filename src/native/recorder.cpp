@@ -24,6 +24,7 @@
 #include "spotter.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <iterator>
@@ -41,6 +42,7 @@
 #include "camera_motion.h"
 #include "d3d_draw_skip.h"
 #include "guest.h"
+#include "line_picture.h"
 #include "scan.h"
 
 REXCVAR_DEFINE_BOOL(debug_reflect_draw_log, false, "CrashMoM",
@@ -1372,6 +1374,50 @@ void OnBeginIndexedPrims(PPCContext& ctx, uint8_t* base, PPCFunc* original) {
   BeginImmediate(ctx, base, original, true);
 }
 
+// ARABIC: A LINE IS DRAWN AS ONE PICTURE (2026-12-25, playtests: letters
+// covering parts of each other, then hairlines where joined ones meet;
+// findings/75 s.6-7). The game draws a line letter by letter, one draw per
+// font page. Those draws are kept here until the line is done
+// (ReleaseLetters), then native/line_picture.h puts them together.
+//
+// Where it can't (a scrolling line's cut ends, letters in several colours),
+// the next best: all OUTLINES first, then all LETTERS, so no outline covers a
+// neighbour. Each draw is made twice, from two palettes of ours: for an entry
+// `t` of the way from the outline's colour to the letter's, with alpha A and
+// the draw's own fade f, the letter gets f A t and the outline under it
+//     f A (1 - t) / (1 - f A t)
+// which together give exactly the one draw's colour and alpha.
+std::vector<DrawCommand> g_held_letters;
+
+void SplitPalette(const line_picture::Ramp& ramp, const uint8_t* source, float fade, uint8_t* outline, uint8_t* letter) {
+  for (int i = 0; i < 256; ++i) {
+    const float a = float(source[4 * i]) / 255.0f;
+    const float t = ramp.strength[size_t(i)] <= 128 ? 0.0f : float(ramp.strength[size_t(i)] - 128) / 127.0f;
+    const float under = 1.0f - fade * a * t;
+    // (All of it covered: whatever is under can't be seen; 1 = as beside it.)
+    const float outline_a = under > 1e-4f ? a * (1.0f - t) / under : 1.0f;
+    outline[4 * i] = uint8_t(std::clamp(outline_a, 0.0f, 1.0f) * 255.0f + 0.5f);
+    letter[4 * i] = uint8_t(a * t * 255.0f + 0.5f);
+    for (int c = 1; c < 4; ++c) outline[4 * i + c] = ramp.outline[size_t(c)], letter[4 * i + c] = ramp.letter[size_t(c)];
+  }
+}
+
+// EndPrims, a draw ready to be committed: true = it's part of an Arabic line
+// and waits for the rest. A button picture in the line isn't (ReadRamp): it is
+// drawn as ever (2026-12-25: a key's picture taken for letters lost its "Esc").
+bool HoldLetters(const DrawCommand& d) {
+  constexpr uint8_t kSrcAlpha = 6, kInvSrcAlpha = 7;
+  if (!mirror::WritesArabic() || d.material != Material::kSimple || !d.textured || !d.palette.snapshot ||
+      d.block != DrawCommand::kNoBlock || !d.blend.enable || d.blend.op != 0 || d.blend.src != kSrcAlpha ||
+      d.blend.dst != kInvSrcAlpha || d.palette.snapshot - 1 + line_picture::kPaletteBytes > g.frame.snapshots.size()) {
+    return false;
+  }
+  line_picture::Ramp ramp;
+  if (!line_picture::ReadRamp(&g.frame.snapshots[d.palette.snapshot - 1], &ramp)) return false;
+  g_held_letters.push_back(d);
+  return true;
+}
+
 // --- xnContext::EndPrims (0x82430870) ----------------------------------------
 // The game has written its vertices (and indices): copy them before the
 // original closes the stream (the data stays in D3D's command buffer until
@@ -1486,7 +1532,7 @@ void OnEndPrims(PPCContext& ctx, uint8_t* base, PPCFunc* original) {
       }
     }
     if (ok) {
-      CommitDraw(d);
+      if (!HoldLetters(d)) CommitDraw(d);
     } else {
       g.frame.vertex_data.resize(d.vertex_offset / 4);
     }
@@ -1824,6 +1870,55 @@ void MarkView(bool compose, int view, int count, bool stacked, uint8_t three, bo
   v.three_top = three_top;
   g.frame.commands.push_back({Command::Type::kView, uint32_t(g.frame.views.size())});
   g.frame.views.push_back(v);
+}
+
+void ReleaseLetters() {
+  if (g_held_letters.empty()) return;
+  std::vector<DrawCommand> draws;
+  draws.swap(g_held_letters);
+  if (!g.recording) return;
+  auto& snapshots = g.frame.snapshots;
+  using Colours = std::array<uint8_t, line_picture::kPaletteBytes>;
+  auto add = [&](const Colours& colours) {
+    const uint32_t at = uint32_t(snapshots.size()) + 1;
+    snapshots.insert(snapshots.end(), colours.begin(), colours.end());
+    return at;
+  };
+  DrawCommand line;
+  static std::vector<uint32_t> vertices;
+  Colours palette;
+  if (line_picture::Join(draws, g.frame, g.frame_counter, &line, &vertices, &palette)) {
+    line.palette.snapshot = add(palette);
+    line.vertex_offset = uint32_t(g.frame.vertex_data.size() * 4);
+    g.frame.vertex_data.insert(g.frame.vertex_data.end(), vertices.begin(), vertices.end());
+    CommitDraw(line);
+    return;
+  }
+  // One by one: the outlines, then the letters.
+  std::vector<uint32_t> letter_palettes;
+  for (const DrawCommand& d : draws) {
+    // The draw's own fade: the material's and the vertices' (the first one's; a
+    // scrolling text's faded ends come out a little darker). In steps, so a
+    // text fading in doesn't need a new pair of palettes for each.
+    float fade = d.fade;
+    if (d.layout.colour != VertexLayout::kAbsent) {
+      fade *= float(g.frame.vertex_data[(d.vertex_offset + d.layout.colour) / 4] >> 24) / 255.0f;
+    }
+    fade = std::round(std::clamp(fade, 0.0f, 1.0f) * 32.0f) / 32.0f;
+    const uint8_t* source = &snapshots[d.palette.snapshot - 1];
+    line_picture::Ramp ramp;
+    Colours outline, letter;
+    line_picture::ReadRamp(source, &ramp);
+    SplitPalette(ramp, source, fade, outline.data(), letter.data());
+    DrawCommand under = d;
+    under.palette.snapshot = add(outline);
+    letter_palettes.push_back(add(letter));
+    CommitDraw(under);
+  }
+  for (size_t i = 0; i < draws.size(); ++i) {
+    draws[i].palette.snapshot = letter_palettes[i];
+    CommitDraw(draws[i]);
+  }
 }
 
 }  // namespace recorder

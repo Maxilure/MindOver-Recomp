@@ -76,6 +76,8 @@ uint32_t GuestBytes(const uint8_t* bytes, size_t size) {
 
 }  // namespace
 
+uint32_t GuestCopy(const uint8_t* bytes, size_t size) { return GuestBytes(bytes, size); }
+
 uint32_t Call(GuestFunction function, PPCContext& ctx, uint8_t* base, uint32_t r3, uint32_t r4,
               uint32_t r5) {
   const PPCContext saved = ctx;

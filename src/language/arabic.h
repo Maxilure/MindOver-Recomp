@@ -37,8 +37,9 @@ bool Running();
 // number the game makes up follows: counters, dates, percentages).
 bool OwnDigits();
 constexpr char16_t kFirstDigit = 0x0660;
-// A digit as shown now (the setting); any other character as it is.
-char16_t WithOwnDigit(char16_t c);
+// A text's digits as shown now (the setting). Those that belong to something in
+// Latin letters stay 0-9 ("1: ABC X24Q5", "1920 x 1080"). True = some changed.
+bool ToOwnDigits(std::u16string* text);
 
 // Letters -> presentation forms. Vowel marks are dropped (the font has none);
 // everything else (Latin, digits, {0}, button pictures) stays as it is.
@@ -69,12 +70,16 @@ Row InDrawingOrder(const Row& row) {
   std::vector<size_t> piece;
   for (size_t i = 0; i < row.size(); ++i)
     for (char16_t c : row[i].text) line += c, piece.push_back(i);
+  const bool digits = ToOwnDigits(&line);
   std::vector<Placed> order;
-  if (!VisualOrderUnmirrored(line.data(), int(line.size()), &order)) return row;
+  if (!VisualOrderUnmirrored(line.data(), int(line.size()), &order)) {
+    if (!digits) return row;
+    for (int i = 0; i < int(line.size()); ++i) order.push_back({i, line[size_t(i)]});
+  }
   Row out;
   for (const Placed& p : order) {
     out.push_back(row[piece[size_t(p.from)]]);
-    out.back().text = std::u16string(1, WithOwnDigit(p.as));
+    out.back().text = std::u16string(1, p.as);
   }
   return out;
 }

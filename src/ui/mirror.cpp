@@ -37,6 +37,7 @@
 #include "../language/arabic.h"
 #include "../native/guest.h"
 #include "../native/native_renderer.h"
+#include "../native/recorder.h"
 #include "scrooby.h"
 
 REXCVAR_DEFINE_BOOL(mirror_ui, false, "CrashMoM",
@@ -89,6 +90,7 @@ std::unordered_map<uint32_t, Sprite> g_sprites;
 uint32_t g_sprite = 0;  // the one drawing now
 float g_sprite_lo = 0, g_sprite_hi = 0;
 bool g_sprite_in_place = false;
+int g_follows_panel = 0;  // inside the page KeepPageInPlace named
 
 // A MENU SLIDING IN (2026-12-25, a photo taken mid-slide: the gears apart from
 // their panel): the flipped panel comes from the other side, so what stays in
@@ -149,7 +151,31 @@ int RecordOf(const uint8_t* base, uint32_t font, char16_t c) {
   return -1;
 }
 
+// A GLYPH'S TWO SIDES (2026-12-25, playtest: gaps and overlaps between joined
+// letters). A record says how far its picture stays inside (+) or reaches out
+// of (-) the letter's own space on the side drawn first (+0) and on the other
+// (+4); +8 width, +12 the space itself = their sum. The Arabic records are
+// made for a flipped line, where the first side is the letter's RIGHT
+// (font_letters.cpp ArabicGlyphs), the game's own for an unflipped one, where
+// it is the LEFT. Drawn the other way round (Arabic in the HUD, Latin letters
+// and digits in a flipped menu) a glyph needs a copy of its record with the two
+// exchanged: else each letter stands off by their difference, up to 8 pixels.
+uint32_t SidesExchanged(const uint8_t* base, uint32_t record) {
+  const uint32_t first = Load32(base, record), second = Load32(base, record + 4);
+  if (first == second || (Load32(base, record + 20) & 1)) return record;  // (bit 0: a button picture)
+  uint8_t copy[kRecordSize];
+  std::memcpy(copy, GuestPtr(base, record), kRecordSize);
+  std::swap_ranges(copy, copy + 4, copy + 4);
+  const uint32_t made = scrooby::GuestCopy(copy, kRecordSize);
+  return made ? made : record;
+}
+bool IsArabicForm(char16_t c) { return c >= 0xFE70 && c <= 0xFEFF; }
+
+bool g_line_arabic = false;  // the line fitted last has Arabic letters or digits
+
 }  // namespace
+
+bool WritesArabic() { return g_letters && g_line_arabic; }
 
 bool On() {
   if (!native::MainWindowShowsNative()) return false;
@@ -175,7 +201,7 @@ void MirrorDraw(float mvp[16], uint8_t* cull) {
   // Flat = no perspective: clip w is 1 for every vertex (the last row is
   // 0 0 0 1). The world's draws have the camera's depth there.
   constexpr float kTiny = 1e-6f;
-  if (g_sprite_in_place && std::fabs(mvp[15] - 1.0f) <= kTiny) {
+  if ((g_sprite_in_place || g_follows_panel > 0) && std::fabs(mvp[15] - 1.0f) <= kTiny) {
     // (A MENU SLIDING IN, above: the gears follow their panel.)
     const int64_t age = Clock::now().time_since_epoch().count() - g_panel_drawn.load(std::memory_order_relaxed);
     const float middle = g_panel_middle.load(std::memory_order_relaxed);
@@ -294,6 +320,7 @@ void OnEndPrims(uint8_t* base) {
 struct Page {
   std::string_view name;
   bool own_input;  // its left / right stay the player's left / right too
+  bool as_typed = false;  // its digits stay 0-9: what is typed there must look as it was typed
 };
 constexpr Page kPagesInPlace[] = {
     // The HUD (2026-12-25, playtest: it reads better in its usual places).
@@ -307,7 +334,7 @@ constexpr Page kPagesInPlace[] = {
     {"GameStart_ConceptArt", true}, {"GameStart_MovieSelection", true}, {"GameStart_EnemyInfo", true},
     {"GameStart_SkinSelection", true},
     // The keyboard for names: Latin letters, left to right.
-    {"GameStart_NameEntry", true}};
+    {"GameStart_NameEntry", true, true}};
 // Pictures that stay where they are, on pages that are flipped:
 constexpr std::string_view kInPlace[] = {
     // the gears and the hinge that hold a glass panel
@@ -315,6 +342,25 @@ constexpr std::string_view kInPlace[] = {
     // the Missions screen's marks on the 3D map (the map itself isn't flat)
     "WorldMapArrow", "CrashIndicator", "MissionIndicator0", "MissionIndicator1", "MissionIndicator2",
     "MissionIndicator3", "MissionIndicator4", "MissionIndicator5"};
+// TEXTS that stay where they are (2026-12-25, playtest): the tab row over a
+// panel. Its two ends are the keys / shoulder buttons that turn it (Q and E,
+// LB and RB), and those have a left and a right of their own: Q is the left
+// key in every language. So "previous" stays on the left, "next" on the right.
+// (Names somebody typed: their digits stay as typed, wherever they're shown.)
+constexpr std::string_view kTypedTexts[] = {"Slot1_Name", "Slot2_Name", "Slot3_Name"};
+constexpr std::string_view kTextsInPlace[] = {
+    // Options (options_page.cpp) and the online Players screen
+    "OptTabPrev", "OptTab", "OptTabNext", "OptTabLB", "OptTabRB", "LobTab0", "LobTab1", "LobTabLB", "LobTabRB"};
+std::unordered_map<uint64_t, bool> g_texts_in_place;  // their keys (made at the first text drawn)
+std::unordered_map<uint64_t, bool> g_typed_texts;
+int g_as_typed = 0;  // drawing one of those, or on a page `as_typed`
+
+// The Players screen (2026-12-25, playtest): its four cards stand where the
+// players do on a shared screen, player 1 on the left. It borrows the Options'
+// page, so the page itself says when (options/options_menu.cpp).
+uint32_t g_kept_page = 0;
+void KeepPageInPlace(uint32_t page) { g_kept_page = page; }
+
 // Pictures in a row that is read: they change places with it, not their look.
 constexpr std::string_view kUpright[] = {
     "Slot1_Art", "Slot2_Art", "Slot3_Art", "BinkLogo", "ProLogic",
@@ -327,24 +373,56 @@ PageScope::PageScope(PPCContext& ctx, uint8_t* base, uint32_t element) {
   if (!element || !On()) return;
   counted_ = true;
   ++g_menu_pages;
-  static std::unordered_map<uint64_t, bool> pages;  // key -> own input
+  static std::unordered_map<uint64_t, const Page*> pages;
   if (pages.empty()) {
     for (const Page& p : kPagesInPlace) {
-      pages[scrooby::KeyOf(ctx, base, p.name)] = p.own_input;  // (the key's name with or without its file ending)
-      pages[scrooby::KeyOf(ctx, base, std::string(p.name) + ".pag")] = p.own_input;
+      pages[scrooby::KeyOf(ctx, base, p.name)] = &p;  // (the key's name with or without its file ending)
+      pages[scrooby::KeyOf(ctx, base, std::string(p.name) + ".pag")] = &p;
     }
   }
+  static constexpr Page kKept{"", true};
   const auto it = pages.find(scrooby::KeyAt(base, element));
-  if (it == pages.end()) return;
+  const Page* page = element == g_kept_page ? &kKept : it != pages.end() ? it->second : nullptr;
+  if (!page) return;
   in_place_ = true;
   ++g_in_place;
-  if (it->second) g_own_input_page = Clock::now().time_since_epoch().count();
+  if (page == &kKept) {  // (it follows its glass panel while it slides, as the gears do)
+    follows_ = true;
+    ++g_follows_panel;
+  }
+  if (page->as_typed) as_typed_ = true, ++g_as_typed;
+  if (page->own_input) g_own_input_page = Clock::now().time_since_epoch().count();
 }
 PageScope::~PageScope() {
+  if (as_typed_) --g_as_typed;
+  if (follows_) --g_follows_panel;
   if (in_place_) --g_in_place;
   if (counted_) --g_menu_pages;
 }
 
+
+TextScope::TextScope(PPCContext& ctx, uint8_t* base, uint32_t text) {
+  if (!text || !On()) return;
+  if (g_texts_in_place.empty()) {
+    for (const auto name : kTextsInPlace) g_texts_in_place[scrooby::KeyOf(ctx, base, name)] = true;
+    for (const auto name : kTypedTexts) g_typed_texts[scrooby::KeyOf(ctx, base, name)] = true;
+  }
+  if (g_typed_texts.contains(scrooby::KeyAt(base, text))) typed_ = true, ++g_as_typed;
+  if (!TextStaysInPlace(base, text)) return;
+  // (As a picture that stays: it follows its panel while a menu slides in.)
+  in_place_ = true;
+  g_sprite_in_place = true;
+  ++g_in_place;
+}
+TextScope::~TextScope() {
+  if (typed_) --g_as_typed;
+  if (!in_place_) return;
+  g_sprite_in_place = false;
+  --g_in_place;
+}
+bool TextStaysInPlace(const uint8_t* base, uint32_t element) {
+  return element && On() && g_texts_in_place.contains(scrooby::KeyAt(base, element));
+}
 
 void BeginSprite(PPCContext& ctx, uint8_t* base, uint32_t element) {
   if (!element || !On()) return;
@@ -398,24 +476,27 @@ extern "C" REX_FUNC(sub_823C4B38) {
   using namespace mirror;
   const uint32_t font = ctx.r3.u32, string = ctx.r4.u32;
   const bool shadows = (ctx.r8.u32 & 0xFF) != 0;
-  if (string && arabic::OwnDigits()) {
+  g_line_arabic = false;
+  if (string && g_as_typed == 0 && arabic::OwnDigits()) {
     // Arabic digits: this line is fitted from a copy of the text with its
     // digits exchanged (measured, broken and drawn as what it shows). Nothing
     // later reads the characters but for the line's end, which is the same.
+    // (Those in a Latin name or value stay: arabic::ToOwnDigits.)
     std::u16string copy;
-    bool any = false;
     for (int i = 0; i < kMaxLine; ++i) {
       const uint8_t* p = GuestPtr(base, string + 2 * uint32_t(i));
-      char16_t c = char16_t(p[0] << 8 | p[1]);
+      const char16_t c = char16_t(p[0] << 8 | p[1]);
       if (!c) break;
-      if (c >= u'0' && c <= u'9') c = char16_t(arabic::kFirstDigit + (c - u'0')), any = true;
       copy += c;
     }
-    if (any) ctx.r4.u64 = scrooby::GuestUtf16(copy);
+    if (arabic::ToOwnDigits(&copy)) {
+      ctx.r4.u64 = scrooby::GuestUtf16(copy);
+      g_line_arabic = true;
+    }
   }
   __imp__sub_823C4B38(ctx, base);
   const int count = int(ctx.r3.s32);
-  if (count <= 1 || count > kMaxLine) return;
+  if (count < 1 || count > kMaxLine) return;
   static thread_local std::vector<arabic::Placed> order;
   std::array<char16_t, kMaxLine> line;
   std::array<uint32_t, kMaxLine> glyphs, twins{};
@@ -424,8 +505,10 @@ extern "C" REX_FUNC(sub_823C4B38) {
     line[size_t(i)] = char16_t(p[0] << 8 | p[1]);
     glyphs[size_t(i)] = Load32(base, kLineGlyphs + 4 * uint32_t(i));
     if (shadows) twins[size_t(i)] = Load32(base, kLineShadows + 4 * uint32_t(i));
+    g_line_arabic |= IsArabicForm(line[size_t(i)]);
   }
-  if (FlipsNow()) {
+  const bool flipped = FlipsNow();
+  if (flipped) {
     arabic::VisualOrder(line.data(), count, &order);
   } else if (!arabic::VisualOrderUnmirrored(line.data(), count, &order)) {
     return;
@@ -444,6 +527,10 @@ extern "C" REX_FUNC(sub_823C4B38) {
         twin = shadow_records + kRecordSize * uint32_t(r);
       }
     }
+    if (IsArabicForm(p.as) != flipped) {  // (made for the other way: see SidesExchanged)
+      glyph = SidesExchanged(base, glyph);
+      if (shadows) twin = SidesExchanged(base, twin);
+    }
     Store32(base, kLineGlyphs + 4 * uint32_t(i), glyph);
     if (shadows) Store32(base, kLineShadows + 4 * uint32_t(i), twin);
   }
@@ -457,6 +544,7 @@ extern "C" REX_FUNC(sub_823C4B38) {
     mirror::g_letters = true;                      \
     __imp__sub_##address(ctx, base);               \
     mirror::g_letters = before;                    \
+    native::recorder::ReleaseLetters();                 \
   }
 MIRROR_LETTERS(823C4FA0)
 MIRROR_LETTERS(823C5430)

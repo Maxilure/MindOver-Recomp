@@ -54,6 +54,8 @@ uint32_t CallF(GuestFunction function, PPCContext& ctx, uint8_t* base, uint32_t 
 // heap, each distinct string stored once, never freed).
 uint32_t GuestAscii(std::string_view text);
 uint32_t GuestUtf16(std::u16string_view text);
+// Any bytes (at most 4 KB), as they are; the same bytes = the same address.
+uint32_t GuestCopy(const uint8_t* bytes, size_t size);
 
 // A loaded page by name (the front end's own lookup, sub_821241E8: layer 4,
 // then layer 0), 0 if it isn't loaded.

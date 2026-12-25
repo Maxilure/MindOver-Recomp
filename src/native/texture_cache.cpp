@@ -880,7 +880,9 @@ TextureCache::View TextureCache::Get(const GuestTexture& texture, VkCommandBuffe
     // has never caught a change the watch missed. findings/57 s.14.)
     constexpr uint64_t kVerifyRounds = 32;
     const bool verify = verify_this_round_ && ((verify_tick_ + key) % kVerifyRounds) == 0;
-    if (watched && !written && !verify) {
+    if (texture.revision && texture.revision == entry.revision) {
+      ++stats_.unchanged;  // one of the port's own, and still the same one
+    } else if (watched && !written && !verify) {
       ++stats_.unchanged;  // nothing wrote there: same pixels, no hash needed
     } else {
       ++stats_.hashed;
@@ -942,6 +944,7 @@ TextureCache::View TextureCache::Get(const GuestTexture& texture, VkCommandBuffe
         entry.content_hash = hash;
         Upload(entry, texture, source, mip_source, cmd, submission);
       }
+      entry.revision = texture.revision;
     }
   }
   if (!entry.image.view) {

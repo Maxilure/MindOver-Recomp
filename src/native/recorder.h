@@ -81,4 +81,8 @@ void AddBeforeFrontbuffer(BeforeFrontbufferFn fn, bool on_top);
 // it (viewport, targets filled here). Only inside the callback above.
 void AddOwnDraw(DrawCommand d, const uint32_t* words, uint32_t vertex_count);
 
+// A line of text has written its last glyph (ui/mirror.cpp): the letters held
+// back until all its outlines are drawn go in now (recorder.cpp HoldLetters).
+void ReleaseLetters();
+
 }  // namespace native::recorder

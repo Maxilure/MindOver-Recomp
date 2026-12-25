@@ -1710,6 +1710,7 @@ void Mouse(PPCContext& ctx, uint8_t* base) {
   }
   float cx = 0, cy = 0;
   if (!driver->PeekMenuClick(&cx, &cy)) return;
+  if (mirror::On()) cx = 1.0f - cx;  // (as the pointer above)
   int row = -1;
   const int i = HitAt(cx * 1920.0f, cy * 1080.0f, &row);
   if (i < 0) return;  // (not on a spot: left for the click's own timeout)

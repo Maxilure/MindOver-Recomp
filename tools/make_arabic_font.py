@@ -204,6 +204,22 @@ def dilate(img, r):
     return out
 
 
+def roomy(rb, lb, right, left, text, outline):
+    """The two bearings with enough room beside the letter (2026-12-25, from a
+    playtest: numbers and separate letters stood too close). The fonts space
+    their letters without an outline; ours reaches `outline` pixels further on
+    each side, so two neighbours' outlines lay over each other completely.
+    A DIGIT gets nearly what the game's own digits have (one free pixel on each
+    side; these are narrower and slant, so with that they looked spaced out):
+    its outline just meets the next one's.
+    A letter's side that doesn't join: its outline may reach a third of its
+    width into the neighbour's, no more. A joined side must not move."""
+    if len(text) == 1 and "\u0660" <= text <= "\u0669":
+        return -1, -1
+    least = -(outline // 3)
+    return rb if right else max(rb, least), lb if left else max(lb, least)
+
+
 def bake(font, name, spec, weight=0):
     spec = fit(font, weight, spec)
     glyphs = {}
@@ -215,7 +231,11 @@ def bake(font, name, spec, weight=0):
     todo = forms()
     with ProcessPoolExecutor(max_workers=4) as pool:
         made = pool.map(draw, *zip(*[(font, spec, t, r, l) for _, t, r, l in todo]), chunksize=8)
-        for (code, *_), (g, rb, lb, clip, px, flush) in zip(todo, made):
+        for (code, text, right, left), (g, rb, lb, clip, px, flush) in zip(todo, made):
+            # (px = the letter's space: what the bearings give, it gives.)
+            wide_r, wide_l = roomy(rb, lb, right, left, text, spec["outline"])
+            px += wide_r - rb + wide_l - lb
+            rb, lb = wide_r, wide_l
             glyphs[code] = (g, rb, lb, px, flush)
             if clip:
                 clipped.append(f"{code:04X}")

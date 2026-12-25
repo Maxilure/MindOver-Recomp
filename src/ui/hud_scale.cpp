@@ -19,6 +19,7 @@
 #include <rex/system/xmemory.h>
 
 #include "../players/more_players.h"
+#include "../language/arabic.h"
 #include "scrooby.h"
 #include "../native/widescreen.h"
 
@@ -452,7 +453,10 @@ void ShowTestParts(PPCContext& ctx, uint8_t* base, int what) {
   if (what & kTestAnnouncement) {
     const uint32_t a = fe + 72;
     if (const uint32_t text = Read32(base, a + 12)) {
-      scrooby::SetText(ctx, base, text, u"Attack TEST");
+      // (In Arabic: joined letters, a dot under a neighbour's arm, digits;
+      // the words that showed gaps in a playtest, findings/75 s.6.)
+      scrooby::SetText(ctx, base, text,
+                       arabic::Running() ? arabic::Shape(u"اكتملت المهمة 774") : std::u16string(u"Attack TEST"));
       WriteFloat(a + 16, 8.0f);  // seconds shown
     }
   }
