@@ -27,6 +27,7 @@ std::string CodeOf(const std::string& key) {
   if (key.empty() || key == "en-us" || key == "en-gb") return "";
   if (key == "fr-ca") return "fr_CA";
   if (key == "pt-br") return "pt_BR";
+  if (key == "ar") return "";  // Arabic is the game's only: this window's text library can't join or order its letters
   if (key == "no") return "nb";
   return key;
 }

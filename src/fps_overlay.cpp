@@ -25,6 +25,7 @@
 #include "frame_rate.h"
 #include "pddi/intercept.h"
 #include "ui/game_font.h"
+#include "language/arabic.h"
 #include "ui/imgui_fonts.h"
 
 REXCVAR_DEFINE_INT32(fps_overlay_position, 0, "CrashMoM",
@@ -325,7 +326,7 @@ class CounterDialog : public rex::ui::ImGuiDialog {
     size_t start = 0;
     while (start <= text.size()) {
       const size_t end = std::min(text.find(u'\n', start), text.size());
-      const std::u16string line = text.substr(start, end - start);
+      const std::u16string line = arabic::InDrawingOrder(text.substr(start, end - start));
       const float width = font_.Measure(line) * scale;
       DrawText(line, pic.x + (pic.w - width) * 0.5f, y, scale, kStatusColour);
       y += kStatusCapHeight * 1.6f * unit;

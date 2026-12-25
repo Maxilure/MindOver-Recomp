@@ -1,0 +1,116 @@
+# 75. Arabic: joined letters, right to left
+
+![Arabic menus](../images/arabic-menus.jpg)
+
+The disc has no Arabic, and the game was never made for it: its fonts have no
+Arabic letters, it knows nothing of letters that join, and every screen is laid
+out from left to right. All three could be added without changing the game's
+own layout code. Text language `ar` in Options -> Language.
+
+## 1. Letters that join
+
+An Arabic letter has up to four shapes (alone, start, middle, end of a joined
+group). Unicode has a code for each (the presentation forms, U+FE80-FEFC), and
+to the game those are ordinary letters side by side.
+`language/arabic.cpp Shape()` picks them when a translation is read (lam + alef
+become one letter, vowel marks are dropped).
+
+**The pictures.** The game draws text from font pages: letter pictures with a
+soft outline baked in (alpha 0x68 outline, 0xFE letter). Drawn that way one by
+one, joined letters would show a dark line at every join. So
+`tools/make_arabic_font.py` draws each shape WITH the stroke that runs on into
+its neighbour, outlines that, and cuts it exactly at the letter's edge: two
+cells meet in the middle of one stroke. Details that mattered:
+
+- a letter's width must come from the shaping library (the letter with a zero
+  width joiner on each joined side), not from "everything minus the
+  connecting lines": fonts fit those lines to their neighbours;
+- widths are whole pixels, so the cuts fall between two pixels, and the free
+  pixel beside a cut repeats the stroke (else smoothing finds nothing there);
+- a dot that reaches past the cut keeps its round outline.
+
+`ui/font_letters.cpp` puts the result into the player's font at run time. 139
+letters need more room than one page: text pages are doubled in height one after
+another (5 in Titans_Small, 10 in Titans_Large). In other languages only the
+seven letters of the language's own name go in.
+
+**The fonts.** Twelve open fonts (all SIL Open Font License 1.1, no reserved
+names) were tried in the game. Noto Sans Arabic draws Titans_Small (menus, long
+texts), Baloo Bhaijaan 2 draws Titans_Large (headlines). Letters are cut at their
+joins, so the joining stroke must be level: Rakkas, whose joins slope, can't be
+used this way. The licence allows shipping them with a program, changed or not,
+with their copyright line and the licence text; what is made from them stays
+under it.
+
+## 2. How the game lays out a line
+
+Every text ends in `TextureFont` slot 12 (`sub_823C5C50`) ->
+`sub_823C5788`, a loop over the lines:
+
+| Step | Function | What it does |
+|---|---|---|
+| 1 | `sub_823C4B38` | fits as many characters as the box takes, breaks at a space, leaves the line as a list of glyph record pointers (`0x8257F1E0`, shadow twins `0x8257E7E0`), returns the count and the width |
+| 2 | | places the line by its width (left, right, centred) |
+| 3 | `sub_823C4FA0`, `sub_823C5430`, `sub_823C5230` | write one quad per glyph from that list (letters, shadow, a third style) |
+
+Lines are broken BEFORE they're drawn, so the reading order can be fixed between 1
+and 3, line by line: the right place, since a number must not change lines when
+it is turned round.
+
+## 3. Right to left: the menus' flat draws flipped
+
+Moving every element would mean knowing hundreds of places. Instead the native
+renderer flips each flat draw of a menu PAGE around the middle of the screen as
+it is recorded (`ui/mirror.cpp MirrorDraw`: clip x negated). Flat = a matrix
+without perspective; in a page = inside `sub_82371270`, the draw every page and
+layer goes through. Then:
+
+- each letter is flipped back in its place (its texture's u swapped), which
+  turns a left-to-right row of letters into a proper right-to-left row; button
+  pictures are letters too;
+- numbers and Latin words are put in reverse order first
+  (`arabic::VisualOrder`, a small version of Unicode's bidirectional rules), so
+  they read left to right again;
+- left and right on the stick, D-pad and arrow keys are swapped, and so is the
+  mouse pointer for the menus' hit tests. In play nothing is.
+
+**What stays as it was.** The first version flipped the finished picture, world
+included; the next ones still flipped the logo, the frame, then the HUD. The
+rule that remained: what is READ in a menu goes right to left, nothing else.
+
+| Not flipped | How it is told apart |
+|---|---|
+| the world, movies, the players' portraits and bars, markers, the reticle | not drawn by a page |
+| the HUD's pages, messages, the announcement | by page name (`kPagesInPlace`) |
+| the title's logo, the main menu's N. V. frame and door, concept art, movie and enemy screens, the name keyboard | by page name |
+| gears and hinges of the glass panels, the marks on the 3D world map | by element name (`kInPlace`) |
+
+The gears stay put but must follow their panel while a menu slides in (the
+flipped panel comes from the other side): they're moved by twice the panel's
+distance from the middle, measured from its own draw.
+
+An Arabic text in a place that isn't flipped gets its letters in right-to-left
+order directly, so it reads the same. The port's own overlays (subtitles, the
+Options descriptions) do that too.
+
+## 4. Numbers
+
+Options -> Language -> Numbers: 0123456789 or the Arabic digits (setting
+`arabic_digits`, at once). Step 1 above fits the line from a copy with its digits
+exchanged, so every number the game makes up follows: counters, dates,
+percentages, the mission list.
+
+## 5. State
+
+- The game's text: 848 of 1,158 strings (`languages/game/ar.po`). Left in
+  English: the credits' job titles and lines only the Wii and PS2 versions show.
+- The port's text: everything a player sees but key names and the frame-rate
+  counter (`languages/ar.po`).
+- Both are machine drafts nobody has checked. Titan and enemy names are written
+  in Arabic letters; no official Arabic release exists to follow.
+- The voices and the subtitles are English. The launcher and installer stay
+  English: their text library can't join or order Arabic letters.
+- Needs the native renderer (the default). With the emulated picture the texts
+  still read right, but nothing is flipped.
+- Not tested: Windows, split screen, an online session, the outfit chest, the name
+  keyboard, the enemy / movie / concept art screens, 4:3 and wide pictures.

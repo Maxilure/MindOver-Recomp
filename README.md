@@ -86,7 +86,7 @@ As many saves as you like in the game's own save screen, renamed and deleted the
 <td valign="top">
 
 ### 🌍 Every language on the disc
-Text and voices picked separately from the disc's languages, plus the whole game in Brazilian Portuguese.
+Text and voices picked separately from the disc's languages, plus the whole game in Brazilian Portuguese and Arabic (right to left).
 
 </td>
 <td valign="top">
@@ -274,7 +274,7 @@ user/                      YOUR files: saves, settings, controls, photos, logs
 
 ## 🤝 Contributing
 
-Contributions of any kind are welcome: code, reverse engineering, testing, bug reports, corrections. **Speak another language?** The port's own texts are machine-translated into 11 languages and need checking: see [languages/](languages/README.md), no programming needed. Every human contribution is credited in [CREDITS.md](CREDITS.md).
+Contributions of any kind are welcome: code, reverse engineering, testing, bug reports, corrections. **Speak another language?** The port's own texts are machine-translated into 12 languages and need checking: see [languages/](languages/README.md), no programming needed. Every human contribution is credited in [CREDITS.md](CREDITS.md).
 
 Before a pull request, read **[CONTRIBUTING.md](CONTRIBUTING.md)**. Working with an AI coding agent? Point it at **[AGENTS.md](AGENTS.md)**: the project's rules for agents (no game data, findings for everything learned, heavy comments, how to test).
 
@@ -288,6 +288,7 @@ Before a pull request, read **[CONTRIBUTING.md](CONTRIBUTING.md)**. Working with
 - **[zanettevini](https://github.com/zanettevini)**: Brazilian Portuguese translation, native quit and launch code, native controller code (with Codex)
 - **[ReXGlue](https://github.com/rexglue/rexglue-sdk)** and **[Xenia](https://github.com/xenia-project/xenia)**: the recompiler and runtime this port is built on
 - **[Xelu's Free Controller & Key Prompts](https://thoseawesomeguys.com/prompts/)** by Nicolae "Xelu" Berbece: the button prompt pictures
+- **[Noto Sans Arabic](https://github.com/notofonts/arabic)** and **[Baloo Bhaijaan 2](https://github.com/EkType/Baloo2)**: the Arabic letters
 - **[Icons8](https://icons8.com)**: the Windows installer's icon
 - **Claude** (Anthropic): AI assistant that wrote most of the code and documentation
 
@@ -301,6 +302,7 @@ The full list, bug reporters and libraries included, is in [CREDITS.md](CREDITS.
 - The marker pictures in `assets/markers/` were drawn for this port, after the save-slot numbers of *Crash of the Titans* (Radical Entertainment, 2007), to match the game's own markers.
 - The jack symbol in `assets/icons/` is a silhouette of Aku Aku's mask made for this port, traced from a render of *Crash of the Titans*' mask model.
 - The keyboard, mouse and controller pictures in `assets/prompts/` are from [Xelu's Free Controller & Key Prompts](https://thoseawesomeguys.com/prompts/) by Nicolae "Xelu" Berbece, released into the public domain (**CC0**).
+- The Arabic letters in `assets/fonts/arabic/` are drawn from Noto Sans Arabic and Baloo Bhaijaan 2 and stay under the **SIL Open Font License 1.1** (its text is in that folder).
 - The Windows installer's icon, `launcher/icon/installer.ico`, is the "Support" icon by [Icons8](https://icons8.com), licensed **[CC BY-ND 3.0](https://creativecommons.org/licenses/by-nd/3.0/)** and used unchanged. The game's own icon is made on the player's computer from their disc (`tools/make_icon.py`); it is not in this repository.
 
 <sub>This is an unofficial fan project for game preservation. It is not affiliated with, endorsed by, or sponsored by Activision, Sierra Entertainment, Radical Entertainment, or Microsoft. *Crash Bandicoot* and *Crash: Mind over Mutant* are trademarks of their respective owners. This repository contains no game code, assets or data: you need your own legally obtained copy of the game.</sub>

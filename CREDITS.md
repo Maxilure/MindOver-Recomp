@@ -96,6 +96,18 @@ engineering, testing, bug reports, corrections, art. See
 - In `assets/prompts/` (one folder per set, unchanged PNGs; see its
   [README](assets/prompts/README.md)).
 
+### Noto Sans Arabic and Baloo Bhaijaan 2: the Arabic letters
+
+- **[Noto Sans Arabic](https://github.com/notofonts/arabic)**, Copyright 2022
+  The Noto Project Authors: menus and longer texts.
+- **[Baloo Bhaijaan 2](https://github.com/EkType/Baloo2)**, Copyright 2019 The
+  Baloo 2 Project Authors: headlines.
+- Licence: **SIL Open Font License 1.1** (both). The port draws their letters
+  in the game's style (`tools/make_arabic_font.py`) into the pictures in
+  `assets/fonts/arabic/`; those pictures stay under the same licence, whose
+  text is beside them ([Noto](assets/fonts/arabic/OFL-NotoSansArabic.txt),
+  [Baloo](assets/fonts/arabic/OFL-BalooBhaijaan2.txt)).
+
 ### Icons8: the installer's icon
 
 - The **Support** icon (a violet wrench) by **[Icons8](https://icons8.com)**,

@@ -31,6 +31,7 @@
 
 #include "../game_folder.h"
 #include "../ui/font_letters.h"
+#include "arabic.h"
 #include "language.h"
 
 REXCVAR_DEFINE_BOOL(debug_pseudo_texts, false, "CrashMoM",
@@ -158,6 +159,11 @@ bool ReadPo(const std::filesystem::path& path, Catalogue* cat) {
     if (field) AddQuoted(line, field);
   }
   finish();
+  // Arabic: every letter in the shape its neighbours give it (arabic.h). (The
+  // {0} of a text are filled later: a joined letter never touches one.)
+  if (path.stem() == "ar") {
+    for (auto& [k, v] : cat->strings) v = arabic::Shape(v);
+  }
   return true;
 }
 

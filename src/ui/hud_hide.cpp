@@ -23,6 +23,7 @@
 #include "../players/split_screen.h"
 #include "slide_fade.h"
 #include "scrooby.h"
+#include "mirror.h"
 #include "../language/texts.h"
 
 namespace hud_hide {
@@ -131,6 +132,7 @@ extern "C" REX_FUNC(__imp__sub_82371270);
 extern "C" REX_FUNC(sub_82371270) {
   const uint32_t page = ctx.r3.u32;
   if (cheats::HudHidden() && hud_hide::IsHudPage(ctx.r3.u32)) return;
+  mirror::PageScope reading_way(ctx, base, page);  // (Arabic: menu pages right to left, ui/mirror.h)
   // A save screen's message held back a moment (saves/save_screen_waits.h).
   if (save_screen_waits::HidingPage(page)) return;
   const int skip_view = talk_skip::PromptView(page);  // a conversation's "Skip" in split screen

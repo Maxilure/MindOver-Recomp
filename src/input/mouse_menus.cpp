@@ -24,6 +24,7 @@
 #include "keyboard_mouse.h"
 #include "../native/widescreen.h"
 #include "mouse_screens.h"
+#include "../ui/mirror.h"
 #include "players.h"
 
 namespace mouse_menus {
@@ -132,6 +133,7 @@ bool PointerCanvas(float* cx, float* cy, uint32_t* moves) {
   kbm::KeyboardMouseDriver* driver = kbm::KeyboardMouseDriver::Get();
   float px = 0, py = 0;
   if (!driver || !driver->Pointer(&px, &py, moves)) return false;
+  if (mirror::FlipsMenuInput()) px = 1.0f - px;  // (menus right to left: ui/mirror.h)
   *cx = widescreen::CanvasX(px);
   *cy = widescreen::CanvasY(py);
   return true;

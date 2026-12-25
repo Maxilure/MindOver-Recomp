@@ -58,6 +58,9 @@ namespace {
 
 // The 13 real text languages of the banks (+ pt-br, last) (letters: sub_82262980 and the
 // bank sub-chunk names, findings/49 s.1). Order = the Options row's.
+// العربية in presentation forms (what arabic::Shape makes of it).
+constexpr const char16_t* kArabicName = u"\uFE8D\uFEDF\uFECC\uFEAE\uFE91\uFEF4\uFE94";
+
 const std::vector<Text> kTexts = {
     {"en-us", 'U', u"English (US)", "english"},
     {"en-gb", 'E', u"English (UK)", "english"},
@@ -75,6 +78,10 @@ const std::vector<Text> kTexts = {
     // Not a disc language: the game's own text stays English (US) (letter U),
     // only the port's texts are Brazilian Portuguese (texts.h, languages/pt_BR.po).
     {"pt-br", 'U', u"Português (Brasil)", "english"},
+    // Not a disc language either: Arabic (languages/ar.po + languages/game/ar.po),
+    // laid out right to left by mirroring the picture (ui/mirror.h, findings/75).
+    // Its name is written in letter SHAPES (arabic.h), as every text the game draws.
+    {"ar", 'U', kArabicName, "english"},
 };
 
 // The voices: folder name (= setting value), archive. The game's own pairs

@@ -19,6 +19,7 @@
 #include "../guest_memory.h"
 #include "../ui/marquee.h"
 #include "../ui/menu_frame_wide.h"
+#include "../ui/mirror.h"
 #include "../debug/guest_stack.h"
 #include "spotter.h"
 
@@ -604,6 +605,8 @@ void FlushResolveClears() {
 // by ReadMaterial) if it has one. The vertex layout is known only now, so the
 // "component missing" flags of the block materials are added here.
 void CommitDraw(DrawCommand& d) {
+  // Menus right to left in Arabic: their flat draws flipped (ui/mirror.h).
+  if (d.material == Material::kSimple && d.block == DrawCommand::kNoBlock) mirror::MirrorDraw(d.mvp, &d.cull);
   // The motion blur's camera vote: 3D draws only (depth tested), not the
   // full-screen passes (their matrices are the screen's, not the camera's).
   if (d.depth_test && d.material != Material::kDof && d.material != Material::kFxGrid &&
@@ -1301,6 +1304,8 @@ void BeginImmediate(PPCContext& ctx, uint8_t* base, PPCFunc* original, bool inde
   if (!indexed) marquee::OnBeginPrims(base, xn_context, prim_type, material);
   // The main menu frame's bars on a wide picture (ui/menu_frame_wide.h).
   if (!indexed) menu_frame_wide::OnBeginPrims(base, xn_context);
+  // Right-to-left menus: their letters turned back (ui/mirror.h).
+  if (!indexed) mirror::OnBeginPrims(base, xn_context, prim_type);
   if (!g.recording) {
     return;
   }
@@ -1377,6 +1382,7 @@ void OnEndPrims(PPCContext& ctx, uint8_t* base, PPCFunc* original) {
   // the game's own data first, so both pictures (and the copy below) get it.
   marquee::OnEndPrims(base);
   menu_frame_wide::OnEndPrims(base);
+  mirror::OnEndPrims(base);  // (last: the others know the letters as the game wrote them)
   if (g.recording && g.pending) {
     DrawCommand& d = g.pending_draw;
     // F12's "erase" experiments (spotter.h): zero this particle draw's vertex

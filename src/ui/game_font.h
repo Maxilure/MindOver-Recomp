@@ -50,6 +50,8 @@ struct Glyph {
   float top = 0, height = 0;    // the part of the cell drawn: from `top` pixels below
                                 // the cell's top (Load skips row 0: game_font.cpp)
   float advance = 0;
+  bool joined = false;          // an Arabic letter: touches its neighbours, so it is placed
+                                // exactly, never rounded to whole pixels on its own
 };
 
 // A page as two RGBA pictures (R8G8B8A8, rows top to bottom), white with

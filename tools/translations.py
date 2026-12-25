@@ -54,6 +54,7 @@ LANGUAGES = OrderedDict([
     ("sv", ("Swedish", "Svenska")),
     ("ru", ("Russian", "Русский")),
     ("pt_BR", ("Brazilian Portuguese", "Português (Brasil)")),
+    ("ar", ("Arabic", "العربية")),
 ])
 
 # --------------------------------------------------------------------------
@@ -70,6 +71,8 @@ FONT -= BUTTON_PICTURES
 FONT |= set("ĆćČčŁłŃńŘřŚśŠšŸŽž")                           # some Central European
 FONT |= set(chr(c) for c in range(0x0410, 0x0450))         # Cyrillic А-я
 FONT |= set("Ёё«»")  # composed by src/ui/font_letters.cpp (« » swapped to its private codes on load)
+# Arabic: letters, their marks (dropped on load), tatweel, ، ؛ ؟ (src/language/arabic.cpp, findings/75).
+FONT |= set(chr(c) for c in [*range(0x0621, 0x063B), *range(0x0640, 0x0653), 0x060C, 0x061B, 0x061F])
 FONT |= set("’…")  # (not †: the game's non-breaking space, drawn empty)
 FONT |= set(chr(c) for c in range(0xE000, 0xE200))         # the port's button pictures
 # Listed in the font but EMPTY on the disc (zero width, no picture; findings/49

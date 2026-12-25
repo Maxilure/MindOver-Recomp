@@ -60,6 +60,7 @@
 #include "../achievements/achievements.h"
 #include "menu_frame_wide.h"
 #include "../guest_memory.h"
+#include "mirror.h"
 #include "../players/more_players.h"
 
 extern "C" REX_FUNC(__imp__sub_82357020);  // hash of a string (r3 string, r4 seed 0)
@@ -546,7 +547,9 @@ extern "C" REX_FUNC(sub_82374098) {
   for (int pass = 0; pass < passes; ++pass) {
     if (pass) ctx = saved;
     menu_frame_wide::SetPass(pass);
+    mirror::BeginSprite(ctx, base, saved.r3.u32);  // (right-to-left menus: which pictures stay as they are)
     __imp__sub_82374098(ctx, base);
+    mirror::EndSprite();
   }
   menu_frame_wide::EndSpriteDraw();
 }

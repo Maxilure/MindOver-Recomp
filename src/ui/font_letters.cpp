@@ -17,16 +17,31 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <functional>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 
+#include <rex/filesystem.h>
 #include <rex/logging.h>
+
+// stb_image (from the SDK's source tree), private to this file.
+#define STB_IMAGE_STATIC
+#define STB_IMAGE_IMPLEMENTATION
+#define STBI_ONLY_PNG
+#include "stb_image.h"
 
 #include "../data/data_patcher.h"
 #include "../data/pure3d.h"
+#include "../language/arabic.h"
+#include "../language/language.h"
 
 namespace font_letters {
 namespace {
@@ -318,6 +333,12 @@ struct Made {
   // moved by half the widening, else ours (font.bearing on both sides).
   std::optional<std::vector<uint8_t>> base_record;
   int widen = 0;
+  // ARABIC (below): its own two bearings; `join_left` / `join_right` = the
+  // cell ends there in the middle of a connecting stroke, so the free pixel
+  // beside it on the page repeats its last column (a smoothed sample at the
+  // cut must find more stroke, not nothing: else a faint line at each join).
+  std::optional<std::pair<float, float>> bearings;
+  bool join_left = false, join_right = false;
 };
 
 // The ACCENT of õ / â / à / Ë..., alone, as a cell-sized picture (the rest
@@ -556,6 +577,65 @@ constexpr Letter kLetters[] = {
 };
 
 // -----------------------------------------------------------------------------
+// ARABIC (2026-12-25, findings/75): unlike the letters above these can't be
+// made from the game's own pictures. They come from assets/fonts/arabic, drawn
+// by tools/make_arabic_font.py from Noto Sans Arabic in the game's style: one
+// 8-bit picture per font (the pixel = the alpha: 0x68 outline, 0xFE letter;
+// the colour is white, as every letter of the game: it tints them) and a text
+// table of the cells. Codes = Unicode's presentation forms (language/arabic.h).
+// The whole set only when the game runs in Arabic; otherwise just the letters
+// of the language's own name, for the Options row that offers it.
+struct ArabicGlyph {
+  char16_t code = 0;
+  Made made;
+};
+std::vector<ArabicGlyph> ArabicGlyphs(bool large, int height) {
+  std::vector<ArabicGlyph> out;
+  const std::filesystem::path stem =
+      rex::filesystem::GetExecutableFolder() / "assets" / "fonts" / "arabic" / (large ? "large" : "small");
+  int w = 0, h = 0, channels = 0;
+  stbi_uc* grey = stbi_load((stem.string() + ".png").c_str(), &w, &h, &channels, 1);
+  std::ifstream table(stem.string() + ".txt");
+  if (!grey || !table || h != height) {
+    REXLOG_WARN("Font letters: no usable Arabic letters at {} ({} rows, the font's cells have {})", stem.string(), h,
+                height);
+    if (grey) stbi_image_free(grey);
+    return out;
+  }
+  const bool all = arabic::Running();
+  std::u16string name;
+  for (const auto& t : language::TextLanguages())
+    if (std::string_view(t.key) == "ar") name = t.name;
+  std::string line;
+  while (std::getline(table, line)) {
+    unsigned code = 0;
+    int x = 0, cell = 0, right = 0, left = 0;
+    char joins[4] = "";
+    if (line.empty() || line[0] == '#' ||
+        std::sscanf(line.c_str(), "%x %d %d %d %d %3s", &code, &x, &cell, &right, &left, joins) != 6) {
+      continue;
+    }
+    if (cell <= 0 || x < 0 || x + cell > w || (!all && name.find(char16_t(code)) == std::u16string::npos)) continue;
+    ArabicGlyph g;
+    g.code = char16_t(code);
+    g.made.img = Img(cell, h);
+    for (int yy = 0; yy < h; ++yy)
+      for (int xx = 0; xx < cell; ++xx) {
+        const uint32_t a = grey[size_t(yy) * size_t(w) + size_t(x + xx)];
+        g.made.img.at(xx, yy) = a ? a << 24 | 0xFFFFFFu : 0;
+      }
+    // The game places letters left to right and the picture is mirrored after
+    // (ui/mirror.h): what comes first there is the letter's RIGHT side.
+    g.made.bearings = {float(right), float(left)};
+    g.made.join_left = std::strchr(joins, 'l') != nullptr;
+    g.made.join_right = std::strchr(joins, 'r') != nullptr;
+    out.push_back(std::move(g));
+  }
+  stbi_image_free(grey);
+  return out;
+}
+
+// -----------------------------------------------------------------------------
 bool PatchFont(pure3d::Node& font) {
   // Name: u32, then u8 length + bytes.
   if (font.data.size() < 6) return false;
@@ -576,9 +656,20 @@ bool PatchFont(pure3d::Node& font) {
     }
     return nullptr;
   };
-  // Characters the font doesn't list at all (Ё ё « »): an empty record each,
+  // The letters to make: ours above + the Arabic ones.
+  std::vector<Letter> letters(std::begin(kLetters), std::end(kLetters));
+  std::vector<ArabicGlyph> arabic_glyphs;
+  if (const uint8_t* h_record = record(u'H')) {
+    Page page;
+    const uint32_t p = pure3d::Le32(h_record);
+    if (p < page_nodes.size() && OpenPage(font.children[page_nodes[p]], &page)) {
+      arabic_glyphs = ArabicGlyphs(name.find("Large") != std::string::npos, CellOf(h_record, page).h());
+    }
+  }
+  for (const ArabicGlyph& g : arabic_glyphs) letters.push_back({g.code, 0});
+  // Characters the font doesn't list at all (Ё ё « », Arabic): an empty record each,
   // IN CHARACTER ORDER (the game binary-searches the table, prompt_icons.cpp).
-  for (const Letter& l : kLetters) {
+  for (const Letter& l : letters) {
     if (record(l.character)) continue;
     std::vector<uint8_t> r(kRecord, 0);
     for (int b = 0; b < 4; ++b) r[size_t(36 + b)] = uint8_t(uint32_t(l.character) >> (8 * b));
@@ -707,11 +798,15 @@ bool PatchFont(pure3d::Node& font) {
     Made made;
   };
   std::vector<Job> jobs;
-  for (const Letter& l : kLetters) {
+  for (const Letter& l : letters) {
     const uint8_t* target = record(l.character);
     if (!target || F32(target + 12) != F32(target + 4)) continue;  // it has a picture already
     std::optional<Made> m;
-    if (l.character == u'Ё' || l.character == u'ё') {  // Ё ё = Е е + Ë ë's dots
+    const auto arab = std::find_if(arabic_glyphs.begin(), arabic_glyphs.end(),
+                                   [&](const ArabicGlyph& g) { return g.code == l.character; });
+    if (arab != arabic_glyphs.end()) {
+      m = std::move(arab->made);
+    } else if (l.character == u'Ё' || l.character == u'ё') {  // Ё ё = Е е + Ë ë's dots
       const uint8_t* base = record(l.base);
       if (base) {
         const bool capital = l.character == u'Ё';
@@ -780,14 +875,20 @@ bool PatchFont(pure3d::Node& font) {
   // option: Titans_Small already has the game's 64 with prompt_icons' pages,
   // findings/37 s.6). Its glyphs' v coordinates (rows from the bottom, as a
   // share of the height) are rewritten for the new height.
-  bool grown = false;
+  // The Arabic set needs more than that: each time it's full again, the text
+  // page before is grown too (each page once: 256 x 512 is a size the game is
+  // known to load).
+  int grown = 0;
+  std::vector<bool> grown_page(pages.size(), false);
   auto grow = [&]() {
     size_t last = pages.size();
     for (size_t p = 0; p < pages.size(); ++p)
-      if (text[p]) last = p;
+      if (text[p] && !grown_page[p]) last = p;
     if (last == pages.size()) return false;
     const int old_h = pages[last].h;
     if (!GrowPage(font.children[page_nodes[last]], old_h)) return false;
+    grown_page[last] = true;
+    ++grown;
     open_pages();
     const float k = float(old_h) / float(pages[last].h);
     for (uint32_t i = 0; i < n; ++i) {
@@ -810,15 +911,25 @@ bool PatchFont(pure3d::Node& font) {
     const Img& img = job.made.img;
     int p = -1, x = 0, y = 0;
     if (!place_free(img.w, img.h, &p, &x, &y)) {
-      if (grown || !grow() || !place_free(img.w, img.h, &p, &x, &y)) {
+      if (!grow() || !place_free(img.w, img.h, &p, &x, &y)) {
         REXLOG_WARN("Font letters: {} has no room for U+{:04X}", name, uint32_t(job.letter->character));
         continue;
       }
-      grown = true;
     }
     Page& pg = pages[size_t(p)];
-    for (int yy = 0; yy < img.h; ++yy)
-      for (int xx = 0; xx < img.w; ++xx) pg.pixels[size_t((y + yy) * pg.w + x + xx)] = pg.Nearest(img.at(xx, yy));
+    // (Few colours per letter: each looked up in the palette once.)
+    std::unordered_map<uint32_t, uint8_t> nearest;
+    auto index_of = [&](uint32_t colour) {
+      const auto [it, fresh] = nearest.try_emplace(colour, uint8_t(0));
+      if (fresh) it->second = pg.Nearest(colour);
+      return it->second;
+    };
+    for (int yy = 0; yy < img.h; ++yy) {
+      uint8_t* row = pg.pixels + size_t(y + yy) * size_t(pg.w) + x;
+      for (int xx = 0; xx < img.w; ++xx) row[xx] = index_of(img.at(xx, yy));
+      if (job.made.join_left) row[-1] = row[0];                  // (the free pixel on each side,
+      if (job.made.join_right) row[img.w] = row[img.w - 1];      // place_free)
+    }
     uint8_t* target = record(job.letter->character);
     std::vector<uint8_t> r(kRecord, 0);
     if (job.made.base_record && job.made.base_record->size() == kRecord) {
@@ -826,6 +937,10 @@ bool PatchFont(pure3d::Node& font) {
       PutF32(&r[20], F32(&r[20]) - float(job.made.widen) / 2.0f);  // left bearing: the widening's half
       PutF32(&r[24], F32(&r[24]) - float(job.made.widen - job.made.widen / 2));  // (right: the rest)
       PutF32(&r[32], F32(&r[20]) + float(img.w) + F32(&r[24]));                   // advance unchanged
+    } else if (job.made.bearings) {
+      PutF32(&r[20], job.made.bearings->first);
+      PutF32(&r[24], job.made.bearings->second);
+      PutF32(&r[32], job.made.bearings->first + float(img.w) + job.made.bearings->second);
     } else {
       PutF32(&r[20], float(f.bearing));
       PutF32(&r[24], float(f.bearing));
@@ -843,8 +958,8 @@ bool PatchFont(pure3d::Node& font) {
     REXLOG_DEBUG("Font letters: {} U+{:04X} drawn on page {} at {},{} ({}x{})", name,
                  uint32_t(job.letter->character), p, x, y, img.w, img.h);
   }
-  REXLOG_INFO("Font letters: {} got {} of {} letters{}", name, made_count, std::size(kLetters),
-              grown ? " (one page grown)" : "");
+  REXLOG_INFO("Font letters: {} got {} of {} letters{}", name, made_count, letters.size(),
+              grown ? " (" + std::to_string(grown) + " page(s) grown)" : std::string());
   return made_count > 0;
 }
 

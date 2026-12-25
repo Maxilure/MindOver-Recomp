@@ -153,6 +153,13 @@ bool Font::Load(std::string_view name) {
           g.left = LeFloat(r + 20);
           g.width = LeFloat(r + 28);
           g.advance = LeFloat(r + 32);
+          // Arabic letters: made for menus that are flipped as they're drawn,
+          // so the record's "left" is the letter's right side (font_letters.cpp
+          // ArabicGlyphs). Our overlays aren't flipped: the other way round.
+          if (character >= 0xFE70 && character <= 0xFEFF) {
+            g.left = g.advance - g.left - g.width;
+            g.joined = true;
+          }
           // Row 0 of a cell can hold a pixel or two of the glyph above it on
           // the page (alpha ~60 on Titans_Small's '4'): the outline layer
           // would turn it into a dot over the letter. Every cell starts one

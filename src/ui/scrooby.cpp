@@ -23,6 +23,7 @@ extern "C" REX_FUNC(__imp__sub_82371688);  // page: find a polygon by hash
 extern "C" REX_FUNC(__imp__sub_82371AD0);  // page: find a text by name
 extern "C" REX_FUNC(__imp__sub_82371A90);  // page: find a picture by name
 extern "C" REX_FUNC(__imp__sub_82371A50);  // page: find a menu by name
+extern "C" REX_FUNC(__imp__sub_8232B438);  // a name -> its 64-bit key (r3 string)
 extern "C" REX_FUNC(__imp__sub_82373360);  // text: set its string (UTF-16, copied)
 extern "C" REX_FUNC(__imp__sub_823574E8);  // make heap r3 current, returns the previous
 extern "C" REX_FUNC(__imp__sub_82370A58);  // element: reset its transform
@@ -140,6 +141,17 @@ uint32_t FindTextElement(PPCContext& ctx, uint8_t* base, uint32_t page, std::str
 }
 uint32_t FindPicture(PPCContext& ctx, uint8_t* base, uint32_t page, std::string_view name) {
   return page ? Call(__imp__sub_82371A90, ctx, base, page, GuestAscii(name)) : 0;
+}
+uint64_t KeyOf(PPCContext& ctx, uint8_t* base, std::string_view name) {
+  const PPCContext saved = ctx;
+  ctx.r3.u64 = GuestAscii(name);
+  __imp__sub_8232B438(ctx, base);
+  const uint64_t key = ctx.r3.u64;
+  ctx = saved;
+  return key;
+}
+uint64_t KeyAt(const uint8_t* base, uint32_t element) {
+  return uint64_t(Read32(base, element + 8)) << 32 | Read32(base, element + 12);
 }
 uint32_t FindMenu(PPCContext& ctx, uint8_t* base, uint32_t page, std::string_view name) {
   return page ? Call(__imp__sub_82371A50, ctx, base, page, GuestAscii(name)) : 0;

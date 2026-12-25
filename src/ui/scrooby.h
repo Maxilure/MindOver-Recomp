@@ -62,6 +62,10 @@ uint32_t FindPage(PPCContext& ctx, uint8_t* base, std::string_view name);
 // Elements of a page by name (0 if missing).
 uint32_t FindTextElement(PPCContext& ctx, uint8_t* base, uint32_t page, std::string_view name);
 uint32_t FindPicture(PPCContext& ctx, uint8_t* base, uint32_t page, std::string_view name);
+// A name's key as the menu library stores it (64 bits, at an element's +8):
+// tells an element by its name without knowing its page. KeyAt = an element's.
+uint64_t KeyOf(PPCContext& ctx, uint8_t* base, std::string_view name);
+uint64_t KeyAt(const uint8_t* base, uint32_t element);
 uint32_t FindMenu(PPCContext& ctx, uint8_t* base, uint32_t page, std::string_view name);
 // A polygon (a flat-coloured shape, e.g. a message page's full-screen dim):
 // the game has no by-name wrapper for it, so ours hashes the name

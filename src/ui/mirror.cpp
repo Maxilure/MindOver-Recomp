@@ -1,0 +1,464 @@
+// =============================================================================
+// ui/mirror.cpp -- see mirror.h
+// =============================================================================
+//
+// HOW THE GAME DRAWS A TEXT (read 2026-12-25; findings/75 s.2). Every Scrooby
+// text ends in TextureFont::DisplayText (vtable 0x8200E394 slot 12,
+// sub_823C5C50) -> sub_823C5788, a loop over the lines:
+//   1. sub_823C4B38 (font, string, &width, max width, flags, shadow?) fits as
+//      many characters as the box takes, breaks at a space, and leaves the
+//      line as a LIST OF GLYPH RECORDS (pointers, 0x8257F1E0; their shadow
+//      twins at 0x8257E7E0). Returns the count.
+//   2. the line is placed (left / right / centred) by its width;
+//   3. sub_823C4FA0 (letters), sub_823C5430 (shadow), sub_823C5230 (a third
+//      style) walk that list and write one quad per glyph, page by page.
+// So: after 1 the list is put in visual order (a reordered line has the same
+// width: nothing else changes), and during 3 every glyph's u is swapped.
+// =============================================================================
+#include "mirror.h"
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <cstring>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <vector>
+
+#include <rex/cvar.h>
+#include <rex/logging.h>
+#include <rex/ppc/context.h>
+#include <rex/ppc/func.h>
+
+#include "../guest_memory.h"
+#include "../language/arabic.h"
+#include "../native/guest.h"
+#include "../native/native_renderer.h"
+#include "scrooby.h"
+
+REXCVAR_DEFINE_BOOL(mirror_ui, false, "CrashMoM",
+                    "Test switch: menus laid out right to left in any language (always so in Arabic). "
+                    "The world isn't touched. Native renderer only");
+
+// players/menu_input.cpp: a menu has the controls.
+namespace menu_input {
+bool MenuOnScreen();
+}
+
+namespace mirror {
+namespace {
+
+using native::guest::Load32;
+
+// --- the line lists (see the top) -------------------------------------------
+constexpr uint32_t kLineGlyphs = 0x8257F1E0;   // glyph record pointers of the line being drawn
+constexpr uint32_t kLineShadows = 0x8257E7E0;  // the same glyphs' records in the font's shadow table
+constexpr int kMaxLine = 512;                  // (longer than any line on a screen)
+// TextureFont fields: glyph records (40 bytes each), the shadow table, how
+// many, and the characters they stand for (sorted, u16).
+constexpr uint32_t kFontRecords = 76, kFontShadows = 80, kFontCount = 72, kFontCharacters = 84;
+constexpr uint32_t kRecordSize = 40;
+
+using Clock = std::chrono::steady_clock;
+// When a page with its own left / right (kPagesInPlace) was drawn last.
+std::atomic<int64_t> g_own_input_page{0};
+
+// Pages (and their layers) being drawn now, and how many of them / of their
+// pictures stay as they are (main thread only).
+int g_menu_pages = 0, g_in_place = 0;
+bool g_letters = false;  // glyph quads are being written (game's main thread only)
+
+// The open immediate batch, when it's one we flip.
+enum class What : uint8_t { kNothing, kGlyphs, kSprite, kPanel };
+struct Batch {
+  What what = What::kNothing;
+  uint32_t vertices = 0, stride = 0, count = 0, prim_type = 0;
+  int uv = -1;
+} g_batch;
+
+// A picture with writing in it, drawn as one or more tiles: flipped as one
+// around its own middle (measured in its last draw, like ui/marquee.h).
+struct Sprite {
+  bool known = false;
+  float lo = 0, hi = 0;
+};
+std::unordered_map<uint32_t, Sprite> g_sprites;
+uint32_t g_sprite = 0;  // the one drawing now
+float g_sprite_lo = 0, g_sprite_hi = 0;
+bool g_sprite_in_place = false;
+
+// A MENU SLIDING IN (2026-12-25, a photo taken mid-slide: the gears apart from
+// their panel): the flipped panel comes from the other side, so what stays in
+// its place on the same page has to come from there too. How far the slide is =
+// how far the glass panel's middle is from the screen's middle (every page
+// with gears has a centred panel): measured from the panel's own draw (clip
+// x, as the game has it), and the gears moved by twice that, the other way.
+constexpr std::string_view kPanels[] = {"GlassPanel", "OptionsMenu_Panel"};
+bool g_panel_drawing = false;
+float g_panel_lo = 0, g_panel_hi = 0;      // the panel's clip x range, this draw
+std::atomic<float> g_panel_middle{0};      // its middle, last draw
+std::atomic<int64_t> g_panel_drawn{0};     // when (ns)
+float g_panel_matrix[3] = {};              // c4.x, c5.x, c7.x of the batch being drawn
+
+float LoadF(const uint8_t* base, uint32_t a) {
+  const uint32_t v = Load32(base, a);
+  float f;
+  std::memcpy(&f, &v, 4);
+  return f;
+}
+void Store32(uint8_t* base, uint32_t a, uint32_t v) {
+  uint8_t* p = GuestPtr(base, a);
+  p[0] = uint8_t(v >> 24), p[1] = uint8_t(v >> 16), p[2] = uint8_t(v >> 8), p[3] = uint8_t(v);
+}
+void StoreF(uint8_t* base, uint32_t a, float f) {
+  uint32_t v;
+  std::memcpy(&v, &f, 4);
+  Store32(base, a, v);
+}
+
+// Vertices v0..v1: the texture's left and right edge swapped (u' = lowest +
+// highest - u), so the picture turns round in its place.
+void SwapU(uint8_t* base, const Batch& b, uint32_t v0, uint32_t v1) {
+  float lo = 1e30f, hi = -1e30f;
+  for (uint32_t v = v0; v < v1; ++v) {
+    const float u = LoadF(base, b.vertices + v * b.stride + uint32_t(b.uv));
+    if (!std::isfinite(u)) return;
+    lo = std::min(lo, u), hi = std::max(hi, u);
+  }
+  for (uint32_t v = v0; v < v1; ++v) {
+    const uint32_t a = b.vertices + v * b.stride + uint32_t(b.uv);
+    StoreF(base, a, lo + hi - LoadF(base, a));
+  }
+}
+
+// A character's glyph record number in a font (-1 = it has none).
+int RecordOf(const uint8_t* base, uint32_t font, char16_t c) {
+  const uint32_t n = Load32(base, font + kFontCount), chars = Load32(base, font + kFontCharacters);
+  if (!chars || n > 4096) return -1;
+  int lo = 0, hi = int(n) - 1;
+  while (lo <= hi) {
+    const int mid = (lo + hi) / 2;
+    const uint8_t* p = GuestPtr(base, chars + 2 * uint32_t(mid));
+    const char16_t at = char16_t(p[0] << 8 | p[1]);
+    if (at == c) return mid;
+    if (at < c) lo = mid + 1; else hi = mid - 1;
+  }
+  return -1;
+}
+
+}  // namespace
+
+bool On() {
+  if (!native::MainWindowShowsNative()) return false;
+  // (The text language is fixed for the session: asked once it's known.)
+  static std::atomic<int> arabic{-1};
+  int a = arabic.load(std::memory_order_relaxed);
+  if (a < 0) arabic = a = arabic::Running() ? 1 : 0;
+  return a == 1 || REXCVAR_GET(mirror_ui);
+}
+
+bool FlipsNow() {
+  return g_menu_pages > 0 && g_in_place == 0 && On();
+}
+
+bool FlipsMenuInput() {
+  if (!On() || !menu_input::MenuOnScreen()) return false;
+  // Not on a screen that isn't flipped (drawn within the last 0.2 s).
+  const auto since = Clock::now().time_since_epoch().count() - g_own_input_page.load(std::memory_order_relaxed);
+  return since > std::chrono::duration_cast<Clock::duration>(std::chrono::milliseconds(200)).count();
+}
+
+void MirrorDraw(float mvp[16], uint8_t* cull) {
+  // Flat = no perspective: clip w is 1 for every vertex (the last row is
+  // 0 0 0 1). The world's draws have the camera's depth there.
+  constexpr float kTiny = 1e-6f;
+  if (g_sprite_in_place && std::fabs(mvp[15] - 1.0f) <= kTiny) {
+    // (A MENU SLIDING IN, above: the gears follow their panel.)
+    const int64_t age = Clock::now().time_since_epoch().count() - g_panel_drawn.load(std::memory_order_relaxed);
+    const float middle = g_panel_middle.load(std::memory_order_relaxed);
+    if (age < std::chrono::duration_cast<Clock::duration>(std::chrono::milliseconds(100)).count() &&
+        std::fabs(middle) > 0.004f) {
+      mvp[12] -= 2.0f * middle;
+    }
+    return;
+  }
+  if (std::fabs(mvp[3]) > kTiny || std::fabs(mvp[7]) > kTiny || std::fabs(mvp[11]) > kTiny ||
+      std::fabs(mvp[15] - 1.0f) > kTiny || !FlipsNow()) {
+    return;
+  }
+  for (int column = 0; column < 4; ++column) mvp[4 * column] = -mvp[4 * column];  // clip x -> -x
+  // Flipped triangles turn the other way round: the other side is the front.
+  if (*cull == 2) *cull = 6; else if (*cull == 6) *cull = 2;
+}
+
+uint16_t FlipButtons(uint16_t buttons) {
+  if (!FlipsMenuInput()) return buttons;
+  constexpr uint16_t kLeft = 0x0004, kRight = 0x0008;  // XINPUT_GAMEPAD_DPAD_LEFT / _RIGHT
+  const uint16_t rest = uint16_t(buttons & ~(kLeft | kRight));
+  return uint16_t(rest | (buttons & kLeft ? kRight : 0) | (buttons & kRight ? kLeft : 0));
+}
+
+void FlipPad(uint8_t* gamepad) {
+  if (!FlipsMenuInput()) return;
+  const uint16_t buttons = FlipButtons(uint16_t(gamepad[0] << 8 | gamepad[1]));
+  gamepad[0] = uint8_t(buttons >> 8), gamepad[1] = uint8_t(buttons);
+  {
+    constexpr int at = 4;  // the left stick's x (big-endian int16); -32768 has no opposite
+    const int x = int16_t(uint16_t(gamepad[at] << 8 | gamepad[at + 1]));
+    const int16_t flipped = int16_t(std::min(-x, 32767));
+    gamepad[at] = uint8_t(uint16_t(flipped) >> 8), gamepad[at + 1] = uint8_t(uint16_t(flipped));
+  }
+}
+
+void OnBeginPrims(uint8_t* base, uint32_t xn_context, uint32_t prim_type) {
+  g_batch.what = What::kNothing;
+  if (g_panel_drawing) {
+    // (Its corners are its draws' extremes; the matrix: clip x = x c4.x + y c5.x + c7.x.)
+    const uint32_t device = Load32(base, xn_context + native::guest::context::kDevice);
+    for (int i = 0; i < 3; ++i) {
+      constexpr uint32_t kRow[3] = {4, 5, 7};
+      g_panel_matrix[i] = device ? LoadF(base, device + native::guest::device::VsConstant(kRow[i])) : 0.0f;
+    }
+    const uint32_t s = Load32(base, xn_context + native::guest::context::kPrimStream);
+    if (s) {
+      g_batch = {What::kPanel, Load32(base, s + native::guest::stream::kPosition),
+                 Load32(base, s + native::guest::stream::kStride), Load32(base, s + native::guest::stream::kCount),
+                 prim_type, -1};
+      if (!g_batch.vertices || g_batch.stride < 12 || g_batch.stride > 252 || g_batch.count > 8192) g_batch.what = What::kNothing;
+    }
+    return;
+  }
+  if ((!g_letters && !g_sprite) || !FlipsNow()) return;
+  const What what = g_letters ? What::kGlyphs : What::kSprite;
+  const uint32_t stream = Load32(base, xn_context + native::guest::context::kPrimStream);
+  if (!stream) return;
+  const uint32_t vertices = Load32(base, stream + native::guest::stream::kPosition);
+  const uint32_t stride = Load32(base, stream + native::guest::stream::kStride);
+  const uint32_t count = Load32(base, stream + native::guest::stream::kCount);
+  const uint32_t uv = Load32(base, stream + native::guest::stream::kUv);
+  if (!vertices || stride < 12 || stride > 252 || !count || count > 8192) return;
+  if (what != What::kSprite && (uv <= vertices || uv - vertices >= stride)) return;
+  g_batch = {what, vertices, stride, count, prim_type, uv > vertices && uv - vertices < stride ? int(uv - vertices) : -1};
+}
+
+void OnEndPrims(uint8_t* base) {
+  const Batch b = g_batch;
+  g_batch.what = What::kNothing;
+  switch (b.what) {
+    case What::kNothing:
+      return;
+    case What::kPanel:
+      for (uint32_t v = 0; v < b.count; ++v) {
+        const uint32_t a = b.vertices + v * b.stride;
+        const float x = LoadF(base, a) * g_panel_matrix[0] + LoadF(base, a + 4) * g_panel_matrix[1] + g_panel_matrix[2];
+        if (std::isfinite(x)) g_panel_lo = std::min(g_panel_lo, x), g_panel_hi = std::max(g_panel_hi, x);
+      }
+      return;
+    case What::kGlyphs: {
+      // Two triangles or one 4-vertex strip per glyph. A triangle touches
+      // both edges of its glyph, so it can be turned on its own.
+      const uint32_t group = b.prim_type == 0 ? 3 : 4;
+      for (uint32_t v = 0; v + group <= b.count; v += group) SwapU(base, b, v, v + group);
+      return;
+    }
+    case What::kSprite: {
+      float lo = 1e30f, hi = -1e30f;
+      for (uint32_t v = 0; v < b.count; ++v) {
+        const float x = LoadF(base, b.vertices + v * b.stride);
+        if (!std::isfinite(x)) return;
+        lo = std::min(lo, x), hi = std::max(hi, x);
+      }
+      g_sprite_lo = std::min(g_sprite_lo, lo), g_sprite_hi = std::max(g_sprite_hi, hi);
+      const Sprite& s = g_sprites[g_sprite];
+      const float sum = s.known ? s.lo + s.hi : lo + hi;
+      for (uint32_t v = 0; v < b.count; ++v) {
+        const uint32_t a = b.vertices + v * b.stride;
+        StoreF(base, a, sum - LoadF(base, a));
+      }
+      return;
+    }
+  }
+}
+
+// ARTWORK STAYS AS IT WAS DRAWN (2026-12-25, from playtests): what is
+// READ goes right to left, what is only looked at does not.
+// Element and page names: tools/scrooby_dump.py lists them all.
+//
+// Only what a menu PAGE draws is flipped at all: the world, the HUD's portraits
+// and bars, the markers over the players and the reticle aren't pages.
+// Whole pages that aren't flipped either (an Arabic text on them still reads
+// right to left, in its place):
+struct Page {
+  std::string_view name;
+  bool own_input;  // its left / right stay the player's left / right too
+};
+constexpr Page kPagesInPlace[] = {
+    // The HUD (2026-12-25, playtest: it reads better in its usual places).
+    {"InGame", false}, {"InGame_Announcement", false}, {"InGame_CoOp_Player1", false},
+    {"InGame_CoOp_Player2", false}, {"InGame_CoOp_Player3", false}, {"InGame_CoOp_Player4", false},
+    {"InGame_CollectableCounter", false}, {"InGame_MessageBar", false}, {"InGame_MovieSkip", false},
+    {"InGame_LetterBox", false},
+    // The title's logo; the main menu's N. V. frame with its gears; its door.
+    {"GameStart_Title", false}, {"FE_NV_Frame", false}, {"GameStart_NV_Door", false},
+    // Screens composed around a picture or a 3D model beside it, off centre.
+    {"GameStart_ConceptArt", true}, {"GameStart_MovieSelection", true}, {"GameStart_EnemyInfo", true},
+    {"GameStart_SkinSelection", true},
+    // The keyboard for names: Latin letters, left to right.
+    {"GameStart_NameEntry", true}};
+// Pictures that stay where they are, on pages that are flipped:
+constexpr std::string_view kInPlace[] = {
+    // the gears and the hinge that hold a glass panel
+    "cog", "cog1", "cog2", "Hinge", "PageHinge", "OptionsMenu_PanelHinge", "PlyHinge", "NVtop", "NVbottom",
+    // the Missions screen's marks on the 3D map (the map itself isn't flat)
+    "WorldMapArrow", "CrashIndicator", "MissionIndicator0", "MissionIndicator1", "MissionIndicator2",
+    "MissionIndicator3", "MissionIndicator4", "MissionIndicator5"};
+// Pictures in a row that is read: they change places with it, not their look.
+constexpr std::string_view kUpright[] = {
+    "Slot1_Art", "Slot2_Art", "Slot3_Art", "BinkLogo", "ProLogic",
+    // the port's own: achievement pictures, the Players screen's controllers
+    "AchCardIcon0", "AchCardIcon1", "AchCardIcon2", "PlyPic0", "PlyPic1", "PlyPic2",
+    "PlyPic3", "PlyPairKeys", "PlyPairPad"};
+// (Everything else is flipped with the layout: arrows, stars, lines, cards.)
+
+PageScope::PageScope(PPCContext& ctx, uint8_t* base, uint32_t element) {
+  if (!element || !On()) return;
+  counted_ = true;
+  ++g_menu_pages;
+  static std::unordered_map<uint64_t, bool> pages;  // key -> own input
+  if (pages.empty()) {
+    for (const Page& p : kPagesInPlace) {
+      pages[scrooby::KeyOf(ctx, base, p.name)] = p.own_input;  // (the key's name with or without its file ending)
+      pages[scrooby::KeyOf(ctx, base, std::string(p.name) + ".pag")] = p.own_input;
+    }
+  }
+  const auto it = pages.find(scrooby::KeyAt(base, element));
+  if (it == pages.end()) return;
+  in_place_ = true;
+  ++g_in_place;
+  if (it->second) g_own_input_page = Clock::now().time_since_epoch().count();
+}
+PageScope::~PageScope() {
+  if (in_place_) --g_in_place;
+  if (counted_) --g_menu_pages;
+}
+
+
+void BeginSprite(PPCContext& ctx, uint8_t* base, uint32_t element) {
+  if (!element || !On()) return;
+  static std::unordered_map<uint64_t, bool> keys;  // key -> in place (else upright)
+  static std::unordered_map<uint64_t, bool> panels;
+  if (keys.empty()) {
+    for (const auto name : kPanels) panels[scrooby::KeyOf(ctx, base, name)] = true;
+    for (const auto name : kInPlace) keys[scrooby::KeyOf(ctx, base, name)] = true;
+    for (const auto name : kUpright) keys[scrooby::KeyOf(ctx, base, name)] = false;
+  }
+  const uint64_t key = scrooby::KeyAt(base, element);
+  g_panel_drawing = panels.contains(key);
+  g_panel_lo = 1e30f, g_panel_hi = -1e30f;
+  const auto it = keys.find(key);
+  if (it == keys.end()) return;
+  if (it->second) {
+    g_sprite_in_place = true;
+    ++g_in_place;
+    return;
+  }
+  g_sprite = element;
+  g_sprite_lo = 1e30f, g_sprite_hi = -1e30f;
+}
+void EndSprite() {
+  if (g_panel_drawing) {
+    g_panel_drawing = false;
+    if (g_panel_hi > g_panel_lo) {
+      g_panel_middle = (g_panel_lo + g_panel_hi) / 2;
+      g_panel_drawn = Clock::now().time_since_epoch().count();
+    }
+  }
+  if (g_sprite_in_place) {
+    g_sprite_in_place = false;
+    --g_in_place;
+  }
+  if (!g_sprite) return;
+  if (g_sprite_hi > g_sprite_lo) g_sprites[g_sprite] = {true, g_sprite_lo, g_sprite_hi};
+  g_sprite = 0;
+}
+
+}  // namespace mirror
+
+// ---------------------------------------------------------------------------
+// The font's functions (game's main thread; see the top)
+// ---------------------------------------------------------------------------
+
+// 1. One line fitted: its glyph list into visual order. r3 = font, r4 = the
+// string from this line's first character, r8 = the shadow list is made too.
+extern "C" REX_FUNC(__imp__sub_823C4B38);
+extern "C" REX_FUNC(sub_823C4B38) {
+  using namespace mirror;
+  const uint32_t font = ctx.r3.u32, string = ctx.r4.u32;
+  const bool shadows = (ctx.r8.u32 & 0xFF) != 0;
+  if (string && arabic::OwnDigits()) {
+    // Arabic digits: this line is fitted from a copy of the text with its
+    // digits exchanged (measured, broken and drawn as what it shows). Nothing
+    // later reads the characters but for the line's end, which is the same.
+    std::u16string copy;
+    bool any = false;
+    for (int i = 0; i < kMaxLine; ++i) {
+      const uint8_t* p = GuestPtr(base, string + 2 * uint32_t(i));
+      char16_t c = char16_t(p[0] << 8 | p[1]);
+      if (!c) break;
+      if (c >= u'0' && c <= u'9') c = char16_t(arabic::kFirstDigit + (c - u'0')), any = true;
+      copy += c;
+    }
+    if (any) ctx.r4.u64 = scrooby::GuestUtf16(copy);
+  }
+  __imp__sub_823C4B38(ctx, base);
+  const int count = int(ctx.r3.s32);
+  if (count <= 1 || count > kMaxLine) return;
+  static thread_local std::vector<arabic::Placed> order;
+  std::array<char16_t, kMaxLine> line;
+  std::array<uint32_t, kMaxLine> glyphs, twins{};
+  for (int i = 0; i < count; ++i) {
+    const uint8_t* p = GuestPtr(base, string + 2 * uint32_t(i));
+    line[size_t(i)] = char16_t(p[0] << 8 | p[1]);
+    glyphs[size_t(i)] = Load32(base, kLineGlyphs + 4 * uint32_t(i));
+    if (shadows) twins[size_t(i)] = Load32(base, kLineShadows + 4 * uint32_t(i));
+  }
+  if (FlipsNow()) {
+    arabic::VisualOrder(line.data(), count, &order);
+  } else if (!arabic::VisualOrderUnmirrored(line.data(), count, &order)) {
+    return;
+  }
+  const uint32_t records = Load32(base, font + kFontRecords), shadow_records = Load32(base, font + kFontShadows);
+  for (int i = 0; i < count; ++i) {
+    const arabic::Placed& p = order[size_t(i)];
+    uint32_t glyph = glyphs[size_t(p.from)], twin = twins[size_t(p.from)];
+    if (p.as != line[size_t(p.from)]) {
+      // Another character's picture (a bracket turned round): its record, if
+      // it's on the same font page (the per-page counts are made already).
+      const int r = RecordOf(base, font, p.as);
+      const uint32_t other = r >= 0 ? records + kRecordSize * uint32_t(r) : 0;
+      if (other && Load32(base, other + 20) == Load32(base, glyph + 20)) {
+        glyph = other;
+        twin = shadow_records + kRecordSize * uint32_t(r);
+      }
+    }
+    Store32(base, kLineGlyphs + 4 * uint32_t(i), glyph);
+    if (shadows) Store32(base, kLineShadows + 4 * uint32_t(i), twin);
+  }
+}
+
+// 3. The three that write a line's quads: what they draw is letters.
+#define MIRROR_LETTERS(address)                    \
+  extern "C" REX_FUNC(__imp__sub_##address);       \
+  extern "C" REX_FUNC(sub_##address) {             \
+    const bool before = mirror::g_letters;         \
+    mirror::g_letters = true;                      \
+    __imp__sub_##address(ctx, base);               \
+    mirror::g_letters = before;                    \
+  }
+MIRROR_LETTERS(823C4FA0)
+MIRROR_LETTERS(823C5430)
+MIRROR_LETTERS(823C5230)
+#undef MIRROR_LETTERS

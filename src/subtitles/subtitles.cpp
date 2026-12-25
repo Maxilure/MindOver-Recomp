@@ -67,6 +67,7 @@
 #include "native/recorder.h"
 #include "native/render_targets.h"
 #include "input/prompt_icons.h"
+#include "language/arabic.h"
 #include "native/widescreen.h"
 #include "subtitles/button_tags.h"
 #include "subtitles/layout.h"
@@ -299,7 +300,7 @@ std::u16string TextOf(std::string text) {
   std::u16string out = Utf16(text);
   font_letters::ForFont(out);  // « » -> the font's private codes (ui/font_letters.h)
   ReplaceTags(out);            // {Y} -> the game's Y prompt character
-  return out;
+  return arabic::Shape(out);  // (Arabic letters joined; any other text as it is)
 }
 
 // Reads `<user>/subtitles/<code>.tsv`, or, when the player has none, the
@@ -1431,7 +1432,7 @@ class Presenter {
 
   // One row from `pen`, its top at `y`: layer 0 = the dark outline, 1 = the letters.
   void DrawRow(const Row& r, float pen, float y, int layer, float alpha) {
-    for (const Run& run : r) {
+    for (const Run& run : arabic::InDrawingOrder(r)) {  // (Arabic rows: right to left)
       for (char16_t c : run.text) {
         // A BUTTON PICTURE (a tag, ReplaceTags): player 1's own picture of it,
         // with the letters, centred on the capitals' middle.
@@ -1449,7 +1450,8 @@ class Presenter {
         const game_font::Glyph* g = font_.Find(c);
         if (!g) continue;
         if (g->width > 0) {
-          const float x0 = canvas_->Snap(pen + g->left * scale_), y0 = canvas_->Snap(y + g->top * scale_);
+          const float x = pen + g->left * scale_;
+          const float x0 = g->joined ? x : canvas_->Snap(x), y0 = canvas_->Snap(y + g->top * scale_);
           canvas_->Letter(g->page, layer == 1,
                           Quad{x0, y0, x0 + g->width * scale_, y0 + g->height * scale_, g->u0, g->v0, g->u1, g->v1},
                           Faded(layer == 0 ? kOutlineColour : run.colour, alpha));

@@ -35,6 +35,8 @@ set(CRASHMOM_SOURCES
     src/settings_list.cpp        # --list_settings: every setting written out for the launcher
     src/app_restart.cpp          # Options -> "Restart Now": the game closes and starts again
     src/language/language.cpp    # text and voice language from the settings (findings/49)
+    src/language/arabic.cpp      # Arabic: joined letter shapes, reading order inside a line
+    src/ui/mirror.cpp            # menus laid out right to left (Arabic)
     src/language/texts.cpp       # the port's own texts in the player's language (languages/*.po)
     src/language/game_text_banks.cpp  # the game's own text banks (achievements, save messages)
     src/crash_report.cpp         # a crash writes its named call stack into the log + crash-*.txt

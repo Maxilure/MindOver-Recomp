@@ -2,6 +2,7 @@
 // input/keyboard_mouse.cpp -- see keyboard_mouse.h
 // =============================================================================
 #include "keyboard_mouse.h"
+#include "../ui/mirror.h"
 #include "../native/widescreen.h"
 
 #include "../options/options_menu.h"
@@ -652,6 +653,12 @@ void KeyboardMouseDriver::MergeInto(uint8_t* gamepad) {
     spin_circles_.clear();
   } else {
     BuildState(now, pad);
+    // Menus right to left (Arabic, ui/mirror.h): in a menu, left is the game's
+    // right. (The mouse's pulses below are the game's own already.)
+    if (mirror::FlipsMenuInput()) {
+      pad.buttons = mirror::FlipButtons(uint16_t(pad.buttons));
+      pad.thumb_lx = int16_t(-int(pad.thumb_lx));  // (ToStickAxis: never -32768)
+    }
   }
   // Mouse pulses (a click's A, a right click's B, a wheel notch's D-pad):
   // each held 60 ms, then a 40 ms gap before the next: menus read presses as
@@ -701,6 +708,8 @@ void KeyboardMouseDriver::MergeInto(uint8_t* gamepad) {
         }
       }
     }
+    image.menu = mirror::FlipButtons(image.menu);
+    image.play = mirror::FlipButtons(image.play);
     // The mouse's pulses (a click's A, a right click's B, a notch's D-pad)
     // are for menus.
     image.menu |= pulse_now_;

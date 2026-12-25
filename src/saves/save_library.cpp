@@ -34,6 +34,7 @@
 #include "../input/keyboard_mouse.h"
 #include "../input/native_controllers.h"
 #include "../options/options_menu.h"
+#include "../ui/mirror.h"
 #include "../ui/main_menu_extras.h"
 #include "../ui/scrooby.h"
 #include "../input/mouse_menus.h"
@@ -1840,6 +1841,10 @@ extern "C" REX_FUNC(sub_824742F0) {
   } else {
     __imp__sub_824742F0(ctx, base);
   }
+  // Menus laid out right to left (Arabic, ui/mirror.h): in a menu the device's
+  // left is the game's right. Here, first of all, so the port's own menus and
+  // the recording below get the same (the keys: keyboard_mouse.cpp).
+  if (state && ctx.r3.u32 == 0) mirror::FlipPad(GuestPtr(base, state + 4));
   // The keyboard and mouse, straight into the game's state for the sockets
   // the keyboard answers on (input/keyboard_mouse.h MergeInto: no pretend
   // controller in the SDK's input system).

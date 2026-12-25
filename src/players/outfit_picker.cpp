@@ -124,6 +124,7 @@
 #include "more_players.h"
 #include "outfit_previews.h"
 #include "outfits.h"
+#include "../ui/mirror.h"
 #include "../language/texts.h"
 
 REXCVAR_DEFINE_BOOL(outfit_picker, true, "CrashMoM",
@@ -1696,6 +1697,7 @@ void Mouse(PPCContext& ctx, uint8_t* base) {
   float x = 0, y = 0;
   uint32_t moves = 0;
   if (g.mouse_player < 0 || !driver->Pointer(&x, &y, &moves)) return;
+  if (mirror::On()) x = 1.0f - x;  // (menus right to left: ui/mirror.h)
   if (moves != g.mouse_moves) {
     g.mouse_moves = moves;
     if (g.frames > 1) g.mouse_on = true;  // (not the pointer as found at the opening)
