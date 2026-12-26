@@ -102,6 +102,15 @@ inline float PictureCanvasX(float f) { return 320.0f + (f - 0.5f) * Wide() * Gam
 // OnMouseMove). Beyond 0..1 at the picture's wide sides.
 inline float GameXOfPictureX(float f) { return 0.5f + (f - 0.5f) * Wide(); }
 
+// THE FRAME'S WIDTH IN SQUARE PIXELS, for what the port adds to the recorded
+// frame itself (recorder.h AddBeforeFrontbuffer). In the game's 4:3 mode its
+// 1280 x 720 buffer is shown 3/4 as wide (widescreen.cpp Update): something laid
+// out in the buffer's pixels is squashed. There: height x 4/3; else the
+// buffer's own width.
+inline float SquareWidth(float surface_width, float surface_height) {
+  return Original43() ? surface_height * GameAspect() : surface_width;
+}
+
 // WHERE THE PICTURE IS in a window of `window_w` x `window_h` pixels: the
 // presenter fits it whole and centred (bars at the sides or top / bottom).
 // Picture() = the whole picture (CurrentAspect wide); Game() = its middle

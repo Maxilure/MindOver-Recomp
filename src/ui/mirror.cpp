@@ -32,6 +32,8 @@
 #include <rex/logging.h>
 #include <rex/ppc/context.h>
 #include <rex/ppc/func.h>
+#include <rex/system/kernel_state.h>
+#include <rex/system/xmemory.h>
 
 #include "../guest_memory.h"
 #include "../language/arabic.h"
@@ -172,13 +174,15 @@ uint32_t SidesExchanged(const uint8_t* base, uint32_t record) {
   return made ? made : record;
 }
 // The rest of the text from guest string `at`, with those codes, as a guest
-// copy; 0 = nothing in it to change (nearly always).
+// copy; 0 = nothing in it to change (nearly always). The copy is only read while
+// the line is fitted, so ONE buffer does (a counter shows thousands of numbers).
 uint32_t WithNumberCodes(const uint8_t* base, uint32_t at) {
   if (!at || !arabic::Running()) return 0;
+  constexpr uint32_t kMost = 1024;
   static thread_local std::u16string text;
   text.clear();
   bool letters = false, signs = false;
-  for (uint32_t i = 0; i < 1024; ++i) {
+  for (uint32_t i = 0; i < kMost; ++i) {
     const uint8_t* p = GuestPtr(base, at + 2 * i);
     const char16_t c = char16_t(p[0] << 8 | p[1]);
     if (!c) break;
@@ -186,12 +190,23 @@ uint32_t WithNumberCodes(const uint8_t* base, uint32_t at) {
     signs |= c >= u'!' && c <= u':';
     text += c;
   }
-  if (!letters || !signs) return 0;
-  const std::u16string coded = arabic::Numbers(text);
+  if (!signs) return 0;
+  std::u16string coded;
+  if (arabic::HasArabic(text)) {
+    if (!letters) return 0;
+    coded = arabic::Numbers(text);
+  } else {  // (a number on its own, or Latin text: arabic.h OwnSign)
+    coded = text;
+    for (char16_t& c : coded) c = arabic::OwnSign(c);
+  }
   if (coded == text) return 0;
-  std::vector<uint8_t> bytes;
-  for (const char16_t c : coded + char16_t(0)) bytes.push_back(uint8_t(c >> 8)), bytes.push_back(uint8_t(c));
-  return scrooby::GuestCopy(bytes.data(), uint32_t(bytes.size()));
+  static uint32_t buffer = 0;  // (the game's main thread only)
+  if (!buffer) buffer = rex::system::kernel_memory()->SystemHeapAlloc(2 * (kMost + 1));
+  if (!buffer) return 0;
+  uint8_t* out = GuestPtr(const_cast<uint8_t*>(base), buffer);
+  for (const char16_t c : coded) *out++ = uint8_t(c >> 8), *out++ = uint8_t(c);
+  out[0] = out[1] = 0;
+  return buffer;
 }
 bool IsArabicForm(char16_t c) { return (c >= 0xFE70 && c <= 0xFEFF) || arabic::IsMarkedLetter(c); }
 
@@ -393,7 +408,9 @@ constexpr std::string_view kUpright[] = {
     // the port's own: achievement pictures, the Players screen's controllers
     // (AchBar*: the message card's picture, a level-up's face and the disc behind it)
     "AchBarIcon", "AchBarPortrait", "AchBarDisc", "AchCardIcon0", "AchCardIcon1", "AchCardIcon2", "PlyPic0", "PlyPic1", "PlyPic2",
-    "PlyPic3", "PlyPairKeys", "PlyPairPad"};
+    "PlyPic3", "PlyPairKeys", "PlyPairPad",
+    // the Brightness row's grey scale: its squares are numbered (2026-12-26)
+    "OptGuide"};
 // (Everything else is flipped with the layout: arrows, stars, lines, cards.)
 
 PageScope::PageScope(PPCContext& ctx, uint8_t* base, uint32_t element) {

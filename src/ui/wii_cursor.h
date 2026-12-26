@@ -6,9 +6,9 @@
 // version's cursor: a hollow "guitar pick" (a rounded triangle, point down)
 // drawn as a white line with a cyan glow, in every MENU, whatever the Mouse
 // Aiming setting, and in PLAY too with mouse_reticle = 2 ("crosshair"). In
-// play it is an OBJECT IN THE WORLD standing where the pointer's ray lands,
-// drawn in perspective (small on far terrain, big on the ground in front of
-// the camera), as on the Wii; in menus it has one size. Every game frame it
+// play its size follows where the pointer's ray lands, as on the Wii (small on
+// far terrain, bigger on the ground in front of the camera), but within limits
+// and eased; in menus it has one size. Every game frame it
 // leaves a copy of itself that shrinks and fades (a trail when it moves, a
 // cyan fill when it holds still). It steps aside while the keyboard's
 // player aims as a mask (the aiming reticle follows the mouse then,

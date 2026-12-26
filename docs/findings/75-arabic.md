@@ -107,6 +107,13 @@ own digit 1 is the measure for the height and the row it stands on (`NUMBERS` in
 they don't look like Crash). They replace the game's records, so counters made
 during play match too.
 
+**A number on its own keeps the game's size.** Fitted digits belong in an Arabic
+line. In the HUD's counters ("2,567"), "4/9" or "4:3" there is no such line: they just
+looked shrunk, and the comma, which wasn't fitted, stood too low beside the raised
+digits. A text without any Arabic now takes all its digits and signs at full size
+(`arabic::OwnSign`), the English subtitles too. The comma inside an Arabic line is
+fitted like the full stop.
+
 A word with Latin letters keeps the digits at their full size ("H25T7", a save called
 "Island123"): they stay in the font under codes of the port's own, put in when a
 line is laid out (`arabic::Numbers`, `ui/mirror.cpp WithNumberCodes`). The x of
@@ -119,7 +126,8 @@ to right when it is baked: shaped as Arabic it comes out turned round.
   titles included. The rest are lines only the Wii and PS2 versions show, trademarks
   and the languages' own names.
 - The port's text: everything a player sees but key names and the frame-rate
-  counter (`languages/ar.po`). V-Sync, Anti-aliasing, Motion Blur and Depth of Field
+  counter (`languages/ar.po`). The counter's plain system font has no Arabic letters:
+  a word it can't write is shown in English (one translated word came out as question marks). V-Sync, Anti-aliasing, Motion Blur and Depth of Field
   keep their English names on purpose; their descriptions are Arabic.
 - Rewritten 2026-12-25 by meaning instead of word for word (section 10). Still marked
   as not checked by a speaker.

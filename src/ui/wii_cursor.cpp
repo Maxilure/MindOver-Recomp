@@ -96,18 +96,22 @@ constexpr uint8_t kEdgeColour[3] = {45, 205, 240};   // the glow: the Wii cursor
 // MOJO_VAC collector placed where the pointer's ray lands, findings/47 s.5),
 // drawn in perspective: footage at 720p, 7 px on far terrain, 16-18 on the
 // ground next to Crash (0.12 x Crash's height), about 22 on near walls; it
-// jumps between near and far in one frame (no easing). In the game's picture
-// (native renderer) it is a real world-sized thing: kWorldAcross world units
-// across, projected with the frame's own camera (DrawInGame). Elsewhere (the
-// overlay: emulated picture, split screen) the same from the ray's distance:
-// kAcrossAtUnit / distance pixels at 720p. MENUS: one size, kMenuAcross
+// jumps between near and far in one frame. In the game's picture (native
+// renderer) its size comes from the frame's own camera: kWorldAcross world
+// units across at the spot (DrawInGame). Elsewhere (the overlay: emulated
+// picture, split screen) from the ray's distance: kAcrossAtUnit / distance
+// pixels at 720p. NOT AS ON THE WII since 2026-12-26 (playtest): the size is kept
+// between kMinAcross and kMaxAcross (a far view made it tiny, an invisible wall
+// in front of the camera huge) and EASED there (SizeEase, below), so a wall the
+// player can't see is no jump. MENUS: one size, kMenuAcross
 // (footage: 25 in the in-game menus, constant wherever it points; 26 in the
 // main menu). Before round 4 the port drew it at ~0.6 x these (its "size"
 // counted the old glow's margin, and round 3 took the glow out).
 constexpr float kWorldAcross = 0.20f;   // world units: 0.12 x Crash's 1.66 (checked in game: 17.4 px next to him, 11.7 units off)
 constexpr float kAcrossAtUnit = 205.0f;  // 720p px x ray distance = kWorldAcross x the camera's 1024 px per unit at 1 unit
-constexpr float kMinAcross = 6.0f;       // 720p px: the overlay's floor (sky: the ray's reach, 60)
-constexpr float kMaxAcross = 30.0f;      // 720p px: and its ceiling
+constexpr float kMinAcross = 13.0f;      // 720p px: its smallest in play (far terrain and sky; 7 and 3 without it)
+constexpr float kMaxAcross = 28.0f;      // 720p px: and its biggest (near walls: 22)
+constexpr float kSizeSeconds = 0.18f;    // SizeEase: about how long a change of size takes to settle by 2/3
 constexpr float kMenuAcross = 25.0f;     // 720p px
 // A measure older than this (the game's cursor stopped: a menu, a mask) is
 // forgotten: the menu size.
@@ -118,7 +122,9 @@ constexpr auto kAimFresh = std::chrono::milliseconds(200);
 // or stands still: still, the shrinking copies stack on one spot and fill the
 // ring with cyan, weakest in the middle (the "dark dot" the footage shows;
 // cyan excess inside: still +132, moving slowly +81, a fast swipe none).
-// Each copy stays where it was left (in play: at its spot in the WORLD), is
+// Each copy stays where it was left ON THE SCREEN, in play too: only moving the
+// mouse draws a trail. (Until 2026-12-26 a copy stayed at its spot in the WORLD:
+// walking or a turning camera pulled a long trail out of a mouse at rest.) It is
 // the ring alone in cyan (no white core: the picture tinted kTrailTint),
 // starts at kTrailStart x the cursor's size and shrinks steadily to
 // kTrailEnd; its strength kTrailAlpha holds for kTrailHold of its life, then
@@ -405,14 +411,37 @@ bool InteractiveWindowOpen() {
 }
 
 // --- THE TRAIL (both ways of drawing) -------------------------------------------
-// One copy: in play in the game's picture, a spot in the WORLD (x y z, its
-// size `across` in world units); otherwise a spot on the screen (x y in
-// pixels, `across` in pixels).
+// One copy: a spot on the screen and its size (pixels).
 struct Copy {
-  float x = 0, y = 0, z = 0;
+  float x = 0, y = 0;
   float across = 0;
-  bool world = false;
   Clock::time_point when{};
+};
+// THE SIZE, EASED (2026-12-26): a critically damped spring on the size's
+// logarithm (growing and shrinking feel alike): it starts gently, settles gently,
+// never overshoots, and a wall touched for a few frames hardly shows. The same
+// at any frame rate (the exact solution, not a step).
+class SizeEase {
+ public:
+  void Reset() { size_ = 0; }
+  float Step(Clock::time_point now, float target) {
+    const float to = std::log(std::max(target, 1.0f));
+    const float dt = std::chrono::duration<float>(now - last_).count();
+    last_ = now;
+    if (size_ <= 0 || dt > 0.5f) {  // (just appeared: at its size at once)
+      size_ = to, speed_ = 0;
+      return std::exp(size_);
+    }
+    const float w = 2.0f / kSizeSeconds, away = size_ - to;
+    const float b = speed_ + w * away, fall = std::exp(-w * dt);
+    size_ = to + (away + b * dt) * fall;
+    speed_ = (speed_ - w * b * dt) * fall;
+    return std::exp(size_);
+  }
+
+ private:
+  float size_ = 0, speed_ = 0;  // log of the pixels (0 = not shown yet), and per second
+  Clock::time_point last_{};
 };
 // THE TRAIL (above): Step once per drawn frame with where the cursor is; a
 // copy is left there every kTrailEvery (by the clock). ForEach hands each
@@ -424,7 +453,6 @@ class Trail {
     last_ = {};
   }
   void Step(Clock::time_point now, Copy here) {
-    if (!copies_.empty() && copies_.back().world != here.world) copies_.clear();  // play <-> menu
     if (last_.time_since_epoch().count() == 0 || now - last_ > kTrailEvery * 3) {
       last_ = now;  // (re)starting: the next copy a step from now
       return;
@@ -458,13 +486,11 @@ class Trail {
 // game's simple material (texture x vertex colour, alpha blended) right
 // before the finished picture is copied out (native/recorder.h
 // AddBeforeFrontbuffer: over the HUD and menus, like a pointer), so it is in
-// F10 photos and everything the renderer does. In PLAY it stands at the spot
-// the game cursor's ray hit, projected with the frame's own camera
-// (camera_motion.h CurrentCamera): a real object kWorldAcross world units
-// across, in perspective, which sizes it exactly (no distance formula, no
-// clamps) and keeps it on that spot while the camera moves; the trail's
-// copies stay at their spots in the world. In MENUS (no world) it sits at
-// the pointer, kMenuAcross. Only while the native renderer's picture is in
+// F10 photos and everything the renderer does. It stands at the pointer. In PLAY
+// its size is that of an object kWorldAcross world units across at the spot the
+// game cursor's ray hit, seen by the frame's own camera (camera_motion.h
+// CurrentCamera), within limits and eased (THE SIZE, above); in MENUS (no world)
+// kMenuAcross. Only while the native renderer's picture is in
 // the main window and not in split screen (the views have their own
 // cameras): otherwise the overlay draws it as before.
 //
@@ -503,6 +529,7 @@ bool GuestPicksReady() {
 // and when it was measured; read by DrawInGame.
 std::atomic<float> g_aim_x{0}, g_aim_y{0}, g_aim_z{0};
 Trail g_game_trail;  // game thread
+SizeEase g_game_size;  // the same
 // When the cursor was last drawn in the game's picture (steady clock
 // ticks): the overlay stays away for kInGameFresh after it.
 std::atomic<int64_t> g_in_game_when{0};
@@ -538,45 +565,45 @@ void DrawInGame(uint8_t* base, uint32_t surface_width, uint32_t surface_height) 
   if (alpha <= 0 || !native::MainWindowShowsNative() || split_screen::On() || !driver ||
       !driver->Pointer(&px, &py, &moves) || !GuestPicksReady()) {
     g_game_trail.Clear();
+    g_game_size.Reset();
     return;
   }
   const Clock::time_point now = Clock::now();
   g_in_game_when.store(now.time_since_epoch().count());
-  const float sw = float(surface_width), sh = float(surface_height);
+  // (Square pixels: the game's 4:3 mode shows its buffer 3/4 as wide, and squashed
+  // the cursor with it.)
+  const float sh = float(surface_height), sw = widescreen::SquareWidth(float(surface_width), sh);
   const float unit = sh / 720.0f;
 
-  // Where: the pointed spot in the world (play, while the game's cursor
-  // measures it and the frame has a camera), else the pointer on the screen.
+  // Its size: the pointed spot's in the world (play, while the game's cursor
+  // measures it and the frame has a camera), else the menus'.
   const int64_t when = g_aim_when.load();
   const bool fresh = when != 0 && now.time_since_epoch().count() - when <
                                       std::chrono::duration_cast<Clock::duration>(kAimFresh).count();
   float vp[16];
   const bool camera = !g_in_menu.load() && fresh && native::camera_motion::CurrentCamera(vp);
-  Copy here;
   float sx = 0, sy = 0, per_unit = 0;
+  float wanted = kMenuAcross;  // 720p px
   if (camera && Project(vp, g_aim_x.load(), g_aim_y.load(), g_aim_z.load(), sw, sh, sx, sy, per_unit)) {
-    here = Copy{g_aim_x.load(), g_aim_y.load(), g_aim_z.load(), kWorldAcross, true};
-  } else {
-    // The pointer: 0..1 over the game's screen (its middle part of a wide
-    // picture, widescreen.h), the surface = the whole picture.
-    const float fx = 0.5f + (px - 0.5f) / widescreen::Wide();
-    float across = kMenuAcross;
-    if (fresh && !g_in_menu.load()) {
-      const float distance = g_aim_distance.load();
-      if (distance > 0) across = std::clamp(kAcrossAtUnit / distance, kMinAcross, kMaxAcross);
-    }
-    here = Copy{fx * sw, py * sh, 0, across * unit, false};
+    wanted = std::clamp(kWorldAcross * per_unit / unit, kMinAcross, kMaxAcross);
+  } else if (fresh && !g_in_menu.load()) {
+    const float distance = g_aim_distance.load();
+    if (distance > 0) wanted = std::clamp(kAcrossAtUnit / distance, kMinAcross, kMaxAcross);
   }
+  // The pointer: 0..1 over the game's screen (its middle part of a wide
+  // picture, widescreen.h), the surface = the whole picture.
+  const float fx = 0.5f + (px - 0.5f) / widescreen::Wide();
+  const Copy here{fx * sw, py * sh, g_game_size.Step(now, wanted) * unit};
   g_game_trail.Step(now, here);
 
   // CALIBRATION (debug_wii_cursor_trace): the ray's distance and the size it
   // came out, to compare with the footage (findings/47 s.13).
-  if (REXCVAR_GET(debug_wii_cursor_trace) && here.world) {
+  if (REXCVAR_GET(debug_wii_cursor_trace) && per_unit > 0) {
     static Clock::time_point last{};
     if (now - last > std::chrono::milliseconds(500)) {
       last = now;
-      REXLOG_INFO("Wii cursor: in game at ({:.1f} {:.1f}) px, ray {:.1f} units, {:.1f} px across at 720p ({:.1f} px per unit)",
-                  sx, sy, g_aim_distance.load(), kWorldAcross * per_unit / unit, per_unit / unit);
+      REXLOG_INFO("Wii cursor: in game at ({:.1f} {:.1f}) px, its spot at ({:.1f} {:.1f}), ray {:.1f} units, {:.1f} px across at 720p, drawn {:.1f}",
+                  here.x, here.y, sx, sy, g_aim_distance.load(), kWorldAcross * per_unit / unit, here.across / unit);
     }
   }
 
@@ -601,13 +628,8 @@ void DrawInGame(uint8_t* base, uint32_t surface_width, uint32_t surface_height) 
   d.texture_sampler.linear = d.texture_sampler.min_linear = true;
   const float frac = Shape().frac;
   auto quad = [&](const Copy& c, float scale, float a, const uint8_t rgb[3]) {
-    float cx = c.x, cy = c.y, across = c.across;
-    if (c.world) {
-      float per = 0;
-      if (!camera || !Project(vp, c.x, c.y, c.z, sw, sh, cx, cy, per)) return;
-      across = c.across * per;
-    }
-    const float side = across * scale / frac, r = side * 0.5f;
+    const float cx = c.x, cy = c.y;
+    const float side = c.across * scale / frac, r = side * 0.5f;
     if (!(r > 0.25f) || r > sh) return;
     // The smallest picture at least 1.5 x the drawn size (render scale up to 1.5x without blur).
     int t = 0;
@@ -684,6 +706,7 @@ class CursorDialog : public rex::ui::ImGuiDialog {
                          std::chrono::duration_cast<Clock::duration>(kInGameFresh).count();
     if (!drawn || in_game) {
       trail_.Clear();
+      size_.Reset();
       return;
     }
 
@@ -705,8 +728,7 @@ class CursorDialog : public rex::ui::ImGuiDialog {
     const float x = game.x + px * game.w, y = game.y + py * game.h;
 
     // THE SIZE (above): from the pointed spot's distance while the game's
-    // cursor measures it (play, crosshair mode), else the menu size. No easing
-    // (the Wii's jumps in one frame).
+    // cursor measures it (play, crosshair mode), else the menu size; eased.
     float across = kMenuAcross;
     const int64_t when = g_aim_when.load();
     const bool fresh = when != 0 && now.time_since_epoch().count() - when <
@@ -715,10 +737,10 @@ class CursorDialog : public rex::ui::ImGuiDialog {
       const float distance = g_aim_distance.load();
       if (distance > 0) across = std::clamp(kAcrossAtUnit / distance, kMinAcross, kMaxAcross);
     }
-    across *= unit;
+    across = size_.Step(now, across) * unit;
 
     // THE TRAIL (above), in window pixels.
-    trail_.Step(now, Copy{x, y, 0, across, false});
+    trail_.Step(now, Copy{x, y, across});
     ImDrawList* list = ImGui::GetForegroundDrawList();
     const ImTextureID id = ImTextureID(reinterpret_cast<uintptr_t>(texture_.get()));
     const float frac = Shape().frac;
@@ -749,6 +771,7 @@ class CursorDialog : public rex::ui::ImGuiDialog {
   std::unique_ptr<rex::ui::ImmediateTexture> texture_;
   bool failed_ = false;
   Trail trail_;
+  SizeEase size_;
   // Sleeping: the pointer's move counter last seen, when it last changed,
   // and whether the cursor is awake (only the overlay touches these).
   bool seen_moves_ = false;

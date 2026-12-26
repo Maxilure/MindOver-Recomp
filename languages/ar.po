@@ -22,10 +22,9 @@ msgstr ""
 
 #. Frame-rate counter: milliseconds per frame. Capitals.
 #: src/fps_overlay.cpp:157
-#, fuzzy
 msgctxt "fps counter"
 msgid "{0} MS"
-msgstr "{0} مللي ثانية"
+msgstr ""
 
 #. Frame-rate counter: how long the game's own work took (ms). Capitals.
 #: src/fps_overlay.cpp:159

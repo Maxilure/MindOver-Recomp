@@ -161,6 +161,17 @@ bool Running() {
   return i >= 0 && i < int(texts.size()) && std::strcmp(texts[size_t(i)].key, "ar") == 0;
 }
 
+bool HasArabic(std::u16string_view text) {
+  return std::any_of(text.begin(), text.end(), [](char16_t c) { return DirOf(c) == Dir::kRight; });
+}
+
+char16_t OwnSign(char16_t c) {
+  if (c < u'!' || c > u':' || !Running()) return c;
+  for (size_t s = 0; s + 1 < std::size(kNumberSigns); ++s)
+    if (c == kNumberSigns[s]) return char16_t(kGameSign + s);
+  return c;
+}
+
 std::u16string Numbers(const std::u16string& text) {
   if (!Running()) return text;
   std::u16string out = text;

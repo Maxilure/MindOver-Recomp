@@ -730,3 +730,16 @@ before the card moved out. Back behaved the same after the host left. Both
 prompts matched the main menu's lower-left B position. The guest could
 cancel, retry, join, mark Ready and return to Join Game. Mouse clicks,
 other aspect ratios and Windows remain untested.
+
+## The victory music followed the Dialogue slider
+
+With Music at 0 the victory dance still played its tune. Each level's sound script
+(`sound/zscripts/level<N>.p3d`) lists the categories of every cue, and the two victory
+cues (`crashdance_victory`, `crashdance_jacked_victory`) are the only ones playing a music
+file that name "NISDialogue" and "Dialogue" instead of "music", in all eight levels:
+an original mistake. `global_options.cpp` takes the Dialogue slider out of these two
+sounds' volume and puts Music in, at `sub_8232FEA8` (a streamed sound's volume).
+
+Its neighbour `sub_8232FEB8` looks the same but sets the playback SPEED: a first try there
+made "silence" out of a tune standing still. Only comparing recordings at different slider
+settings showed it. Measured: silent at Music 0; equally loud with Dialogue at 3, 1 and 0 stars.

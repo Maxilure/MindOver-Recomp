@@ -140,25 +140,32 @@ ImU32 ColourFor(double fps) {
 // The line in one of the three styles (fps_overlay.h).
 std::u16string Line(const Numbers& n, int style) {
   // Numbers in plain ASCII, the words in the player's language (upper case).
+  // The counter's plain system font has Latin, Greek and Cyrillic letters
+  // (imgui_fonts.cpp AddCounterFont), and ImGui can't join Arabic ones: a language it
+  // can't write gets the English words, never question marks (2026-12-26).
+  auto words = [](std::u16string text, std::u16string_view english) {
+    const bool writable = std::all_of(text.begin(), text.end(), [](char16_t c) { return c >= 0x20 && c < 0x0500; });
+    return writable ? text : std::u16string(english);
+  };
   auto num = [](const char* f, double v) {
     const std::string t = fmt::format(fmt::runtime(f), v);
     return std::u16string(t.begin(), t.end());
   };
   // TR: The frame-rate counter at the top of the screen, in capitals. {0} = frames per second.
-  std::u16string s = trf(trc("fps counter", u"{0} FPS"), {num("{:.0f}", n.fps)});
+  std::u16string s = trf(words(trc("fps counter", u"{0} FPS"), u"{0} FPS"), {num("{:.0f}", n.fps)});
   if (style >= 2) {
     // TR: Frame-rate counter: the average frame rate. Keep it short, capitals.
-    s += u"   " + trf(trc("fps counter", u"AVG {0}"), {num("{:.1f}", n.average)});
+    s += u"   " + trf(words(trc("fps counter", u"AVG {0}"), u"AVG {0}"), {num("{:.1f}", n.average)});
     // TR: Frame-rate counter: the slowest 1 % of frames. Keep it short, capitals.
-    s += u"   " + trf(trc("fps counter", u"1% LOW {0}"), {num("{:.1f}", n.low)});
+    s += u"   " + trf(words(trc("fps counter", u"1% LOW {0}"), u"1% LOW {0}"), {num("{:.1f}", n.low)});
   }
   if (style >= 3) {
     // TR: Frame-rate counter: milliseconds per frame. Capitals.
-    s += u"   " + trf(trc("fps counter", u"{0} MS"), {num("{:.1f}", n.ms)});
+    s += u"   " + trf(words(trc("fps counter", u"{0} MS"), u"{0} MS"), {num("{:.1f}", n.ms)});
     // TR: Frame-rate counter: how long the game's own work took (ms). Capitals.
-    s += u"   " + trf(trc("fps counter", u"GAME {0}"), {num("{:.1f}", n.game_ms)});
+    s += u"   " + trf(words(trc("fps counter", u"GAME {0}"), u"GAME {0}"), {num("{:.1f}", n.game_ms)});
     // TR: Frame-rate counter: how long showing the picture (the "swap") took (ms). Capitals.
-    s += u"   " + trf(trc("fps counter", u"SWAP {0}"), {num("{:.1f}", n.swap_ms)});
+    s += u"   " + trf(words(trc("fps counter", u"SWAP {0}"), u"SWAP {0}"), {num("{:.1f}", n.swap_ms)});
   }
   return s;
 }
@@ -326,7 +333,7 @@ class CounterDialog : public rex::ui::ImGuiDialog {
     size_t start = 0;
     while (start <= text.size()) {
       const size_t end = std::min(text.find(u'\n', start), text.size());
-      const std::u16string line = arabic::InDrawingOrder(text.substr(start, end - start));
+      const std::u16string line = arabic::InDrawingOrder(arabic::Numbers(text.substr(start, end - start)));
       const float width = font_.Measure(line) * scale;
       DrawText(line, pic.x + (pic.w - width) * 0.5f, y, scale, kStatusColour);
       y += kStatusCapHeight * 1.6f * unit;

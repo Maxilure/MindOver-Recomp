@@ -204,6 +204,59 @@ void ApplyMovieVolume(PPCContext& ctx, uint8_t* base) {
 }
 }  // namespace
 
+// -----------------------------------------------------------------------------
+// THE VICTORY MUSIC (2026-12-26, playtest: Music off, the victory dance still
+// played its tune). A sound's volume is worked out from the CATEGORIES its cue
+// lists in the level's sound script (sound/zscripts/level<N>.p3d): the player's three
+// sliders are the "MUSIC", "Dialogue" and "SFX" channels of the mixer
+// "user_control". In all eight levels the two victory cues (crashdance_victory,
+// crashdance_jacked_victory) list "NISDialogue" and "Dialogue": cutscene speech,
+// so the tune followed the Dialogue stars. (Found by listing every cue that
+// plays a file of sounds/music/: all the others say "music".)
+//
+// A streamed sound's volume is set through sub_8232FEA8, from its event's two
+// updates (sub_82349020 starts it, sub_823490E0 runs every audio frame; r3 = the
+// event, its definition at +4 with the sound's 64-bit ID at +8; r4 = its track:
+// +0x3C -> +0x60 the categories' mix, +0x34 the voice). Measured: 0.8975 (the
+// default mixer's level for "NISDialogue") x the Dialogue slider. For these two sounds
+// the Dialogue slider is taken out and Music put in; the cue keeps its
+// category otherwise ("MUSIC" is turned down during cutscenes and plays only one
+// sound at a time). (sub_8232FEB8 beside it, same shape, is the PLAYBACK SPEED:
+// a first version set that, and "silence" was a tune standing still.)
+constexpr uint64_t kVictoryMusic[] = {0xfcd313c30df7d825,   // music/victory_sequence.wav
+                                      0x8f64b31806eb22a6};  // music/fanfare.wav
+float LoadFloat(uint8_t* base, uint32_t address) {
+  const uint32_t bits = Load32(base, address);
+  float f;
+  std::memcpy(&f, &bits, 4);
+  return f;
+}
+bool IsVictoryMusic(uint8_t* base, uint32_t event) {
+  const uint32_t definition = event ? Load32(base, event + 4) : 0;
+  if (!definition) return false;
+  const uint64_t id = uint64_t(Load32(base, definition + 8)) << 32 | Load32(base, definition + 12);
+  return std::find(std::begin(kVictoryMusic), std::end(kVictoryMusic), id) != std::end(kVictoryMusic);
+}
+// Its volume, `volume` = the game's.
+thread_local uint32_t t_victory_track = 0;  // the track being updated, 0 = another sound's
+double VictoryVolume(uint8_t* base, double volume) {
+  const uint32_t settings = Load32(base, kAudioSettings);
+  const uint32_t music_bus = settings ? Load32(base, settings + 4) : 0;
+  const uint32_t dialogue_bus = settings ? Load32(base, settings + 8) : 0;
+  if (!music_bus || !dialogue_bus) return volume;
+  const float music = LoadFloat(base, music_bus + 36), dialogue = LoadFloat(base, dialogue_bus + 36);
+  // (Dialogue at 0 leaves nothing to go by: that default level then.)
+  constexpr double kNisDialogueLevel = 0.8975;
+  const double ours = (dialogue > 0.001f ? volume / dialogue : kNisDialogueLevel) * music;
+  static float s_music = -1, s_dialogue = -1;  // (the audio thread; logged when a slider is new)
+  if (music != s_music || dialogue != s_dialogue) {
+    s_music = music, s_dialogue = dialogue;
+    REXLOG_INFO("Victory music: volume {:.3f} (the game's {:.3f}; music {:.2f}, dialogue {:.2f})", ours, volume, music,
+                dialogue);
+  }
+  return std::isfinite(ours) ? ours : volume;
+}
+
 void Install() {
   pddi::SetHandler(pddi::kFn_82428908, &OnMovieSetVolume);
   pddi::SetHandler(pddi::kFn_82428FA8, &OnMovieClose);
@@ -294,4 +347,26 @@ extern "C" REX_FUNC(sub_82262410) {
   global_options::Store32(base, block + 4, kOne);
   global_options::Store32(base, block + 8, kOne);
   global_options::Store32(base, block + 12, global_options::Load32(base, block + 12) & ~0xFu);
+}
+
+// THE VICTORY MUSIC (above): the two updates of a streamed sound (r3 = the event,
+// r4 = its track), and the volume they set (sub_8232FEA8: r3 = the track's voice
+// at +0x34, f1).
+#define VICTORY_UPDATE(address)                                                                     \
+  extern "C" REX_FUNC(__imp__sub_##address);                                                        \
+  extern "C" REX_FUNC(sub_##address) {                                                              \
+    const uint32_t before = global_options::t_victory_track;                                        \
+    global_options::t_victory_track = global_options::IsVictoryMusic(base, ctx.r3.u32) ? ctx.r4.u32 : 0; \
+    __imp__sub_##address(ctx, base);                                                                \
+    global_options::t_victory_track = before;                                                       \
+  }
+VICTORY_UPDATE(82349020)
+VICTORY_UPDATE(823490E0)
+#undef VICTORY_UPDATE
+extern "C" REX_FUNC(__imp__sub_8232FEA8);
+extern "C" REX_FUNC(sub_8232FEA8) {
+  if (const uint32_t track = global_options::t_victory_track; track && ctx.r3.u32 == track + 0x34) {
+    ctx.f1.f64 = global_options::VictoryVolume(base, ctx.f1.f64);
+  }
+  __imp__sub_8232FEA8(ctx, base);
 }

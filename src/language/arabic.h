@@ -25,6 +25,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace arabic {
@@ -46,11 +47,18 @@ constexpr bool IsMarkedLetter(char16_t c) { return c >= kMarkedFirst && c <= kMa
 // ("H25T7", "Xbox 360") keeps the game's own, which match those letters: they
 // stay in the font under codes of ours, kGameSign + their place in the list.
 // And the x of "10x" / "1920 x 1080" is a sign too: kNumberX.
-constexpr char16_t kNumberSigns[] = u"0123456789%/:.!()+-";
+constexpr char16_t kNumberSigns[] = u"0123456789%/:.!()+-,";
 constexpr char16_t kGameSign = 0xF7C0, kNumberX = 0xF7E0;
 // A text on its way to the screen -> the same with those codes put in (only in
 // Arabic; "{0}" left alone; doing it twice changes nothing).
 std::u16string Numbers(const std::u16string& text);
+// A NUMBER ON ITS OWN ("2,567", "4/9", "4:3": no Arabic in the text) has no
+// Arabic line to fit: all its digits and signs keep the game's size (2026-12-26,
+// playtest: the HUD's counters looked shrunk, with a full-size comma between
+// raised digits). OwnSign: a digit or sign -> its code of ours; anything else,
+// and everything while the game isn't in Arabic, stays as it is.
+bool HasArabic(std::u16string_view text);
+char16_t OwnSign(char16_t c);
 
 // Letters -> presentation forms, with their vowel marks where there is a
 // picture for the pair (else without); everything else (Latin, digits, {0}, button pictures) stays as it is.

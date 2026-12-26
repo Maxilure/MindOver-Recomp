@@ -520,3 +520,21 @@ partner's hidden, unused reticle doesn't pick up mojo.
 Checked with the same pointer spots in both builds
 (`--debug_wii_cursor_trace`): before, (160, 720) for every one of them; after,
 each spot to within 0.1 pixel.
+
+## 15. A trail only from the mouse, a calmer size, square in 4:3
+
+Three departures from section 13, from playtests:
+
+- **The trail.** Its copies stayed at their spots in the world, so walking or a
+  turning camera drew a long trail out of a mouse at rest. They now stay where they
+  were left on the screen: only moving the pointer draws one.
+- **The size.** The ray also hits walls the player can't see: the cursor jumped to a
+  huge size for a moment, and a forced far view made it tiny. The size is kept between
+  13 and 28 pixels (of 720) and follows with a critically damped spring on its
+  logarithm (`SizeEase`): gentle at both ends, no overshoot, the same at any frame rate.
+- **4:3.** The game's 4:3 mode shows its 1280 x 720 buffer 3/4 as wide. What the port
+  adds to that frame was laid out in the buffer's pixels and came out squashed: this
+  cursor, the subtitles and the Options descriptions. They now use
+  `widescreen::SquareWidth`.
+
+Not tested: split screen, where the overlay draws the cursor (same size and trail code).

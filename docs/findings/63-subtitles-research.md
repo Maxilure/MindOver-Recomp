@@ -1429,3 +1429,10 @@ cutscene, and the emulated picture. One presenter lays out both; they look the
 same.
 
 ![A movie with Skip and a conversation: the line stands clear of the prompt](images/subtitles-clear-of-skip.jpg)
+
+## 30. The name came back in the middle of a talk
+
+A speaker's name is shown with the first line after somebody else, and again after 20
+seconds. Those 20 seconds counted from the last time the NAME was shown, so anybody
+talking for longer was named again between two lines. They now count only the time with no
+line on screen (`Presenter::NameNow`). Test: console `subtitle 2 [Aku Aku] text`.

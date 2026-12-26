@@ -709,6 +709,14 @@ bool PatchFont(pure3d::Node& font) {
       arabic_glyphs = ArabicGlyphs(name.find("Large") != std::string::npos, CellOf(h_record, page).h());
     }
   }
+  // The comma of "1,234" inside an Arabic line is fitted like the full stop (the
+  // tool's table has no picture of it, and none is needed: FitNumber draws the game's).
+  if (const auto dot = std::find_if(arabic_glyphs.begin(), arabic_glyphs.end(), [](const ArabicGlyph& g) { return g.code == u'.'; });
+      dot != arabic_glyphs.end()) {
+    ArabicGlyph comma = *dot;
+    comma.code = u',';
+    arabic_glyphs.push_back(std::move(comma));
+  }
   for (const ArabicGlyph& g : arabic_glyphs) letters.push_back({g.code, 0});
   if (arabic::Running() && !arabic_glyphs.empty()) {
     for (size_t i = 0; arabic::kNumberSigns[i]; ++i)

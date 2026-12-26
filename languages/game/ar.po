@@ -1955,7 +1955,7 @@ msgstr "تم الحفظ."
 #, fuzzy
 msgctxt "ingame"
 msgid "3889"
-msgstr "شرح كاسر الدفاع"
+msgstr "شرح كسر الدفاع"
 
 #, fuzzy
 msgctxt "ingame"
@@ -3927,7 +3927,7 @@ msgstr ""
 #, fuzzy
 msgctxt "ingame"
 msgid "43124"
-msgstr "شرح الهجوم المضاد"
+msgstr "شرح التفادي والهجوم المضاد"
 
 #, fuzzy
 msgctxt "ingame"

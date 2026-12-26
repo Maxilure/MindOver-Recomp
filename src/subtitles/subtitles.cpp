@@ -794,7 +794,13 @@ void OnVoiceStart(uint64_t id, const std::string& name, double seconds) {
 void DebugLine(double seconds, const std::string& text) {
   Line line;
   line.id = 0;  // no sound: never cut
-  line.text = TextOf(text);
+  // "[Aku Aku] text" = with that speaker's name.
+  std::string words = text;
+  if (const size_t end = words.find("] "); words.starts_with('[') && end != std::string::npos) {
+    line.speaker = Utf16(words.substr(1, end - 1));
+    words.erase(0, end + 2);
+  }
+  line.text = TextOf(words);
   line.start = Clock::now();
   line.spoken = seconds;
   line.end = After(line.start, seconds + LingerSeconds());
@@ -870,8 +876,10 @@ constexpr int32_t kFirstCutsceneState = 517, kLastCutsceneState = 729;  // front
 // have changed.
 constexpr float kFadeIn = 0.10f, kFadeOut = 0.30f, kMakeRoom = 0.08f, kMenuFade = 0.12f;
 constexpr float kLiftRate = 14.0f;  // up above the message bar: an exponential follow, 95 % in 0.2 s
-// A speaker's name comes back after this long even if nobody else spoke.
-constexpr double kNameAgainSeconds = 20.0;
+// A speaker's name comes back after this long WITHOUT ANY LINE on screen, even
+// if nobody else spoke. (Until 2026-12-26 it counted from the last time the name
+// was shown: somebody talking for longer than that was named again in between.)
+constexpr float kNameAgainSeconds = 20.0f;
 
 // --- The two canvases ---------------------------------------------------------
 // Everything is laid out in "canvas units" and drawn through this: IN THE
@@ -1120,7 +1128,7 @@ class Presenter {
     // button prompts) and stand still; after it they are back as they were.
     menu_alpha_ = std::clamp(menu_alpha_ + (menu ? -dt : dt) / kMenuFade, 0.0f, 1.0f);
     SetScale(kCapHeights[std::clamp(int(REXCVAR_GET(subtitles_size)), 0, 2)]);
-    if (!menu) Step(shown, dt, now);
+    if (!menu) Step(shown, dt);
     if (entries_.empty()) return;
     if (!menu) MoveBase(dt);
     for (const Entry& e : entries_) {
@@ -1176,6 +1184,7 @@ class Presenter {
     if (was_in_level_ && !in_level) {
       g_lines.clear();
       entries_.clear();
+      last_speaker_.clear();
     }
     was_in_level_ = in_level;
   }
@@ -1220,8 +1229,9 @@ class Presenter {
   // (one at a time also when two voices overlap: two boxes over each other, or
   // one moving up for the other, pull the eye away from the game; playtest
   // 2026-12-25). The next line takes the place the moment it begins.
-  void Step(const std::vector<Line>& shown, float dt, Clock::time_point now) {
+  void Step(const std::vector<Line>& shown, float dt) {
     const Line* const line = shown.empty() ? nullptr : &shown.back();
+    if (!line) quiet_ += dt;  // (not counted under a menu: Step doesn't run then)
     Entry* was = nullptr;
     for (Entry& e : entries_) {
       if (e.leaving) continue;
@@ -1233,7 +1243,8 @@ class Presenter {
       }
     }
     if (line) {
-      const bool named = was ? was->named : NameNow(*line, now);
+      const bool named = was ? was->named : NameNow(*line);
+      quiet_ = 0;
       const std::vector<layout::Page> pages = PagesOf(*line, named);
       // The page being spoken: each has its letters' share of the voice's time.
       size_t page = 0;
@@ -1270,13 +1281,10 @@ class Presenter {
 
   // THE SPEAKER'S NAME is said once: with the first line after somebody else
   // (or nobody) spoke, not in front of every sentence.
-  bool NameNow(const Line& l, Clock::time_point now) {
-    const bool again = l.speaker != last_speaker_ ||
-                       now - last_named_ > std::chrono::duration<double>(kNameAgainSeconds);
+  bool NameNow(const Line& l) {
+    const bool again = l.speaker != last_speaker_ || quiet_ > kNameAgainSeconds;
     last_speaker_ = l.speaker;
-    if (l.speaker.empty() || !again) return false;
-    last_named_ = now;
-    return true;
+    return again && !l.speaker.empty();
   }
 
   // WHERE THE LINE STANDS (kBottom720), above the message bar while that is
@@ -1432,6 +1440,7 @@ class Presenter {
 
   // One row from `pen`, its top at `y`: layer 0 = the dark outline, 1 = the letters.
   void DrawRow(const Row& r, float pen, float y, int layer, float alpha) {
+    const bool own_signs = !HasArabic(r);
     for (const Run& run : arabic::InDrawingOrder(r)) {  // (Arabic rows: right to left)
       for (char16_t c : run.text) {
         // A BUTTON PICTURE (a tag, ReplaceTags): player 1's own picture of it,
@@ -1447,7 +1456,7 @@ class Presenter {
           }
           continue;
         }
-        const game_font::Glyph* g = font_.Find(c);
+        const game_font::Glyph* g = GlyphOf(c, own_signs);
         if (!g) continue;
         if (g->width > 0) {
           const float x = pen + g->left * scale_;
@@ -1461,21 +1470,36 @@ class Presenter {
     }
   }
 
+  // IN ARABIC the font's digits and signs are fitted to the Arabic letters
+  // (arabic.h NUMBERS IN ARABIC). A row without any Arabic (the subtitles are
+  // English) takes the game's own, full size.
+  static bool HasArabic(const Row& r) {
+    return std::any_of(r.begin(), r.end(), [](const Run& run) { return arabic::HasArabic(run.text); });
+  }
+  const game_font::Glyph* GlyphOf(char16_t c, bool own_signs) const {
+    if (own_signs) {
+      if (const game_font::Glyph* g = font_.Find(arabic::OwnSign(c))) return g;
+    }
+    return font_.Find(c);
+  }
+
   // A line's width: the font's advances (a button picture's own: PictureOf).
-  float Width(std::u16string_view s) {
+  float Width(std::u16string_view s) { return Width(s, !arabic::HasArabic(s)); }
+  float Width(std::u16string_view s, bool own_signs) {
     float w = 0;
     for (char16_t c : s) {
       if (prompt_icons::IsPromptGlyph(c)) {
         if (const Picture* pic = PictureOf(c)) w += pic->advance;
-      } else if (const game_font::Glyph* g = font_.Find(c)) {
+      } else if (const game_font::Glyph* g = GlyphOf(c, own_signs)) {
         w += g->advance;
       }
     }
     return w * scale_;
   }
   float RowWidth(const Row& r) {
+    const bool own_signs = !HasArabic(r);
     float w = 0;
-    for (const Run& run : r) w += Width(run.text);
+    for (const Run& run : r) w += Width(run.text, own_signs);
     return w;
   }
 
@@ -1547,7 +1571,7 @@ class Presenter {
   float base_row_ = kBottom720, base_ = 0;  // MoveBase: 720p row, canvas units
   std::vector<Entry> entries_;   // the line on screen, and the one just leaving its place
   std::u16string last_speaker_;
-  Clock::time_point last_named_{};
+  float quiet_ = 0;  // seconds without a line on screen
 };
 
 std::mutex g_present_mutex;
@@ -1572,7 +1596,10 @@ void DrawInGame(uint8_t* base, uint32_t surface_width, uint32_t surface_height) 
   g_in_game.store(in_game);
   if (!in_game) return;
   std::lock_guard<std::mutex> lock(g_present_mutex);
-  const float w = float(surface_width), h = float(surface_height);
+  // Laid out in SQUARE pixels: the picture is drawn into a 16:9 buffer and shown
+  // 3/4 as wide in the game's 4:3 mode (widescreen.h SquareWidth). Counted in the
+  // buffer's pixels, letters came out squashed there (playtest, 2026-12-26).
+  const float h = float(surface_height), w = widescreen::SquareWidth(float(surface_width), h);
   // The surface = the whole picture, the game's 16:9 (or 4:3) screen its middle.
   const float game_w = w / widescreen::Wide();
   GameCanvas canvas(g_presenter.font(), g_presenter.game_textures, w, h, 1.0f / native::RenderScaleSetting());
