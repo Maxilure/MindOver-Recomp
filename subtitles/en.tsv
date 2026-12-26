@@ -656,8 +656,7 @@ aeb34b132f7f4b91	00:02.68	00:05.13	Aku Aku	We'd better get to the bottom of it, 
 # ----------------------------------------------------------------------------
 # In game: Aku Aku: tutorial hints  (176 sounds)
 # ----------------------------------------------------------------------------
-4e30fab72634f6cc	00:00.00	00:04.53	Aku Aku	Crash, these stones are reminders scattered around the island with hints and tips
-4e30fab72634f6cc	00:04.53	00:06.57	Aku Aku	about how to use your abilities.
+4e30fab72634f6cc	00:00.00	00:06.56	Aku Aku	Crash, these stones are reminders scattered around the island with hints and tips about how to use your abilities.
 4bb63d5360fca92d	00:00.00	00:04.07	Aku Aku	To do your classic spin attack, quickly {Rotate} the {LS}.
 4bb63d5360fca92d	00:04.07	00:08.23	Aku Aku	Spinning is a great attack and also a way to quickly collect mojo.
 47bcc314dd1ca929	00:00.00	00:02.49	Aku Aku	Come on, Crash, jump with the {A} button,
@@ -695,62 +694,59 @@ c25e99a28d3f6e27	00:01.48	00:05.50	Aku Aku	Press the {B} button to slam me onto 
 840f4fce152e29ad	00:02.81	00:07.30	Aku Aku	Press the {X} button twice, then the {Y} button to go tooth hunting.
 8808ca0c991e2da1	00:00.00	00:02.80	Aku Aku	while controlling an enemy with a ranged attack.
 8808ca0c991e2da1	00:02.80	00:05.32	Aku Aku	Pull the {RT} to use precision aiming.
-7e1918be7598d7ff	00:00.00	00:00.49	Aku Aku	Crash!
-7e1918be7598d7ff	00:00.49	00:07.47	Aku Aku	Did you know that if you time an attack just right, you can hit back projectiles?
+7e1918be7598d7ff	00:00.00	00:07.47	Aku Aku	Crash! Did you know that if you time an attack just right, you can hit back projectiles?
 eb5be237fb9d0de1	00:00.00	00:04.22	Aku Aku	To do the spin drill attack, press the {X} button while still in the air.
 eb5be237fb9d0de1	00:04.22	00:07.60	Aku Aku	Hit something bouncy with the spin drill to go really high.
-ed589f25253016b3	00:00.00	00:03.62	Aku Aku	Crash, this is a spot where the spin drill move would be useful.
-ed589f25253016b3	00:03.62	00:05.51	Aku Aku	Try doing it here to advance.
-e6e467cd004e3630	00:00.00	00:02.43	Aku Aku	Crash! You've unlocked a spin upgrade.
-e6e467cd004e3630	00:02.43	00:05.54	Aku Aku	Now you can spend longer before getting dizzy.
-e76267c75f6417b9	00:00.00	00:00.35	Aku Aku	Crash!
-e76267c75f6417b9	00:00.35	00:05.20	Aku Aku	Somehow my brother's magic is tied to these mutants and being used to trap us here.
-e76267c75f6417b9	00:05.20	00:07.86	Aku Aku	Defeat all of them to lower the barrier.
-e8e124ec42423736	00:00.00	00:03.19	Aku Aku	Crash. This item indicates a mojo challenge for you.
-e8e124ec42423736	00:03.19	00:06.81	Aku Aku	You'll be constrained by special rules, but if you succeed,
-e8e124ec42423736	00:06.81	00:09.64	Aku Aku	you'll gain a valuable treasure of mojo.
-e95f24e6a15016b7	00:00.00	00:02.21	Aku Aku	Here you can access arena challenges, Crash.
-e95f24e6a15016b7	00:02.21	00:06.39	Aku Aku	The fights are demanding and difficult, but the rewards are just fabulous.
-e2eaed8e7c6e3634	00:00.00	00:03.66	Aku Aku	Crash. At places like this, you can climb straight up. See?
-e2eaed8e7c6e3634	00:03.66	00:07.27	Aku Aku	You don't have to jump everywhere. Just most places.
+ed589f25253016b3	00:00.00	00:03.78	Aku Aku	Crash, this is a spot where the spin drill move would be useful.
+ed589f25253016b3	00:03.78	00:05.51	Aku Aku	Try doing it here to advance.
+e6e467cd004e3630	00:00.00	00:03.05	Aku Aku	Crash! You've unlocked a spin upgrade.
+e6e467cd004e3630	00:03.05	00:05.54	Aku Aku	Now you can spend longer before getting dizzy.
+e76267c75f6417b9	00:00.00	00:05.38	Aku Aku	Crash! Somehow my brother's magic is tied to these mutants and being used to trap us here.
+e76267c75f6417b9	00:05.38	00:07.86	Aku Aku	Defeat all of them to lower the barrier.
+e8e124ec42423736	00:00.00	00:03.56	Aku Aku	Crash. This item indicates a mojo challenge for you.
+e8e124ec42423736	00:03.56	00:06.91	Aku Aku	You'll be constrained by special rules, but if you succeed,
+e8e124ec42423736	00:06.91	00:09.64	Aku Aku	you'll gain a valuable treasure of mojo.
+e95f24e6a15016b7	00:00.00	00:02.44	Aku Aku	Here you can access arena challenges, Crash.
+e95f24e6a15016b7	00:02.44	00:06.39	Aku Aku	The fights are demanding and difficult, but the rewards are just fabulous.
+e2eaed8e7c6e3634	00:00.00	00:03.79	Aku Aku	Crash. At places like this, you can climb straight up. See?
+e2eaed8e7c6e3634	00:03.79	00:07.27	Aku Aku	You don't have to jump everywhere. Just most places.
 e368edbaf3cd09e9	00:00.00	00:03.29	Aku Aku	While climbing, Crash, you can jump to another climbable area.
 e368edbaf3cd09e9	00:03.29	00:05.47	Aku Aku	Just press the {A} button when you're in position.
 e368ed88db8417bd	00:00.00	00:03.29	Aku Aku	While climbing, Crash, you can jump to another climbable area.
 e368ed88db8417bd	00:03.29	00:05.46	Aku Aku	Just press the {A} button when you're in position.
-29210d4dd4215a7d	00:00.00	00:00.31	Aku Aku	Crash!
-29210d4dd4215a7d	00:00.31	00:04.53	Aku Aku	Don't forget that you can use your creature to freeze water at places like this.
+29210d4dd4215a7d	00:00.00	00:04.53	Aku Aku	Crash! Don't forget that you can use your creature to freeze water at places like this.
 27a25024ef3af8f4	00:00.00	00:04.11	Aku Aku	Use your creature at places like this to freeze and break blast of water.
-2b1dca6d160d597b	00:00.00	00:01.71	Aku Aku	It's a little windy here, Crash.
-2b1dca6d160d597b	00:01.71	00:06.29	Aku Aku	You'll have to time your jump when the wind is low to safely reach the other side.
-299f0d44312ef9fa	00:00.00	00:02.90	Aku Aku	To use this, Crash, you'll need a little help from a friend.
-299f0d44312ef9fa	00:02.90	00:06.49	Aku Aku	Another person balancing on the other end would make it much easier.
+2b1dca6d160d597b	00:00.00	00:02.06	Aku Aku	It's a little windy here, Crash.
+2b1dca6d160d597b	00:02.06	00:06.29	Aku Aku	You'll have to time your jump when the wind is low to safely reach the other side.
+299f0d44312ef9fa	00:00.00	00:03.09	Aku Aku	To use this, Crash, you'll need a little help from a friend.
+299f0d44312ef9fa	00:03.09	00:06.49	Aku Aku	Another person balancing on the other end would make it much easier.
 3114017cb5b2af21	00:00.00	00:03.29	Aku Aku	These enemies are strong, Crash, but you're a lot faster.
 3114017cb5b2af21	00:03.29	00:06.28	Aku Aku	Press the {Y} button at the right time to dodge their blows.
 2f954453d0502f24	00:00.00	00:01.63	Aku Aku	Good job, Crash!
 8bf624fe9902b7b4	00:00.00	00:03.94	Aku Aku	This enemy will do a light attack, Crash, try to dodge it on your own.
 9663d6c358214f67	00:00.00	00:02.07	Aku Aku	Press the {Y} button to get him good.
-f3a9209d52ae1da1	00:00.00	00:01.21	Aku Aku	Nicely done, Crash.
-f3a9209d52ae1da1	00:01.21	00:05.77	Aku Aku	Your speed is your greatest asset when finding big things like that.
-efafa6acf4fcc8f9	00:00.00	00:03.73	Aku Aku	Okay, Crash, now this enemy is going to do a heavy attack.
-efafa6acf4fcc8f9	00:03.73	00:06.74	Aku Aku	Time your dodge and counter and take him out.
+f3a9209d52ae1da1	00:00.00	00:02.19	Aku Aku	Nicely done, Crash.
+f3a9209d52ae1da1	00:02.19	00:05.77	Aku Aku	Your speed is your greatest asset when finding big things like that.
+efafa6acf4fcc8f9	00:00.00	00:03.81	Aku Aku	Okay, Crash, now this enemy is going to do a heavy attack.
+efafa6acf4fcc8f9	00:03.81	00:06.74	Aku Aku	Time your dodge and counter and take him out!
 f02da6a3520a6876	00:00.00	00:03.20	Aku Aku	Brilliant, Crash! I'm so proud of you!
 ebb62c204ade19a9	00:00.00	00:04.37	Aku Aku	Crash. Bandicoots are great diggers. And you are no exception.
 ebb62c204ade19a9	00:04.37	00:07.46	Aku Aku	When you see digable stuff like this, {Rotate} the {LS}.
 ebb62c204ade19a9	00:07.46	00:10.66	Aku Aku	Then the {X} button to dig through the ground here.
 9152085ea94e3e67	00:00.00	00:04.56	Aku Aku	When you reach the end of stuff you can dig through, do your spin attack to pop out.
-856599a31d9e3a6b	00:00.00	00:04.38	Aku Aku	If you're hanging onto a ledge, you can fall down by pressing the Y button.
-2886b91e063be8f6	00:00.00	00:03.10	Aku Aku	Crash! You need to spin on top of this to make it work.
-2886b91e063be8f6	00:03.10	00:07.13	Aku Aku	Luckily, I hear that spinning is something you do pretty well by now.
+856599a31d9e3a6b	00:00.00	00:04.38	Aku Aku	If you're hanging onto a ledge, you can fall down by pressing the {Y} button.
+2886b91e063be8f6	00:00.00	00:03.20	Aku Aku	Crash! You need to spin on top of this to make it work.
+2886b91e063be8f6	00:03.20	00:07.13	Aku Aku	Luckily, I hear that spinning is something you do pretty well by now.
 2a0575f4c2ef5e23	00:00.00	00:04.14	Aku Aku	Hey Crash, you can press the {Back} button at any time to view your map.
 2a0575f4c2ef5e23	00:04.14	00:05.31	Aku Aku	Let's check it out now.
 2a057646eb1a4877	00:00.00	00:04.14	Aku Aku	Hey Crash, you can press the {Back} button at any time to view your map.
 2a057646eb1a4877	00:04.14	00:05.30	Aku Aku	Let's check it out now.
-2c80330a615cda1a	00:00.00	00:02.94	Aku Aku	To store a Titan to use later, just press this button.
-2c80330a615cda1a	00:02.94	00:05.38	Aku Aku	Press this button again to bring it out.
+2c80330a615cda1a	00:00.00	00:03.43	Aku Aku	To store a Titan to use later, just press this button.
+2c80330a615cda1a	00:03.43	00:05.38	Aku Aku	Press this button again to bring it out.
 2a83763d4827e7cc	00:00.00	00:05.16	Aku Aku	Oh, that one's a little too big to store, Crash. Sorry about that.
 2c0233662d0e4975	00:00.00	00:03.56	Aku Aku	You'll have to store your titan before jumping for that rope, Crash.
-2093c4a0fe7be8fe	00:00.00	00:04.33	Aku Aku	Remember Crash, you're the hero around here and there are things you can do that
-2093c4a0fe7be8fe	00:04.33	00:08.26	Aku Aku	the other mutants can't, such as jumping high or swinging on ropes.
+2093c4a0fe7be8fe	00:00.00	00:06.00	Aku Aku	Remember Crash, you're the hero around here and there are things you can do that the other mutants can't,
+2093c4a0fe7be8fe	00:06.00	00:08.26	Aku Aku	such as jumping high or swinging on ropes.
 221281c9e35a487f	00:00.00	00:02.35	Aku Aku	Crash! Try spinning on that thing over there!
 c3b4e34d815708b9	00:00.00	00:03.14	Aku Aku	Crash! See that wall over there? Try climbing it!
 c336e35322412730	00:00.00	00:02.89	Aku Aku	Crash, while holding a ledge you can still run back and forth.
@@ -759,18 +755,17 @@ c7305dc3befe3de4	00:00.00	00:02.20	Aku Aku	To do a spin jump and get some real h
 c7305dc3befe3de4	00:02.20	00:04.87	Aku Aku	{Rotate} the {LS} and press the {A} button.
 c92d1ab0e8152832	00:00.00	00:04.30	Aku Aku	This is a spot where the spin jump would be a good idea, Crash. Give it a try.
 bbc1ee9059b31081	00:00.00	00:02.97	Aku Aku	Try to collect all the items before time runs out.
-bb03bfca9850d7b8	00:00.00	00:04.75	Aku Aku	Oh, snap! That power-up lets you do four times the damage for a short time.
-bb03bfca9850d7b8	00:04.75	00:06.66	Aku Aku	Hurry up and hit somebody!
+bb03bfca9850d7b8	00:00.00	00:05.28	Aku Aku	Oh, snap! That power-up lets you do four times the damage for a short time.
+bb03bfca9850d7b8	00:05.28	00:06.66	Aku Aku	Hurry up and hit somebody!
 e494fedc0c539d88	00:00.00	00:05.51	Aku Aku	Mmm, delicious! That snack will restore energy to the titan you're controlling.
-e512fed66b497711	00:00.00	00:00.91	Aku Aku	Nice one, Crash!
-e512fed66b497711	00:00.91	00:05.11	Aku Aku	That power up will double the amount of mojo you collect for a short time.
-e512fed66b497711	00:05.11	00:06.98	Aku Aku	So hurry up and break stuff!
-e70fbbf5ad557e0f	00:00.00	00:03.43	Aku Aku	These voodoo dolls will unlock special rewards for you, Crash.
-e70fbbf5ad557e0f	00:03.43	00:06.13	Aku Aku	Collect all of them to get tons of cool stuff.
-e88e791a90339d84	00:00.00	00:02.58	Aku Aku	Ratcicles have the ability to freeze water.
-e88e791a90339d84	00:02.58	00:06.09	Aku Aku	Make the Ratcicle sneeze to freeze water or bad guys.
-e90c7914ef497f0d	00:00.00	00:03.98	Aku Aku	A Ratcicle's super freeze is more powerful than sneeze freeze.
-e90c7914ef497f0d	00:03.98	00:05.66	Aku Aku	Try using it in combat.
+e512fed66b497711	00:00.00	00:05.39	Aku Aku	Nice one, Crash! That power up will double the amount of mojo you collect for a short time.
+e512fed66b497711	00:05.39	00:06.98	Aku Aku	So hurry up and break stuff!
+e70fbbf5ad557e0f	00:00.00	00:03.72	Aku Aku	These voodoo dolls will unlock special rewards for you, Crash.
+e70fbbf5ad557e0f	00:03.72	00:06.13	Aku Aku	Collect all of them to get tons of cool stuff.
+e88e791a90339d84	00:00.00	00:02.72	Aku Aku	Ratcicles have the ability to freeze water.
+e88e791a90339d84	00:02.72	00:06.09	Aku Aku	Make the Ratcicle sneeze to freeze water or bad guys.
+e90c7914ef497f0d	00:00.00	00:04.24	Aku Aku	A Ratcicle's super freeze is more powerful than sneeze freeze.
+e90c7914ef497f0d	00:04.24	00:05.66	Aku Aku	Try using it in combat.
 ec87f3ab3cc2a840	00:00.00	00:02.43	Aku Aku	To do an ice slide while on a Ratcicle,
 ec87f3ab3cc2a840	00:02.43	00:07.19	Aku Aku	press the {A} button to jump and then pull the {RT} to slide over water.
 209fe33b2a8e8633	00:00.00	00:02.98	Aku Aku	A roller can take you to places other enemies can't.
@@ -897,8 +892,7 @@ a16c52cfc5cd35b7	00:00.00	00:01.76	Aku Aku	Freeze and break, stick and move.
 6d009bf9696917fe	00:00.00	00:02.37	Aku Aku	This is too fast for you to move across, Crash.
 6d009bf9696917fe	00:02.37	00:04.19	Aku Aku	You'll need to find a way to slow it down.
 db44226f5cdcd58c	00:00.00	00:02.49	Aku Aku	Follow the mojo to find the exit, Crash.
-dbc22269bbf2b735	00:00.00	00:03.58	Aku Aku	Congratulations, you've earned your first upgrade.
-dbc22269bbf2b735	00:03.58	00:06.39	Aku Aku	Both you and the creatures you jack can be upgraded.
+dbc22269bbf2b735	00:00.00	00:06.39	Aku Aku	Congratulations, you've earned your first upgrade. Both you and the creatures you jack can be upgraded.
 dbc22269bbf2b735	00:06.39	00:10.97	Aku Aku	The mojo you collect will count towards upgrading the mutant you are jacked on at the time.
 dbc22269bbf2b735	00:10.97	00:14.65	Aku Aku	If you're not jacked, then it counts towards upgrading your own abilities.
 dd40df8e9ed0d6b2	00:00.00	00:02.03	Aku Aku	Well done, Crash!
@@ -1329,14 +1323,15 @@ bb5a6e55be640127	00:04.48	00:07.15	Elderly Ratcicle	that big rat in prison is th
 79b944605a9af9e7	00:02.57	00:05.65	Ratcicle Hero's son	Where else can I learn about gas leaks and plausible deniability?
 b3eeb89fc08ef16f	00:00.00	00:02.91	Ratcicle Hero's son	I can't believe that daddy's home.
 b3eeb89fc08ef16f	00:02.91	00:07.07	Ratcicle Hero's son	I've forgotten all about his loving caresses and leather belt.
-b3eeb89fc08ef16c	00:02.13	00:07.60	Ratcicle Hero's son	I'm pretty tough, but believe me, nobody's tougher than daddy. Child services?
-b3eeb89fc08ef16c	00:07.60	00:09.52	Ratcicle Hero's son	Your days are numbered.
-b3eeb89fc08ef16d	00:00.00	00:04.74	Ratcicle Hero's son	Now that daddy's home, I won't have to stay around protecting the village no more.
-b3eeb89fc08ef16d	00:04.74	00:08.76	Ratcicle Hero's son	I'll be free to start fires! Ew, for research purposes of course.
+b3eeb89fc08ef16c	00:00.00	00:07.46	Ratcicle Hero's son	You brought my daddy home! I'm pretty tough, but believe me, nobody's tougher than daddy. Child services?
+b3eeb89fc08ef16c	00:07.46	00:09.52	Ratcicle Hero's son	Your days are numbered.
+b3eeb89fc08ef16d	00:00.00	00:04.45	Ratcicle Hero's son	Now that daddy's home, I won't have to stay around protecting the village no more.
+b3eeb89fc08ef16d	00:04.45	00:08.76	Ratcicle Hero's son	I'll be free to start fires! Ew, for research purposes of course.
 b3eeb89fc08ef16a	00:00.00	00:04.52	Ratcicle Hero's son	I keep hearing about scary mutants attacking Wumpa Island right near your house.
 b3eeb89fc08ef16a	00:04.52	00:06.09	Ratcicle Hero's son	Scarier than us, I mean.
-2385ab43f5a3fee4	00:02.32	00:04.21	Ratcicle Hero's son	I couldn't have arms but no shoulders.
-2385ab43f5a3fee4	00:04.21	00:07.89	Ratcicle Hero's son	You know, I think you should take it back to the store or something.
+2385ab43f5a3fee4	00:00.00	00:02.44	Ratcicle Hero's son	Wow what the heck is that!
+2385ab43f5a3fee4	00:02.44	00:05.00	Ratcicle Hero's son	How can it have arms but no shoulders?
+2385ab43f5a3fee4	00:05.00	00:07.89	Ratcicle Hero's son	You know, I think you should take it back to the store or something.
 2385ab43f5a3fee7	00:00.08	00:06.62	Ratcicle Hero's son	So, it's a mutant shadow? I don't get the philosophical implications of it all.
 2385ab43f5a3fee7	00:06.62	00:08.94	Ratcicle Hero's son	Also, I'm terrified!
 2385ab43f5a3fee6	00:00.02	00:01.72	Ratcicle Hero's son	Good thing you came by, Crash,
@@ -1346,30 +1341,29 @@ b3eeb89fc08ef16a	00:04.52	00:06.09	Ratcicle Hero's son	Scarier than us, I mean.
 2385ab43f5a3fee1	00:00.56	00:04.31	Ratcicle Hero's son	I shouldn't do not those handy guys for a while. You know, uh, snore!
 2385ab43f5a3fee1	00:04.31	00:08.83	Ratcicle Hero's son	For a participant's face, I expected a lot more poo-poo and a lot less chatty-chat,
 2385ab43f5a3fee1	00:08.83	00:09.51	Ratcicle Hero's son	you know.
-a1d4748655538ca9	00:01.37	00:06.48	Ratcicle Hero's son	Don't suppose you happen to have any list of say poorly guarded preschools lying
-a1d4748655538ca9	00:06.48	00:07.47	Ratcicle Hero's son	around?
+a1d4748655538ca9	00:00.00	00:01.78	Ratcicle Hero's son	So crash uhh...
+a1d4748655538ca9	00:01.78	00:07.46	Ratcicle Hero's son	Don't suppose you happen to have any list of say... poorly guarded preschools lying around?
 a1d4748655538caa	00:00.27	00:03.29	Ratcicle Hero's son	You need a character reference for say a hypothetical court case.
 a1d4748655538caa	00:03.29	00:06.87	Ratcicle Hero's son	Can I count on your support? Or are you going to call a smoky bear on me?
-a1d4748655538cab	00:00.00	00:03.24	Ratcicle Hero's son	You know who get a bad rap? Dingos! Think about it!
-a1d4748655538cab	00:03.24	00:07.07	Ratcicle Hero's son	They just want to take children screaming into the night!
-a1d4748655538cac	00:00.00	00:04.24	Ratcicle Hero's son	You seem like a pretty wild guy, at least according to your marketing campaign.
-a1d4748655538cac	00:04.24	00:06.64	Ratcicle Hero's son	Hey, you wanna go chase cars sometimes?
+a1d4748655538cab	00:00.00	00:04.02	Ratcicle Hero's son	You know who get a bad rep? Dingoes. Think about it!
+a1d4748655538cab	00:04.02	00:07.07	Ratcicle Hero's son	They just wanna take children screaming into the night.
+a1d4748655538cac	00:00.00	00:05.00	Ratcicle Hero's son	You seem like a pretty wild guy, at least according to your marketing campaign.
+a1d4748655538cac	00:05.00	00:06.64	Ratcicle Hero's son	Hey, you wanna go chase cars sometimes?
 a1d4748655538cad	00:00.00	00:04.41	Ratcicle Hero's son	So I'm gonna practice that spin move dealie. I think the ladies'll like it.
 
 # ----------------------------------------------------------------------------
 # In game: Sludge salesman  (12 sounds)
 # ----------------------------------------------------------------------------
-f8848f0757cc6c59	00:00.00	00:04.07	Sludge salesman	Hey man, thanks for taking care of those bad dudes for us.
-f8848f0757cc6c59	00:04.07	00:08.76	Sludge salesman	I was sitting on a treasure of merchandise and couldn't move it.
+f8848f0757cc6c59	00:00.00	00:03.78	Sludge salesman	Hey man, thanks for taking care of those bad dudes for us.
+f8848f0757cc6c59	00:03.78	00:08.76	Sludge salesman	I was sitting on a treasure of merchandise and couldn't move it.
 f8848f0757cc6c5a	00:00.00	00:07.43	Sludge salesman	This part of the Junkyard is a gourmet for smart squishies like me that know where to look.
-f8848f0757cc6c5b	00:00.00	00:05.16	Sludge salesman	Not fully embryo and those bad sludgees have been building weird stuff over there.
-f8848f0757cc6c5b	00:05.16	00:08.24	Sludge salesman	He's all dead for ideas and well destroying that.
-f8848f0757cc6c5b	00:08.24	00:11.76	Sludge salesman	These people just need more chick and sandwiches.
-f8848f0757cc6c5c	00:00.00	00:01.30	Sludge salesman	That's right, man.
-f8848f0757cc6c5c	00:01.30	00:06.43	Sludge salesman	I've been selling the best used chicken sandwiches on the market today.
-f8848f0757cc6c5c	00:06.43	00:08.67	Sludge salesman	I could hook you up.
-5b98950e181a5fd0	00:00.00	00:03.73	Sludge salesman	You beat embryo and freed your brother man? That is far out!
-5b98950e181a5fd0	00:03.73	00:06.89	Sludge salesman	There's this sleeping slide of heroism right there.
+f8848f0757cc6c5b	00:00.00	00:05.16	Sludge salesman	That fool N. Brio and those bad sludgees have been building weird stuff over there.
+f8848f0757cc6c5b	00:05.16	00:11.75	Sludge salesman	This whole 'death ray' this, 'world-destroying' that. These people just need more chicken sandwiches.
+f8848f0757cc6c5c	00:00.00	00:01.85	Sludge salesman	That's right, man.
+f8848f0757cc6c5c	00:01.85	00:06.33	Sludge salesman	I've been selling the best used chicken sandwiches on the market today.
+f8848f0757cc6c5c	00:06.33	00:08.67	Sludge salesman	I could hook you up.
+5b98950e181a5fd0	00:00.00	00:05.02	Sludge salesman	You beat N. Brio and freed your brother man? That is far out!
+5b98950e181a5fd0	00:05.02	00:06.89	Sludge salesman	There's this sleeping slide of heroism right there.
 5b98950e181a5fd0	00:06.89	00:12.39	Sludge salesman	And it allows me greater freedom to move merchandise to young guard inhabitants.
 5b98950e181a5fd3	00:00.00	00:03.66	Sludge salesman	Yeah, at once I move some of my units around this place,
 5b98950e181a5fd3	00:03.66	00:06.56	Sludge salesman	I'm gonna be one upright sludge, baby.
@@ -1381,12 +1375,11 @@ f8848f0757cc6c5c	00:06.43	00:08.67	Sludge salesman	I could hook you up.
 4499fe7984b0c421	00:00.00	00:04.87	Sludge salesman	I'm turning over a new leave man, going this straight and narrow.
 4499fe7984b0c421	00:04.87	00:11.80	Sludge salesman	From now on is nothing but good old-fashioned time shares. Junkyard time shares.
 4499fe7984b0c426	00:00.00	00:04.42	Sludge salesman	Yeah, I knew that times you like they would appeal to you, classy, baby!
-b9b31e2dd1f6f3a2	00:00.00	00:02.44	Sludge salesman	You're crazy, good to see you again, huh?
-b9b31e2dd1f6f3a2	00:02.44	00:05.36	Sludge salesman	They swore all the rescue I seen you did earlier.
-b9b31e2dd1f6f3a2	00:05.36	00:08.04	Sludge salesman	Oh, you, do, do, do, do, do, do, love you.
-b9b31e2dd1f6f3a1	00:00.00	00:02.79	Sludge salesman	Things are cool here, can't complain.
-b9b31e2dd1f6f3a1	00:02.79	00:06.93	Sludge salesman	Time's your thing, isn't taking off quite like I hoped.
-b9b31e2dd1f6f3a1	00:06.93	00:12.91	Sludge salesman	Maybe it's their neighbors, you know, there is all this screaming next door.
+b9b31e2dd1f6f3a2	00:00.00	00:03.46	Sludge salesman	Yo, Crashy, good to see you again, eh.
+b9b31e2dd1f6f3a2	00:03.46	00:05.88	Sludge salesman	Thanks for all the rescue-izing you did earlier.
+b9b31e2dd1f6f3a2	00:05.88	00:08.04	Sludge salesman	*Baby talk* I love you.
+b9b31e2dd1f6f3a1	00:00.00	00:03.10	Sludge salesman	Things is cool here. Can't complain.
+b9b31e2dd1f6f3a1	00:03.10	00:12.91	Sludge salesman	Timeshare thing, ehh, isn't taking off quite like I hoped. Maybe it's the neighbors, you know, there's all this screaming next door.
 
 # ----------------------------------------------------------------------------
 # In game: Uka Uka  (6 sounds)
