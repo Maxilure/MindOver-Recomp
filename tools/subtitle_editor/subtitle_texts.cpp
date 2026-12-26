@@ -580,9 +580,29 @@ std::string MissingFontCharacters(const std::string& text) {
     pairs.push_back({at, length});
   });
   for (size_t k = pairs.size(); k-- > 0;) rest.erase(pairs[k].first, pairs[k].second);
+  // WHAT THE FONT HAS (both sizes the same; the disc's glyph table, package
+  // b4c85fe7): plain ASCII and the letters below. " * < > ^ _ ` { | } ~ and
+  // A / a with a tilde are listed there but empty; the port draws them, the
+  // Russian yo and the angle quotes itself (src/ui/font_letters.cpp), and
+  // brings its own Arabic letters (findings/75).
+  static constexpr std::string_view kLetters =
+      "¡©®°¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõöøùúûüýþÿ"
+      "ĆćČčŁłŃńŘřŚśŠšŸŽž’…«»ЁАБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдежзийклмнопрстуфхцчшщъыьэюяё";
   std::string missing;
-  for (char c : std::string_view("\"*<>^_`{|}~\t")) {
-    if (rest.find(c) != std::string::npos) missing += c == '\t' ? std::string("TAB") : std::string(1, c);
+  for (size_t at = 0; at < rest.size();) {
+    const auto lead = static_cast<unsigned char>(rest[at]);
+    const size_t length = lead < 0xC0 ? 1 : lead < 0xE0 ? 2 : lead < 0xF0 ? 3 : 4;
+    const std::string letter = rest.substr(at, length);
+    at += length;
+    if (letter == "\t") {
+      missing += missing.empty() ? "TAB" : " TAB";
+      continue;
+    }
+    if (lead < 0x80) continue;                                // ASCII, a line break
+    if (letter == "\xC2\xA0") continue;                       // a space that doesn't break
+    if (lead >= 0xD8 && lead <= 0xDB) continue;               // Arabic (U+0600-06FF)
+    if (kLetters.find(letter) != std::string_view::npos) continue;
+    if (missing.find(letter) == std::string::npos) missing += (missing.empty() ? "" : " ") + letter;
   }
   return missing;
 }
@@ -592,6 +612,59 @@ std::string UnknownButtonTags(const std::string& text) {
   button_tags::ForEach(std::string_view(text), [&](size_t at, size_t length, const button_tags::Tag* tag) {
     if (!tag) out += (out.empty() ? "" : " ") + text.substr(at, length);
   });
+  return out;
+}
+
+std::string WithButtonTags(const std::string& text) {
+  // The words (lower case) and what they become. A "$" ends the words that
+  // are replaced: what follows it must be there too, but stays. The first
+  // rule that fits wins, so the longer ones come first.
+  static constexpr struct {
+    std::string_view words, tag;
+  } kRules[] = {
+      {"rotate$ the left stick", "{Rotate}"}, {"rotate$ the {ls}", "{Rotate}"},
+      {"a$ button", "{A}"},       {"b$ button", "{B}"},       {"x$ button", "{X}"},
+      {"y$ button", "{Y}"},       {"jump$ button", "{A}"},    {"map$ button", "{Back}"},
+      {"start$ button", "{Start}"}, {"back$ button", "{Back}"},
+      {"right trigger", "{RT}"},  {"left trigger", "{LT}"},
+      {"right bumper", "{RB}"},   {"left bumper", "{LB}"},
+      {"left stick", "{LS}"},     {"right stick", "{RS}"},
+  };
+  std::string lower;
+  for (char c : text) lower += char(std::tolower(static_cast<unsigned char>(c)));
+  // (A byte of a longer UTF-8 letter counts as a letter: no match inside a word.)
+  const auto in_word = [&](size_t at) {
+    const auto c = static_cast<unsigned char>(lower[at]);
+    return std::isalnum(c) || c >= 0x80;
+  };
+  std::string out;
+  for (size_t at = 0; at < text.size();) {
+    const bool word_start = at == 0 || !in_word(at - 1);
+    size_t used = 0;
+    for (const auto& rule : kRules) {
+      if (!word_start) break;
+      const size_t mark = rule.words.find('$');
+      const std::string_view replaced = rule.words.substr(0, mark);
+      const std::string_view after = mark == std::string_view::npos ? std::string_view() : rule.words.substr(mark + 1);
+      const size_t end = at + replaced.size() + after.size();
+      if (lower.compare(at, replaced.size(), replaced) != 0 ||
+          lower.compare(at + replaced.size(), after.size(), after) != 0 || (end < lower.size() && in_word(end))) {
+        continue;
+      }
+      // "press a button" = any button: only a capital "A" is the A button.
+      if (replaced == "a" && text[at] != 'A') continue;
+      // A sentence's first word: "A button here opens it." is no button name either.
+      if (replaced == "a" && at == 0) continue;
+      out += rule.tag;
+      used = replaced.size();
+      break;
+    }
+    if (!used) {
+      out += text[at];
+      used = 1;
+    }
+    at += used;
+  }
   return out;
 }
 

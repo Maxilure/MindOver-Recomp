@@ -118,6 +118,13 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 min, float s, ImU32 c) {
       dl->PathStroke(c, ImDrawFlags_Closed, t);
       for (float y : {0.42f, 0.56f, 0.7f}) dl->AddLine(P(0.32f, y), P(0.68f, y), c, t);
       break;
+    case Icon::kGamepad:  // a controller: its body, the D-pad's cross, two buttons
+      dl->AddRect(P(0.08f, 0.26f), P(0.92f, 0.76f), c, s * 0.24f, 0, t);
+      dl->AddLine(P(0.2f, 0.51f), P(0.42f, 0.51f), c, t);
+      dl->AddLine(P(0.31f, 0.4f), P(0.31f, 0.62f), c, t);
+      dl->AddCircleFilled(P(0.62f, 0.58f), s * 0.06f, c);
+      dl->AddCircleFilled(P(0.76f, 0.44f), s * 0.06f, c);
+      break;
     case Icon::kSave:
       dl->AddRect(P(0.2f, 0.18f), P(0.8f, 0.82f), c, s * 0.04f, 0, t);
       dl->AddRectFilled(P(0.34f, 0.18f), P(0.66f, 0.38f), c);
@@ -164,22 +171,6 @@ void IconLabel(Icon icon) {
   DrawIcon(ImGui::GetWindowDrawList(), icon, ImVec2(min.x + pad * 0.5f, min.y + pad), h - 2 * pad,
            ImGui::GetColorU32(ImGuiCol_TextDisabled));
   ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
-}
-
-void ToolbarGap(float next_width) {
-  const float h = ImGui::GetFrameHeight();
-  const float gap = ImGui::GetFontSize() * 0.7f;
-  const float right = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
-  ImGui::SameLine(0, gap);
-  if (ImGui::GetCursorScreenPos().x + 1 + gap + next_width > right) {
-    ImGui::NewLine();  // no room: the group starts the next row
-    return;
-  }
-  const ImVec2 p = ImGui::GetCursorScreenPos();
-  ImGui::Dummy(ImVec2(1, h));
-  ImGui::GetWindowDrawList()->AddLine(ImVec2(p.x, p.y + h * 0.15f), ImVec2(p.x, p.y + h * 0.85f),
-                                      ImGui::GetColorU32(ImGuiCol_Separator), 1.0f);
-  ImGui::SameLine(0, gap);
 }
 
 }  // namespace subtitle_editor

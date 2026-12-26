@@ -22,9 +22,15 @@
 //   <repo>/subtitles in the source tree, <game folder>/program/subtitles) and
 //   the player's own <game folder>/user/subtitles/, read like the game does.
 //
+// THE WINDOW: a top row (voices, subtitle language | undo, save, name), the
+//   list on the left (search, filter, progress, lines), the picked line on
+//   the right (its name and state, one toolbar, the subtitle preview, the
+//   waveform, the pieces), a message line at the bottom.
+//
 // KEYS: Up / Down = previous / next line, Space = play / stop, S split,
-//   N new piece, Delete, Enter play the piece, Ctrl+Z undo, Ctrl+Y or
-//   Ctrl+Shift+Z redo (both anywhere, text boxes too), Ctrl+S save.
+//   N new piece, Delete, Enter play the piece, Ctrl+Enter checked + next,
+//   Ctrl+Shift+C / V copy / paste a whole line's subtitles, Ctrl+Z undo,
+//   Ctrl+Y or Ctrl+Shift+Z redo (both anywhere, text boxes too), Ctrl+S save.
 //
 // TEST OPTIONS: --mute (no sound device: the play head runs on the clock),
 //   --select=<sound ID>, --play (play the selected line at start),
@@ -58,6 +64,7 @@
 #include <thread>
 #include <vector>
 
+#include "subtitles/button_tags.h"
 #include "button_pictures.h"
 #include "exchange.h"
 #include "icons.h"
@@ -117,6 +124,10 @@ std::string Lower(std::string s) {
 // -----------------------------------------------------------------------------
 // Sound out: one SDL audio stream per played line, at the line's own rate
 // -----------------------------------------------------------------------------
+
+// Volume (%) until one is picked (then kept: ReadSettings). Speech at full
+// scale is loud on headphones.
+constexpr float kDefaultVolume = 40;
 
 class Player {
  public:
@@ -184,7 +195,7 @@ class Player {
   }
 
   bool mute_;
-  float volume_ = 0.8f;  // a little below full: the 5.1 fold-down can be loud
+  float volume_ = kDefaultVolume / 100.0f;
   SDL_AudioStream* stream_ = nullptr;
   uint32_t rate_ = 0;
   double start_ = 0;
@@ -230,11 +241,91 @@ class Player {
 // Colours of the pieces on the waveform, one after the other.
 const ImU32 kPieceColours[] = {IM_COL32(245, 140, 33, 90), IM_COL32(80, 170, 255, 90),
                                IM_COL32(120, 210, 120, 90), IM_COL32(220, 110, 220, 90)};
+const ImVec4 kGoodColour(0.47f, 0.83f, 0.52f, 1.0f);  // checked, done
 const ImVec4 kWarnColour(1.0f, 0.80f, 0.35f, 1.0f);
 const ImVec4 kUnusedColour(0.62f, 0.62f, 0.78f, 1.0f);  // lines marked unused
 const ImVec4 kBadColour(1.0f, 0.42f, 0.38f, 1.0f);
 const ImVec4 kReviewColour(1.0f, 0.6f, 0.25f, 1.0f);  // lines flagged "needs reviewing"
 constexpr double kMinPiece = 0.10;  // seconds: a piece is never shorter
+
+// `text` cut in its MIDDLE to fit `width` pixels ("l1_s1_r1b_..._pl2"): file
+// names differ at their ends. (ASCII names: cut by bytes.)
+std::string Elide(const std::string& text, float width) {
+  if (ImGui::CalcTextSize(text.c_str()).x <= width) return text;
+  for (size_t keep = text.size() - 1; keep > 2; --keep) {
+    const size_t tail = keep / 2, head = keep - tail;
+    const std::string cut = text.substr(0, head) + "..." + text.substr(text.size() - tail);
+    if (ImGui::CalcTextSize(cut.c_str()).x <= width) return cut;
+  }
+  return "...";
+}
+
+// A thin vertical line between two groups of a row; the next item goes on
+// the same row.
+void Divider() {
+  const float gap = ImGui::GetFontSize() * 0.7f, h = ImGui::GetFrameHeight();
+  ImGui::SameLine(0, gap);
+  const ImVec2 p = ImGui::GetCursorScreenPos();
+  ImGui::Dummy(ImVec2(1, h));
+  ImGui::GetWindowDrawList()->AddLine(ImVec2(p.x, p.y + h * 0.18f), ImVec2(p.x, p.y + h * 0.82f),
+                                      ImGui::GetColorU32(ImGuiCol_Separator), 1.0f);
+  ImGui::SameLine(0, gap);
+}
+
+// A slider as a thin line with a round knob; its value is written beside it
+// (SliderValue), never under the knob. Drag or click = that value, wheel = a
+// 20th of the way, double-click = `reset`. `log` = a logarithmic scale.
+bool SlimSlider(const char* id, float* value, float min, float max, float width, bool log, float reset) {
+  const float h = ImGui::GetFrameHeight(), knob = h * 0.24f;
+  const ImVec2 p = ImGui::GetCursorScreenPos();
+  const auto to01 = [&](float v) {
+    v = std::clamp(v, min, max);
+    return log ? std::log(v / min) / std::log(max / min) : (v - min) / (max - min);
+  };
+  const auto from01 = [&](float t) {
+    t = std::clamp(t, 0.0f, 1.0f);
+    return log ? min * std::pow(max / min, t) : min + (max - min) * t;
+  };
+  ImGui::InvisibleButton(id, ImVec2(width, h));
+  ImGui::SetItemKeyOwner(ImGuiKey_MouseWheelY);  // the wheel is the slider's here, not the panel's
+  const bool active = ImGui::IsItemActive(), hovered = ImGui::IsItemHovered();
+  const ImGuiIO& io = ImGui::GetIO();
+  const float x0 = p.x + knob, x1 = p.x + width - knob;
+  const float before = *value;
+  if (active && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) *value = reset;
+  else if (active && (ImGui::IsItemActivated() || io.MouseDelta.x != 0)) *value = from01((io.MousePos.x - x0) / (x1 - x0));
+  else if (hovered && io.MouseWheel != 0) *value = from01(to01(*value) + io.MouseWheel * 0.05f);
+  const float x = x0 + (x1 - x0) * to01(*value), y = p.y + h * 0.5f, line = std::max(3.0f, h * 0.11f);
+  ImDrawList* dl = ImGui::GetWindowDrawList();
+  dl->AddRectFilled(ImVec2(x0, y - line * 0.5f), ImVec2(x1, y + line * 0.5f), ImGui::GetColorU32(ImGuiCol_Button), line);
+  dl->AddRectFilled(ImVec2(x0, y - line * 0.5f), ImVec2(x, y + line * 0.5f), ImGui::GetColorU32(ImGuiCol_SliderGrab), line);
+  dl->AddCircleFilled(ImVec2(x, y), active || hovered ? knob * 1.12f : knob,
+                      ImGui::GetColorU32(active || hovered ? ImGuiCol_SliderGrabActive : ImGuiCol_SliderGrab), 20);
+  return *value != before;
+}
+
+// The value beside a SlimSlider, in room for `widest` (the row never shifts
+// while dragging).
+void SliderValue(const char* widest, const char* format, float value) {
+  char text[32];
+  std::snprintf(text, sizeof(text), format, double(value));
+  ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
+  const ImVec2 p = ImGui::GetCursorScreenPos();
+  ImGui::Dummy(ImVec2(ImGui::CalcTextSize(widest).x, ImGui::GetFrameHeight()));
+  ImGui::GetWindowDrawList()->AddText(ImVec2(p.x, p.y + ImGui::GetStyle().FramePadding.y),
+                                      ImGui::GetColorU32(ImGuiCol_Text), text);
+}
+
+// How tall a wrapping text box of `width` has to be for `text` (1 to `most`
+// rows).
+float BoxHeight(const std::string& text, float width, int most) {
+  const ImGuiStyle& style = ImGui::GetStyle();
+  const float line = ImGui::GetTextLineHeight();
+  const float wrap = std::max(line, width - style.FramePadding.x * 2 - 2);
+  // (A space after the text: a line break at its end counts as a row.)
+  const float needed = ImGui::CalcTextSize((text + " ").c_str(), nullptr, false, wrap).y;
+  return line * std::clamp(std::round(needed / line), 1.0f, float(most)) + style.FramePadding.y * 2;
+}
 
 // A divider the pointer drags to share space between two panels: `vertical`
 // = a column divider (left / right, changes a width), else a row divider
@@ -289,6 +380,7 @@ class Editor {
       std::getline(in, checker_);
       std::snprintf(name_buf_, sizeof(name_buf_), "%s", checker_.c_str());
     }
+    ReadSettings();
     ReloadTexts();
   }
   ~Editor() {
@@ -350,6 +442,7 @@ class Editor {
   void PlayAtStart() { play_at_start_ = true; }
   // --music: a cartoon's music and effects on from the start.
   // (see --filter below)
+  void FilterNamesButton() { names_button_only_ = show_filters_ = true; }
   void FilterNoCharacter() { no_character_only_ = show_filters_ = true; }
   void SetMusic(bool on) {
     for (const char* part : {"Front (music + effects)", "Back (music + effects)"}) {
@@ -360,6 +453,8 @@ class Editor {
   // --do=: actions run once the selected line is loaded (tests without a
   // mouse): cursor:<s> split new delete:<n> merge:<n> text:<n>:<words>
   // speaker:<n>:<name> times:<n>:<s>:<e> zoom:<from>:<len> undo save
+  // select:<sound ID> copy paste check:<name> next open:<popup>
+  // tag:<n>:{Y} pictures:<n> buttons:<n> (the buttons menu, open)
   // (pieces numbered from 1, as on screen).
   void QueueActions(std::vector<std::string> actions) { actions_ = std::move(actions); }
 
@@ -422,7 +517,7 @@ class Editor {
         // Hidden by the filters: show everything so it can be selected.
         in_scope_only_ = false;
         without_text_only_ = false;
-        no_character_only_ = false;
+        no_character_only_ = names_button_only_ = false;
         search_[0] = 0;
         Refilter();
         for (size_t i = 0; i < shown_.size(); ++i) {
@@ -453,32 +548,39 @@ class Editor {
                           progress_.load(), total_.load());
     } else {
       // The list | the line, with a divider to drag between them.
+      const float font = ImGui::GetFontSize();
       const float avail = ImGui::GetContentRegionAvail().x;
-      if (list_w_ <= 0) list_w_ = avail * 0.34f;
-      const float bottom = -(ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y);
-      ImGui::BeginChild("list", ImVec2(list_w_, bottom), ImGuiChildFlags_Borders);
+      const float most = std::max(font * 18, avail - font * 46);  // the line's toolbar needs that much
+      if (list_w_ <= 0) list_w_ = std::clamp(avail * 0.32f, font * 24, font * 36);
+      float width = std::min(list_w_, most);
+      const float bottom = -(ImGui::GetTextLineHeight() + ImGui::GetStyle().ItemSpacing.y);
+      ImGui::BeginChild("list", ImVec2(width, bottom), ImGuiChildFlags_AlwaysUseWindowPadding);
       DrawList();
       ImGui::EndChild();
       ImGui::SameLine(0, 0);
       {
         // The divider only as tall as the panels.
-        ImGui::BeginChild("split_col", ImVec2(ImGui::GetFontSize() * 0.45f, bottom), ImGuiChildFlags_None,
+        ImGui::BeginChild("split_col", ImVec2(font * 0.6f, bottom), ImGuiChildFlags_None,
                           ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoBackground);
-        Splitter("##list_split", true, &list_w_, ImGui::GetFontSize() * 10, avail - ImGui::GetFontSize() * 20);
+        const float before = width;
+        Splitter("##list_split", true, &width, font * 18, most);
+        if (width != before) list_w_ = width;
         ImGui::EndChild();
       }
       ImGui::SameLine(0, 0);
-      ImGui::BeginChild("line", ImVec2(0, bottom), ImGuiChildFlags_Borders);
+      ImGui::BeginChild("line", ImVec2(0, bottom), ImGuiChildFlags_AlwaysUseWindowPadding);
       DrawLine();
       ImGui::EndChild();
     }
     DrawStatusBar();
     HandleKeys();
     DrawQuitQuestion();
+    DrawReloadQuestion();
     ImGui::End();
+    if (settle_ > 0) --settle_;
   }
 
-  bool busy() { return !loaded_ || player_.playing() || drag_piece_ >= 0; }
+  bool busy() { return !loaded_ || player_.playing() || drag_piece_ >= 0 || settle_ > 0; }
   bool ready() const { return archive_ != nullptr; }
 
  private:
@@ -538,6 +640,8 @@ class Editor {
     return it->second;
   }
 
+  // Whether a line was checked by hand (StateOf): never / yes / changed since.
+  enum class CheckState { kNone, kOk, kChanged };
   // What the pieces' times are for the picked voice.
   enum class Times { kEnglish, kOwn, kNoneYet, kNotMatching };
   // The selected line's pieces as the game would time them with the picked
@@ -633,7 +737,10 @@ class Editor {
     TextFile* t = text();
     const Clip* c = clip();
     if (!t || !c) return nullptr;
-    if (remember) Remember();
+    if (remember) {
+      Remember();
+      caret_piece_ = -1;  // not typing: the pieces may move, the kept caret with them
+    }
     std::vector<Piece>& pieces =
         c->movie.empty() ? t->sounds[c->id] : t->movies[MovieKeyIn(*t, c->movie)];
     for (Piece& p : pieces) {
@@ -885,22 +992,28 @@ class Editor {
     Status("Merged.");
   }
 
-  // Saves the picked text language's file and every voice's times that
+  // A path as the messages show it: from the game folder on.
+  std::string Short(const fs::path& path) const {
+    const fs::path inside = path.lexically_relative(root_);
+    return inside.empty() || *inside.begin() == ".." ? path.string() : inside.generic_string();
+  }
+
+  // Saves every text language's file and every voice's times that
   // changed, into the chosen place (the repository's subtitles/ or the
   // player's user/subtitles/; the times under timing/).
   void Save() {
     const fs::path dir = save_to_source_ && !source_dir_.empty() ? source_dir_ : user_dir_;
     std::string done, error;
-    TextFile* t = text();
-    if (t && t->Edits()) {
-      const int n = int(t->Edits());
-      const fs::path target = dir / (t->code + ".tsv");
-      if (!SaveTextFile(*t, target, backup_dir_, &error)) {
+    for (TextFile& t : texts_) {
+      if (!t.Edits()) continue;
+      const int n = int(t.Edits());
+      const fs::path target = dir / (t.code + ".tsv");
+      if (!SaveTextFile(t, target, backup_dir_, &error)) {
         Status("NOT saved: " + error, true);
         return;
       }
-      t->players_own = dir == user_dir_;
-      done += std::to_string(n) + " line(s) to " + target.string();
+      t.players_own = dir == user_dir_;
+      done += (done.empty() ? "" : ", ") + std::to_string(n) + " line(s) to " + Short(target);
     }
     for (auto& [voice, timing] : timings_) {
       if (timing.edited.empty()) continue;
@@ -911,7 +1024,7 @@ class Editor {
         return;
       }
       timing.players_own = dir == user_dir_;
-      done += (done.empty() ? "" : ", ") + std::to_string(n) + " " + voice + " time(s) to " + target.string();
+      done += (done.empty() ? "" : ", ") + std::to_string(n) + " " + voice + " time(s) to " + Short(target);
     }
     for (auto& [code, file] : checks_) {
       if (!file.edited) continue;
@@ -920,7 +1033,7 @@ class Editor {
         Status("NOT saved: " + error, true);
         return;
       }
-      done += (done.empty() ? "" : ", ") + std::string("the ") + code + " checks to " + target.string();
+      done += (done.empty() ? "" : ", ") + std::string("the ") + code + " checks to " + Short(target);
     }
     if (unused_.edited) {
       const fs::path target = dir / "unused.tsv";
@@ -928,7 +1041,7 @@ class Editor {
         Status("NOT saved: " + error, true);
         return;
       }
-      done += (done.empty() ? "" : ", ") + std::string("the unused marks to ") + target.string();
+      done += (done.empty() ? "" : ", ") + std::string("the unused marks to ") + Short(target);
     }
     if (review_.edited) {
       const fs::path target = dir / "review.tsv";
@@ -936,7 +1049,7 @@ class Editor {
         Status("NOT saved: " + error, true);
         return;
       }
-      done += (done.empty() ? "" : ", ") + std::string("the review flags and notes to ") + target.string();
+      done += (done.empty() ? "" : ", ") + std::string("the review flags and notes to ") + Short(target);
     }
     Status(done.empty() ? std::string("Nothing to save.") : "Saved " + done + ".");
   }
@@ -964,24 +1077,45 @@ class Editor {
 
   // ---- drawing ---------------------------------------------------------------
 
-  // Right-aligns the next `width` pixels of the row (or just goes on when
-  // there's no room).
-  static void AlignRight(float width) {
-    const float right = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
-    const float x = right - width;
-    ImGui::SameLine();
-    if (x > ImGui::GetCursorScreenPos().x) ImGui::SetCursorScreenPos(ImVec2(x, ImGui::GetCursorScreenPos().y));
+  // --do=open:<name>: a popup opened without a mouse (screenshots of it):
+  // target who help filters row_menu line_menu mixer view.
+  bool Asked(const char* popup) {
+    if (test_popup_ != popup) return false;
+    test_popup_.clear();
+    return true;
   }
 
-  // THE TOP BAR, two rows: what is shown (voices, text language) and the
-  // file actions (save target, save, undo, reload) / searching and
-  // filtering the list, and who checks.
+  // A group of items at the RIGHT end of the current row (or, when it doesn't
+  // fit beside what is there, at the right end of a new row). Its width is
+  // MEASURED, not computed: the width it had last frame places it this frame,
+  // so a button added to a group can never push the last one off the window.
+  // When the width changes (a label grew) two more frames are drawn at once.
+  template <class DrawGroup>
+  void RightGroup(const char* id, DrawGroup draw) {
+    float& known = group_widths_[id];
+    const float right = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
+    ImGui::SameLine();
+    if (known > 0 && ImGui::GetCursorScreenPos().x + known > right) ImGui::NewLine();
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    ImGui::SetCursorScreenPos(ImVec2(known > 0 ? std::max(at.x, right - known) : at.x, at.y));
+    ImGui::BeginGroup();
+    draw();
+    ImGui::EndGroup();
+    const float width = ImGui::GetItemRectSize().x;
+    if (std::abs(width - known) > 0.5f) {
+      known = width;
+      settle_ = 2;
+    }
+  }
+
+  // THE TOP ROW: which voices and which subtitle language (left); undo, redo,
+  // Save with where it writes, who checks, help and the rest (right).
   void DrawTopBar() {
     const float font = ImGui::GetFontSize();
     const std::string voice_name =
         archives_.empty() ? "none" : archives_[size_t(voice_index_)].stem().string();
     ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted("Voices");
+    ImGui::TextDisabled("Voices");
     ImGui::SameLine();
     ImGui::SetNextItemWidth(font * 8);
     if (ImGui::BeginCombo("##voices", voice_name.c_str())) {
@@ -996,7 +1130,7 @@ class Editor {
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("The voice language you listen to (its own times)");
     ImGui::SameLine(0, font * 1.2f);
     ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted("Text");
+    ImGui::TextDisabled("Subtitles");
     ImGui::SameLine();
     TextFile* t = text();
     ImGui::SetNextItemWidth(font * 6);
@@ -1015,69 +1149,125 @@ class Editor {
       ImGui::SetTooltip("The subtitles' language (the file %s)", t ? t->path.string().c_str() : "-");
     }
 
-    // Right: where to save, Save, Undo, Reload.
-    int unsaved = t ? int(t->Edits()) : 0;
-    for (const auto& [code, file] : checks_) unsaved += file.edited ? 1 : 0;
-    unsaved += unused_.edited ? 1 : 0;
-    unsaved += review_.edited ? 1 : 0;
-    for (const auto& [voice, timing] : timings_) unsaved += int(timing.edited.size());
-    const std::string save_label = unsaved ? "Save (" + std::to_string(unsaved) + ")" : std::string("Saved");
-    const float h = ImGui::GetFrameHeight();
-    const float save_w = h + ImGui::CalcTextSize(save_label.c_str()).x + ImGui::GetStyle().FramePadding.x;
-    const float target_w = source_dir_.empty() ? 0 : font * 10 + ImGui::GetStyle().ItemSpacing.x;
-    AlignRight(target_w + save_w + 2 * h + 3 * ImGui::GetStyle().ItemSpacing.x);
-    if (!source_dir_.empty()) {
-      ImGui::SetNextItemWidth(font * 10);
-      const char* targets[] = {"To the repository", "To my own file"};
-      int target = save_to_source_ ? 0 : 1;
-      if (ImGui::Combo("##target", &target, targets, 2)) save_to_source_ = target == 0;
-      if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip("Where Save writes.\nThe repository: %s\n  (commit it to share it)\n"
-                          "My own file: %s\n  (only this PC; the game reads it instead of the shipped one)",
-                          source_dir_.string().c_str(), user_dir_.string().c_str());
+    RightGroup("top", [&] {
+      ImGui::BeginDisabled(undo_.empty());
+      if (IconButton("undo", Icon::kUndo, "Undo (Ctrl+Z)")) UndoLast();
+      ImGui::EndDisabled();
+      ImGui::SameLine();
+      ImGui::BeginDisabled(redo_.empty());
+      if (IconButton("redo", Icon::kRedo, "Redo (Ctrl+Y or Ctrl+Shift+Z)")) RedoLast();
+      ImGui::EndDisabled();
+      ImGui::SameLine();
+      // Save: orange while something isn't saved. The small arrow = where to.
+      const int unsaved = Unsaved();
+      const bool own = !save_to_source_ || source_dir_.empty();
+      const std::string save_label =
+          (unsaved ? "Save (" + std::to_string(unsaved) + ")" : std::string("Saved")) +
+          (own && !source_dir_.empty() ? " - my own file" : "");
+      ImGui::BeginDisabled(unsaved == 0);
+      if (IconButton("save", Icon::kSave, "Save every change (Ctrl+S)", save_label.c_str(), unsaved > 0)) Save();
+      ImGui::EndDisabled();
+      if (!source_dir_.empty()) {
+        ImGui::SameLine(0, 2);
+        if (ImGui::ArrowButtonEx("##target", ImGuiDir_Down,
+                                 ImVec2(ImGui::GetFrameHeight(), ImGui::GetFrameHeight())) ||
+            Asked("target")) {
+          ImGui::OpenPopup("target");
+        }
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Where Save writes");
+        if (ImGui::BeginPopup("target")) {
+          ImGui::TextDisabled("Save writes to");
+          if (ImGui::MenuItem("The repository (to share: commit it)", nullptr, save_to_source_)) save_to_source_ = true;
+          if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", source_dir_.string().c_str());
+          if (ImGui::MenuItem("My own file (only this PC)", nullptr, !save_to_source_)) save_to_source_ = false;
+          if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("%s\nThe game reads it instead of the shipped one.", user_dir_.string().c_str());
+          }
+          ImGui::EndPopup();
+        }
+      }
+      Divider();
+      // Who checks: the name on the button, changed in its popup.
+      if (IconButton("who", Icon::kCheck, "Who marks lines as checked on this PC",
+                     checker_.empty() ? "Your name?" : checker_.c_str(), checker_.empty()) ||
+          Asked("who")) {
+        ImGui::OpenPopup("who");
+      }
+      if (ImGui::BeginPopup("who")) {
+        ImGui::TextUnformatted("Your name, saved with every check, flag and note");
+        ImGui::TextDisabled("Public if they go into the repository: a nickname is fine.");
+        if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+        ImGui::SetNextItemWidth(-1);
+        if (ImGui::InputTextWithHint("##checker", "your name", name_buf_, sizeof(name_buf_),
+                                     ImGuiInputTextFlags_EnterReturnsTrue)) {
+          ImGui::CloseCurrentPopup();
+        }
+        if (ImGui::IsItemEdited()) {
+          checker_ = name_buf_;
+          std::error_code ec;
+          fs::create_directories(user_dir_, ec);
+          std::ofstream(user_dir_ / "checker-name.txt", std::ios::trunc) << checker_;
+        }
+        ImGui::EndPopup();
       }
       ImGui::SameLine();
-    }
-    ImGui::BeginDisabled(unsaved == 0);
-    if (IconButton("save", Icon::kSave, "Save every change (Ctrl+S)", save_label.c_str(), unsaved > 0)) Save();
-    ImGui::EndDisabled();
-    ImGui::SameLine();
-    ImGui::BeginDisabled(undo_.empty());
-    if (IconButton("undo", Icon::kUndo, "Undo (Ctrl+Z)")) UndoLast();
-    ImGui::EndDisabled();
-    ImGui::SameLine();
-    ImGui::BeginDisabled(redo_.empty());
-    if (IconButton("redo", Icon::kRedo, "Redo (Ctrl+Y or Ctrl+Shift+Z)")) RedoLast();
-    ImGui::EndDisabled();
-    ImGui::SameLine();
-    if (IconButton("reload", Icon::kReload, "Read the subtitle files again")) {
-      if (Unsaved()) ImGui::OpenPopup("Reload?");
-      else {
-        ReloadTexts();
-        Refilter();
-      }
-    }
-    if (ImGui::BeginPopupModal("Reload?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-      ImGui::Text("Throw away %d unsaved change(s) and read the files again?", Unsaved());
-      if (ImGui::Button("Throw away and reload")) {
-        ReloadTexts();
-        Refilter();
-        ImGui::CloseCurrentPopup();
-      }
+      if (IconButton("help", Icon::kHelp, "Mouse and keys") || Asked("help")) ImGui::OpenPopup("help");
+      DrawHelp();
       ImGui::SameLine();
-      if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
-      ImGui::EndPopup();
-    }
+      if (IconButton("reload", Icon::kReload, "Read the subtitle files again")) {
+        if (Unsaved()) {
+          ask_reload_ = true;
+        } else {
+          ReloadTexts();
+          Refilter();
+          Status("Read the subtitle files again.");
+        }
+      }
+    });
+    ImGui::Spacing();
+  }
 
-    // Row 2: search, filter, help; right: who checks.
-    IconLabel(Icon::kSearch);
-    ImGui::SetNextItemWidth(font * 14);
-    if (ImGui::InputTextWithHint("##search", "file, speaker, ID or words", search_, sizeof(search_))) Refilter();
+  // Reload with unsaved changes: asked first.
+  void DrawReloadQuestion() {
+    if (ask_reload_) {
+      ImGui::OpenPopup("Reload?");
+      ask_reload_ = false;
+    }
+    if (!ImGui::BeginPopupModal("Reload?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+    ImGui::Text("Throw away %d unsaved change(s) and read the files again?", Unsaved());
+    if (ImGui::Button("Throw away and reload")) {
+      ReloadTexts();
+      Refilter();
+      ImGui::CloseCurrentPopup();
+    }
     ImGui::SameLine();
+    if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+  }
+
+  // Searching and narrowing the list (the first row of the list's panel).
+  void DrawSearchRow() {
     const int filters = int(in_scope_only_) + int(without_text_only_) + int(unchecked_only_) + int(hide_unused_) +
-                      int(review_only_) + int(no_character_only_);
+                        int(review_only_) + int(no_character_only_) + int(names_button_only_);
     const std::string filter_label = filters ? "Filter (" + std::to_string(filters) + ")" : std::string("Filter");
-    if (IconButton("filter", Icon::kFilter, "Which lines the list shows", filter_label.c_str(), filters > 0)) {
+    const float filter_w =
+        ImGui::GetFrameHeight() + ImGui::CalcTextSize(filter_label.c_str()).x + ImGui::GetStyle().FramePadding.x;
+    IconLabel(Icon::kSearch);
+    float left = filter_w + ImGui::GetStyle().ItemSpacing.x;
+    if (search_[0]) left += ImGui::GetFrameHeight() + 2;
+    ImGui::SetNextItemWidth(-left);
+    if (ImGui::InputTextWithHint("##search", "file, speaker, words, ID", search_, sizeof(search_))) Refilter();
+    if (search_[0]) {
+      ImGui::SameLine(0, 2);
+      if (IconButton("clear_search", Icon::kDelete, "Clear the search")) {
+        search_[0] = 0;
+        Refilter();
+        scroll_to_ = true;
+      }
+    }
+    ImGui::SameLine();
+    if (IconButton("filter", Icon::kFilter, "Which lines the list shows", filter_label.c_str(), filters > 0) ||
+        Asked("filters")) {
       ImGui::OpenPopup("filters");
     }
     if (show_filters_) {  // --filter=: its box open, once the lines are there
@@ -1087,43 +1277,38 @@ class Editor {
         ImGui::OpenPopup("filters");
       }
     }
-    if (ImGui::BeginPopup("filters")) {
-      bool changed = false;
-      changed |= ImGui::Checkbox("Only lines the game subtitles", &in_scope_only_);
-      changed |= ImGui::Checkbox("Only lines without text", &without_text_only_);
-      changed |= ImGui::Checkbox("Only lines not checked", &unchecked_only_);
-      changed |= ImGui::Checkbox("Hide lines marked unused", &hide_unused_);
-      changed |= ImGui::Checkbox("Only lines that need reviewing", &review_only_);
-      // How many are left, of this tab's lines (unused ones aren't work to do).
-      int left = 0;
-      if (List()) {
-        for (const Clip& c : *List()) left += NoCharacter(c) && !UnusedMark(c);
-      }
-      changed |= ImGui::Checkbox(("Only subtitles with no character chosen (" + std::to_string(left) + ")").c_str(),
-                                 &no_character_only_);
-      if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip("Lines that have a subtitle, but at least one of its pieces doesn't say who speaks.\n"
-                          "Pick the character in the box beside the piece's words.");
-      }
-      if (changed) Refilter();
-      ImGui::EndPopup();
+    if (!ImGui::BeginPopup("filters")) return;
+    bool changed = false;
+    changed |= ImGui::Checkbox("Only lines the game subtitles", &in_scope_only_);
+    changed |= ImGui::Checkbox("Only lines without text", &without_text_only_);
+    changed |= ImGui::Checkbox("Only lines not checked", &unchecked_only_);
+    changed |= ImGui::Checkbox("Hide lines marked unused", &hide_unused_);
+    changed |= ImGui::Checkbox("Only lines that need reviewing", &review_only_);
+    // How many are left, of this tab's lines (unused ones aren't work to do).
+    int no_character = 0;
+    if (List()) {
+      for (const Clip& c : *List()) no_character += NoCharacter(c) && !UnusedMark(c);
     }
-    ImGui::SameLine();
-    if (IconButton("help", Icon::kHelp, "Mouse and keys")) ImGui::OpenPopup("help");
-    DrawHelp();
-    AlignRight(h * 0.85f + font * 9 + ImGui::GetStyle().ItemInnerSpacing.x);
-    IconLabel(Icon::kCheck);
-    ImGui::SetNextItemWidth(font * 9);
-    if (ImGui::InputTextWithHint("##checker", "your name", name_buf_, sizeof(name_buf_))) {
-      checker_ = name_buf_;
-      std::error_code ec;
-      fs::create_directories(user_dir_, ec);
-      std::ofstream(user_dir_ / "checker-name.txt", std::ios::trunc) << checker_;
-    }
+    changed |= ImGui::Checkbox(
+        ("Only subtitles with no character chosen (" + std::to_string(no_character) + ")").c_str(),
+        &no_character_only_);
     if (ImGui::IsItemHovered()) {
-      ImGui::SetTooltip("Who marks lines as checked on this PC.\nSaved with every check (public if the checks "
-                        "go into the repository): a nickname is fine.");
+      ImGui::SetTooltip("Lines that have a subtitle, but at least one of its pieces doesn't say who speaks.\n"
+                        "Pick the character in the box beside the piece's words.");
     }
+    int names_button = 0;
+    if (List()) {
+      for (const Clip& c : *List()) names_button += NamesButton(c) && !UnusedMark(c);
+    }
+    changed |= ImGui::Checkbox(
+        ("Only lines naming a button without its picture (" + std::to_string(names_button) + ")").c_str(),
+        &names_button_only_);
+    if (ImGui::IsItemHovered()) {
+      ImGui::SetTooltip("\"the Y button\", \"the right trigger\"... written as words. \"Show as pictures\" under the\n"
+                        "piece's words puts the pictures in.");
+    }
+    if (changed) Refilter();
+    ImGui::EndPopup();
   }
 
   void DrawHelp() {
@@ -1140,13 +1325,17 @@ class Editor {
       row("Play the whole line from the start", "Shift+Space");
       row("Play the selected piece", "Enter");
       row("Put the cursor there", "click the waveform (Space plays)");
-      row("Select a piece", "click it on the waveform");
+      row("Select a piece", "click it on the waveform, or its number");
       row("Resize the selected piece", "drag its edge");
       row("Move the selected piece", "drag inside it");
       row("Split / new piece", "S / N, or right-click the waveform");
       row("Delete the selected piece", "Delete");
       row("Zoom / scroll / height", "Ctrl+wheel / wheel / Shift+wheel");
+      row("Volume", "drag or wheel over it, double-click = 40 %");
       row("Previous / next line", "Up / Down");
+      row("Mark as checked, go to the next unchecked", "Ctrl+Enter");
+      row("Copy / paste a whole line's subtitles", "Ctrl+Shift+C / Ctrl+Shift+V, or right-click it in the list");
+      row("Put a button's picture into the words", "Ctrl+B while typing, or the piece's controller symbol");
       row("Undo / redo", "Ctrl+Z / Ctrl+Y or Ctrl+Shift+Z");
       row("Save", "Ctrl+S");
       ImGui::EndTable();
@@ -1154,14 +1343,29 @@ class Editor {
     ImGui::EndPopup();
   }
 
-  // The bottom line: the last thing done (8 s), and the game folder.
+  // The bottom line: the last thing done (8 s), else the game folder. A
+  // message too long for the window ends in "..." (all of it on hover).
   void DrawStatusBar() {
-    ImGui::Separator();
-    if (!status_.empty() && Clock::now() - status_time_ < std::chrono::seconds(8)) {
-      ImGui::TextColored(status_bad_ ? kBadColour : ImVec4(0.45f, 0.82f, 0.45f, 1.0f), "%s", status_.c_str());
-    } else {
-      ImGui::TextDisabled("Game folder: %s", root_.string().c_str());
-    }
+    const bool fresh = !status_.empty() && Clock::now() - status_time_ < std::chrono::seconds(8);
+    const std::string line = fresh ? status_ : "Game folder: " + root_.string();
+    const ImU32 colour = !fresh        ? ImGui::GetColorU32(ImGuiCol_TextDisabled)
+                         : status_bad_ ? ImGui::GetColorU32(kBadColour)
+                                       : ImGui::GetColorU32(kGoodColour);
+    const float width = ImGui::GetContentRegionAvail().x;
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const ImVec2 end(p.x + width, p.y + ImGui::GetTextLineHeight());
+    ImGui::Dummy(ImVec2(width, ImGui::GetTextLineHeight()));
+    ImGui::PushStyleColor(ImGuiCol_Text, colour);
+    ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(), p, end, end.x, line.c_str(), nullptr, nullptr);
+    ImGui::PopStyleColor();
+    if (ImGui::IsItemHovered() && ImGui::CalcTextSize(line.c_str()).x > width) ImGui::SetTooltip("%s", line.c_str());
+  }
+
+  // A line whose words name a button that isn't shown as its picture yet.
+  bool NamesButton(const Clip& c) {
+    const auto* pieces = PiecesOf(c);
+    return pieces && std::any_of(pieces->begin(), pieces->end(),
+                                 [](const Piece& p) { return WithButtonTags(p.text) != p.text; });
   }
 
   // A line with words, at least one piece of which names no speaker.
@@ -1189,10 +1393,13 @@ class Editor {
       const Review* review = ReviewOf(c);
       if (review_only_ && !(review && review->needs_review)) continue;
       if (no_character_only_ && !NoCharacter(c)) continue;
+      if (names_button_only_ && !NamesButton(c)) continue;
       if (!needle.empty()) {
         bool hit = Lower(c.name).find(needle) != std::string::npos || Hex(c.id).find(needle) == 0;
         if (pieces) {
-          for (const Piece& p : *pieces) hit |= Lower(p.text).find(needle) != std::string::npos;
+          for (const Piece& p : *pieces) {
+            hit |= Lower(p.text).find(needle) != std::string::npos || Lower(p.speaker).find(needle) != std::string::npos;
+          }
         }
         if (review) hit |= Lower(review->note).find(needle) != std::string::npos;  // notes are searched too
         if (!hit) continue;
@@ -1210,6 +1417,7 @@ class Editor {
     selected_ = row;
     scroll_to_ = scroll;
     sel_piece_ = -1;
+    caret_piece_ = -1;
     cursor_ = -1;
     player_.Stop();
     pcm_ = {};
@@ -1248,6 +1456,7 @@ class Editor {
   }
 
   void DrawList() {
+    DrawSearchRow();
     // Voice lines or cartoons.
     if (ImGui::BeginTabBar("kind")) {
       const bool was = cartoons_;
@@ -1277,69 +1486,109 @@ class Editor {
         SelectRow(0, true);
       }
     }
-    ImGui::TextDisabled("%zu of %zu %s", shown_.size(), List()->size(), cartoons_ ? "cartoons" : "lines");
     DrawCheckCounter();
-    const ImGuiTableFlags flags = ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg |
-                                  ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingStretchProp;
-    if (!ImGui::BeginTable("lines", 7, flags)) return;
+    // The columns: state (a symbol) | file | who | length | pieces. All but
+    // the file are as wide as their contents need; the file name gets the
+    // rest, and a name too long loses its MIDDLE (its end tells takes apart:
+    // "..._ch*" / "..._pl2"). Everything else about a line is in its tooltip.
+    const float font = ImGui::GetFontSize();
+    const ImGuiTableFlags flags = ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg | ImGuiTableFlags_NoSavedSettings;
+    const bool narrow = ImGui::GetContentRegionAvail().x < font * 25;  // no room for who: in the tooltip
+    const bool tiny = ImGui::GetContentRegionAvail().x < font * 20;    // nor for the length
+    if (!ImGui::BeginTable("lines", 5, flags)) return;
     ImGui::TableSetupScrollFreeze(0, 1);
-    ImGui::TableSetupColumn("Speaker", 0, 1.0f);
-    ImGui::TableSetupColumn("File", 0, 2.6f);
-    ImGui::TableSetupColumn("Group", 0, 1.0f);
-    ImGui::TableSetupColumn("Length", 0, 0.8f);
-    ImGui::TableSetupColumn("Subs", 0, 0.6f);
-    ImGui::TableSetupColumn("Checked", 0, 0.8f);
-    ImGui::TableSetupColumn("Review", 0, 0.8f);
+    ImGui::TableSetupColumn("##state", ImGuiTableColumnFlags_WidthFixed, font * 2.5f);
+    ImGui::TableSetupColumn("Line", ImGuiTableColumnFlags_WidthStretch);
+    ImGui::TableSetupColumn("Speaker", ImGuiTableColumnFlags_WidthFixed |
+                                           (narrow ? ImGuiTableColumnFlags_Disabled : 0), font * 5.0f);
+    ImGui::TableSetupColumn("Length", ImGuiTableColumnFlags_WidthFixed |
+                                          (tiny ? ImGuiTableColumnFlags_Disabled : 0), font * 3.8f);
+    ImGui::TableSetupColumn("Subs", ImGuiTableColumnFlags_WidthFixed, font * 3.0f);
     ImGui::TableHeadersRow();
     TextFile* t = text();
+    bool open_menu = false;
     ImGuiListClipper clipper;
     clipper.Begin(int(shown_.size()));
     if (scroll_to_ && selected_ >= 0) clipper.IncludeItemByIndex(selected_);
     while (clipper.Step()) {
       for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; ++row) {
         const Clip& c = (*List())[size_t(shown_[size_t(row)])];
+        const auto* pieces = PiecesOf(c);
+        const bool has_text = pieces && !pieces->empty();
+        const Check* found = nullptr;
+        const CheckState check = has_text ? StateOf(c, &found) : CheckState::kNone;
+        const Unused* unused = UnusedMark(c);
+        const Review* review = ReviewOf(c);
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
         ImGui::PushID(row);
-        if (ImGui::Selectable(c.speaker.c_str(), row == selected_,
-                              ImGuiSelectableFlags_SpanAllColumns)) {
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        if (ImGui::Selectable("##row", row == selected_, ImGuiSelectableFlags_SpanAllColumns)) SelectRow(row, false);
+        if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {  // right-click: select it, then its menu
           SelectRow(row, false);
+          open_menu = true;
         }
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) RowTooltip(c, found, check, unused, review);
         if (scroll_to_ && row == selected_) {
           ImGui::SetScrollHereY(0.4f);
           scroll_to_ = false;
         }
         ImGui::PopID();
+        // The state symbols: checked / changed / unused / to do, then flag or note.
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const auto symbol = [&](Icon icon, const ImVec4& colour, float x) {
+          DrawIcon(dl, icon, ImVec2(at.x + x, at.y), font, ImGui::GetColorU32(colour));
+        };
+        if (unused) symbol(Icon::kHide, check == CheckState::kOk ? kGoodColour : kUnusedColour, 0);
+        else if (check == CheckState::kOk) symbol(Icon::kCheck, kGoodColour, 0);
+        else if (check == CheckState::kChanged) symbol(Icon::kReload, kWarnColour, 0);
+        else if (InScope(c.family)) {
+          dl->AddCircle(ImVec2(at.x + font * 0.5f, at.y + font * 0.5f), font * 0.26f,
+                        ImGui::GetColorU32(ImGuiCol_TextDisabled), 16, 1.4f);
+        }
+        if (review) {
+          symbol(review->needs_review ? Icon::kFlag : Icon::kNote,
+                 review->needs_review ? kReviewColour : ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled), font * 1.25f);
+        }
         ImGui::TableNextColumn();
-        ImGui::TextUnformatted(c.file.c_str());
+        ImGui::TextUnformatted(Elide(c.file.empty() ? c.movie : c.file, ImGui::GetContentRegionAvail().x).c_str());
         ImGui::TableNextColumn();
-        ImGui::TextDisabled("%s", FamilyName(c.family));
+        ImGui::TextDisabled("%s", c.speaker.c_str());
         ImGui::TableNextColumn();
         ImGui::Text("%.2f s", c.seconds());
         ImGui::TableNextColumn();
-        const auto* pieces = PiecesOf(c);
         const bool edited = t && IsEdited(*t, c);
-        if (pieces && !pieces->empty()) ImGui::Text("%zu%s", pieces->size(), edited ? " *" : "");
+        if (has_text) ImGui::Text("%zu%s", pieces->size(), edited ? " *" : "");
         else if (InScope(c.family)) ImGui::TextColored(kBadColour, "none%s", edited ? " *" : "");
-        ImGui::TableNextColumn();
-        const CheckState check = (pieces && !pieces->empty()) ? StateOf(c) : CheckState::kNone;
-        if (UnusedMark(c)) {  // unused: grey, with its check state after it
-          ImGui::TextColored(kUnusedColour, "unused%s",
-                             check == CheckState::kOk ? " + yes" : check == CheckState::kChanged ? " + changed" : "");
-        } else if (check == CheckState::kOk) ImGui::TextColored(ImVec4(0.45f, 0.82f, 0.45f, 1.0f), "yes");
-        else if (check == CheckState::kChanged) ImGui::TextColored(kWarnColour, "changed");
-        // Review: "needs" (orange) and / or "note"; the note itself on hover.
-        ImGui::TableNextColumn();
-        if (const Review* review = ReviewOf(c)) {
-          if (review->needs_review) ImGui::TextColored(kReviewColour, review->note.empty() ? "needs" : "needs + note");
-          else ImGui::TextDisabled("note");
-          if (!review->note.empty() && ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("%s\n(%s, %s)", review->note.c_str(), review->name.c_str(), review->date.c_str());
-          }
-        }
       }
     }
     ImGui::EndTable();
+    if (open_menu || Asked("row_menu")) ImGui::OpenPopup("row_menu");
+    if (clip() && ImGui::BeginPopup("row_menu")) {
+      ImGui::TextDisabled("%s", clip()->movie.empty() ? clip()->file.c_str() : clip()->movie.c_str());
+      if (StateOf(*clip()) != CheckState::kOk && ImGui::MenuItem("Mark as checked")) MarkChecked(true);
+      CopyPasteItems();
+      ImGui::EndPopup();
+    }
+  }
+
+  // All about a list row that its columns don't say.
+  void RowTooltip(const Clip& c, const Check* found, CheckState check, const Unused* unused, const Review* review) {
+    std::string tip = (c.movie.empty() ? c.file : c.movie) + "\n" + FamilyName(c.family) + ", " + c.speaker + ", " +
+                      std::to_string(int(std::lround(c.seconds()))) + " s";
+    if (unused) tip += "\nUnused: the game never plays it (" + unused->name + ", " + unused->date + ")";
+    if (check == CheckState::kOk && found) tip += "\nChecked by " + found->name + " on " + found->date;
+    else if (check == CheckState::kChanged && found) {
+      tip += "\nChanged since " + found->name + " checked it on " + found->date;
+    } else if (InScope(c.family)) {
+      tip += "\nNot checked yet";
+    }
+    if (review) {
+      if (review->needs_review) tip += "\nNeeds reviewing";
+      if (!review->note.empty()) tip += "\nNote: " + review->note;
+      tip += "\n(" + review->name + ", " + review->date + ")";
+    }
+    ImGui::SetTooltip("%s", tip.c_str());
   }
 
   // The visible part of the waveform as min / max per pixel column, made
@@ -1370,23 +1619,8 @@ class Editor {
       return;
     }
     const double length = Length();
-    // The title: the line's file / the cartoon, its facts in grey after it.
-    ImGui::TextUnformatted(c->movie.empty() ? c->file.c_str() : c->movie.c_str());
-    ImGui::SameLine();
-    if (!c->movie.empty()) {
-      ImGui::TextDisabled("cartoon  %.1f s  %s dialogue", c->seconds(), VoiceKey().c_str());
-    } else {
-      ImGui::TextDisabled("%s  %.2f s  %s", FamilyName(c->family), c->seconds(), c->speaker.c_str());
-    }
-    if (ImGui::IsItemHovered()) {
-      ImGui::SetTooltip("%s\n%s%u Hz, %u stream(s)", c->name.c_str(),
-                        c->movie.empty() ? ("sound ID " + Hex(c->id) + "\n").c_str() : "", c->rate, c->streams);
-    }
-    AlignRight(ImGui::GetFrameHeight());
-    if (IconButton("line_menu", Icon::kMenu, "More for this line")) ImGui::OpenPopup("line_menu");
-    DrawLineMenu(*c);
+    DrawLineHeader(*c);
     if (!decode_error_.empty()) ImGui::TextColored(kWarnColour, "%s", decode_error_.c_str());
-    DrawCheckRow(*c);
     if (OwnTimes()) {
       Times state;
       const std::vector<Piece> view = View(*c, &state);
@@ -1397,7 +1631,7 @@ class Editor {
       } else if (all_whole) {
         ImGui::TextDisabled("A whole line: it lasts as long as the %s sound, nothing to time.", voice.c_str());
       } else if (state == Times::kOwn) {
-        ImGui::TextColored(ImVec4(0.45f, 0.82f, 0.45f, 1.0f), "Own %s times.", voice.c_str());
+        ImGui::TextColored(kGoodColour, "Own %s times.", voice.c_str());
       } else if (state == Times::kNotMatching) {
         ImGui::TextColored(kWarnColour, "The %s times no longer fit the pieces: showing the English times.",
                            voice.c_str());
@@ -1407,58 +1641,186 @@ class Editor {
       }
     }
     ImGui::Spacing();
+    DrawToolbar(length);
 
-    // THE TOOLBAR: playing | volume | split, new | zoom, height | preview.
+    // The subtitles as they'd show at the play head / cursor, then the
+    // waveform, then the pieces; dividers between. A cartoon has a picture
+    // (tall); a voice line has none, so its preview is only a strip with the
+    // subtitle and the pieces get the room.
+    const float font = ImGui::GetFontSize();
+    const float room = ImGui::GetContentRegionAvail().y;
+    const float least_wave = font * 4, least_pieces = font * 8;  // always left for the others
+    if (wave_h_ <= 0) wave_h_ = font * 8;
+    if (show_preview_) {
+      float& wanted = video_.open() ? preview_h_ : strip_h_;
+      if (wanted <= 0) wanted = video_.open() ? room * 0.42f : font * 4.6f;
+      const float most = std::max(font * 3, room - least_wave - least_pieces);
+      float height = std::min(wanted, most);
+      ImGui::BeginChild("preview", ImVec2(0, height), ImGuiChildFlags_None,
+                        ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+      DrawPreview(*c, length);
+      ImGui::EndChild();
+      const float before = height;
+      Splitter("##preview_split", false, &height, font * 3, most);
+      if (height != before) wanted = height;  // dragged (a small window alone doesn't change the choice)
+    }
+    const float wave_room = std::max(least_wave, ImGui::GetContentRegionAvail().y - least_pieces);
+    const float wave = std::min(wave_h_, wave_room);
+    DrawWaveform(*c, length, wave);
+    float height = wave;
+    Splitter("##wave_split", false, &height, font * 3, wave_room);
+    if (height != wave) wave_h_ = height;
+    DrawPieces(*c, length);
+  }
+
+  // The line's name with its state beside it, its facts in grey below, the
+  // note's box when there is one (or it was asked for).
+  void DrawLineHeader(const Clip& c) {
+    const std::string name = c.movie.empty() ? c.file : c.movie;
+    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.3f);
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(name.c_str());
+    ImGui::PopFont();
+    if (ImGui::IsItemHovered()) {
+      ImGui::SetTooltip("%s\n%s%u Hz, %u stream(s)", c.name.c_str(),
+                        c.movie.empty() ? ("sound ID " + Hex(c.id) + "\n").c_str() : "", c.rate, c.streams);
+    }
+    const Unused* unused = UnusedMark(c);
+    const Review* review = ReviewOf(c);
+    const Check* check = nullptr;
+    const CheckState state = StateOf(c, &check);
+    const std::string key = KeyFor(c);
+    if (note_key_ != key) {  // another line selected (or reloaded): its note into the box
+      note_key_ = key;
+      note_buf_ = review ? review->note : std::string();
+      show_note_ = !note_buf_.empty();
+    }
+    RightGroup("line_state", [&] {
+      DrawCheckButton(state, check);
+      Divider();
+      const bool needs = review && review->needs_review;
+      if (IconButton("needs_review", Icon::kFlag,
+                     needs ? "Flagged for another look (click to take the flag off).\nThe list's filter can show only "
+                             "flagged lines."
+                           : "Something here needs another look (times, words, the speaker...): flag it,\nfor every "
+                             "language and everyone (saved in review.tsv with your name).\nSay what in the note.",
+                     needs ? "Needs review" : "Flag", needs)) {
+        MarkNeedsReview(!needs);
+        if (!needs) show_note_ = true;  // room to say why
+      }
+      ImGui::SameLine();
+      if (IconButton("note", Icon::kNote, "Show / hide the note on this line (all languages)", "Note", show_note_)) {
+        show_note_ = !show_note_;
+        focus_note_ = show_note_ && note_buf_.empty();
+      }
+      ImGui::SameLine();
+      if (IconButton("unused", Icon::kHide,
+                     unused ? "Marked unused: the game never plays it (click: it is used after all)"
+                            : "The game never plays this sound: mark it unused, for every language and everyone\n"
+                              "(saved in unused.tsv with your name). It can still be checked.",
+                     "Unused", unused != nullptr)) {
+        MarkUnused(!unused);
+      }
+      ImGui::SameLine();
+      if (IconButton("line_menu", Icon::kMenu, "More for this line") || Asked("line_menu")) {
+        ImGui::OpenPopup("line_menu");
+      }
+      DrawLineMenu(c);
+    });
+    // The facts: what it is, who checked it, who marked it unused.
+    ImGui::TextDisabled("%s, %.2f s, %s", FamilyName(c.family), c.seconds(),
+                        c.movie.empty() ? c.speaker.c_str() : (VoiceKey() + " dialogue").c_str());
+    const auto fact = [](const ImVec4& colour, const std::string& words) {
+      ImGui::SameLine(0, ImGui::GetFontSize());
+      ImGui::TextColored(colour, "%s", words.c_str());
+    };
+    if (state == CheckState::kOk) fact(kGoodColour, "Checked by " + check->name + " on " + check->date);
+    else if (state == CheckState::kChanged) {
+      fact(kWarnColour, "Changed since " + check->name + " checked it on " + check->date);
+    }
+    if (unused) fact(kUnusedColour, "Unused (" + unused->name + ", " + unused->date + ")");
+    if (show_note_) DrawNote(review);
+  }
+
+  // The check button: "Mark as checked" (grey), "Checked" (green; its popup
+  // can take the check off), "Check again" (changed since).
+  void DrawCheckButton(CheckState state, const Check* check) {
+    const std::string voice = VoiceKey();
+    if (state == CheckState::kOk) {
+      ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.42f, 0.24f, 1.0f));
+      ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.22f, 0.50f, 0.29f, 1.0f));
+      if (IconButton("checked", Icon::kCheck, nullptr, "Checked")) ImGui::OpenPopup("check_menu");
+      ImGui::PopStyleColor(2);
+      if (ImGui::BeginPopup("check_menu")) {
+        ImGui::TextDisabled("Checked by %s on %s (%s voices)", check->name.c_str(), check->date.c_str(), voice.c_str());
+        if (ImGui::MenuItem("Remove the check")) MarkChecked(false);
+        ImGui::EndPopup();
+      }
+      return;
+    }
+    const char* label = state == CheckState::kChanged ? "Check again" : "Mark as checked";
+    if (IconButton("mark_checked", Icon::kCheck, nullptr, label)) MarkChecked(true);
+    if (ImGui::IsItemHovered()) {
+      ImGui::SetTooltip("You listened to this line with the %s voices and its pieces, times, speakers and words "
+                        "are right.\nSaved with your name and today's date; any later change shows it as changed.\n"
+                        "Ctrl+Enter does it and goes to the next unchecked line.",
+                        voice.c_str());
+    }
+  }
+
+  // THE TOOLBAR: play, time, split, new (left) | volume, zoom, view (right).
+  void DrawToolbar(double length) {
     const bool playing = player_.playing();
     if (IconButton("from_start", Icon::kPlayFromStart, "Play the whole line from the start (Shift+Space)")) {
       player_.Play(pcm_, 0);
     }
     ImGui::SameLine();
-    if (IconButton("play", Icon::kPlay, "Play from the cursor (Space)", nullptr, playing)) {
-      player_.Play(pcm_, cursor_ > 0 ? cursor_ : 0);
+    // One button for play and stop, like Space.
+    if (IconButton("play", playing ? Icon::kStop : Icon::kPlay,
+                   playing ? "Stop (Space)" : "Play from the cursor (Space)", nullptr, playing)) {
+      if (playing) player_.Stop();
+      else player_.Play(pcm_, cursor_ > 0 ? cursor_ : 0);
     }
     ImGui::SameLine();
-    ImGui::BeginDisabled(!playing);
-    if (IconButton("stop", Icon::kStop, "Stop (Space)")) player_.Stop();
-    ImGui::EndDisabled();
-    ImGui::SameLine();
     ImGui::AlignTextToFramePadding();
-    ImGui::Text("%s / %s", FormatTime(playing ? player_.Position() : std::max(0.0, cursor_)).c_str(),
-                FormatTime(length).c_str());
-    const float h = ImGui::GetFrameHeight(), em = ImGui::GetFontSize();
-    const float sp = ImGui::GetStyle().ItemSpacing.x;
-    const auto labelled = [&](const char* text) { return h + ImGui::CalcTextSize(text).x + ImGui::GetStyle().FramePadding.x; };
-    ToolbarGap(h * 0.85f + em * 6);
-    IconLabel(Icon::kVolume);
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
-    int percent = int(std::lround(player_.volume() * 100.0f));
-    if (ImGui::SliderInt("##volume", &percent, 0, 200, "%d %%")) player_.SetVolume(percent / 100.0f);
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Volume");
-    ToolbarGap(labelled("Split") + sp + labelled("New"));
+    ImGui::TextUnformatted(FormatTime(playing ? player_.Position() : std::max(0.0, cursor_)).c_str());
+    ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
+    ImGui::TextDisabled("/ %s", FormatTime(length).c_str());
+    Divider();
     if (IconButton("split", Icon::kSplit, "Split the piece at the play head / cursor (S)", "Split")) {
       SplitAt(SplitPoint());
     }
     ImGui::SameLine();
     if (IconButton("new", Icon::kAdd, "A new piece at the cursor (N)", "New")) AddAt(std::max(0.0, cursor_));
-    ToolbarGap(h * 3 + em * 6 + sp * 3);
-    DrawZoomRow(length);
 
-
-    // The preview (the picture with the subtitles as they'd show at the play
-    // head / cursor), then the waveform, then the pieces; dividers between.
-    const float font = ImGui::GetFontSize();
-    if (show_preview_) {
-      if (preview_h_ <= 0) preview_h_ = ImGui::GetContentRegionAvail().y * 0.36f;
-      ImGui::BeginChild("preview", ImVec2(0, preview_h_), ImGuiChildFlags_None,
-                        ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-      DrawPreview(*c, length);
-      ImGui::EndChild();
-      Splitter("##preview_split", false, &preview_h_, font * 4, ImGui::GetContentRegionAvail().y + preview_h_ - font * 12);
-    }
-    if (wave_h_ <= 0) wave_h_ = font * 9;
-    DrawWaveform(*c, length);
-    Splitter("##wave_split", false, &wave_h_, font * 3, wave_h_ + ImGui::GetContentRegionAvail().y - font * 5);
-    DrawPieces(*c, length);
+    RightGroup("tools", [&] {
+      IconLabel(Icon::kVolume);
+      float volume = player_.volume() * 100.0f;
+      if (SlimSlider("##volume", &volume, 0, 200, ImGui::GetFontSize() * 6, false, kDefaultVolume)) {
+        player_.SetVolume(std::round(volume) / 100.0f);
+        settings_dirty_ = true;
+      }
+      if (ImGui::IsItemHovered()) ImGui::SetTooltip("Volume, kept for next time (double-click: %.0f %%)", kDefaultVolume);
+      SliderValue("200 %", "%.0f %%", player_.volume() * 100.0f);
+      if (stems_.parts.size() > 1) {  // a cutscene's or cartoon's separate parts
+        ImGui::SameLine();
+        if (ImGui::Button("Mixer") || Asked("mixer")) ImGui::OpenPopup("mixer");
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Dialogue, music and effects: each on / off and its volume");
+        if (ImGui::BeginPopup("mixer")) {
+          DrawMixer();
+          ImGui::EndPopup();
+        }
+      }
+      Divider();
+      DrawZoom(length);
+      Divider();
+      if (IconButton("view", Icon::kPreview, "What is shown, and how", "View") || Asked("view")) {
+        ImGui::OpenPopup("view");
+      }
+      DrawViewMenu();
+    });
+    // Written once the volume is let go, not at every step of a drag.
+    if (settings_dirty_ && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) WriteSettings();
   }
 
   // A part's name in the mixer: the dialogue is one part whatever language.
@@ -1489,49 +1851,45 @@ class Editor {
     if (playing) player_.Play(pcm_, at);
   }
 
-  // The mixer row (sounds with more than one part): each part on / off and
-  // its volume (0-200 %), applied at once.
+  // The mixer's popup (sounds with more than one part): each part on / off
+  // and its volume (0-200 %), applied at once.
   void DrawMixer() {
-    if (stems_.parts.size() < 2) return;
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted("Parts:");
     bool changed = false;
-    for (const Stem& part : stems_.parts) {
-      MixPart& m = mixer_[MixKey(part.name)];
-      if (!m.chosen) m.on = part.on;
-      // Beside the previous part when it fits, else on the next row.
-      const ImGuiStyle& style = ImGui::GetStyle();
-      const float needed = ImGui::GetFrameHeight() + style.ItemInnerSpacing.x +
-                           ImGui::CalcTextSize(part.name.c_str()).x + style.ItemSpacing.x +
-                           ImGui::GetFontSize() * 5.5f;
-      const float right = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
-      if (ImGui::GetItemRectMax().x + ImGui::GetFontSize() + needed <= right) {
-        ImGui::SameLine(0, ImGui::GetFontSize());
+    if (ImGui::BeginTable("mixer_table", 3, ImGuiTableFlags_SizingFixedFit)) {
+      for (const Stem& part : stems_.parts) {
+        MixPart& m = mixer_[MixKey(part.name)];
+        if (!m.chosen) m.on = part.on;
+        ImGui::PushID(part.name.c_str());
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        if (ImGui::Checkbox(part.name.c_str(), &m.on)) {
+          m.chosen = true;
+          changed = true;
+        }
+        ImGui::BeginDisabled(!m.on);
+        ImGui::TableNextColumn();
+        float level = float(m.percent);
+        if (SlimSlider("##level", &level, 0, 200, ImGui::GetFontSize() * 8, false, 100)) {
+          m.percent = int(std::lround(level));
+          m.chosen = true;
+          changed = true;
+        }
+        ImGui::TableNextColumn();
+        ImGui::AlignTextToFramePadding();
+        ImGui::Text("%d %%", m.percent);
+        ImGui::EndDisabled();
+        ImGui::PopID();
       }
-      ImGui::PushID(part.name.c_str());
-      if (ImGui::Checkbox(part.name.c_str(), &m.on)) {
-        m.chosen = true;
-        changed = true;
-      }
-      ImGui::SameLine();
-      ImGui::SetNextItemWidth(ImGui::GetFontSize() * 4.5f);
-      ImGui::BeginDisabled(!m.on);
-      if (ImGui::SliderInt("##level", &m.percent, 0, 200, "%d%%")) {
-        m.chosen = true;
-        changed = true;
-      }
-      ImGui::EndDisabled();
-      ImGui::PopID();
+      ImGui::EndTable();
     }
     if (changed) Remix();
   }
 
-  // ZOOM: how many seconds the waveform shows (time stretch: - / + / Fit,
-  // or the slider) and how tall its peaks are drawn (Height). The wheel
-  // over the waveform does the same (Ctrl+wheel: zoom, Shift+wheel: height;
-  // the wheel alone scrolls).
-  void DrawZoomRow(double length) {
-    if (length <= 0) return;
+  // ZOOM: how many seconds the waveform shows (time stretch: - / + / Fit, or
+  // the slider). The wheel over the waveform does the same (Ctrl+wheel: zoom,
+  // Shift+wheel: height; the wheel alone scrolls).
+  void DrawZoom(double length) {
+    ImGui::BeginDisabled(length <= 0);
     const double shown = view_len_ > 0 ? std::min(view_len_, length) : length;
     const auto zoom_to = [&](double len) {
       len = std::clamp(len, std::min(length, 0.5), length);
@@ -1542,14 +1900,15 @@ class Editor {
     };
     if (IconButton("zoom_out", Icon::kZoomOut, "Zoom out (Ctrl+wheel)")) zoom_to(shown * 1.5);
     ImGui::SameLine();
-    // The slider = seconds shown, on a log scale (0.5 s .. the whole sound).
-    float seconds = float(shown);
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
-    if (ImGui::SliderFloat("##zoom", &seconds, float(std::min(length, 0.5)), float(length), "%.1f s",
-                           ImGuiSliderFlags_Logarithmic)) {
-      zoom_to(seconds);
+    // The slider: right = closer (1 = 0.5 s shown, 0 = the whole sound), so
+    // it goes the same way as the - and + around it.
+    const double least = std::min(length, 0.5);
+    const double span = length > least ? std::log(length / least) : 0;
+    float close = span > 0 && shown > 0 ? float(std::log(length / shown) / span) : 0.0f;
+    if (SlimSlider("##zoom", &close, 0, 1, ImGui::GetFontSize() * 6, false, 0) && span > 0) {
+      zoom_to(length * std::exp(-double(close) * span));
     }
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Seconds the waveform shows");
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("The waveform shows %.1f s of %.1f s", shown, length);
     ImGui::SameLine();
     if (IconButton("zoom_in", Icon::kZoomIn, "Zoom in (Ctrl+wheel)")) zoom_to(shown / 1.5);
     ImGui::SameLine();
@@ -1557,20 +1916,24 @@ class Editor {
       view_from_ = 0;
       view_len_ = length;
     }
-    const float h = ImGui::GetFrameHeight();
-    ToolbarGap(h * 0.85f + ImGui::GetFontSize() * 4.5f);
-    IconLabel(Icon::kHeight);
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 4.5f);
-    ImGui::SliderFloat("##height", &amp_, 0.5f, 16.0f, "%.1fx", ImGuiSliderFlags_Logarithmic);
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Waveform height (Shift+wheel): for quiet speech");
-    ToolbarGap(h);
-    if (IconButton("preview", Icon::kPreview, "Show / hide the preview (picture + subtitles)", nullptr,
-                   show_preview_)) {
-      show_preview_ = !show_preview_;
-    }
+    ImGui::EndDisabled();
+  }
+
+  // The "View" popup: things set once in a while, out of the toolbar's way.
+  void DrawViewMenu() {
+    if (!ImGui::BeginPopup("view")) return;
+    if (ImGui::Checkbox("Preview the subtitles", &show_preview_)) settings_dirty_ = true;
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("Waveform height");
+    ImGui::SameLine();
+    SlimSlider("##height", &amp_, 0.5f, 16.0f, ImGui::GetFontSize() * 8, true, 1);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("For quiet speech (Shift+wheel over the waveform; double-click: 1x)");
+    SliderValue("16.0x", "%.1fx", amp_);
     // BUTTON TAGS: which pictures the preview and the "Shows as" lines draw
     // ({Y} -> the key bound to heavy attack, or a controller's button).
-    ToolbarGap(ImGui::GetFontSize() * 12.0f);
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("Button pictures");
+    ImGui::SameLine();
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.0f);
     if (ImGui::BeginCombo("##button_style", StyleName(buttons_->style))) {
       for (int i = 0; i < int(ButtonStyle::kCount); ++i) {
@@ -1586,6 +1949,30 @@ class Editor {
                         buttons_->controls_file().empty() ? " (the default keys: no controls.toml found)"
                                                           : " in user/controls.toml");
     }
+    ImGui::Separator();
+    if (ImGui::MenuItem("Reset the panel sizes")) list_w_ = preview_h_ = strip_h_ = wave_h_ = 0;
+    ImGui::EndPopup();
+  }
+
+  // ---- settings kept between runs ------------------------------------------
+  // user/subtitles/editor-settings.txt, "name=value" lines (only this PC's).
+  void ReadSettings() {
+    std::ifstream in(user_dir_ / "editor-settings.txt");
+    for (std::string line; std::getline(in, line);) {
+      const size_t eq = line.find('=');
+      if (eq == std::string::npos) continue;
+      const std::string name = line.substr(0, eq);
+      const int value = std::atoi(line.c_str() + eq + 1);
+      if (name == "volume") player_.SetVolume(float(value) / 100.0f);
+      else if (name == "preview") show_preview_ = value != 0;
+    }
+  }
+  void WriteSettings() {
+    settings_dirty_ = false;
+    std::error_code ec;
+    fs::create_directories(user_dir_, ec);
+    std::ofstream out(user_dir_ / "editor-settings.txt", std::ios::trunc);
+    out << "volume=" << std::lround(player_.volume() * 100.0f) << "\npreview=" << int(show_preview_) << "\n";
   }
 
   // THE PREVIEW: the picture (a cartoon's frame at that moment, else black)
@@ -1594,19 +1981,24 @@ class Editor {
   // bottom, at most two, wrapped at 70 % of the picture's width, white with
   // a dark outline and the speaker in yellow over a dark box, like the game
   // (src/subtitles/subtitles.cpp; drawn here in the desktop's font, not the
-  // game's).
+  // game's). A voice line has no picture: a black strip with the subtitle.
   void DrawPreview(const Clip& c, double length) {
     buttons_->KeepControlsFresh();  // a rebind in the game shows here at once
     const ImVec2 avail = ImGui::GetContentRegionAvail();
+    const bool picture = video_.open();
     float w = avail.x, h = avail.x * 9.0f / 16.0f;
     if (h > avail.y) {
       h = avail.y;
       w = h * 16.0f / 9.0f;
     }
+    if (!picture) {  // a voice line: a strip over the whole width
+      w = avail.x;
+      h = avail.y;
+    }
     const ImVec2 p0(ImGui::GetCursorScreenPos().x + (avail.x - w) * 0.5f, ImGui::GetCursorScreenPos().y);
     const ImVec2 p1(p0.x + w, p0.y + h);
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(p0, p1, IM_COL32(0, 0, 0, 255));
+    dl->AddRectFilled(p0, p1, IM_COL32(0, 0, 0, 255), 5);
     const double t = player_.playing() ? player_.Position() : std::max(0.0, cursor_);
     // The cartoon's picture at t.
     if (video_.open()) {
@@ -1626,11 +2018,7 @@ class Editor {
         }
         if (video_texture_) dl->AddImage(ImTextureID(reinterpret_cast<intptr_t>(video_texture_)), p0, p1);
       }
-    } else {
-      dl->AddText(ImVec2(p0.x + 8, p0.y + 6), IM_COL32(90, 90, 100, 255), "(a voice line: no picture)");
     }
-    dl->AddText(ImVec2(p0.x + 8, p1.y - ImGui::GetFontSize() - 6), IM_COL32(200, 200, 200, 160),
-                FormatTime(t).c_str());
     ImGui::Dummy(avail);
 
     // The subtitles at t.
@@ -1641,13 +2029,22 @@ class Editor {
       if (t >= a && t < b && !p.text.empty()) now.push_back(&p);
     }
     if (now.size() > 2) now.erase(now.begin(), now.end() - 2);
-    if (now.empty()) return;
+    if (now.empty()) {
+      if (!picture) {
+        const char* none = "(no subtitle at this moment)";
+        const ImVec2 sz = ImGui::CalcTextSize(none);
+        dl->AddText(ImVec2((p0.x + p1.x - sz.x) * 0.5f, (p0.y + p1.y - sz.y) * 0.5f), IM_COL32(95, 97, 108, 255), none);
+      }
+      return;
+    }
     ImFont* font = ImGui::GetFont();
     // Text widths count button tags as their pictures (button_pictures.h).
     ButtonPictures* pics = buttons_.get();
     const auto width = [&](float sz, const std::string& t) { return RichWidth(font, sz, pics, t); };
-    const float size = h * 0.042f;  // ~ the game's Medium size on a 720p picture
-    const float max_w = w * 0.70f;
+    // ~ the game's Medium size on a 720p picture, 70 % of its width. In the
+    // strip: a readable size, and the same number of letters per row.
+    const float size = picture ? h * 0.042f : ImGui::GetFontSize() * 1.35f;
+    const float max_w = picture ? w * 0.70f : std::min(w * 0.95f, size * (0.70f * 16.0f / 9.0f) / 0.042f);
     const ImU32 white = IM_COL32(255, 255, 255, 255), yellow = IM_COL32(255, 217, 64, 255);
     // Rows: (speaker part, text part) per row, wrapped by words.
     struct Row {
@@ -1691,7 +2088,7 @@ class Editor {
       flush();
     }
     const float line_h = size * 1.15f;
-    const float bottom = p0.y + h * 0.89f;
+    const float bottom = picture ? p0.y + h * 0.89f : (p0.y + p1.y + line_h * float(rows.size())) * 0.5f;
     float top = bottom - line_h * float(rows.size());
     float widest = 0;
     for (const Row& r : rows) {
@@ -1716,7 +2113,6 @@ class Editor {
 
   // ---- checks: who looked at a line by hand (subtitle_texts.h) ------------
 
-  enum class CheckState { kNone, kOk, kChanged };
   CheckFile* Checks() {
     TextFile* t = text();
     return t ? &checks_[t->code] : nullptr;
@@ -1731,11 +2127,11 @@ class Editor {
     if (found) *found = &it->second;
     return it->second.fingerprint == Fingerprint(View(c)) ? CheckState::kOk : CheckState::kChanged;
   }
-  // THE CHECK COUNTERS (above the list), for the picked voice in this tab:
-  // green = the lines the game shows (in scope: not combat / credits; not
-  // marked unused), purple = the lines marked unused (checked on their own).
-  // Each: how many checked and still as checked, how many left (lines
-  // checked but changed since count as left).
+  // THE CHECK COUNTER (above the list), for the picked voice in this tab:
+  // the lines the game shows (in scope: not combat / credits; not marked
+  // unused): how many are checked and still as checked, how many are left
+  // (lines checked but changed since count as left). The lines marked unused
+  // are counted on their own, in the grey row under the bar.
   void DrawCheckCounter() {
     if (!List()) return;
     // [0] = lines the game uses, [1] = lines marked unused: checked / changed / all.
@@ -1749,26 +2145,27 @@ class Editor {
       else if (state == CheckState::kChanged) ++changed[u];
     }
     const char* what = cartoons_ ? "cartoons" : "lines";
-    for (int u = 0; u < 2; ++u) {
-      if (total[u] == 0) continue;
-      char over[96];
-      std::snprintf(over, sizeof(over), "%s%zu of %zu  (%zu left)", u ? "Unused: checked " : "Checked ", done[u],
-                    total[u], total[u] - done[u]);
-      ImGui::PushStyleColor(ImGuiCol_PlotHistogram, u ? ImVec4(0.42f, 0.42f, 0.62f, 1.0f)
-                                                      : ImVec4(0.30f, 0.62f, 0.32f, 1.0f));
-      ImGui::ProgressBar(float(done[u]) / float(total[u]), ImVec2(-1, 0), over);
-      ImGui::PopStyleColor();
-      if (ImGui::IsItemHovered()) {
-        if (u) {
-          ImGui::SetTooltip("%s marked unused (the game never plays them), with the %s voices:\n"
-                            "%zu checked, %zu changed since their check, %zu never checked.",
-                            what, VoiceKey().c_str(), done[u], changed[u], total[u] - done[u] - changed[u]);
-        } else {
-          ImGui::SetTooltip("%s the game shows (not combat or credits, not marked unused), with the %s voices:\n"
-                            "%zu checked, %zu changed since their check, %zu never checked.",
-                            what, VoiceKey().c_str(), done[u], changed[u], total[u] - done[u] - changed[u]);
-        }
-      }
+    ImGui::BeginGroup();
+    ImGui::Text("%zu of %zu checked", done[0], total[0]);
+    const std::string left = std::to_string(total[0] - done[0]) + " left";
+    ImGui::SameLine();
+    const float right = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
+    ImGui::SetCursorScreenPos(ImVec2(right - ImGui::CalcTextSize(left.c_str()).x, ImGui::GetCursorScreenPos().y));
+    ImGui::TextDisabled("%s", left.c_str());
+    ImGui::PushStyleColor(ImGuiCol_PlotHistogram, ImVec4(0.30f, 0.66f, 0.38f, 1.0f));
+    ImGui::ProgressBar(total[0] ? float(done[0]) / float(total[0]) : 0.0f,
+                       ImVec2(-1, ImGui::GetFontSize() * 0.4f), "");
+    ImGui::PopStyleColor();
+    ImGui::EndGroup();
+    if (ImGui::IsItemHovered()) {
+      ImGui::SetTooltip("%s the game shows (not combat or credits, not marked unused), with the %s voices:\n"
+                        "%zu checked, %zu changed since their check, %zu never checked.",
+                        what, VoiceKey().c_str(), done[0], changed[0], total[0] - done[0] - changed[0]);
+    }
+    if (total[1]) {
+      ImGui::TextDisabled("%zu listed, %zu unused (%zu checked)", shown_.size(), total[1], done[1]);
+    } else {
+      ImGui::TextDisabled("%zu listed", shown_.size());
     }
   }
 
@@ -1815,12 +2212,94 @@ class Editor {
     Status("Checked by " + checker_ + ". Save (Ctrl+S) to keep it.");
   }
 
+  // "Checked, next": marks the line and goes to the next one of the list that
+  // isn't checked (unused ones and lines without text skipped; from the end
+  // it goes on at the top).
+  void CheckAndNext() {
+    if (!clip()) return;
+    if (StateOf(*clip()) != CheckState::kOk) {
+      if (checker_.empty() || !PiecesOf(*clip()) || PiecesOf(*clip())->empty()) {
+        Status(checker_.empty() ? "Type your name (top right) first: a check says who checked."
+                                : "Nothing to check: this line has no subtitle yet.",
+               true);
+        return;
+      }
+      MarkChecked(true);
+    }
+    const int count = int(shown_.size());
+    for (int step = 1; step < count; ++step) {
+      const int row = (selected_ + step) % count;
+      const Clip& c = (*List())[size_t(shown_[size_t(row)])];
+      const auto* pieces = PiecesOf(c);
+      if (UnusedMark(c) || !pieces || pieces->empty() || StateOf(c) == CheckState::kOk) continue;
+      SelectRow(row, true);
+      return;
+    }
+    Status("Every line listed is checked.");
+  }
+
+  // ---- a whole line's subtitles copied to another line --------------------
+  // For takes of the same speech (a cutscene's one-player and two-player
+  // sound): pieces, times, speakers and words. The times are the text file's
+  // (the English voices'), as pasting changes the text file.
+  void CopyPieces() {
+    const Clip* c = clip();
+    const auto* pieces = c ? PiecesOf(*c) : nullptr;
+    if (!pieces || pieces->empty()) {
+      Status("No subtitles here to copy.", true);
+      return;
+    }
+    copied_ = *pieces;
+    copied_from_ = c->movie.empty() ? c->file : c->movie;
+    Status("Copied " + std::to_string(copied_.size()) + " subtitle(s) of " + copied_from_ +
+           ". Pick another line and paste (Ctrl+Shift+V).");
+  }
+  // The copied pieces REPLACE the line's (one undo step). What lies past the
+  // end of a shorter sound is cut; the message says how much.
+  void PastePieces() {
+    if (!clip() || StructureLocked()) return;
+    const double length = Length();
+    if (copied_.empty() || length <= 0) {
+      Status(copied_.empty() ? "Nothing copied yet: Ctrl+Shift+C on the line to copy from." : "This line has no sound.",
+             true);
+      return;
+    }
+    std::vector<Piece> fresh;
+    for (Piece p : copied_) {
+      if (p.whole()) {
+        p.start = 0;
+        p.end = length;
+      }
+      p.end = std::min(p.end, length);
+      if (p.end - p.start >= kMinPiece) fresh.push_back(std::move(p));
+    }
+    std::vector<Piece>* pieces = Change();
+    if (!pieces) return;
+    const size_t cut = copied_.size() - fresh.size();
+    *pieces = std::move(fresh);
+    sel_piece_ = -1;
+    Status("Pasted " + std::to_string(pieces->size()) + " subtitle(s) from " + copied_from_ +
+               (cut ? "; " + std::to_string(cut) + " left out: past the end of this sound" : std::string()) +
+               " (Ctrl+Z undoes it).",
+           cut > 0);
+  }
+  // The two menu entries (the line's "..." and the list's right-click).
+  void CopyPasteItems() {
+    const auto* pieces = clip() ? PiecesOf(*clip()) : nullptr;
+    if (ImGui::MenuItem("Copy all its subtitles", "Ctrl+Shift+C", false, pieces && !pieces->empty())) CopyPieces();
+    const std::string label =
+        copied_.empty() ? "Paste subtitles over it" : "Paste the subtitles of " + copied_from_ + " over it";
+    if (ImGui::MenuItem(label.c_str(), "Ctrl+Shift+V", false, !copied_.empty() && !OwnTimes())) PastePieces();
+  }
+
   // "..." for the line: less used actions.
   void DrawLineMenu(const Clip& c) {
     if (!ImGui::BeginPopup("line_menu")) return;
+    CopyPasteItems();
     if (c.movie.empty() && ImGui::MenuItem("Copy the sound ID", Hex(c.id).c_str())) {
       ImGui::SetClipboardText(Hex(c.id).c_str());
     }
+    if (StateOf(c) == CheckState::kChanged && ImGui::MenuItem("Remove the check")) MarkChecked(false);
     ImGui::SeparatorText("Other subtitle programs");
     if (ImGui::MenuItem("Export .srt + .wav")) ExportSrt();
     if (ImGui::IsItemHovered()) {
@@ -1837,62 +2316,7 @@ class Editor {
       fs::create_directories(ExchangeDir(), ec);
       SDL_OpenURL(("file://" + ExchangeDir().string()).c_str());
     }
-    ImGui::Separator();
-    if (ImGui::MenuItem("Reset the panel sizes")) list_w_ = preview_h_ = wave_h_ = 0;
     ImGui::EndPopup();
-  }
-
-  // The check row under the line's title.
-  void DrawCheckRow(const Clip& c) {
-    // Unused (a label of its own, for every language): its own row; the line
-    // can still be checked like any other below it.
-    const Unused* mark = UnusedMark(c);
-    if (mark) {
-      ImGui::AlignTextToFramePadding();
-      ImGui::TextColored(kUnusedColour, "Unused: the game never plays this (marked by %s on %s).",
-                         mark->name.c_str(), mark->date.c_str());
-      ImGui::SameLine();
-      if (IconButton("remove_unused", Icon::kDelete, "It is used after all: remove the mark")) MarkUnused(false);
-    }
-    const Check* check = nullptr;
-    const CheckState state = StateOf(c, &check);
-    const std::string voice = VoiceKey();
-    if (state == CheckState::kOk) {
-      ImGui::AlignTextToFramePadding();
-      ImGui::TextColored(ImVec4(0.45f, 0.82f, 0.45f, 1.0f), "Checked by %s on %s (%s voices).", check->name.c_str(),
-                         check->date.c_str(), voice.c_str());
-    } else if (state == CheckState::kChanged) {
-      ImGui::AlignTextToFramePadding();
-      ImGui::TextColored(kWarnColour, "Checked by %s on %s (%s voices), but changed since: check it again.",
-                         check->name.c_str(), check->date.c_str(), voice.c_str());
-    } else {
-      ImGui::AlignTextToFramePadding();
-      ImGui::TextDisabled("Not checked by hand yet (%s voices).", voice.c_str());
-    }
-    ImGui::SameLine();
-    if (state != CheckState::kOk) {
-      if (IconButton("mark_checked", Icon::kCheck, nullptr, "Mark as checked")) MarkChecked(true);
-      if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip("You listened to this line with the %s voices and its pieces, times, speakers and words "
-                          "are right.\nSaved with your name and today's date; any later change shows it as "
-                          "changed.",
-                          voice.c_str());
-      }
-    }
-    if (state != CheckState::kNone) {
-      ImGui::SameLine();
-      if (IconButton("remove_check", Icon::kDelete, "Remove the check")) MarkChecked(false);
-    }
-    if (!mark) {
-      ImGui::SameLine();
-      if (IconButton("mark_unused", Icon::kHide, nullptr, "Unused")) MarkUnused(true);
-      if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip("The game never plays this sound: mark it unused, for every language and everyone\n"
-                          "(saved in unused.tsv with your name). It can still be checked; it is counted\n"
-                          "on its own (the second bar above the list).");
-      }
-    }
-    DrawReviewRow(c);
   }
 
   // REVIEW (subtitle_texts.h): "Needs reviewing" + a free note, per line, for
@@ -1929,30 +2353,15 @@ class Editor {
     if (!ChangeReview(now && now->needs_review, note)) note_key_.clear();  // no name: the box shows the saved note again
   }
 
-  void DrawReviewRow(const Clip& c) {
-    const std::string key = KeyFor(c);
-    const Review* review = ReviewOf(c);
-    if (note_key_ != key) {  // another line selected (or reloaded): its note into the box
-      note_key_ = key;
-      note_buf_ = review ? review->note : std::string();
+  // The note's box, as tall as what is written in it (up to 4 rows).
+  void DrawNote(const Review* review) {
+    if (focus_note_) {
+      ImGui::SetKeyboardFocusHere();
+      focus_note_ = false;
     }
-    const bool needs = review && review->needs_review;
-    if (IconButton("needs_review", Icon::kFlag, nullptr, needs ? "Needs reviewing" : "Flag for reviewing", needs)) {
-      MarkNeedsReview(!needs);
-    }
-    if (ImGui::IsItemHovered()) {
-      ImGui::SetTooltip(needs ? "Flagged for another look (click to take the flag off).\nThe list's filter can show "
-                                "only flagged lines."
-                              : "Something here needs another look (times, words, the speaker...): flag it,\nfor "
-                                "every language and everyone (saved in review.tsv with your name).\nSay what in "
-                                "the note beside it.");
-    }
-    ImGui::SameLine();
-    IconLabel(Icon::kNote);
     const float width = ImGui::GetContentRegionAvail().x;
-    const float lines = note_buf_.empty() ? 1.0f : 3.0f;  // grows once something is written
-    const float height = ImGui::GetTextLineHeight() * lines + ImGui::GetStyle().FramePadding.y * 2;
-    if (ImGui::InputTextMultiline("##note", &note_buf_, ImVec2(width, height), ImGuiInputTextFlags_WordWrap)) {
+    if (ImGui::InputTextMultiline("##note", &note_buf_, ImVec2(width, BoxHeight(note_buf_, width, 4)),
+                                  ImGuiInputTextFlags_WordWrap)) {
       SetNote(note_buf_);
     }
     if (ImGui::IsItemHovered() && !ImGui::IsItemActive()) {
@@ -2091,14 +2500,14 @@ class Editor {
   // Where S splits: the play head while playing, else the cursor.
   double SplitPoint() { return player_.playing() ? player_.Position() : cursor_; }
 
-  void DrawWaveform(const Clip& c, double length) {
-    const ImVec2 size(ImGui::GetContentRegionAvail().x, wave_h_);
+  void DrawWaveform(const Clip& c, double length, float height) {
+    const ImVec2 size(ImGui::GetContentRegionAvail().x, height);
     const ImVec2 p0 = ImGui::GetCursorScreenPos();
     ImGui::InvisibleButton("wave", size, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
     const bool hovered = ImGui::IsItemHovered();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 p1(p0.x + size.x, p0.y + size.y);
-    dl->AddRectFilled(p0, p1, IM_COL32(18, 18, 22, 255));
+    dl->AddRectFilled(p0, p1, IM_COL32(14, 15, 18, 255), 5);
     // The part shown: all of it, or a zoomed window (wheel = zoom around the
     // pointer, Shift+wheel = scroll; a playing head off screen is followed).
     const float mouse_x = ImGui::GetIO().MousePos.x;
@@ -2289,6 +2698,10 @@ class Editor {
     }
   }
 
+  // THE PIECES: one row each, its number on the colour it has on the
+  // waveform, the text box as tall as its words. The selected row is lit,
+  // the one being heard tinted orange; a piece picked on the waveform is
+  // scrolled into view.
   void DrawPieces(const Clip& c, double length) {
     TextFile* t = text();
     const std::vector<Piece> view = View(c);
@@ -2302,39 +2715,75 @@ class Editor {
       }
       return;
     }
-    if (!ImGui::BeginTable("pieces", 6, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp |
-                                            ImGuiTableFlags_ScrollY)) {
+    if (!ImGui::BeginTable("pieces", 6, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY |
+                                            ImGuiTableFlags_NoSavedSettings)) {
       return;
     }
+    const float font = ImGui::GetFontSize(), frame = ImGui::GetFrameHeight();
+    // A row's four symbols: side by side, or two by two in a narrow window
+    // (the words need the room more).
+    const float per_row = ImGui::GetContentRegionAvail().x > font * 55 ? 4 : 2;
     ImGui::TableSetupScrollFreeze(0, 1);
-    ImGui::TableSetupColumn("#", 0, 0.25f);
-    ImGui::TableSetupColumn("Start", 0, 0.9f);
-    ImGui::TableSetupColumn("End", 0, 0.9f);
-    ImGui::TableSetupColumn("Speaker", 0, 1.3f);
-    ImGui::TableSetupColumn("Text", 0, 5.0f);
-    ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFrameHeight() * 3 + ImGui::GetStyle().ItemSpacing.x * 3);
+    ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed, frame);
+    ImGui::TableSetupColumn("Start", ImGuiTableColumnFlags_WidthFixed, font * 4.6f);
+    ImGui::TableSetupColumn("End", ImGuiTableColumnFlags_WidthFixed, font * 4.6f);
+    ImGui::TableSetupColumn("Speaker", ImGuiTableColumnFlags_WidthFixed,
+                            ImGui::GetContentRegionAvail().x > font * 55 ? font * 11.5f : font * 9);
+    ImGui::TableSetupColumn("Text", ImGuiTableColumnFlags_WidthStretch);
+    ImGui::TableSetupColumn("##actions", ImGuiTableColumnFlags_WidthFixed,
+                            frame * per_row + ImGui::GetStyle().ItemSpacing.x * (per_row - 1));
     ImGui::TableHeadersRow();
-    int act_delete = -1, act_merge = -1, act_play = -1;
+    const double heard = player_.playing() ? player_.Position() : -1;
+    int act_delete = -1, act_merge = -1, act_play = -1, act_tag = -1, act_tags_all = -1;
+    std::string tag;  // act_tag's: "{Y}"
     for (int i = 0; i < int(pieces->size()); ++i) {
       // Copies for the widgets: a change goes in through Change() (undo).
       Piece p = (*pieces)[size_t(i)];
       ImGui::PushID(i);
       ImGui::TableNextRow();
-      ImGui::TableNextColumn();
-      if (ImGui::Selectable(std::to_string(i + 1).c_str(), i == sel_piece_)) sel_piece_ = i;
-      // Start / end: drag (0.01 s steps) or Ctrl+click to type.
       bool changed = false, times_changed = false;
       double start = p.whole() ? 0 : p.start, end = p.whole() ? length : p.end;
+      if (heard >= start && heard < end) {
+        ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg1, IM_COL32(245, 140, 33, 45));
+      } else if (i == sel_piece_) {
+        ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg1, IM_COL32(255, 255, 255, 22));
+      }
+      // The number: click = select the piece, the cursor at its start.
+      ImGui::TableNextColumn();
+      {
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        if (ImGui::InvisibleButton("##number", ImVec2(frame, frame))) {
+          sel_piece_ = shown_piece_ = i;
+          if (!player_.playing()) cursor_ = start;
+        }
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const ImVec2 to(at.x + frame, at.y + frame);
+        const ImU32 colour = (kPieceColours[size_t(i) % std::size(kPieceColours)] & 0x00FFFFFF) | 0x90000000;
+        dl->AddRectFilled(at, to, colour, 5);
+        if (i == sel_piece_ || ImGui::IsItemHovered()) dl->AddRect(at, to, IM_COL32(255, 255, 255, 220), 5, 0, 1.5f);
+        const std::string number = std::to_string(i + 1);
+        const ImVec2 size = ImGui::CalcTextSize(number.c_str());
+        dl->AddText(ImVec2(at.x + (frame - size.x) * 0.5f, at.y + (frame - size.y) * 0.5f),
+                    ImGui::GetColorU32(ImGuiCol_Text), number.c_str());
+        if (i == sel_piece_ && shown_piece_ != sel_piece_) {  // picked on the waveform: into view
+          shown_piece_ = sel_piece_;
+          if (!ImGui::IsItemVisible() || to.y > ImGui::GetWindowPos().y + ImGui::GetWindowHeight() ||
+              at.y < ImGui::GetWindowPos().y + frame) {
+            ImGui::SetScrollHereY(0.3f);
+          }
+        }
+      }
+      // Start / end: drag (0.01 s steps) or Ctrl+click to type.
       // A whole line keeps no times of its own for another voice (it lasts the sound).
       const bool fixed = p.whole() && OwnTimes();
       const double lo = 0, hi = std::max(length, end);
       ImGui::TableNextColumn();
       ImGui::BeginDisabled(fixed);
-      ImGui::SetNextItemWidth(-1);
+      ImGui::SetNextItemWidth(-FLT_MIN);
       times_changed |= ImGui::DragScalar("##start", ImGuiDataType_Double, &start, 0.01f, &lo, &hi, "%.2f s");
       RememberWhenActivated(i);
       ImGui::TableNextColumn();
-      ImGui::SetNextItemWidth(-1);
+      ImGui::SetNextItemWidth(-FLT_MIN);
       times_changed |= ImGui::DragScalar("##end", ImGuiDataType_Double, &end, 0.01f, &lo, &hi, "%.2f s");
       RememberWhenActivated(i);
       ImGui::EndDisabled();
@@ -2342,7 +2791,7 @@ class Editor {
       ImGui::TableNextColumn();
       ImGui::SetNextItemWidth(-ImGui::GetFrameHeight());
       std::string speaker = p.speaker;
-      changed |= ImGui::InputText("##speaker", &speaker);
+      changed |= ImGui::InputTextWithHint("##speaker", "who?", &speaker);
       RememberWhenActivated(i);
       ImGui::SameLine(0, 0);
       if (ImGui::BeginCombo("##speakers", nullptr, ImGuiComboFlags_NoPreview | ImGuiComboFlags_PopupAlignLeft)) {
@@ -2367,13 +2816,19 @@ class Editor {
         ImGui::SetKeyboardFocusHere();
         focus_text_ = -1;
       }
-      changed |= ImGui::InputTextMultiline("##text", &words,
-                                           ImVec2(-1, ImGui::GetTextLineHeight() * 2.4f + ImGui::GetStyle().FramePadding.y * 2));
+      const float box_w = ImGui::GetContentRegionAvail().x;
+      changed |= ImGui::InputTextMultiline("##text", &words, ImVec2(box_w, BoxHeight(words, box_w, 5)),
+                                           ImGuiInputTextFlags_WordWrap | ImGuiInputTextFlags_CallbackAlways,
+                                           &Editor::FollowCaret, this);
+      if (ImGui::IsItemActive()) {
+        caret_piece_ = i;
+        if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_B)) open_buttons_ = i;
+      }
       RememberWhenActivated(i);
       // Problems the game would show.
-      std::string problems_tags;
+      std::string problems;
       // BUTTON TAGS: the line as it will look (pictures in the style picked
-      // in the toolbar), live while typing.
+      // in View), live while typing.
       if (const std::string unknown = UnknownButtonTags(words); words.find('{') != std::string::npos) {
         const std::vector<RichRun> runs = SplitTags(words);
         if (std::any_of(runs.begin(), runs.end(), [](const RichRun& r) { return r.is_tag; })) {
@@ -2386,9 +2841,14 @@ class Editor {
                                           ImGui::GetColorU32(ImGuiCol_Text), words);
           ImGui::Dummy(ImVec2(avail, h));
         }
-        if (!unknown.empty()) problems_tags = "Not a button tag: " + unknown + "  ";
+        if (!unknown.empty()) problems = "Not a button tag: " + unknown + "  ";
       }
-      std::string problems = problems_tags;
+      if (WithButtonTags(words) != words) {
+        if (ImGui::SmallButton("Show as pictures")) act_tags_all = i;
+        if (ImGui::IsItemHovered()) {
+          ImGui::SetTooltip("These words name a button. Change them to:\n%s", WithButtonTags(words).c_str());
+        }
+      }
       if (const std::string missing = MissingFontCharacters(words); !missing.empty()) {
         problems += "The game's font can't show: " + missing + "  ";
       }
@@ -2402,6 +2862,16 @@ class Editor {
       ImGui::TableNextColumn();
       if (IconButton("play_piece", Icon::kPlay, "Play this piece (Enter)")) act_play = i;
       ImGui::SameLine();
+      if (IconButton("buttons", Icon::kGamepad, "Put a button's picture into the words, at the text cursor (Ctrl+B)") ||
+          open_buttons_ == i) {
+        open_buttons_ = -1;
+        ImGui::OpenPopup("buttons_menu");
+      }
+      if (std::string picked = DrawButtonsMenu(); !picked.empty()) {
+        act_tag = i;
+        tag = std::move(picked);
+      }
+      if (per_row > 2) ImGui::SameLine();
       ImGui::BeginDisabled(i + 1 >= int(pieces->size()));
       if (IconButton("merge", Icon::kMerge, "Join with the next piece")) act_merge = i;
       ImGui::EndDisabled();
@@ -2424,9 +2894,97 @@ class Editor {
       ImGui::PopID();
     }
     ImGui::EndTable();
+    if (act_tag >= 0) InsertInText(act_tag, tag);
+    if (act_tags_all >= 0) ShowButtons(act_tags_all);
     if (act_play >= 0) PlayPiece(act_play);
     if (act_merge >= 0) MergeWithNext(act_merge);
     if (act_delete >= 0) DeletePiece(act_delete);
+  }
+
+  // The text box's caret, noted every frame it has the keyboard (and set
+  // once after a button went in: behind it, ready to type on).
+  static int FollowCaret(ImGuiInputTextCallbackData* data) {
+    Editor* e = static_cast<Editor*>(data->UserData);
+    if (e->set_caret_ >= 0) {
+      data->CursorPos = data->SelectionStart = data->SelectionEnd = std::min(e->set_caret_, data->BufTextLen);
+      e->set_caret_ = -1;
+    }
+    const bool selection = data->SelectionStart != data->SelectionEnd;
+    e->caret_ = selection ? data->SelectionStart : data->CursorPos;
+    e->caret_other_ = selection ? data->SelectionEnd : data->CursorPos;
+    return 0;
+  }
+
+  // THE BUTTONS MENU (a piece's controller symbol, Ctrl+B while typing): each
+  // tag as the picture it shows in the style picked in View, what it does in
+  // the game, and the tag itself. Returns the tag picked ("{Y}"), else "".
+  std::string DrawButtonsMenu() {
+    std::string picked;
+    if (!ImGui::BeginPopup("buttons_menu")) return picked;
+    // In the order the hints use them most.
+    static constexpr const char* kMenu[][2] = {
+        {"A", "Jump"},          {"B", "Jack / use"},      {"X", "Light attack"}, {"Y", "Heavy attack"},
+        {"RT", "Block"},        {"LT", "Titan special"},  {"RB", "Pocket the titan"},
+        {"LB", "Left bumper"},  {"LS", "Move (left stick)"}, {"RS", "Right stick"},
+        {"Rotate", "Rotate (the arrow alone)"}, {"Spin", "Spin (left stick + arrow)"},
+        {"Back", "Map"},        {"Start", "Pause"},
+    };
+    const float h = ImGui::GetFrameHeight(), gap = ImGui::GetStyle().ItemSpacing.x;
+    const float name_x = h * 4.2f, tag_x = name_x + ImGui::GetFontSize() * 12, width = tag_x + ImGui::GetFontSize() * 4;
+    for (const auto& [name, does] : kMenu) {
+      const button_tags::Tag* known = button_tags::Find(std::string_view(name));
+      if (!known) continue;
+      ImGui::PushID(name);
+      const ImVec2 at = ImGui::GetCursorScreenPos();
+      if (ImGui::Selectable("##tag", false, 0, ImVec2(width, h))) picked = "{" + std::string(name) + "}";
+      ImDrawList* dl = ImGui::GetWindowDrawList();
+      buttons_->Draw(dl, known->buttons, at.x + gap * 0.5f, at.y + 2, h - 4);
+      const float text_y = at.y + (h - ImGui::GetFontSize()) * 0.5f;
+      dl->AddText(ImVec2(at.x + name_x, text_y), ImGui::GetColorU32(ImGuiCol_Text), does);
+      dl->AddText(ImVec2(at.x + tag_x, text_y), ImGui::GetColorU32(ImGuiCol_TextDisabled),
+                  ("{" + std::string(name) + "}").c_str());
+      ImGui::PopID();
+    }
+    ImGui::EndPopup();
+    return picked;
+  }
+
+  // `tag` into piece i's words: at its text cursor (instead of the words
+  // selected there), or at their end if that box wasn't used. A space is
+  // added where it would touch a word. The box gets the keyboard back.
+  void InsertInText(int i, const std::string& tag) {
+    const int caret = caret_piece_ == i ? std::min(caret_, caret_other_) : -1;
+    const int other = caret_piece_ == i ? std::max(caret_, caret_other_) : -1;
+    std::vector<Piece>* ps = Change();
+    if (!ps || i < 0 || i >= int(ps->size())) return;
+    std::string& words = (*ps)[size_t(i)].text;
+    // (Never inside a longer UTF-8 letter: an undo may have changed the words.)
+    const auto place = [&](int kept) {
+      size_t at = kept < 0 ? words.size() : std::min(size_t(kept), words.size());
+      while (at > 0 && at < words.size() && (static_cast<unsigned char>(words[at]) & 0xC0) == 0x80) --at;
+      return at;
+    };
+    const size_t from = place(caret), to = place(other);
+    const auto touches = [&](size_t at) {  // a letter, a digit, or another tag
+      const auto c = static_cast<unsigned char>(words[at]);
+      return std::isalnum(c) || c >= 0x80 || c == '{' || c == '}';
+    };
+    std::string piece = tag;
+    if (from > 0 && (touches(from - 1) || std::strchr(",.!?;:", words[from - 1]))) piece = " " + piece;
+    if (to < words.size() && touches(to)) piece += " ";
+    words.replace(from, to - from, piece);
+    sel_piece_ = i;
+    caret_piece_ = focus_text_ = i;
+    caret_ = caret_other_ = set_caret_ = int(from + piece.size());
+  }
+
+  // Every button piece i names in words, as its picture (WithButtonTags).
+  void ShowButtons(int i) {
+    std::vector<Piece>* ps = Change();
+    if (!ps || i < 0 || i >= int(ps->size())) return;
+    (*ps)[size_t(i)].text = WithButtonTags((*ps)[size_t(i)].text);
+    sel_piece_ = i;
+    if (caret_piece_ == i) caret_piece_ = -1;  // its place in the old words
   }
 
   void RunActions() {
@@ -2449,6 +3007,9 @@ class Editor {
       else if (verb == "merge") MergeWithNext(n);
       else if (verb == "text") set(false);
       else if (verb == "speaker") set(true);
+      else if (verb == "tag") InsertInText(n, arg.substr(arg.find(':') + 1));  // tag:<n>:{Y}
+      else if (verb == "pictures") ShowButtons(n);                             // pictures:<n>
+      else if (verb == "buttons") open_buttons_ = n;                           // buttons:<n> = the menu, open
       else if (verb == "times") {  // times:<n>:<start>:<end>
         const size_t c2 = arg.find(':'), c3 = arg.find(':', c2 + 1);
         Remember();
@@ -2470,6 +3031,19 @@ class Editor {
       }
       else if (verb == "export") ExportSrt();
       else if (verb == "import") ImportSrt(arg.empty() ? ExchangeDir() / (ExchangeName(*clip()) + ".srt") : fs::path(arg));
+      else if (verb == "select") {  // select:<sound ID or movie> = another line of the list shown
+        for (size_t i = 0; i < shown_.size(); ++i) {
+          if (KeyFor((*List())[size_t(shown_[i])]) == arg) SelectRow(int(i), true);
+        }
+        if (!clip() || KeyFor(*clip()) != arg) {  // the actions after it are for THAT line: stop
+          std::printf("do %s -> no such line in the list, the rest left undone\n", a.c_str());
+          break;
+        }
+      }
+      else if (verb == "open") test_popup_ = arg;  // open:<popup>: see Asked()
+      else if (verb == "copy") CopyPieces();
+      else if (verb == "paste") PastePieces();
+      else if (verb == "next") CheckAndNext();
       else if (verb == "undo") UndoLast();
       else if (verb == "redo") RedoLast();
       else if (verb == "move") {  // move:<n>:<start> = what dragging inside piece n does
@@ -2523,8 +3097,18 @@ class Editor {
   void HandleKeys() {
     const ImGuiIO& io = ImGui::GetIO();
     if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_S, false)) Save();
-    if (io.WantTextInput || !archive_) return;
-    if (io.KeyCtrl) return;
+    if (!archive_ || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) return;
+    if (io.KeyCtrl && (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false))) {
+      LeaveTextBox();  // also from a text box: its words are already in the piece
+      CheckAndNext();
+      return;
+    }
+    if (io.WantTextInput) return;
+    if (io.KeyCtrl) {
+      if (io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_C, false)) CopyPieces();
+      if (io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_V, false)) PastePieces();
+      return;
+    }
     if (ImGui::IsKeyPressed(ImGuiKey_DownArrow)) SelectRow(std::min(selected_ + 1, int(shown_.size()) - 1), true);
     if (ImGui::IsKeyPressed(ImGuiKey_UpArrow)) SelectRow(std::max(selected_ - 1, 0), true);
     if (!clip()) return;
@@ -2550,11 +3134,7 @@ class Editor {
     if (!ImGui::BeginPopupModal("Unsaved changes", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
     ImGui::Text("%d line(s) aren't saved.", Unsaved());
     if (ImGui::Button("Save and quit")) {
-      for (int i = 0; i < int(texts_.size()); ++i) {
-        if (!texts_[size_t(i)].Edits()) continue;
-        text_index_ = i;
-        Save();
-      }
+      Save();
       if (Unsaved() == 0) quit_ = true;
       ImGui::CloseCurrentPopup();
     }
@@ -2575,6 +3155,7 @@ class Editor {
   UnusedFile unused_;  // one list for every language
   bool review_only_ = false;
   bool no_character_only_ = false;  // only subtitles that don't say who speaks
+  bool names_button_only_ = false;  // only subtitles naming a button in words
   bool show_filters_ = false;       // open the filter box (--filter=)
   ReviewFile review_;      // one list for every language
   std::string note_key_;   // the line whose note is in note_buf_
@@ -2589,6 +3170,10 @@ class Editor {
   std::vector<Undo> redo_before_;  // the redo list a Forget() brings back
   std::optional<Undo> box_undo_;   // a text box's line before its first change
   int focus_text_ = -1;            // piece whose text box gets the keyboard next
+  // The text box used last: its piece, the caret and the selection's other end
+  // (bytes), kept after the box loses the keyboard, so a button picked in the
+  // menu goes in where the caret was. set_caret_ >= 0 = put it there once.
+  int caret_piece_ = -1, caret_ = 0, caret_other_ = 0, set_caret_ = -1;
 
   std::thread loader_;
   std::atomic<bool> loaded_{false};
@@ -2620,6 +3205,17 @@ class Editor {
   // Panel sizes (pixels; 0 = not laid out yet): the list's width, the
   // preview's and the waveform's heights. Dragged with the dividers.
   float list_w_ = 0, preview_h_ = 0, wave_h_ = 0;
+  float strip_h_ = 0;  // the preview of a line without a picture
+  std::map<std::string, float> group_widths_;  // RightGroup: each group's width last frame
+  int settle_ = 0;                             // frames still to draw at once (a group moved)
+  bool settings_dirty_ = false;                // the volume / preview choice isn't written yet
+  bool ask_reload_ = false;
+  std::string test_popup_;  // Asked()
+  bool show_note_ = false, focus_note_ = false;  // the note's box: shown, takes the keyboard next
+  int open_buttons_ = -1;                        // the piece whose buttons menu opens next
+  int shown_piece_ = -1;                         // the selected piece the table last scrolled to
+  std::vector<Piece> copied_;                    // CopyPieces: the subtitles, and the line they are from
+  std::string copied_from_;
   bool cartoons_ = false;  // the list shows the cartoons
   bool force_tab_ = false;
   int tab_settle_ = 0;
@@ -2665,7 +3261,7 @@ int main(int argc, char** argv) {
   double screenshot_after = 0;
   uint64_t select = 0;
   bool mute = false, play = false, music = false;
-  bool filter_no_character = false;
+  bool filter_no_character = false, filter_names_button = false;
   std::string select_movie;
   std::vector<std::string> actions;
   for (int i = 1; i < argc; ++i) {
@@ -2685,6 +3281,7 @@ int main(int argc, char** argv) {
     else if (arg == "--music") music = true;
     else if (arg.starts_with("--voices=")) voices = arg.substr(9);
     else if (arg == "--filter=no_character") filter_no_character = true;
+    else if (arg == "--filter=names_button") filter_names_button = true;
     else if (arg == "--mute") mute = true;
     else if (arg.starts_with("--do=")) {
       // Comma-separated (a text may not hold a comma here: tests only).
@@ -2728,6 +3325,8 @@ int main(int argc, char** argv) {
     return 1;
   }
   SDL_SetRenderVSync(renderer, 1);
+  // Below this the toolbar's two halves would run out of room.
+  SDL_SetWindowMinimumSize(window, int(1080 * scale), int(620 * scale));
 
   IMGUI_CHECKVERSION();
   ImGui::CreateContext();
@@ -2737,31 +3336,53 @@ int main(int argc, char** argv) {
   ImGuiStyle& style = ImGui::GetStyle();
   style.FontSizeBase = 17.0f;
   style.FontScaleDpi = scale;
-  style.FrameRounding = 5;
+  style.FrameRounding = 6;
   style.FramePadding = {9, 6};
-  style.ItemSpacing = {9, 8};
+  style.ItemSpacing = {8, 8};
   style.ItemInnerSpacing = {6, 5};
   style.WindowPadding = {14, 12};
-  style.CellPadding = {8, 5};
-  style.ChildRounding = 6;
-  style.PopupRounding = 6;
+  style.CellPadding = {7, 5};
+  style.WindowBorderSize = 0;
+  style.ChildRounding = 8;
+  style.PopupRounding = 8;
   style.GrabRounding = 4;
-  style.GrabMinSize = 12;
-  style.Colors[ImGuiCol_ButtonActive] = ImVec4(0.96f, 0.55f, 0.13f, 0.85f);
-  style.Colors[ImGuiCol_Header] = ImVec4(0.96f, 0.55f, 0.13f, 0.45f);
-  style.Colors[ImGuiCol_HeaderHovered] = ImVec4(0.96f, 0.55f, 0.13f, 0.30f);
-  // Buttons grey; Crash's orange marks what is ACTIVE (playing, unsaved
-  // changes, a toggle that is on, the selected row).
-  style.Colors[ImGuiCol_Button] = ImVec4(0.22f, 0.23f, 0.27f, 1.0f);
-  style.Colors[ImGuiCol_ButtonHovered] = ImVec4(0.33f, 0.34f, 0.40f, 1.0f);
-  style.Colors[ImGuiCol_FrameBg] = ImVec4(0.16f, 0.17f, 0.20f, 1.0f);
-  style.Colors[ImGuiCol_FrameBgHovered] = ImVec4(0.24f, 0.25f, 0.29f, 1.0f);
-  style.Colors[ImGuiCol_SliderGrab] = ImVec4(0.96f, 0.55f, 0.13f, 0.9f);
-  style.Colors[ImGuiCol_SliderGrabActive] = ImVec4(1.00f, 0.72f, 0.35f, 1.0f);
-  style.Colors[ImGuiCol_CheckMark] = ImVec4(0.96f, 0.55f, 0.13f, 1.0f);
-  style.Colors[ImGuiCol_Tab] = ImVec4(0.18f, 0.19f, 0.22f, 1.0f);
-  style.Colors[ImGuiCol_TabSelected] = ImVec4(0.96f, 0.55f, 0.13f, 0.55f);
-  style.Colors[ImGuiCol_TabHovered] = ImVec4(0.96f, 0.55f, 0.13f, 0.40f);
+  style.TabRounding = 6;
+  style.ScrollbarSize = 11;
+  // THE COLOURS: three greys (window, panels, controls) instead of frames
+  // around everything. Crash's orange only marks what is ACTIVE (playing,
+  // unsaved changes, a toggle that is on, the selected row), green = checked.
+  const auto grey = [](int r, int g, int b) { return ImVec4(float(r) / 255, float(g) / 255, float(b) / 255, 1.0f); };
+  const auto orange = [](float alpha) { return ImVec4(0.96f, 0.55f, 0.13f, alpha); };
+  ImVec4* colours = style.Colors;
+  colours[ImGuiCol_Text] = grey(232, 233, 237);
+  colours[ImGuiCol_TextDisabled] = grey(142, 145, 157);
+  colours[ImGuiCol_WindowBg] = grey(19, 20, 24);
+  colours[ImGuiCol_ChildBg] = grey(29, 31, 37);
+  colours[ImGuiCol_PopupBg] = grey(38, 40, 48);
+  colours[ImGuiCol_Border] = grey(58, 61, 72);
+  colours[ImGuiCol_Separator] = grey(62, 65, 77);
+  colours[ImGuiCol_Button] = grey(49, 52, 62);
+  colours[ImGuiCol_ButtonHovered] = grey(68, 72, 85);
+  colours[ImGuiCol_ButtonActive] = orange(0.85f);
+  colours[ImGuiCol_FrameBg] = grey(42, 45, 54);
+  colours[ImGuiCol_FrameBgHovered] = grey(54, 57, 68);
+  colours[ImGuiCol_FrameBgActive] = grey(60, 64, 76);
+  colours[ImGuiCol_Header] = orange(0.38f);
+  colours[ImGuiCol_HeaderHovered] = orange(0.22f);
+  colours[ImGuiCol_HeaderActive] = orange(0.50f);
+  colours[ImGuiCol_SliderGrab] = orange(0.95f);
+  colours[ImGuiCol_SliderGrabActive] = ImVec4(1.00f, 0.72f, 0.35f, 1.0f);
+  colours[ImGuiCol_CheckMark] = orange(1.0f);
+  colours[ImGuiCol_Tab] = grey(29, 31, 37);
+  colours[ImGuiCol_TabHovered] = orange(0.35f);
+  colours[ImGuiCol_TabSelected] = grey(56, 59, 70);
+  colours[ImGuiCol_TabSelectedOverline] = orange(1.0f);
+  colours[ImGuiCol_TableHeaderBg] = grey(36, 38, 46);
+  colours[ImGuiCol_TableRowBg] = ImVec4(0, 0, 0, 0);
+  colours[ImGuiCol_TableRowBgAlt] = ImVec4(1, 1, 1, 0.025f);
+  colours[ImGuiCol_ScrollbarBg] = ImVec4(0, 0, 0, 0);
+  colours[ImGuiCol_ScrollbarGrab] = grey(66, 69, 82);
+  colours[ImGuiCol_TextSelectedBg] = orange(0.40f);
   if (const fs::path font = SystemFont(); !font.empty()) {
     io.Fonts->AddFontFromFileTTF(font.string().c_str(), 17.0f);
   }
@@ -2780,6 +3401,7 @@ int main(int argc, char** argv) {
   if (!select_movie.empty()) editor.SelectMovie(select_movie);
   if (music) editor.SetMusic(true);
   if (filter_no_character) editor.FilterNoCharacter();
+  if (filter_names_button) editor.FilterNamesButton();
   if (play) editor.PlayAtStart();
   editor.QueueActions(actions);
   editor.LoadVoices(voice, 0);
@@ -2809,10 +3431,11 @@ int main(int argc, char** argv) {
     editor.Draw();
     ImGui::Render();
     SDL_SetRenderScale(renderer, io.DisplayFramebufferScale.x, io.DisplayFramebufferScale.y);
-    SDL_SetRenderDrawColor(renderer, 23, 23, 28, 255);
+    SDL_SetRenderDrawColor(renderer, 19, 20, 24, 255);
     SDL_RenderClear(renderer);
     ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
-    if (!screenshot.empty() && ++frames >= 4 && editor.ready() &&
+    // (Counted from the voices being read, so the layout has settled.)
+    if (!screenshot.empty() && editor.ready() && ++frames >= 6 &&
         Clock::now() - launched >= std::chrono::duration<double>(screenshot_after)) {
       if (SDL_Surface* shot = SDL_RenderReadPixels(renderer, nullptr)) {
         if (!SDL_SavePNG(shot, screenshot.c_str())) {

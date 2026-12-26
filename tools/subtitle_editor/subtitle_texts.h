@@ -156,11 +156,17 @@ std::string TodayUtc();
 // "12.34" -> "00:12.34".
 std::string FormatTime(double seconds);
 
-// Characters the game's subtitle font has no picture for (they'd show as
-// nothing): " * < > ^ _ ` { | } ~ (findings/49 s.8), plus TAB.
+// Characters the game can't show in a subtitle (they'd be left out), space-
+// separated, "" = none. " * < > ^ _ ` { | } ~ ARE shown: empty on the disc,
+// drawn by the port (src/ui/font_letters.h, findings/49 s.8.4).
 std::string MissingFontCharacters(const std::string& text);
 // The "{...}" of a line that aren't button tags (a typo: {Yy}), space-separated;
 // "" = none. The game leaves them as written.
 std::string UnknownButtonTags(const std::string& text);
+// `text` with every button it NAMES in words as that button's tag: "press the
+// Y button" -> "press the {Y} button", "pull the right trigger" -> "pull the
+// {RT}", "the map button" -> "the {Back} button". The text itself when it
+// names none (or only tags already).
+std::string WithButtonTags(const std::string& text);
 
 }  // namespace subtitle_editor

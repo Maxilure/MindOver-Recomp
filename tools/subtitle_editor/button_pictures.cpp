@@ -231,7 +231,11 @@ std::vector<ButtonPictures::Piece> ButtonPictures::PiecesOf(std::string_view but
         grid.clear();
         break;
       }
-      grid.push_back({t, place[i][0] + 0.02f, place[i][1] + 0.02f, s - 0.04f, s - 0.04f});
+      // Fitted into its cell with its own shape, as the game does (a wide key,
+      // Shift or Space, gets lower instead of squashed).
+      const float cell = s - 0.04f;
+      const float w = std::min(cell, cell * t->aspect), h = std::min(cell, cell / t->aspect);
+      grid.push_back({t, place[i][0] + (s - w) * 0.5f, place[i][1] + (s - h) * 0.5f, w, h});
     }
     if (!grid.empty()) return grid;
   } else if (keys) {

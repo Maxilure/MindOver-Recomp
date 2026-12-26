@@ -39,6 +39,7 @@ enum class Icon {
   kHide,        // an eye struck through (unused)
   kFlag,        // a flag on a pole (needs reviewing)
   kNote,        // a page with lines (a note)
+  kGamepad,     // a controller (put a button's picture in the text)
 };
 
 // Draws `icon` inside the square at `min` of side `size`.
@@ -50,9 +51,5 @@ bool IconButton(const char* id, Icon icon, const char* tip, const char* label = 
 
 // The icon alone in front of the next item (a field's label).
 void IconLabel(Icon icon);
-
-// Between two groups of a toolbar row: a thin vertical line, or, when the
-// next group (`next_width` pixels) doesn't fit on this row, a new row.
-void ToolbarGap(float next_width);
 
 }  // namespace subtitle_editor

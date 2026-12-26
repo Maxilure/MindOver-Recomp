@@ -1066,9 +1066,28 @@ video-range matrix (the game sets its own at run time; close enough here).
 Playing a cartoon with its picture costs about 16 % of one CPU core.
 
 The panels (list | line; preview / waveform / pieces) are resized with
-dividers, and the waveform has zoom controls: - / + / Fit and a slider in
-seconds shown (time stretch), and a Height slider for quiet speech (also
+dividers, and the waveform has zoom controls: - / + / Fit and a slider
+(time stretch), and a height slider in the View menu for quiet speech (also
 Ctrl+wheel zooms, the wheel scrolls, Shift+wheel changes the height).
+
+**The window's layout (2026-12-25).** One top row (voices, subtitle language;
+undo, save and where to, the checker's name), the list (search, filter,
+progress, a symbol per line: checked, changed, unused, flagged, note), and
+the line: its name with its state buttons, one toolbar, the preview, the
+waveform, the pieces. A voice line has no picture, so its preview is a strip
+with the subtitle and the pieces get the room. Rarely used settings are in
+menus (View, "...", Mixer). Groups at the right end of a row are placed by
+their measured width, so none runs off the window. The volume starts at 40 %
+and is kept between runs (`user/subtitles/editor-settings.txt`).
+Ctrl+Enter marks a line as checked and goes to the next unchecked one.
+
+**Copying a line's subtitles.** Some in-engine cutscenes have two sounds with
+the same speech, one for one player and one for two (`..._ch*` and
+`..._pl2`). Nina's talk (`l5_s27_r2_ninatalk_sc12`): lengths 3 ms apart, the
+speech within 2 ms all the way. "Copy all its subtitles" and "Paste" (the
+line's "..." menu, a right-click in the list, Ctrl+Shift+C / V) put one
+line's pieces, times, speakers and words over another's, as one undo step;
+what lies past the end of a shorter sound is left out, and the message says so.
 
 **To and from other subtitle programs.** Export writes the selected line
 as SubRip (`<name>.srt`, a speaker as "Name: " in front of its text) and
@@ -1285,6 +1304,24 @@ THE SUBTITLE EDITOR (tools/subtitle_editor) knows the tags too:
 
 * the font check ("The game's font can't show") leaves out every `{...}`
   pair; a pair that isn't a tag is reported as "Not a button tag: {Yy}";
+* **the font check follows the font as it is now (2026-12-26).** It used to
+  warn about `" * < > ^ _ ` { | } ~`, which are empty on the disc; the port
+  draws them since findings/49 s.8.4 (checked in the running game with a
+  line holding all of them). It now holds the disc's own list of letters plus
+  the port's, so it names what really is missing: long dashes, curly double
+  quotes, a musical note;
+* **a menu of buttons (2026-12-26):** each piece has a controller symbol
+  (or Ctrl+B while typing) that lists every tag as its picture and what it
+  does, and puts the picked one where the text cursor was;
+* **Cortex's announcements** are named "Cortex (Loudspeaker)", in his colour;
+* **buttons named in words:** a piece saying "the Y button", "the right
+  trigger", "the map button"... gets "Show as pictures", which changes the
+  words to the tags at once (`WithButtonTags`). The filter "Only lines naming
+  a button without its picture" lists them, with their number;
+* **remapped movement keys (2026-12-26):** `{LS}` shows the player's own four
+  keys, up over left / down / right, in the game and here (checked with Shift /
+  Left / Space / Numpad5). Wide keys keep their shape in the editor too. A
+  direction left without a key brings the stick's picture back for all four;
 * under a text box holding tags, a "Shows as:" line draws it with the
   pictures, wrapped, live while typing; the preview draws them in the
   subtitle too (`button_pictures.*`: Xelu's PNGs from `assets/prompts`, the
