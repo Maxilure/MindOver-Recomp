@@ -1,10 +1,17 @@
 # Lines flagged for reviewing and notes left on them (tools/subtitle_editor). Not read by the game.
 # The same for every language. <sound ID or movie> TAB <needs reviewing: yes|no> TAB <who wrote last> TAB <date, UTC> TAB <note, line breaks as \n>
 
+041fc882039aac5f	yes	Maxilure/BlueCheese	2026-12-26	might not have said "Rawr" more like wow but i don't know.
 19084cd0e205ab8c	yes	Maxilure/BlueCheese	2026-12-25	either "you've" or "you're"
+4df1f766890a6985	yes	Maxilure/BlueCheese	2026-12-26	According to bandipedia, this is what it meant.
+587af5bb7fb22732	no	Maxilure/BlueCheese	2026-12-26	Im crying LOL
 5c4cf234e00328a7	yes	Maxilure/BlueCheese	2026-12-25	Pretty sure he said "Winked at me"
 798fbb14a829faf2	yes	Maxilure/BlueCheese	2026-11-16	Brutal ? Brutes ? needs confirmation...
+7db7e58dc7b11feb	yes	Maxilure/BlueCheese	2026-12-26	
 803a80480ea96755	yes	Maxilure/BlueCheese	2026-12-25	Not sure what he meant by "Bejeebus", but im pretty sure this line is unused
+80c47bdd238321ba	yes	Maxilure/BlueCheese	2026-12-26	the bandipedia has the second subtitle saying its "Now there's a rat what can burn down an orphanage", i honestly think he's saying "Now that's a Rat that can burn down an orphanage", which is weird, but will stick to the pedia for now.
+821ea796fbd53d2b	yes	Maxilure/BlueCheese	2026-12-25	I believe he said "You see those big handbillies" instead of "Seen", and "handbillies", no bandipedia documentation regarding it.
+840f4fce152e29ad	yes	Maxilure/BlueCheese	2026-12-26	Definitely sure this isn't used ingame.
 Crash_01_51	no	Maxilure/BlueCheese	2026-11-16	Doesn't need Subtitles, kept as unused
 a68ed7cf91f2951d	yes	Maxilure/BlueCheese	2026-11-16	McGuffin. correct or...?
 aa189f0d3cedb404	yes	Maxilure/BlueCheese	2026-11-16	Couldn't figure out the first line "thingamah", probably just "thing on my hoowee" or such.
@@ -12,3 +19,4 @@ b226d00fe6402383	yes	Maxilure/BlueCheese	2026-12-25	Pretty sure he said "im so a
 d02b07b6642c929c	yes	Maxilure/BlueCheese	2026-12-25	Not sure what she meant on her second line with "What were those strong legs and cherry thighs", couldn't figure it out.
 d253273b41de62e1	yes	Maxilure/BlueCheese	2026-12-25	Not sure what he meant but its definitely Aku Aku and im not sure if this is a shout or scream.
 e56a7b417e7c2a5a	no	Maxilure/BlueCheese	2026-12-25	not sure if she said "Hottie" or such, probably just "Haughty", also "madly" is probably "manly" but i can't seem put my finger on it.\n\nUpdate - I checked the scripts website and its correct now.
+f8848f0757cc6c5a	yes	Maxilure/BlueCheese	2026-12-25	the bandipedia website says that it says "that love to lurk", but it sounds like he's saying "that know where to look"

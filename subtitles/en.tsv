@@ -486,8 +486,8 @@ Crash_19_51	01:27.60	01:29.90	Aku Aku	I know, Coco, I know.
 6dbeb94cac612d5f	00:10.04	00:14.20	Crunch	Ooooh! Don't touch my gizmo! It's fantabulous.
 6dbeb94cac612d5f	00:16.03	00:18.03	Aku Aku	Crunch! Come back!
 # Crunch runs off with the NV (two players)
-b8e52274cde436eb	00:11.28	00:14.20	Crunch	Don't touch my gizmo! It's fantabulous!
-b8e52274cde436eb	00:15.78	00:17.60	Aku Aku	Crunch! Come back!
+b8e52274cde436eb	00:10.04	00:14.20	Crunch	Ooooh! Don't touch my gizmo! It's fantabulous.
+b8e52274cde436eb	00:16.03	00:18.03	Aku Aku	Crunch! Come back!
 # Coco's suggestion
 6c803711dc0d6977	00:00.00	00:02.86	Coco	Those NVs could be sent all over the island by now.
 6c803711dc0d6977	00:02.86	00:05.13	Coco	We need to find a way to take them out at the source.
@@ -499,38 +499,36 @@ b8e52274cde436eb	00:15.78	00:17.60	Aku Aku	Crunch! Come back!
 6c803711dc0d6977	00:18.18	00:21.50	Coco	Look, she'll be on the outs with Cortex after all her shenanigans.
 6c803711dc0d6977	00:21.50	00:23.60	Coco	Face it, she's our only lead.
 # Ratcicle invasion
-5fe7edc8e80b5c4d	00:01.38	00:04.30	Bratgirl	Move faster, mutant slaves!
-5fe7edc8e80b5c4d	00:04.58	00:08.40	Bratgirl	We need all mutants brought under NV control.
+5fe7edc8e80b5c4d	00:01.87	00:04.49	Bratgirl	Move faster, mutant slaves!
+5fe7edc8e80b5c4d	00:04.49	00:08.40	Bratgirl	We need all mutants brought under NV control.
 # The bratgirls' plan
-107f358068137436	00:00.00	00:03.40	Bratgirl	Soon we will return to the Evil School's secret northern entrance.
-107f358068137436	00:03.70	00:07.90	Bratgirl	This hall of freaks and mutants is perfect for the Evil School science fair.
-107f358068137436	00:08.08	00:11.10	Bratgirl	Nina will be doomed to suffer in mediocrity.
-107f358068137436	00:11.46	00:12.60	Aku Aku	Hear that, Crash?
-107f358068137436	00:13.00	00:15.90	Aku Aku	The entrance to the school must be near the rat village.
+107f358068137436	00:00.00	00:03.54	Bratgirl	Soon we will return to the Evil School's secret northern entrance!
+107f358068137436	00:03.54	00:08.03	Bratgirl	This hall of freaks and mutants is perfect for the Evil School science fair!
+107f358068137436	00:08.03	00:11.10	Bratgirl	Nina will be doomed to suffer in mediocrity.
+107f358068137436	00:11.46	00:12.80	Aku Aku	Hear that, Crash?
+107f358068137436	00:12.80	00:15.90	Aku Aku	The entrance to the school must be near the rat village.
 # Nina's help (one player)
 630767c694a53631	00:00.00	00:03.60	Nina	Ah, victory! Feels so good!
-630767c694a53631	00:04.04	00:05.50	Nina	So good!
-630767c694a53631	00:05.70	00:07.40	Aku Aku	Yeah, yeah, we helped you out.
-630767c694a53631	00:07.48	00:09.10	Aku Aku	Now tell us what we need to know.
+630767c694a53631	00:04.04	00:05.50	Nina	SO GOOD!!
+630767c694a53631	00:05.70	00:09.24	Aku Aku	Yeah, yeah, we helped you out, Now tell us what we need to know!
 630767c694a53631	00:09.24	00:11.20	Nina	Sure thing there, shingle.
 630767c694a53631	00:11.54	00:14.90	Nina	Uncle Cortex made up with his old lab partner, N. Brio.
 630767c694a53631	00:15.14	00:15.90	Aku Aku	N. Brio?
-630767c694a53631	00:16.08	00:18.10	Nina	Uncie Cortex talks a big game,
-630767c694a53631	00:18.16	00:20.50	Nina	but N. Brio's the guy that actually built everything.
-630767c694a53631	00:20.52	00:26.80	Nina	And luckily for you, my science project thingy tells me exactly where he is.
+630767c694a53631	00:16.08	00:18.29	Nina	Uncie Cortex talks a big game but.
+630767c694a53631	00:18.29	00:20.80	Nina	N. Brio's the guy that actually built everything.
+630767c694a53631	00:20.80	00:26.80	Nina	And luckily for you, my science project thingy tells me exactly where he is.
 630767c694a53631	00:27.10	00:29.70	Nina	Now run along to the other side of the island.
 630767c694a53631	00:29.94	00:32.60	Nina	I've got new evil plans to start.
 # Nina's help (two players)
 c58edb57a7c3f249	00:00.00	00:03.60	Nina	Ah, victory! Feels so good!
-c58edb57a7c3f249	00:04.04	00:05.50	Nina	So good!
-c58edb57a7c3f249	00:05.70	00:07.40	Aku Aku	Yeah, yeah, we helped you out.
-c58edb57a7c3f249	00:07.48	00:09.10	Aku Aku	Now tell us what we need to know.
+c58edb57a7c3f249	00:04.04	00:05.50	Nina	SO GOOD!!
+c58edb57a7c3f249	00:05.70	00:09.24	Aku Aku	Yeah, yeah, we helped you out, Now tell us what we need to know!
 c58edb57a7c3f249	00:09.24	00:11.20	Nina	Sure thing there, shingle.
 c58edb57a7c3f249	00:11.54	00:14.90	Nina	Uncle Cortex made up with his old lab partner, N. Brio.
 c58edb57a7c3f249	00:15.14	00:15.90	Aku Aku	N. Brio?
-c58edb57a7c3f249	00:16.08	00:18.10	Nina	Uncie Cortex talks a big game,
-c58edb57a7c3f249	00:18.16	00:20.50	Nina	but N. Brio's the guy that actually built everything.
-c58edb57a7c3f249	00:20.52	00:26.80	Nina	And luckily for you, my science project thingy tells me exactly where he is.
+c58edb57a7c3f249	00:16.08	00:18.29	Nina	Uncie Cortex talks a big game but.
+c58edb57a7c3f249	00:18.29	00:20.80	Nina	N. Brio's the guy that actually built everything.
+c58edb57a7c3f249	00:20.80	00:26.80	Nina	And luckily for you, my science project thingy tells me exactly where he is.
 c58edb57a7c3f249	00:27.10	00:29.70	Nina	Now run along to the other side of the island.
 c58edb57a7c3f249	00:29.94	00:32.60	Nina	I've got new evil plans to start.
 
@@ -660,8 +658,8 @@ aeb34b132f7f4b91	00:02.68	00:05.13	Aku Aku	We'd better get to the bottom of it, 
 # ----------------------------------------------------------------------------
 4e30fab72634f6cc	00:00.00	00:04.53	Aku Aku	Crash, these stones are reminders scattered around the island with hints and tips
 4e30fab72634f6cc	00:04.53	00:06.57	Aku Aku	about how to use your abilities.
-4bb63d5360fca92d	00:00.00	00:03.83	Aku Aku	To do your classic spin attack, quickly rotate the left stick.
-4bb63d5360fca92d	00:03.83	00:08.23	Aku Aku	Spinning is a great attack and also a way to quickly collect mojo.
+4bb63d5360fca92d	00:00.00	00:04.07	Aku Aku	To do your classic spin attack, quickly {Rotate} the {LS}.
+4bb63d5360fca92d	00:04.07	00:08.23	Aku Aku	Spinning is a great attack and also a way to quickly collect mojo.
 47bcc314dd1ca929	00:00.00	00:02.49	Aku Aku	Come on, Crash, jump with the {A} button,
 47bcc314dd1ca929	00:02.49	00:05.73	Aku Aku	then press the {A} button again while in the air to do an air jump.
 b284cfc2e8d9cc64	00:00.00	00:04.85	Aku Aku	Crash! Pull and hold the {RT} to block enemy attacks with my face.
@@ -693,14 +691,14 @@ c25e99a28d3f6e27	00:01.48	00:05.50	Aku Aku	Press the {B} button to slam me onto 
 2533b1d3911c895a	00:04.70	00:07.82	Aku Aku	The more you collect, the more powerful you become.
 19474318057c896e	00:00.00	00:02.98	Aku Aku	Crash! You've unlocked a combo.
 19474318057c896e	00:02.98	00:06.14	Aku Aku	Repeatedly press the {X} button to do a series of blows.
-840f4fce152e29ad	00:00.00	00:02.50	Aku Aku	Crash! You can do an upper cut now.
-840f4fce152e29ad	00:02.50	00:07.30	Aku Aku	Press the X button twice, then the Y button to go tooth hunting.
-8808ca0c991e2da1	00:00.00	00:02.60	Aku Aku	while controlling an enemy with a ranged attack.
-8808ca0c991e2da1	00:02.60	00:05.32	Aku Aku	Pull the right trigger to use precision aiming.
+840f4fce152e29ad	00:00.00	00:02.81	Aku Aku	Crash! You can do an upper cut now.
+840f4fce152e29ad	00:02.81	00:07.30	Aku Aku	Press the {X} button twice, then the {Y} button to go tooth hunting.
+8808ca0c991e2da1	00:00.00	00:02.80	Aku Aku	while controlling an enemy with a ranged attack.
+8808ca0c991e2da1	00:02.80	00:05.32	Aku Aku	Pull the {RT} to use precision aiming.
 7e1918be7598d7ff	00:00.00	00:00.49	Aku Aku	Crash!
 7e1918be7598d7ff	00:00.49	00:07.47	Aku Aku	Did you know that if you time an attack just right, you can hit back projectiles?
-eb5be237fb9d0de1	00:00.00	00:03.98	Aku Aku	To do the spin drill attack, press the X button while still in the air.
-eb5be237fb9d0de1	00:03.98	00:07.60	Aku Aku	Hit something bouncy with the spin drill to go really high.
+eb5be237fb9d0de1	00:00.00	00:04.22	Aku Aku	To do the spin drill attack, press the {X} button while still in the air.
+eb5be237fb9d0de1	00:04.22	00:07.60	Aku Aku	Hit something bouncy with the spin drill to go really high.
 ed589f25253016b3	00:00.00	00:03.62	Aku Aku	Crash, this is a spot where the spin drill move would be useful.
 ed589f25253016b3	00:03.62	00:05.51	Aku Aku	Try doing it here to advance.
 e6e467cd004e3630	00:00.00	00:02.43	Aku Aku	Crash! You've unlocked a spin upgrade.
@@ -715,10 +713,10 @@ e95f24e6a15016b7	00:00.00	00:02.21	Aku Aku	Here you can access arena challenges,
 e95f24e6a15016b7	00:02.21	00:06.39	Aku Aku	The fights are demanding and difficult, but the rewards are just fabulous.
 e2eaed8e7c6e3634	00:00.00	00:03.66	Aku Aku	Crash. At places like this, you can climb straight up. See?
 e2eaed8e7c6e3634	00:03.66	00:07.27	Aku Aku	You don't have to jump everywhere. Just most places.
-e368edbaf3cd09e9	00:00.00	00:02.82	Aku Aku	While climbing, Crash, you can jump to another climbable area.
-e368edbaf3cd09e9	00:02.82	00:05.47	Aku Aku	Just press the jump button when you're in position.
-e368ed88db8417bd	00:00.00	00:02.82	Aku Aku	While climbing, Crash, you can jump to another climbable area.
-e368ed88db8417bd	00:02.82	00:05.47	Aku Aku	Just press the jump button when you're in position.
+e368edbaf3cd09e9	00:00.00	00:03.29	Aku Aku	While climbing, Crash, you can jump to another climbable area.
+e368edbaf3cd09e9	00:03.29	00:05.47	Aku Aku	Just press the {A} button when you're in position.
+e368ed88db8417bd	00:00.00	00:03.29	Aku Aku	While climbing, Crash, you can jump to another climbable area.
+e368ed88db8417bd	00:03.29	00:05.46	Aku Aku	Just press the {A} button when you're in position.
 29210d4dd4215a7d	00:00.00	00:00.31	Aku Aku	Crash!
 29210d4dd4215a7d	00:00.31	00:04.53	Aku Aku	Don't forget that you can use your creature to freeze water at places like this.
 27a25024ef3af8f4	00:00.00	00:04.11	Aku Aku	Use your creature at places like this to freeze and break blast of water.
@@ -726,27 +724,27 @@ e368ed88db8417bd	00:02.82	00:05.47	Aku Aku	Just press the jump button when you'r
 2b1dca6d160d597b	00:01.71	00:06.29	Aku Aku	You'll have to time your jump when the wind is low to safely reach the other side.
 299f0d44312ef9fa	00:00.00	00:02.90	Aku Aku	To use this, Crash, you'll need a little help from a friend.
 299f0d44312ef9fa	00:02.90	00:06.49	Aku Aku	Another person balancing on the other end would make it much easier.
-3114017cb5b2af21	00:00.00	00:02.96	Aku Aku	These enemies are strong, Crash, but you're a lot faster.
-3114017cb5b2af21	00:02.96	00:06.28	Aku Aku	Press the Y button at the right time to dodge their blows.
+3114017cb5b2af21	00:00.00	00:03.29	Aku Aku	These enemies are strong, Crash, but you're a lot faster.
+3114017cb5b2af21	00:03.29	00:06.28	Aku Aku	Press the {Y} button at the right time to dodge their blows.
 2f954453d0502f24	00:00.00	00:01.63	Aku Aku	Good job, Crash!
 8bf624fe9902b7b4	00:00.00	00:03.94	Aku Aku	This enemy will do a light attack, Crash, try to dodge it on your own.
-9663d6c358214f67	00:00.00	00:02.07	Aku Aku	Press the Y button to get him good.
+9663d6c358214f67	00:00.00	00:02.07	Aku Aku	Press the {Y} button to get him good.
 f3a9209d52ae1da1	00:00.00	00:01.21	Aku Aku	Nicely done, Crash.
 f3a9209d52ae1da1	00:01.21	00:05.77	Aku Aku	Your speed is your greatest asset when finding big things like that.
 efafa6acf4fcc8f9	00:00.00	00:03.73	Aku Aku	Okay, Crash, now this enemy is going to do a heavy attack.
 efafa6acf4fcc8f9	00:03.73	00:06.74	Aku Aku	Time your dodge and counter and take him out.
 f02da6a3520a6876	00:00.00	00:03.20	Aku Aku	Brilliant, Crash! I'm so proud of you!
-ebb62c204ade19a9	00:00.00	00:03.79	Aku Aku	Crash. Bandicoots are great diggers. And you are no exception.
-ebb62c204ade19a9	00:03.79	00:07.46	Aku Aku	When you see digable stuff like this, rotate the left stick.
-ebb62c204ade19a9	00:07.46	00:10.66	Aku Aku	Then the X button to dig through the ground here.
+ebb62c204ade19a9	00:00.00	00:04.37	Aku Aku	Crash. Bandicoots are great diggers. And you are no exception.
+ebb62c204ade19a9	00:04.37	00:07.46	Aku Aku	When you see digable stuff like this, {Rotate} the {LS}.
+ebb62c204ade19a9	00:07.46	00:10.66	Aku Aku	Then the {X} button to dig through the ground here.
 9152085ea94e3e67	00:00.00	00:04.56	Aku Aku	When you reach the end of stuff you can dig through, do your spin attack to pop out.
 856599a31d9e3a6b	00:00.00	00:04.38	Aku Aku	If you're hanging onto a ledge, you can fall down by pressing the Y button.
 2886b91e063be8f6	00:00.00	00:03.10	Aku Aku	Crash! You need to spin on top of this to make it work.
 2886b91e063be8f6	00:03.10	00:07.13	Aku Aku	Luckily, I hear that spinning is something you do pretty well by now.
-2a0575f4c2ef5e23	00:00.00	00:03.78	Aku Aku	Hey Crash, you can press the map button at any time to view your map.
-2a0575f4c2ef5e23	00:03.78	00:05.31	Aku Aku	Let's check it out now.
-2a057646eb1a4877	00:00.00	00:03.78	Aku Aku	Hey Crash, you can press the map button at any time to view your map.
-2a057646eb1a4877	00:03.78	00:05.31	Aku Aku	Let's check it out now.
+2a0575f4c2ef5e23	00:00.00	00:04.14	Aku Aku	Hey Crash, you can press the {Back} button at any time to view your map.
+2a0575f4c2ef5e23	00:04.14	00:05.31	Aku Aku	Let's check it out now.
+2a057646eb1a4877	00:00.00	00:04.14	Aku Aku	Hey Crash, you can press the {Back} button at any time to view your map.
+2a057646eb1a4877	00:04.14	00:05.30	Aku Aku	Let's check it out now.
 2c80330a615cda1a	00:00.00	00:02.94	Aku Aku	To store a Titan to use later, just press this button.
 2c80330a615cda1a	00:02.94	00:05.38	Aku Aku	Press this button again to bring it out.
 2a83763d4827e7cc	00:00.00	00:05.16	Aku Aku	Oh, that one's a little too big to store, Crash. Sorry about that.
@@ -757,8 +755,8 @@ ebb62c204ade19a9	00:07.46	00:10.66	Aku Aku	Then the X button to dig through the 
 c3b4e34d815708b9	00:00.00	00:03.14	Aku Aku	Crash! See that wall over there? Try climbing it!
 c336e35322412730	00:00.00	00:02.89	Aku Aku	Crash, while holding a ledge you can still run back and forth.
 c5b1a06cc34307b7	00:00.00	00:04.08	Aku Aku	Often an easy way to avoid enemy attacks is to jump at the right time.
-c7305dc3befe3de4	00:00.00	00:02.29	Aku Aku	To do a spin jump and get some real height,
-c7305dc3befe3de4	00:02.29	00:04.87	Aku Aku	rotate the left stick and press the A button.
+c7305dc3befe3de4	00:00.00	00:02.20	Aku Aku	To do a spin jump and get some real height,
+c7305dc3befe3de4	00:02.20	00:04.87	Aku Aku	{Rotate} the {LS} and press the {A} button.
 c92d1ab0e8152832	00:00.00	00:04.30	Aku Aku	This is a spot where the spin jump would be a good idea, Crash. Give it a try.
 bbc1ee9059b31081	00:00.00	00:02.97	Aku Aku	Try to collect all the items before time runs out.
 bb03bfca9850d7b8	00:00.00	00:04.75	Aku Aku	Oh, snap! That power-up lets you do four times the damage for a short time.
@@ -773,44 +771,43 @@ e88e791a90339d84	00:00.00	00:02.58	Aku Aku	Ratcicles have the ability to freeze 
 e88e791a90339d84	00:02.58	00:06.09	Aku Aku	Make the Ratcicle sneeze to freeze water or bad guys.
 e90c7914ef497f0d	00:00.00	00:03.98	Aku Aku	A Ratcicle's super freeze is more powerful than sneeze freeze.
 e90c7914ef497f0d	00:03.98	00:05.66	Aku Aku	Try using it in combat.
-ec87f3ab3cc2a840	00:00.00	00:02.32	Aku Aku	To do an ice slide while on a Ratcicle,
-ec87f3ab3cc2a840	00:02.32	00:07.19	Aku Aku	press the A button to jump and then pull the right trigger to slide over water.
-209fe33b2a8e8633	00:00.00	00:02.86	Aku Aku	A roller can take you to places other enemies can't.
-209fe33b2a8e8633	00:02.86	00:06.27	Aku Aku	He can activate roller switches and boost up steep curves.
-1e252653a269bc64	00:00.00	00:03.44	Aku Aku	Rollers can dash into enemies with devastating results.
-1e252653a269bc64	00:03.44	00:06.75	Aku Aku	To do this, press the Y button while on a roller.
-1a2bac151e79b850	00:00.00	00:03.52	Aku Aku	To come to a sudden stop on a roller, pull the right trigger.
-1a2bac151e79b850	00:03.52	00:07.21	Aku Aku	Screeching to a stop can save you from falling off a ledge.
-182eeec3c3c0a6ba	00:00.00	00:03.04	Aku Aku	Crash, Grimlies have the power to slow down time.
-182eeec3c3c0a6ba	00:03.04	00:07.49	Aku Aku	Your special bar will drain while it is active, so use it sparingly.
-bbce0e6721b8e7f2	00:00.00	00:04.42	Aku Aku	This guy is a slippery one. He can morph into the ground so nobody can touch him.
-bbce0e6721b8e7f2	00:04.42	00:08.47	Aku Aku	When you're morphed low you can move underneath certain objects.
-bd4ccb9006974773	00:00.00	00:02.61	Aku Aku	You're controlling the mighty Scorporilla, Crash.
-bd4ccb9006974773	00:02.61	00:05.76	Aku Aku	Use her huge smashing moves to take out enemies around you.
-bd4ccb9006974773	00:05.76	00:08.95	Aku Aku	Sometimes the move will even break through the floor.
-b9d15147dfc4e6cc	00:00.00	00:02.26	Aku Aku	Oh, you're going to like this one, Crash.
-b9d15147dfc4e6cc	00:02.26	00:06.78	Aku Aku	This titan can throw enemies around using the power of its mind. How can he do it?
-b9d15147dfc4e6cc	00:06.78	00:07.47	Aku Aku	Science!
-bb500e70c4ab4875	00:00.00	00:03.51	Aku Aku	The purple bar below your health meter is the enemy special bar.
-bb500e70c4ab4875	00:03.51	00:07.93	Aku Aku	When it is full, your enemy is ready to perform their very own special move.
-b7d494289dd8e7f6	00:00.00	00:02.03	Aku Aku	When a second player joins the game,
-b7d494289dd8e7f6	00:02.03	00:05.48	Aku Aku	you can jack them and take control of my magical powers.
-b953515182b74777	00:00.00	00:02.26	Aku Aku	When you're controlling my powers in two-player,
-b953515182b74777	00:02.26	00:05.29	Aku Aku	you can find bigger objects to shoot by searching around.
+ec87f3ab3cc2a840	00:00.00	00:02.43	Aku Aku	To do an ice slide while on a Ratcicle,
+ec87f3ab3cc2a840	00:02.43	00:07.19	Aku Aku	press the {A} button to jump and then pull the {RT} to slide over water.
+209fe33b2a8e8633	00:00.00	00:02.98	Aku Aku	A roller can take you to places other enemies can't.
+209fe33b2a8e8633	00:02.98	00:06.27	Aku Aku	He can activate roller switches and boost up steep curves.
+1e252653a269bc64	00:00.00	00:03.56	Aku Aku	Rollers can dash into enemies with devastating results.
+1e252653a269bc64	00:03.56	00:06.75	Aku Aku	To do this, press the {Y} button while on a roller.
+1a2bac151e79b850	00:00.00	00:04.03	Aku Aku	To come to a sudden stop on a roller, pull the {RT}.
+1a2bac151e79b850	00:04.03	00:07.21	Aku Aku	Screeching to a stop can save you from falling off a ledge.
+182eeec3c3c0a6ba	00:00.00	00:03.32	Aku Aku	Crash, Grimlies have the power to slow down time.
+182eeec3c3c0a6ba	00:03.32	00:07.49	Aku Aku	Your special bar will drain while it is active, so use it sparingly.
+bbce0e6721b8e7f2	00:00.00	00:04.94	Aku Aku	This guy is a slippery one. He can morph into the ground so nobody can touch him.
+bbce0e6721b8e7f2	00:04.94	00:08.47	Aku Aku	When you're morphed low you can move underneath certain objects.
+bd4ccb9006974773	00:00.00	00:02.91	Aku Aku	You're controlling the mighty Scorporilla, Crash.
+bd4ccb9006974773	00:02.91	00:06.43	Aku Aku	Use her huge smashing moves to take out enemies around you.
+bd4ccb9006974773	00:06.43	00:08.95	Aku Aku	Sometimes the move will even break through the floor.
+b9d15147dfc4e6cc	00:00.00	00:02.03	Aku Aku	Oh, you're going to like this one, Crash.
+b9d15147dfc4e6cc	00:02.03	00:05.58	Aku Aku	This titan can throw enemies around using the power of its mind.
+b9d15147dfc4e6cc	00:05.58	00:07.47	Aku Aku	How can he do it? Science!
+bb500e70c4ab4875	00:00.00	00:03.62	Aku Aku	The purple bar below your health meter is the enemy special bar.
+bb500e70c4ab4875	00:03.62	00:07.93	Aku Aku	When it is full, your enemy is ready to perform their very own special move.
+b7d494289dd8e7f6	00:00.00	00:02.11	Aku Aku	When a second player joins the game,
+b7d494289dd8e7f6	00:02.11	00:05.48	Aku Aku	you can jack them and take control of my magical powers.
+b953515182b74777	00:00.00	00:02.40	Aku Aku	When you're controlling my powers in two-player,
+b953515182b74777	00:02.40	00:05.29	Aku Aku	you can find bigger objects to shoot by searching around.
 b5d7d7095be4e6f0	00:00.00	00:03.52	Aku Aku	This should be easier with another person to help you balance your way across.
-b756943240cb4879	00:00.00	00:03.06	Aku Aku	This would be a great time to jack the player on the roller.
-b756943240cb4879	00:03.06	00:06.39	Aku Aku	That way, you can use me to shoot the objects out of the way.
+b756943240cb4879	00:00.00	00:03.13	Aku Aku	This would be a great time to jack the player on the roller.
+b756943240cb4879	00:03.13	00:06.39	Aku Aku	That way, you can use me to shoot the objects out of the way.
 b3db19ea19f8e7fa	00:00.00	00:03.14	Aku Aku	Try shooting those crates for the other player so you can roll through.
 b559d712fed7477b	00:00.00	00:03.69	Aku Aku	This will be a great time to jack onto the same Grimly if you can.
-56fc38969cd407b5	00:00.00	00:02.44	Aku Aku	Try jacking the other player while they ride a titan.
-56fc38969cd407b5	00:02.44	00:05.07	Aku Aku	Then you can shoot while they control the creature.
+56fc38969cd407b5	00:00.00	00:02.81	Aku Aku	Try jacking the other player while they ride a titan.
+56fc38969cd407b5	00:02.81	00:05.07	Aku Aku	Then you can shoot while they control the creature.
 567e389c3dbe260c	00:00.00	00:03.75	Aku Aku	Crash. Go into your house on Wumpa Island to change clothes.
 58f8f5b5dec006b3	00:00.00	00:03.99	Aku Aku	Crash! Go into your house on Wumpa Island and check out pretty pictures.
 c0c0cf36e12efb6f	00:00.00	00:04.30	Aku Aku	Crash! Go into your house on Wumpa Island and check out the concept art.
 587af5bb7fb22732	00:00.00	00:04.69	Aku Aku	Hi there Player 2. Go into Crash's House if you want to play as Coco.
 5302be5818f407b9	00:00.00	00:05.25	Aku Aku	Crash! I can store your titan for you so you can take him along. Try it now.
-5284be5db9de2630	00:00.00	00:03.85	Aku Aku	Remember that you can store your Titan in order to take them with you across spaces
-5284be5db9de2630	00:03.85	00:05.32	Aku Aku	than only you can navigate.
+5284be5db9de2630	00:00.00	00:05.31	Aku Aku	Remember that you can store your Titan in order to take them with you across spaces than only you can navigate.
 54ff7b775ae006b7	00:00.00	00:03.98	Aku Aku	Looks like this way is no good, Crash. Try and find another way.
 54817b7cfbd22736	00:00.00	00:04.09	Aku Aku	Maybe we should talk to Coco, Crash. She's right by the Doominator head.
 4f094419951407bd	00:00.00	00:03.34	Aku Aku	Maybe we should talk to Coco, Crash. She's right by the house.
@@ -847,38 +844,38 @@ d50d6ad649a2caf5	00:00.00	00:02.13	Aku Aku	Let's head to the Junkyard, Crash.
 0047f14284e616fa	00:00.00	00:02.34	Aku Aku	You'll have to think about this one, Crash.
 ccae015acd790dc8	00:00.00	00:04.21	Aku Aku	There must be some way of opening that door. Think, Crash, think!
 ce2cbe83b23f6751	00:00.00	00:04.39	Aku Aku	I think if you destroy all those evil toilet bots we can get out of here.
-ceaabe7a0f6d0ece	00:00.72	00:05.74	Aku Aku	That gunk looks pretty hazardous, little buddy. You can't cross it on your own.
+ceaabe7a0f6d0ece	00:00.00	00:05.74	Aku Aku	Uh-Oh! That gunk looks pretty hazardous, little buddy. You can't cross it on your own.
 d0297ba2f44b6e4f	00:00.00	00:04.47	Aku Aku	Looks like this thing is one of those teleporters my brother was talking about.
-d0297ba2f44b6e4f	00:04.47	00:05.57	Aku Aku	Hate that guy!
-d0a77b6b3a80381c	00:00.00	00:03.43	Aku Aku	Hey Crash, you can press the map button at any time to view your map.
-d0a77b6b3a80381c	00:03.43	00:07.30	Aku Aku	Your map will show you where you are and where to go to so you don't get lost.
-d0a77b6b3a80381c	00:07.30	00:08.75	Aku Aku	Let's check it out now.
-d0a77b9951590dc4	00:00.00	00:03.43	Aku Aku	Hey Crash, you can press the map button at any time to view your map.
-d0a77b9951590dc4	00:03.43	00:07.30	Aku Aku	Your map will show you where you are and where to go to so you don't get lost.
-d0a77b9951590dc4	00:07.30	00:08.75	Aku Aku	Let's check it out now.
-d22638c2363f6f4d	00:00.00	00:03.55	Aku Aku	The Red Missions with the book icon are your critical story missions.
-d22638c2363f6f4d	00:03.55	00:06.93	Aku Aku	These missions must be complete for you to advance in the game.
+d0297ba2f44b6e4f	00:04.47	00:05.57	Aku Aku	I hate that guy!
+d0a77b6b3a80381c	00:00.00	00:03.54	Aku Aku	Hey Crash, you can press the {Back} button at any time to view your map.
+d0a77b6b3a80381c	00:03.54	00:07.58	Aku Aku	Your map will show you where you are and where to go to so you don't get lost.
+d0a77b6b3a80381c	00:07.58	00:08.75	Aku Aku	Let's check it out now.
+d0a77b9951590dc4	00:00.00	00:03.58	Aku Aku	Hey Crash, you can press the {Back} button at any time to view your map.
+d0a77b9951590dc4	00:03.58	00:07.51	Aku Aku	Your map will show you where you are and where to go to so you don't get lost.
+d0a77b9951590dc4	00:07.51	00:08.75	Aku Aku	Let's check it out now.
+d22638c2363f6f4d	00:00.00	00:03.84	Aku Aku	The Red Missions with the book icon are your critical story missions.
+d22638c2363f6f4d	00:03.84	00:06.93	Aku Aku	These missions must be complete for you to advance in the game.
 d2a438b8934d0eca	00:00.00	00:03.36	Aku Aku	You also have optional missions shown with the trophy icon.
 d2a438b8934d0eca	00:03.36	00:07.26	Aku Aku	Completing these missions will help you get 100% game completion.
-d61fb2d2a3c2b81d	00:00.00	00:04.24	Aku Aku	To scroll the map view, simply pull the right trigger and move the left stick.
-712628e2f7ab21c9	00:00.00	00:03.69	Aku Aku	Hey Crash, you can press the map button at any time to view your map.
-712628e2f7ab21c9	00:03.69	00:07.85	Aku Aku	Your map will show you where you are and where to go to so you don't get lost.
-712628e2f7ab21c9	00:07.85	00:09.08	Aku Aku	Let's check it out now.
-712628e2f7ab21c9	00:09.08	00:12.77	Aku Aku	The red missions with the book icon are your critical story missions.
-712628e2f7ab21c9	00:12.77	00:16.14	Aku Aku	These missions must be complete for you to advance in the game.
-712628e2f7ab21c9	00:16.14	00:19.29	Aku Aku	You also have optional missions shown with the trophy icon.
-712628e2f7ab21c9	00:19.29	00:27.44	Aku Aku	Completing these missions will help you get 100% game completion.
+d61fb2d2a3c2b81d	00:00.00	00:04.24	Aku Aku	To scroll the map view, simply pull the {RT} and move the {LS}.
+712628e2f7ab21c9	00:00.00	00:03.69	Aku Aku	Hey Crash, you can press the {Back} button at any time to view your map.
+712628e2f7ab21c9	00:03.69	00:08.81	Aku Aku	Your map will show you where you are and where to go to so you don't get lost. Let's check it out now.
+712628e2f7ab21c9	00:08.81	00:12.77	Aku Aku	The red missions with the book icon are your critical story missions.
+712628e2f7ab21c9	00:12.77	00:15.75	Aku Aku	These missions must be complete for you to advance in the game.
+712628e2f7ab21c9	00:15.75	00:19.29	Aku Aku	You also have optional missions shown with the trophy icon.
+712628e2f7ab21c9	00:19.29	00:23.13	Aku Aku	Completing these missions will help you get 100% game completion.
+712628e2f7ab21c9	00:23.13	00:27.44	Aku Aku	to scroll the map view, simply pull the {RT} and move the {LS}.
 3e973b1afee3964c	00:00.00	00:03.54	Aku Aku	You lost? Maybe you should check your map again, Crash.
-4212b56325b5f6f3	00:00.00	00:02.02	Aku Aku	We should head back to Wumpa Island, Crash.
-4212b56325b5f6f3	00:02.02	00:05.01	Aku Aku	You can take the route we originally traveled to get here.
-4093f83a40d79772	00:00.00	00:04.30	Aku Aku	Okay, we should be able to make it back to Ratcicle Kingdom with a roller now.
-4093f83a40d79772	00:04.30	00:07.31	Aku Aku	Head down, power through, Crash, we need to hurry.
+4212b56325b5f6f3	00:00.00	00:02.39	Aku Aku	We should head back to Wumpa Island, Crash.
+4212b56325b5f6f3	00:02.39	00:05.01	Aku Aku	You can take the route we originally traveled to get here.
+4093f83a40d79772	00:00.00	00:04.45	Aku Aku	Okay, we should be able to make it back to Ratcicle Kingdom with a roller now.
+4093f83a40d79772	00:04.45	00:07.31	Aku Aku	Head down, power through, Crash, we need to hurry.
 3c1c7e055fe9f7f9	00:00.00	00:03.49	Aku Aku	You might want to wait for the wind to stop before trying, Crash.
 3a9dc0dc7b039670	00:00.00	00:04.67	Aku Aku	Hey, try digging underneath the ground to get by. You're a bandicoot after all.
 3e193b24a1d5f6f7	00:00.00	00:02.85	Aku Aku	This looks like a way out. Try jumping up from here.
 3c9a7dfbbcf79776	00:00.00	00:02.90	Aku Aku	This looks like it would be easier to travel with two people, Crash.
-382303c6dc09f7fd	00:00.00	00:03.75	Aku Aku	You can free sparkling water with this titan. Give it a try now.
-36a4469df7239674	00:00.00	00:02.61	Aku Aku	Remember that you can free sparkling water, Crash.
+382303c6dc09f7fd	00:00.00	00:03.75	Aku Aku	You can freeze sparkling water with this titan. Give it a try now.
+36a4469df7239674	00:00.00	00:02.61	Aku Aku	Remember that you can freeze sparkling water, Crash.
 a4e7cd13ea9f5632	00:00.00	00:03.56	Aku Aku	You can use your sneeze attack to easily freeze blast of water.
 a565cd0e49ad35b3	00:00.00	00:02.37	Aku Aku	Remember you can freeze blast with a sneeze attack.
 a2eb0ff4a8ab550c	00:00.00	00:03.19	Aku Aku	You can freeze flowing water blast and jump on them with your titan.
@@ -892,41 +889,41 @@ a16c52cfc5cd35b7	00:00.00	00:01.76	Aku Aku	Freeze and break, stick and move.
 76724d9f56077777	00:00.00	00:02.63	Aku Aku	That looks like something you can target and pull down.
 74f39076712917f6	00:00.00	00:01.94	Aku Aku	Try pulling those blocks out from the wall.
 74759080141b7879	00:00.00	00:01.82	Aku Aku	Try rolling against that drum there.
-72f6d3572f3516f0	00:00.00	00:02.57	Aku Aku	Close those pipes, Crash, and we'll never get out of here!
-786f0abe97fb7875	00:00.00	00:02.19	Aku Aku	This is too fast for you to move across, Crash.
-786f0abe97fb7875	00:02.19	00:04.48	Aku Aku	You'll need to find a way to slow it down.
+72f6d3572f3516f0	00:00.00	00:02.57	Aku Aku	Close those pipes, Crash, or we'll never get out of here!
+786f0abe97fb7875	00:00.00	00:02.60	Aku Aku	This is too fast for you to move across, Crash.
+786f0abe97fb7875	00:02.60	00:04.48	Aku Aku	You'll need to find a way to slow it down.
 76f04d95b31516cc	00:00.00	00:02.48	Aku Aku	Try slowing time to get past those boulders.
 6e7f59224e47777f	00:00.00	00:02.63	Aku Aku	I think this would be easier if time were slowed.
-6d009bf9696917fe	00:00.00	00:02.04	Aku Aku	This is too fast for you to move across, Crash.
-6d009bf9696917fe	00:02.04	00:04.19	Aku Aku	You'll need to find a way to slow it down.
+6d009bf9696917fe	00:00.00	00:02.37	Aku Aku	This is too fast for you to move across, Crash.
+6d009bf9696917fe	00:02.37	00:04.19	Aku Aku	You'll need to find a way to slow it down.
 db44226f5cdcd58c	00:00.00	00:02.49	Aku Aku	Follow the mojo to find the exit, Crash.
-dbc22269bbf2b735	00:00.58	00:03.13	Aku Aku	Congratulations, you've earned your first upgrade.
-dbc22269bbf2b735	00:03.13	00:05.79	Aku Aku	Both you and the creatures you jack can be upgraded.
-dbc22269bbf2b735	00:05.79	00:09.92	Aku Aku	The mojo you collect will count towards upgrading the mutant you are jacked on at
-dbc22269bbf2b735	00:09.92	00:10.38	Aku Aku	the time.
-dbc22269bbf2b735	00:10.38	00:14.65	Aku Aku	If you're not jacked, then it counts towards upgrading your own abilities.
+dbc22269bbf2b735	00:00.00	00:03.58	Aku Aku	Congratulations, you've earned your first upgrade.
+dbc22269bbf2b735	00:03.58	00:06.39	Aku Aku	Both you and the creatures you jack can be upgraded.
+dbc22269bbf2b735	00:06.39	00:10.97	Aku Aku	The mojo you collect will count towards upgrading the mutant you are jacked on at the time.
+dbc22269bbf2b735	00:10.97	00:14.65	Aku Aku	If you're not jacked, then it counts towards upgrading your own abilities.
 dd40df8e9ed0d6b2	00:00.00	00:02.03	Aku Aku	Well done, Crash!
-ddbedf88fddeb633	00:00.00	00:03.81	Aku Aku	Check the game manual for cheats. Now you can use them while playing.
-ddbedf88fddeb633	00:03.81	00:06.16	Aku Aku	You've earned it, you little cheater!
-d74aa830d8fcd5b0	00:00.00	00:03.77	Aku Aku	If you forget how to do a move, you can look it up anytime in the moves menu.
-d74aa830d8fcd5b0	00:03.77	00:05.58	Aku Aku	Just pause the game to get there.
-d7c8a82b3812b739	00:00.00	00:03.13	Aku Aku	Destroy those mojo collectors to free my brother.
-d7c8a82b3812b739	00:03.13	00:08.50	Aku Aku	They look pretty hefty though, so you'll need to jack a huge titan to break them.
+ddbedf88fddeb633	00:00.00	00:04.27	Aku Aku	Check the game manual for cheats. Now you can use them while playing.
+ddbedf88fddeb633	00:04.27	00:06.16	Aku Aku	You've earned it, you little cheater!
+d74aa830d8fcd5b0	00:00.00	00:03.88	Aku Aku	If you forget how to do a move, you can look it up anytime in the moves menu.
+d74aa830d8fcd5b0	00:03.88	00:05.58	Aku Aku	Just pause the game to get there.
+d7c8a82b3812b739	00:00.00	00:02.97	Aku Aku	Destroy those mojo collectors to free my brother.
+d7c8a82b3812b739	00:02.97	00:08.50	Aku Aku	They look pretty hefty-hefty-hefty though, so you'll need to jack a huge titan to break them.
 d94765501af0d6b6	00:00.00	00:01.43	Aku Aku	You found the first part.
 d9c5654a79feb637	00:00.00	00:01.55	Aku Aku	You found the second part!
-d3512df2551cd5b4	00:00.11	00:00.94	Aku Aku	The third part!
+d3512df2551cd5b4	00:00.00	00:00.94	Aku Aku	The third part!
 d3cf2decb432b73d	00:00.00	00:01.10	Aku Aku	Part number four!
-accea2fac84cf8f9	00:00.14	00:00.87	Aku Aku	Fifth part!
+accea2fac84cf8f9	00:00.05	00:00.87	Aku Aku	Fifth part!
 ab4fe5d1e3669770	00:00.00	00:02.86	Aku Aku	Well done! We've got all the parts!
 aecb601a0a38f7f7	00:00.00	00:02.86	Aku Aku	N. Gin got away. We've got to find him, Crash.
-ad4ca2f1255a9876	00:00.00	00:05.27	Aku Aku	I smell evil and lunacy on the wind. N. Gin must be up ahead somewhere.
-b0c81d394c2cf8f5	00:00.00	00:02.92	Aku Aku	I don't think he looks nimble enough to swing on that rope.
-b0c81d394c2cf8f5	00:02.92	00:04.68	Aku Aku	You'll have to do it yourself.
+ad4ca2f1255a9876	00:00.00	00:03.22	Aku Aku	I smell evil and lunacy on the wind.
+ad4ca2f1255a9876	00:03.22	00:05.27	Aku Aku	N. Gin must be up ahead somewhere.
+b0c81d394c2cf8f5	00:00.00	00:03.19	Aku Aku	I don't think he looks nimble enough to swing on that rope.
+b0c81d394c2cf8f5	00:03.19	00:04.68	Aku Aku	You'll have to do it yourself.
 af4960106746974c	00:00.00	00:03.94	Aku Aku	Come on, Crash. There must be a way to get up there. You're good with puzzles.
 b2c4da588e18f7f3	00:00.00	00:02.81	Aku Aku	This device must be for a creature you haven't encountered yet.
 b1461d2fa93a9872	00:00.00	00:04.28	Aku Aku	Keep moving forward, Crash. We need to get back to the Ratcicle Kingdom.
-a41d7e77623785f8	00:00.00	00:03.95	Aku Aku	I can sense that this door will need something very special to open it.
-a41d7e77623785f8	00:03.95	00:05.56	Aku Aku	We'd better keep moving.
+a41d7e77623785f8	00:00.00	00:04.28	Aku Aku	I can sense that this door will need something very special to open it.
+a41d7e77623785f8	00:04.28	00:05.56	Aku Aku	We'd better keep moving.
 11a077cacf225736	00:00.00	00:02.19	Aku Aku	Let's get this roller back to Wumpa Village.
 
 # ----------------------------------------------------------------------------
@@ -1239,22 +1236,23 @@ b226d00fe6402385	00:00.00	00:08.32	Melvin	You know, I'm not sure what food we ea
 # ----------------------------------------------------------------------------
 # In game: Elderly Ratcicle  (28 sounds)
 # ----------------------------------------------------------------------------
-4df1f766890a6980	00:00.21	00:05.77	Elderly Ratcicle	You want to talk to me? Untabulous! Nobody talks to me since Grenada.
-4df1f766890a6980	00:05.77	00:12.53	Elderly Ratcicle	There's a prison there here. Weird place, spooky place, too. I stayed there a spell.
-4df1f766890a6980	00:12.53	00:16.40	Elderly Ratcicle	My few but loudie ambience. I wouldn't go there.
-4df1f766890a6980	00:16.40	00:23.36	Elderly Ratcicle	Everybody but me that went there never came back. No scary girls made sure of that.
-4df1f766890a6983	00:00.21	00:06.08	Elderly Ratcicle	You want to talk to me? Untabulous! Nobody talks to me since Grenada.
-4df1f766890a6982	00:00.00	00:05.33	Elderly Ratcicle	Yep, that prison's a death trap for any creature foolish enough to enter it.
-4df1f766890a6982	00:05.33	00:08.28	Elderly Ratcicle	But if you do go there, don't tell nobody.
-4df1f766890a6982	00:08.28	00:11.71	Elderly Ratcicle	Being an only survivor is kind of my thing.
-4df1f766890a6985	00:00.00	00:02.24	Elderly Ratcicle	I know I don't look like much,
-4df1f766890a6985	00:02.24	00:08.43	Elderly Ratcicle	but in my four ligades I was a proud warrior of many a hardfoot bottom at a battle.
-4df1f766890a6985	00:08.43	00:10.88	Elderly Ratcicle	Battle. Battle. Said battle.
-7db7e58dc7b11fe9	00:00.91	00:06.39	Elderly Ratcicle	those, they had them in the prison. Spookyest thing ever to come out of an egg.
-7db7e58dc7b11fe9	00:06.39	00:07.66	Elderly Ratcicle	Lately, anyway.
+4df1f766890a6980	00:00.00	00:06.30	Elderly Ratcicle	You wanna talk to me? Oh, wa-diddly, that's fantabulous. Nobody talks to me since Grenada.
+4df1f766890a6980	00:06.30	00:12.34	Elderly Ratcicle	There's a prison near here! Weird place, spooky place too. I stayed there a spell.
+4df1f766890a6980	00:12.34	00:16.40	Elderly Ratcicle	Nice view, but lousy ambience. I wouldn't go there.
+4df1f766890a6980	00:16.40	00:23.36	Elderly Ratcicle	Everybody but me that went there never came back! Those scary girls made sure of that.
+4df1f766890a6983	00:00.00	00:06.08	Elderly Ratcicle	You wanna talk to me? Oh, wa-diddly, that's fantabulous. Nobody talks to me since Grenada.
+4df1f766890a6982	00:00.00	00:04.67	Elderly Ratcicle	Yep, that prison's a death trap for any creature foolish enough to enter it.
+4df1f766890a6982	00:04.67	00:08.16	Elderly Ratcicle	But if you do go there, don't tell nobody.
+4df1f766890a6982	00:08.16	00:11.71	Elderly Ratcicle	Being an only survivor is kind of my thing.
+4df1f766890a6985	00:00.00	00:01.95	Elderly Ratcicle	I know I don't look like much.
+4df1f766890a6985	00:01.95	00:07.36	Elderly Ratcicle	but in my four-legged days I was a proud warrior of many a hard-fought bottom
+4df1f766890a6985	00:07.36	00:10.88	Elderly Ratcicle	Eh, battle. Battle... I said battle.
+7db7e58dc7b11fe9	00:00.00	00:03.43	Elderly Ratcicle	I remember those, they had them in the prison.
+7db7e58dc7b11fe9	00:03.43	00:07.66	Elderly Ratcicle	Spookyest thing ever to come out of an egg. Lately, anyway.
 7db7e58dc7b11fea	00:00.00	00:06.21	Elderly Ratcicle	Oh yeah, I know all about those. I've designed them. I'm kind of a big deal.
-7db7e58dc7b11feb	00:00.02	00:08.15	Elderly Ratcicle	Honestly our day reminds me of my time in prison and the wedding ceremony I
-7db7e58dc7b11feb	00:08.15	00:10.84	Elderly Ratcicle	participated therein.
+7db7e58dc7b11feb	00:00.00	00:04.08	Elderly Ratcicle	Honestly i could look at that beauty all day!
+7db7e58dc7b11feb	00:04.08	00:06.79	Elderly Ratcicle	reminds me of my time in prison.
+7db7e58dc7b11feb	00:06.79	00:10.84	Elderly Ratcicle	and the wedding ceremony i participated there in.
 7db7e58dc7b11fec	00:00.00	00:05.86	Elderly Ratcicle	Well, some spooky bird you got there reminds me of something I ate overseas.
 d95a2c85b1c4c0a3	00:00.00	00:03.41	Elderly Ratcicle	Hoo-Wee! Hey! It's one of them roly-poly mutants.
 d95a2c85b1c4c0a3	00:03.41	00:07.77	Elderly Ratcicle	These mighty handy, they can get up to high places and stuff.
@@ -1280,7 +1278,7 @@ bb5a6e55be640127	00:04.48	00:07.15	Elderly Ratcicle	that big rat in prison is th
 798fbb14a829faf4	00:00.00	00:03.42	Elderly Ratcicle	You want a dollar? Here have a dollar. I got lots.
 821ea796fbd53d28	00:00.00	00:03.19	Elderly Ratcicle	That's one of the weirdest things I've ever seen.
 821ea796fbd53d28	00:03.19	00:05.16	Elderly Ratcicle	Every time you come by with that thing,
-821ea796fbd53d28	00:05.16	00:08.65	Elderly Ratcicle	we all gotta wind our watches in their digital watches!
+821ea796fbd53d28	00:05.16	00:08.65	Elderly Ratcicle	we all gotta wind our watches and their digital watches!
 821ea796fbd53d2b	00:00.00	00:02.20	Elderly Ratcicle	You see those big handbillies?
 821ea796fbd53d2b	00:02.20	00:06.43	Elderly Ratcicle	Well, I'm trying to figure out where their butt is, so I can kick it!
 821ea796fbd53d2a	00:00.00	00:04.50	Elderly Ratcicle	Nice to take a vacation. Go somewhere, tropical, but frozen.
@@ -1289,8 +1287,8 @@ bb5a6e55be640127	00:04.48	00:07.15	Elderly Ratcicle	that big rat in prison is th
 4846e8f2fd6d3aaf	00:03.57	00:07.13	Elderly Ratcicle	Because I make this look real good...
 4846e8f2fd6d3aac	00:00.00	00:04.91	Elderly Ratcicle	Don't suppose you've seen a seriously old rat lady somewhere else? Gotta be old!
 4846e8f2fd6d3aac	00:04.91	00:06.86	Elderly Ratcicle	That's my one requirement.
-4846e8f2fd6d3aad	00:00.00	00:03.23	Elderly Ratcicle	Crash, I think I've got to up my lunch into my beard.
-4846e8f2fd6d3aad	00:03.23	00:06.21	Elderly Ratcicle	Race in there and get it for me? No bad touch.
+4846e8f2fd6d3aad	00:00.00	00:03.11	Elderly Ratcicle	Crash, I think I dropped my lunch into my beard!
+4846e8f2fd6d3aad	00:03.11	00:06.21	Elderly Ratcicle	Reach in there and get it for me? No bad touch.
 4846e8f2fd6d3aaa	00:00.00	00:05.95	Elderly Ratcicle	So how's it going? How's the family? How are you all related exactly?
 4846e8f2fd6d3aab	00:00.00	00:03.00	Elderly Ratcicle	Now get out of here already, you doorknob!
 
@@ -1301,36 +1299,36 @@ bb5a6e55be640127	00:04.48	00:07.15	Elderly Ratcicle	that big rat in prison is th
 80c47bdd238321b8	00:05.01	00:08.82	Ratcicle Hero's son	I'm kind of a big deal myself. I keep this place safe.
 80c47bdd238321bb	00:00.00	00:06.32	Ratcicle Hero's son	So don't forget that I'm in charge around here. Marked my territory and everything.
 80c47bdd238321bb	00:06.32	00:08.32	Ratcicle Hero's son	Needed lots of water.
-80c47bdd238321ba	00:00.62	00:03.30	Ratcicle Hero's son	I'm impressive, but you should see my dad.
-80c47bdd238321ba	00:03.30	00:06.74	Ratcicle Hero's son	Now that's a rat what can burn down an orphanage.
-80c47bdd238321bd	00:00.00	00:06.07	Ratcicle Hero's son	So I know that most rats you've met try to kill you, Crash, but we're the nice ones.
-80c47bdd238321bd	00:06.07	00:08.38	Ratcicle Hero's son	I'm not so sure why myself.
+80c47bdd238321ba	00:00.00	00:03.48	Ratcicle Hero's son	I know, I'm impressive. But you should see my dad.
+80c47bdd238321ba	00:03.48	00:06.74	Ratcicle Hero's son	Now there's a Rat what can burn down an orphanage.
+80c47bdd238321bd	00:00.00	00:06.07	Ratcicle Hero's son	So, I know that most Rats you've met try to kill you, Crash, but we're the nice ones.
+80c47bdd238321bd	00:06.07	00:08.38	Ratcicle Hero's son	I'm not so sure why, myself.
 80c47bdd238321bc	00:00.00	00:04.55	Ratcicle Hero's son	So... ever get lonely and start fires? I do!
-268fe7e40da74b10	00:00.30	00:01.40	Ratcicle Hero's son	That is that thing!
-268fe7e40da74b10	00:01.40	00:05.84	Ratcicle Hero's son	Seriously, it's like someone put a turkey brain in a microwave, you know?
-268fe7e40da74b13	00:00.14	00:04.26	Ratcicle Hero's son	Holy hand grenades! What came first, the chicken or the egg?
-268fe7e40da74b12	00:00.00	00:03.75	Ratcicle Hero's son	So is that a boy you were girl or what? Both maybe, I don't know.
-268fe7e40da74b15	00:00.00	00:01.79	Ratcicle Hero's son	That thing makes me want breakfast.
-268fe7e40da74b15	00:01.79	00:04.83	Ratcicle Hero's son	Why'd you break it out of the great bar hotel anyway?
-268fe7e40da74b14	00:00.00	00:02.92	Ratcicle Hero's son	Oh sure, don't like any wanniness, but deal.
-268fe7e40da74b14	00:02.92	00:06.44	Ratcicle Hero's son	I know where to buy propane and matches in bulk.
-4b491105e6ba8065	00:00.00	00:04.38	Ratcicle Hero's son	Uh, Crash, there's something stuck to your butt. Oh, never mind.
-4b491105e6ba8065	00:04.38	00:06.56	Ratcicle Hero's son	Thought you had hemorrhoids.
+268fe7e40da74b10	00:00.00	00:02.37	Ratcicle Hero's son	What That is that thing!
+268fe7e40da74b10	00:02.37	00:05.84	Ratcicle Hero's son	Seriously, it's like someone put a turkey brain in a microwave, you know?
+268fe7e40da74b13	00:00.00	00:04.26	Ratcicle Hero's son	Holy hand grenades! What came first, the chicken or the egg?
+268fe7e40da74b12	00:00.00	00:03.75	Ratcicle Hero's son	So is that a boy or a girl or what? Both maybe, I don't know.
+268fe7e40da74b15	00:00.00	00:02.19	Ratcicle Hero's son	That thing makes me want breakfast.
+268fe7e40da74b15	00:02.19	00:04.83	Ratcicle Hero's son	Why'd you break it out of the great bar hotel anyway?
+268fe7e40da74b14	00:00.00	00:03.36	Ratcicle Hero's son	Oh sure, don't like any wanniness, but deal.
+268fe7e40da74b14	00:03.36	00:06.44	Ratcicle Hero's son	I know where to buy propane and matches in bulk.
+4b491105e6ba8065	00:00.00	00:05.09	Ratcicle Hero's son	Uh, Crash, there's something stuck to your butt. Oh, never mind.
+4b491105e6ba8065	00:05.09	00:06.56	Ratcicle Hero's son	Thought you had hemorrhoids.
 4b491105e6ba8066	00:00.00	00:03.84	Ratcicle Hero's son	Say, that's a nice little dog thingy you're riding there, Crash.
 4b491105e6ba8066	00:03.84	00:07.50	Ratcicle Hero's son	You know, you should crush Melvin over there. He likes it.
-4b491105e6ba8067	00:00.56	00:06.15	Ratcicle Hero's son	Rolling mutants, disgusting, wallowing around in the dirt all day,
-4b491105e6ba8067	00:06.15	00:08.00	Ratcicle Hero's son	where's my lighter?
-4b491105e6ba8060	00:00.00	00:03.47	Ratcicle Hero's son	I could roll around like that, too, I just don't wanna. It's demeaning.
-4b491105e6ba8060	00:03.47	00:05.85	Ratcicle Hero's son	That's a big person word. You wouldn't get it.
+4b491105e6ba8067	00:00.00	00:06.47	Ratcicle Hero's son	Pfft. Rolling mutants, disgusting, wallowing around in the dirt all day,
+4b491105e6ba8067	00:06.47	00:08.00	Ratcicle Hero's son	where's my lighter?
+4b491105e6ba8060	00:00.00	00:03.55	Ratcicle Hero's son	I could roll around like that, too, I just don't wanna. It's demeaning.
+4b491105e6ba8060	00:03.55	00:05.85	Ratcicle Hero's son	That's a big person word. You wouldn't get it.
 79b944605a9af9e2	00:00.00	00:04.32	Ratcicle Hero's son	You went to evil school? Oh, what's it like? Is it flammable?
-79b944605a9af9e1	00:00.00	00:05.64	Ratcicle Hero's son	So, are those girls had or not? It's important I find out for, uh, medical reasons.
-79b944605a9af9e1	00:05.64	00:07.96	Ratcicle Hero's son	You see, I have dysfunction.
-79b944605a9af9e0	00:00.00	00:04.32	Ratcicle Hero's son	You'd never catch me in evil school. For one thing, it's a goil school.
-79b944605a9af9e0	00:04.32	00:06.98	Ratcicle Hero's son	For the more, I look terrible in makeup.
-79b944605a9af9e7	00:00.00	00:02.30	Ratcicle Hero's son	It's probably for the best I'm being homeschooled.
-79b944605a9af9e7	00:02.30	00:05.65	Ratcicle Hero's son	Where else can I learn about gas leaks and plausible deniability?
-b3eeb89fc08ef16f	00:00.00	00:02.36	Ratcicle Hero's son	I can't believe that daddy's home.
-b3eeb89fc08ef16f	00:02.36	00:07.07	Ratcicle Hero's son	I've forgotten all about his loving caresses and leather belt.
+79b944605a9af9e1	00:00.00	00:05.86	Ratcicle Hero's son	So, are those girls had or not? It's important I find out for, uh, medical reasons.
+79b944605a9af9e1	00:05.86	00:07.96	Ratcicle Hero's son	You see, I have dysfunction.
+79b944605a9af9e0	00:00.00	00:04.43	Ratcicle Hero's son	You'd never catch me in evil school. For one thing, it's a goil school.
+79b944605a9af9e0	00:04.43	00:06.98	Ratcicle Hero's son	For the more, I look terrible in makeup.
+79b944605a9af9e7	00:00.00	00:02.57	Ratcicle Hero's son	It's probably for the best I'm being homeschooled.
+79b944605a9af9e7	00:02.57	00:05.65	Ratcicle Hero's son	Where else can I learn about gas leaks and plausible deniability?
+b3eeb89fc08ef16f	00:00.00	00:02.91	Ratcicle Hero's son	I can't believe that daddy's home.
+b3eeb89fc08ef16f	00:02.91	00:07.07	Ratcicle Hero's son	I've forgotten all about his loving caresses and leather belt.
 b3eeb89fc08ef16c	00:02.13	00:07.60	Ratcicle Hero's son	I'm pretty tough, but believe me, nobody's tougher than daddy. Child services?
 b3eeb89fc08ef16c	00:07.60	00:09.52	Ratcicle Hero's son	Your days are numbered.
 b3eeb89fc08ef16d	00:00.00	00:04.74	Ratcicle Hero's son	Now that daddy's home, I won't have to stay around protecting the village no more.
@@ -1363,8 +1361,7 @@ a1d4748655538cad	00:00.00	00:04.41	Ratcicle Hero's son	So I'm gonna practice tha
 # ----------------------------------------------------------------------------
 f8848f0757cc6c59	00:00.00	00:04.07	Sludge salesman	Hey man, thanks for taking care of those bad dudes for us.
 f8848f0757cc6c59	00:04.07	00:08.76	Sludge salesman	I was sitting on a treasure of merchandise and couldn't move it.
-f8848f0757cc6c5a	00:00.00	00:06.12	Sludge salesman	This part of the junkyard is a Goldman for smart squishes like me that know where
-f8848f0757cc6c5a	00:06.12	00:07.44	Sludge salesman	to look.
+f8848f0757cc6c5a	00:00.00	00:07.43	Sludge salesman	This part of the Junkyard is a gourmet for smart squishies like me that know where to look.
 f8848f0757cc6c5b	00:00.00	00:05.16	Sludge salesman	Not fully embryo and those bad sludgees have been building weird stuff over there.
 f8848f0757cc6c5b	00:05.16	00:08.24	Sludge salesman	He's all dead for ideas and well destroying that.
 f8848f0757cc6c5b	00:08.24	00:11.76	Sludge salesman	These people just need more chick and sandwiches.
@@ -1381,8 +1378,8 @@ f8848f0757cc6c5c	00:06.43	00:08.67	Sludge salesman	I could hook you up.
 5b98950e181a5fd2	00:07.58	00:11.24	Sludge salesman	Surely nothing wrong can happen requiring rescue.
 4499fe7984b0c423	00:00.53	00:02.63	Sludge salesman	Oh, it takes for saving me, man.
 4499fe7984b0c423	00:02.63	00:08.40	Sludge salesman	I can't believe that incommodably huge an evil slash turned out to be dangerous.
-4499fe7984b0c421	00:00.00	00:05.08	Sludge salesman	I'm turning over a new leave man, going this straight and narrow.
-4499fe7984b0c421	00:05.08	00:11.80	Sludge salesman	From now on is nothing but good old-fashioned time shares. Junkyard time shares.
+4499fe7984b0c421	00:00.00	00:04.87	Sludge salesman	I'm turning over a new leave man, going this straight and narrow.
+4499fe7984b0c421	00:04.87	00:11.80	Sludge salesman	From now on is nothing but good old-fashioned time shares. Junkyard time shares.
 4499fe7984b0c426	00:00.00	00:04.42	Sludge salesman	Yeah, I knew that times you like they would appeal to you, classy, baby!
 b9b31e2dd1f6f3a2	00:00.00	00:02.44	Sludge salesman	You're crazy, good to see you again, huh?
 b9b31e2dd1f6f3a2	00:02.44	00:05.36	Sludge salesman	They swore all the rescue I seen you did earlier.
@@ -1396,17 +1393,17 @@ b9b31e2dd1f6f3a1	00:06.93	00:12.91	Sludge salesman	Maybe it's their neighbors, y
 # ----------------------------------------------------------------------------
 e187a8c4f0534fbe	00:00.00	00:08.31	Uka Uka	Get me out of here! You have no idea how sore I am! And full! I'm very full!
 cb98e7fc7d360fbf	00:00.37	00:08.86	Uka Uka	Ha ha ha! The power! The lovely power! I feel strong and alive and beautiful again!
-cb98e7fc7d360fbd	00:00.00	00:03.94	Uka Uka	Yes, beautiful, get over it. Return to your home.
-cb98e7fc7d360fbd	00:03.94	00:07.99	Uka Uka	There is a little surprise waiting for you.
+cb98e7fc7d360fbd	00:00.00	00:04.93	Uka Uka	Yes, beautiful, get over it. Return to your home.
+cb98e7fc7d360fbd	00:04.93	00:07.99	Uka Uka	There is a little surprise waiting for you.
 b0206304e4348dbb	00:00.08	00:03.86	Uka Uka	What are you idiots doing back here? I need my bones!
 b0206304e4348db8	00:00.00	00:04.15	Uka Uka	Stop hanging around here and do something useful, you little fools!
 b0206304e4348db9	00:00.00	00:04.74	Uka Uka	Do you two have head injuries or something? Get out of here!
-3cd731c25796f74f	00:00.12	00:01.84		Attention Students!
-3cd731c25796f74f	00:01.84	00:04.84		Tomorrow's evil meal will feature...
-3cd731c25796f74f	00:04.84	00:08.67		evil peas, evil pie, and pudding.
-3cd731c25796f74f	00:08.67	00:11.08		The pudding is not particularly evil...
-3cd731c25796f74f	00:11.08	00:13.44		That is All!
-1a6b679650f1d33e	00:00.00	00:02.06		Attention Students!
-1a6b679650f1d33e	00:02.06	00:09.38		A reminder to remove any unexploded doomsday weapons from your locker at the end of the school day.
-1a6b679650f1d33e	00:09.38	00:13.61		I'm getting tired of replacing janitors.
+3cd731c25796f74f	00:00.12	00:01.84	Cortex (Loudspeaker)	Attention Students!
+3cd731c25796f74f	00:01.84	00:04.84	Cortex (Loudspeaker)	Tomorrow's evil meal will feature...
+3cd731c25796f74f	00:04.84	00:08.67	Cortex (Loudspeaker)	evil peas, evil pie, and pudding.
+3cd731c25796f74f	00:08.67	00:11.08	Cortex (Loudspeaker)	The pudding is not particularly evil...
+3cd731c25796f74f	00:11.08	00:13.44	Cortex (Loudspeaker)	That is All!
+1a6b679650f1d33e	00:00.00	00:02.06	Cortex (Loudspeaker)	Attention Students!
+1a6b679650f1d33e	00:02.06	00:09.38	Cortex (Loudspeaker)	A reminder to remove any unexploded doomsday weapons from your locker at the end of the school day.
+1a6b679650f1d33e	00:09.38	00:13.61	Cortex (Loudspeaker)	I'm getting tired of replacing janitors.
 d253273b41de62e1	00:00.00	00:01.72	Aku Aku	*Scream*
