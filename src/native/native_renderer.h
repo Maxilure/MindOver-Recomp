@@ -538,6 +538,8 @@ class NativeRenderer {
   // Console `gpu frame` (gpu_frame_listing.h): one line per command.
   native::GpuFrameListing gpu_listing_;
   std::vector<std::string> DescribeCommands() const;
+  // The same commands as short labels for the performance report.
+  std::vector<std::string> LabelCommands() const;
   size_t slot_index_ = 0;
   // Ends the slot's command buffer, flushes the uploads, submits.
   bool SubmitCommands(FrameSlot& slot, uint64_t submission);

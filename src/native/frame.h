@@ -618,6 +618,13 @@ struct DrawCommand {
 
   // Where it draws.
   Targets targets;
+
+  // Where in the world it stands, only filled while the performance report
+  // looks at a frame (debug/performance_report.h, WantPlaces). A mesh: its
+  // own origin; sprites and the like: the middle of their corners. False for
+  // scenery whose origin is the level's own (0, 0, 0).
+  bool has_place = false;
+  float place[3] = {};
 };
 
 // D3D's Clear (0x82322808), including the clears D3D's resolve can do after
@@ -646,6 +653,12 @@ struct ResolveCommand {
   // sample 0-3, 5 = average of 0 and 1, 6 = of 2 and 3, 7 = of all four.
   // Depth is never averaged: the game asks for sample 0 (findings/16).
   uint8_t sample_select = 0;
+  // THE WATER'S MIRROR IMAGE drawn every second frame (world/far_objects.h).
+  // Its copy into the texture the water samples: kKeep = as always, and the
+  // picture is kept; kReuse = nothing was drawn this time, the texture gets
+  // the kept picture.
+  enum class Mirror : uint8_t { kNone, kKeep, kReuse };
+  Mirror mirror = Mirror::kNone;
 };
 
 // SPLIT SCREEN (players/split_screen.h): the game drew the world once per

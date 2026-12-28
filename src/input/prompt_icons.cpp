@@ -20,6 +20,7 @@
 #include <set>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include <rex/filesystem.h>
@@ -3007,11 +3008,11 @@ void PlayerTexts(PPCContext& ctx, uint8_t* base) {
   float widest = 0;
   for (int p = 0; p < 4; ++p) {
     const std::string digit = std::to_string(p + 1);
-    if (const uint32_t page = scrooby::FindPage(ctx, base, ("InGame_CoOp_Player" + digit).c_str())) {
+    const uint32_t page = scrooby::FindPage(ctx, base, ("InGame_CoOp_Player" + digit).c_str());
+    if (page) {
       for (const char* name : {"Message", "Button"}) SpinRow(ctx, base, scrooby::FindTextElement(ctx, base, page, name), p);
     }
     if (p >= 2) {  // (players 3-4's "Join Game" reaches the message card in some languages)
-      const uint32_t page = scrooby::FindPage(ctx, base, ("InGame_CoOp_Player" + digit).c_str());
       const uint32_t text = page ? scrooby::FindTextElement(ctx, base, page, "Message") : 0;
       if (text && scrooby::Visible(base, page) && scrooby::Visible(base, text)) {
         widest = std::max(widest, scrooby::TextWidth(ReadText(base, text), 1.0f));
@@ -3051,8 +3052,16 @@ void GiveBackToGame(PPCContext& ctx, uint8_t* base, uint32_t text) {
 
 }  // namespace
 
+// While the HUD is up it comes last in the frame and sets the texts again, so
+// the look after its update is the one that counts: the front end's own look
+// (FrontEndFrame) is only for frames without a HUD. (Both, every frame, were
+// 2 % of the main thread, most of it finding ~30 texts by name.)
+bool g_hud_looked = false;
+
 void HudFrame(PPCContext& ctx, uint8_t* base) {
-  if (g_menu_glyphs.load(std::memory_order_relaxed)) PlayerTexts(ctx, base);
+  if (!g_menu_glyphs.load(std::memory_order_relaxed)) return;
+  PlayerTexts(ctx, base);
+  g_hud_looked = true;
 }
 
 void FrontEndFrame(PPCContext& ctx, uint8_t* base) {
@@ -3064,7 +3073,7 @@ void FrontEndFrame(PPCContext& ctx, uint8_t* base) {
           : -1;
   SpinRows(ctx, base, owner);
   if (!g_menu_glyphs.load(std::memory_order_relaxed)) return;
-  PlayerTexts(ctx, base);
+  if (!std::exchange(g_hud_looked, false)) PlayerTexts(ctx, base);
   // The menus' prompt bar: page FE_Buttons (always loaded, in the front end
   // and in game), whose BUTTON texts hold just the glyph ("±"), apart from
   // their labels ("Select"): their play glyphs become the menu ones, in the

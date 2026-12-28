@@ -4,6 +4,8 @@
 
 #include "write_watch.h"
 
+#include "../debug/performance_report.h"
+
 #include <algorithm>
 
 #include <rex/system/kernel_state.h>
@@ -115,6 +117,7 @@ std::pair<uint32_t, uint32_t> WriteWatch::Callback(void* context, uint32_t physi
   // Called by the SDK with its global memory lock held, on whichever thread
   // wrote (or freed / re-protected) the memory.
   auto* self = static_cast<WriteWatch*>(context);
+  performance_report::NoteWriteFault();
   if (exact_range) {
     // Only exactly this range loses its protection.
     self->MarkWritten(physical_start, length);

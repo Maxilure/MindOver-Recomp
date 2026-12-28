@@ -572,6 +572,10 @@ bool Build(const folders::Folders& folders, const Request& request, Built* built
     // problem's presses be replayed into the game.
     const fs::path inputs = log.parent_path() / (log.stem().string() + "-inputs.txt");
     if (fs::exists(inputs, ec)) add_file("logs/" + inputs.filename().string(), inputs, false);
+    // How fast it ran, what held it back and where (the game's
+    // debug/performance_report.h).
+    const fs::path performance = log.parent_path() / (log.stem().string() + "-performance.txt");
+    if (fs::exists(performance, ec)) add_file("logs/" + performance.filename().string(), performance, true);
 
     const auto [from, to] = Window(log);
     for (const fs::path& crash : ChangedBetween(logs_folder, from, to, "crash-")) {

@@ -13,6 +13,7 @@
 // =============================================================================
 
 #include "recorder.h"
+#include "../debug/performance_report.h"
 #include "../players/split_screen.h"
 #include "../gameplay/reduce_motion.h"  // Reduce Motion keeps motion blur off
 #include "../input/prompt_icons.h"
@@ -26,6 +27,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <bit>
 #include <cstring>
 #include <iterator>
 #include <string>
@@ -169,6 +171,9 @@ struct State {
   // xnPrimBuffer::Draw calls (one per material pass) draw with.
   uint32_t mesh_context = 0;
   uint32_t mesh_material = 0;
+
+  // MarkMirrorCopy, until the next draw.
+  ResolveCommand::Mirror mirror = ResolveCommand::Mirror::kNone;
 
   // AddBeforeFrontbuffer's callback, and whether it ran in this EndFrame.
   std::array<BeforeFrontbufferFn, 2> before_frontbuffer{};  // under, on top
@@ -603,10 +608,47 @@ void FlushResolveClears() {
   g.resolve_clears.clear();
 }
 
+// Where in the world a 3D draw stands (DrawCommand::place), for the
+// performance report. Asked for on a few frames only: it reads vertices.
+void FindPlace(DrawCommand& d) {
+  if (!d.depth_test || d.material == Material::kDof || d.material == Material::kFxGrid ||
+      d.material == Material::kShadow || d.material == Material::kBink) {
+    return;
+  }
+  if (d.mesh) {
+    std::copy_n(&g.world[12], 3, d.place);
+    d.has_place = d.place[0] != 0 || d.place[1] != 0 || d.place[2] != 0;
+    return;
+  }
+  // The middle of (at most 64 of) the corners, through the draw's own matrix
+  // and back through the camera: glows are built in camera space, so their
+  // world matrix alone would not do.
+  const uint32_t stride = d.layout.stride / 4;
+  if (!stride || !d.vertex_count) return;
+  float low[3] = {1e30f, 1e30f, 1e30f}, high[3] = {-1e30f, -1e30f, -1e30f};
+  const uint32_t step = std::max(1u, d.vertex_count / 64);
+  for (uint32_t v = 0; v < d.vertex_count; v += step) {
+    const size_t at = d.vertex_offset / 4 + size_t(v) * stride;
+    if (at + 3 > g.frame.vertex_data.size()) return;
+    for (int i = 0; i < 3; ++i) {
+      const float x = std::bit_cast<float>(g.frame.vertex_data[at + size_t(i)]);
+      low[i] = std::min(low[i], x);
+      high[i] = std::max(high[i], x);
+    }
+  }
+  float clip[4];
+  for (int r = 0; r < 4; ++r) {
+    clip[r] = d.mvp[12 + r];
+    for (int c = 0; c < 3; ++c) clip[r] += d.mvp[c * 4 + r] * (low[c] + high[c]) * 0.5f;
+  }
+  d.has_place = camera_motion::WorldOfClip(clip, d.place);
+}
+
 // Appends a finished draw to the frame, with its MaterialBlock (g.block, read
 // by ReadMaterial) if it has one. The vertex layout is known only now, so the
 // "component missing" flags of the block materials are added here.
 void CommitDraw(DrawCommand& d) {
+  g.mirror = ResolveCommand::Mirror::kNone;
   // Menus right to left in Arabic: their flat draws flipped (ui/mirror.h).
   if (d.material == Material::kSimple && d.block == DrawCommand::kNoBlock) mirror::MirrorDraw(d.mvp, &d.cull);
   // The motion blur's camera vote: 3D draws only (depth tested), not the
@@ -615,6 +657,7 @@ void CommitDraw(DrawCommand& d) {
       d.material != Material::kShadow && d.material != Material::kBink) {
     camera_motion::NoteDraw(d.mvp, g.world);
   }
+  if (performance_report::WantPlaces()) FindPlace(d);
   if (d.block != DrawCommand::kNoBlock) {
     const VertexLayout& l = d.layout;
     if (d.material == Material::kLitSimple || d.material == Material::kCharacter ||
@@ -703,6 +746,7 @@ bool ReadMaterial(const uint8_t* base, uint32_t xn_context, uint32_t material,
     return false;
   }
   const bool lit = simple && Load8(base, material + shader::kLit) != 0;
+  if (bink) performance_report::NoteMovieDrawn();
   d.material = bink        ? Material::kBink
                : character ? Material::kCharacter
                : shadow    ? Material::kShadow
@@ -1171,6 +1215,7 @@ void OnD3DResolve(PPCContext& ctx, uint8_t* base, PPCFunc* original) {
     r.sample_select = uint8_t((flags >> 4) & 7);  // frame.h
     r.source = r.depth ? g.targets.depth : g.targets.colour;
     r.frontbuffer = g.in_end_frame;
+    if (!r.depth) r.mirror = g.mirror;
     const Surface* surface = g.frame.FindSurface(r.source);
     if ((flags & 3) != 0 && !r.depth) {
       ReportOnce("resolve of render target " + std::to_string(flags & 3));
@@ -1855,6 +1900,10 @@ bool Recording() { return g.recording; }
 // SPLIT SCREEN (players/split_screen.cpp, frame.h ViewCommand): a view of the
 // world ended here. Held-back resolve clears go in first, so the command sits
 // after everything the view did.
+void MarkMirrorCopy(bool reuse) {
+  g.mirror = reuse ? ResolveCommand::Mirror::kReuse : ResolveCommand::Mirror::kKeep;
+}
+
 void MarkView(bool compose, int view, int count, bool stacked, uint8_t three, bool three_top) {
   if (!g.recording) {
     return;

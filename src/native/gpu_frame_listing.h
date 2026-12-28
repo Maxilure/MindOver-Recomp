@@ -49,6 +49,19 @@ class GpuFrameListing {
   // Console: watch `frames` frames, then write `path`. Any thread.
   std::string Request(const std::string& path, int frames);
 
+  // The same for the performance report (debug/performance_report.h): ONE
+  // frame, each command's label and time handed over instead of a file.
+  // `done` runs on the game thread. False = can't now.
+  struct Cost {
+    std::string label;
+    float us = 0, cover = 0;
+  };
+  using Done = void (*)(const std::vector<Cost>& costs);
+  bool RequestOne(Done done);
+  // Which text the watched frame's commands get: the full descriptions, or
+  // the report's short labels (NativeRenderer::LabelCommands).
+  bool wants_labels() const { return done_ != nullptr; }
+
   // Record thread, once per frame: true = this frame is watched, call the
   // marks. `signature` = what makes two frames "the same" (their commands'
   // kinds); `samples` = samples in one full-screen layer.
@@ -88,6 +101,7 @@ class GpuFrameListing {
   std::mutex mutex_;
   std::atomic<int> wanted_{0};  // frames still to watch
   std::string path_;
+  std::atomic<Done> done_{nullptr};  // RequestOne: who gets the result
   bool active_ = false;  // this frame (record thread)
   uint64_t signature_ = 0;
   std::vector<std::string> text_;

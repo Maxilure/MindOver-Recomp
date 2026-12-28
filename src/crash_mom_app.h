@@ -67,6 +67,7 @@
 #include "saves/save_files.h"
 #include "settings_list.h"
 #include "session_log.h"
+#include "debug/performance_report.h"
 #include "crash_report.h"
 #include "ui/crash_window.h"
 #include "debug/slow_load_sampler.h"
@@ -377,6 +378,8 @@ class CrashMomApp : public rex::ReXApp {
     system_popups::Install([this](std::function<void()> job) { app_context().CallInUIThread(std::move(job)); });
     // Frame statistics, only with --debug_log_fps / --debug_fps_csv (frame_rate.h).
     frame_rate::StartFrameStats();
+    // What held the frame rate back, and where (debug/performance_report.h).
+    performance_report::Install();
     // Sound requests by name, only with --debug_audio_trace (audio_trace.h).
     // Subtitles (findings/63): their text file first, then the sound index
     // (also built for them when the audio trace is off), then the voice

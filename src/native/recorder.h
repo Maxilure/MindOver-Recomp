@@ -63,6 +63,10 @@ bool Recording();
 // stacked: 2 views top / bottom; three / three_top: 3 views' lone view (split_screen::Layout)
 void MarkView(bool compose, int view, int count, bool stacked = false, uint8_t three = 0, bool three_top = false);
 
+// The next colour copy (up to the next draw) is the water's mirror image: how
+// it is made this frame (frame.h, ResolveCommand::Mirror; world/far_objects.cpp).
+void MarkMirrorCopy(bool reuse);
+
 // THE PORT'S OWN DRAWS IN THE GAME'S PICTURE (2026-12-19, first user: the
 // in-game Wii cursor, ui/wii_cursor.cpp). `fn` is called once per recorded
 // frame, inside xnContext::EndFrame right before the finished picture is

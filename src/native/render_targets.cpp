@@ -172,6 +172,7 @@ RenderTargets::~RenderTargets() {
   }
   for (ImageRef& image : spares_) DestroyImage(*image);
   if (picture_) DestroyImage(*picture_);
+  if (mirror_ && mirror_ != picture_) DestroyImage(*mirror_);
   if (staging_.buffer) vmaDestroyBuffer(allocator_, staging_.buffer, staging_.allocation);
   for (Buffer& b : buffer_graveyard_) vmaDestroyBuffer(allocator_, b.buffer, b.allocation);
   for (Image& image : scratch_depth_) DestroyImage(image);
@@ -1525,6 +1526,33 @@ void RenderTargets::PoisonCopy(const ResolveCommand& r, VkCommandBuffer cmd) {
   } else {
     fill(textures_, {{1.0f, 0.0f, 1.0f, 1.0f}});
   }
+}
+
+void RenderTargets::KeepMirror(const ResolveCommand& r) {
+  auto it = textures_.find(TextureKey(r.dest));
+  if (it == textures_.end() || !it->second || it->second == mirror_) return;
+  Release(mirror_);
+  mirror_ = it->second;
+}
+
+bool RenderTargets::ReuseMirror(const ResolveCommand& r, VkCommandBuffer cmd) {
+  auto it = textures_.find(TextureKey(r.dest));
+  if (it == textures_.end() || !it->second || !mirror_ || !mirror_->image) return false;
+  if (it->second == mirror_) return true;
+  const Image& now = *it->second;
+  if (now.width != mirror_->width || now.height != mirror_->height || now.format != mirror_->format) {
+    Release(mirror_);  // (another resolution since)
+    return false;
+  }
+  EndPass(cmd);
+  const uint64_t read = now.read_frame;
+  Release(it->second);
+  it->second = mirror_;
+  mirror_->read_frame = std::max(mirror_->read_frame, read);
+  if (mirror_->layout != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) {
+    Transition(*mirror_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, cmd);
+  }
+  return true;
 }
 
 void RenderTargets::Resolve(const ResolveCommand& r, VkCommandBuffer cmd, const Region& region_wanted,

@@ -63,6 +63,13 @@ class GpuProfiler {
   // sums (and the periodic log line).
   void Collect(size_t slot);
 
+  // The sums since the start, for the performance report (it subtracts what
+  // it saw last time): GPU ms per section, all of it, and over how many frames.
+  void Totals(std::map<std::string, double>* sections, double* total_ms, uint64_t* frames);
+  // Video memory: used by the game / what the system lets it use / on the
+  // card, in MB. False = the driver can't say (VK_EXT_memory_budget).
+  bool VideoMemory(double* used_mb, double* budget_mb, double* card_mb) const;
+
   // The current sums as text (console `gpu`), and a fresh start.
   std::string Report();
   void Reset();

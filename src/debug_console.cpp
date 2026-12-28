@@ -65,6 +65,7 @@ namespace tree_probe { std::string Command(const std::vector<std::string_view>& 
 #include "input/prompt_icons.h"
 #include "native/ab_capture.h"
 #include "native/gpu_frame_listing.h"
+#include "debug/performance_report.h"
 #include "native/gpu_profiler.h"
 #include "players/more_players.h"
 #include "net/session_start.h"
@@ -1142,7 +1143,7 @@ const char kHelp[] =
     "objectives [name hash] |\n"
     "inputmaps <socket 1-4 | 0xADDR> [all] |\n"
     "who <expr> [bytes] | who | who stop | wait who [ms] | clock [fixed <fps> [fast] | real] |\n"
-    "track <file> [frames] | track stop | track | xbox | memory | flag <name> [value | - = empty] |\n"
+    "track <file> [frames] | track stop | track | xbox | memory | performance | flag <name> [value | - = empty] |\n"
     "profile <seconds> [file] [thread] | wait profile [ms] |\n"
     "<any FIFO input line>\n"
     "types: u8 u16 u32 s32 f32 vec3 str wstr bytes; names: uber game p1-p4 t1-t4; [x] = word at x\n";
@@ -1191,6 +1192,7 @@ std::string Run(std::string_view line) {
     return memory_survey::Report();
   }  // the game's heaps + guest memory (debug/memory_survey.h)
   if (verb == "tree") return tree_probe::Command(w);  // debug/tree_probe.cpp (research)
+  if (verb == "performance") return performance_report::Text();  // the report so far (debug/performance_report.h)
   if (verb == "gpu") {
     // `gpu` = GPU time per kind of draw (native/gpu_profiler.h); `gpu reset`
     // starts the sums again (measure one spot: reset, wait, gpu).

@@ -40,9 +40,11 @@
 #include <rex/logging.h>
 #include <rex/ppc/context.h>
 #include <rex/ppc/func.h>
+#include <rex/system/kernel_state.h>
 
 #include "debug/ghost_watch.h"
 #include "debug/guest_stack.h"
+#include "guest_memory.h"
 #include "players/more_players.h"
 
 REXCVAR_DECLARE(bool, debug_coop_trace);
@@ -61,8 +63,7 @@ constexpr uint32_t kMsgType = 0x04, kMsgKind = 0x10;
 constexpr int kMsgVisibility = 48, kHide = 0, kShow = 3;
 
 uint32_t Word(uint32_t address) {
-  uint32_t v = 0;
-  return guest_stack::SafeRead32(address, &v) ? v : 0;
+  return guest_memory::WordOr0(rex::system::kernel_memory()->virtual_membase(), address);
 }
 uint8_t Byte(uint32_t address) {
   uint8_t v = 0;

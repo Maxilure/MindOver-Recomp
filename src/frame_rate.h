@@ -42,5 +42,7 @@ int32_t EffectiveCap();
 // of a frame's "game" time that isn't the game working), once per frame:
 // the second call for the same frame gets 0. For the HUD counter.
 double TakePaceWaitMs();
+// The same, a copy of its own for the performance report.
+double TakePaceWaitMsForReport();
 
 }  // namespace frame_rate

@@ -771,6 +771,16 @@ Row ParticleResolutionRow() {
   return r;
 }
 
+// WATER REFLECTIONS (world/far_objects.h): the scenery drawn a second time,
+// upside down, for the water. Off = 9-15 % less work per frame near water.
+Row WaterReflectionsRow() {
+  // TR: Water Reflections: "Half Rate" = the mirror image is drawn every second frame.
+  return LevelRow(tr(u"Water Reflections"), "water_reflections", {tr(u"Off"), tr(u"Half Rate"), tr(u"Full (original)")},
+                  {tr(u"Plain water. Runs better near water on slow PCs."),
+                   tr(u"The mirror image is drawn every second frame. Nearly the same look, less work."),
+                   std::u16string()});
+}
+
 // SHARPENING (findings/41): a contrast-adaptive sharpening filter over the
 // whole finished picture (our present pass), native only.
 Row SharpeningRow() {
@@ -1930,6 +1940,41 @@ Row SubtitleLingerRow() {
   return r;
 }
 
+// THE DEVELOPER TAB (2026-12-28): switches for finding problems, nothing a
+// player needs to play. Last, so nobody meets it on the way to the others.
+// All of them work at once, except Session Logs (read when the game starts).
+Row DeveloperSwitch(std::u16string label, const char* flag, std::u16string on_text) {
+  Row r;
+  r.label = std::move(label);
+  r.values = [](Env&) { return std::vector<std::u16string>{tr(u"Off"), tr(u"On")}; };
+  r.get = [flag](Env&) { return rex::cvar::Query<bool>(flag) ? 1 : 0; };
+  r.set = [flag](Env&, int i) { SetFlag(flag, i ? "true" : "false"); };
+  r.describe = [text = std::move(on_text)](Env&, int) { return text; };
+  return r;
+}
+
+std::vector<Row> DeveloperRows() {
+  return {
+      Heading(tr(u"Performance")),
+      // TR: Developer options: a box with live measurements over the picture.
+      DeveloperSwitch(tr(u"Performance Panel"), "performance_panel",
+                      tr(u"Shows what holds the frame rate back, in place of the FPS counter.")),
+      // TR: Developer options: a text file written while playing, for problem reports.
+      DeveloperSwitch(tr(u"Performance Report"), "debug_performance_report",
+                      tr(u"Writes what was slow, and where, into the logs folder.")),
+      // TR: Developer options: measures how long the graphics card needs for each thing drawn.
+      DeveloperSwitch(tr(u"Measure Every Object"), "debug_performance_draws",
+                      tr(u"Finds the heaviest things in each area. For the panel and the report.")),
+      // TR: Developer options: looks which program code the processor is busy with.
+      DeveloperSwitch(tr(u"Watch the Processor"), "performance_sampler",
+                      tr(u"The report also says which code the processor was busy with.")),
+      Heading(tr(u"Logs")),
+      // TR: Developer options: the log file of each play session.
+      DeveloperSwitch(tr(u"Session Logs"), "event_logs",
+                      tr(u"Problem reports need them. Changes the next time the game starts.")),
+  };
+}
+
 std::vector<Tab> Build() {
   // THE LAYOUT (sorted 2026-10-24: Display = the screen and the window,
   // Graphics = how the picture is drawn; Camera folded into Gameplay's Co-op
@@ -1951,7 +1996,7 @@ std::vector<Tab> Build() {
                   {renderer, RenderResolutionRow(), RenderScaleRow(), AntiAliasingRow(),
                    Heading(tr(u"Detail")), TextureSharpnessRow(), SharpeningRow(), SmoothCutoutsRow(),
                    Heading(tr(u"Effects")), MotionBlurRow(), DepthOfFieldRow(), ShadowSoftnessRow(),
-                   ParticleResolutionRow()}});
+                   WaterReflectionsRow(), ParticleResolutionRow()}});
   tabs.push_back({tr(u"Interface"),
                   {HudSizeRow(), HudFourPlayersRow(), WidescreenHudRow(),
                    Heading(tr(u"Messages")), MessageBarRow(), LevelUpCardRow(),
@@ -1982,6 +2027,7 @@ std::vector<Tab> Build() {
                    SubtitleSample(SubtitleBackgroundRow()), SubtitleSample(SubtitleSpeakersRow()),
                    SubtitleSample(SubtitleSpeakerColoursRow()), SubtitleSample(SubtitleLingerRow())},
                   true});
+  tabs.push_back({tr(u"Developer"), DeveloperRows()});
   // BREATHING ROOM (playtest, 2026-10-24: the cyan headings alone still read
   // as one crowded list): an EMPTY heading row (blank, never selected) before
   // every heading that doesn't open its tab.

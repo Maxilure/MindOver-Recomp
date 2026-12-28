@@ -6,6 +6,7 @@
 #include "data_patcher.h"
 #include <rex/cvar.h>
 #include "../guest_memory.h"
+#include "../debug/performance_report.h"
 
 #include <algorithm>
 #include <atomic>
@@ -382,6 +383,7 @@ extern "C" REX_FUNC(sub_822E3828) {
   const uint32_t name = ctx.r4.u32;
   const uint32_t out = ctx.r5.u32;
   __imp__sub_822E3828(ctx, base);
+  performance_report::NoteFileOpened();
   if (!g_installed || !name || !out) {
     return;
   }

@@ -52,6 +52,7 @@ constexpr const char* kEventFlags[] = {
     "debug_menu_input_trace",  // players/menu_input.cpp
     "debug_frontend_trace",    // data/fight_tree.cpp
     "debug_input_record",      // input_record.cpp (<log>-inputs.txt)
+    "debug_performance_report",  // debug/performance_report.cpp (<log>-performance.txt)
 };
 
 // --- facts about the machine ---------------------------------------------------

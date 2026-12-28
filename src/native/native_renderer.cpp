@@ -3,6 +3,7 @@
 // =============================================================================
 
 #include "native_renderer.h"
+#include "../debug/performance_report.h"
 #include "../version_overlay.h"
 #include "d3d_draw_skip.h"
 #include "widescreen.h"
@@ -1578,6 +1579,7 @@ VkPipeline NativeRenderer::GetPipeline(const native::DrawCommand& draw, bool has
   ++pipelines_made_;
   pipelines_ms_ += ms;
   pipelines_worst_ms_ = std::max(pipelines_worst_ms_, ms);
+  performance_report::NoteShaderBuilt(ms);
   return pipeline;
 }
 
@@ -1979,6 +1981,7 @@ void NativeRenderer::WaitForTheGpu() {
   const CostClock::time_point gpu = CostClock::now();
   tracker_->AwaitSubmissionCompletion(last);
   NoteAnswer(slots_[(slot_index_ + kFramesInFlight - 1) % kFramesInFlight], MsSince(gpu));
+  performance_report::NoteGpuWait(MsSince(gpu));
   cost_.early_wait_ms += MsSince(start);
 }
 
@@ -2653,6 +2656,35 @@ std::vector<std::string> NativeRenderer::DescribeCommands() const {
   return out;
 }
 
+// "kind <tab> texture <tab> x y z" per command, for the performance report
+// (debug/performance_report.cpp adds up the commands with the same one): the
+// kind of work as gpu_profiler.h names it, the picture on it (its size and
+// address: tells two waterfalls apart), and where in the world it stands.
+std::vector<std::string> NativeRenderer::LabelCommands() const {
+  std::vector<std::string> out;
+  out.reserve(pass_frame_.commands.size() + 2);
+  for (const native::Command& c : pass_frame_.commands) {
+    if (c.type == native::Command::Type::kDraw) {
+      const native::DrawCommand& d = pass_frame_.draws[c.index];
+      // (Fetch constant words 1 and 2: address; width - 1 and height - 1.)
+      const uint32_t address = d.texture.fetch[1] & 0xFFFFF000u, size = d.texture.fetch[2];
+      std::string label = GpuSectionOf(d);
+      label += '\t';
+      if (address) label += fmt::format("{}x{} picture {:08X}", (size & 0x1FFF) + 1, (size >> 13 & 0x1FFF) + 1, address);
+      label += '\t';
+      if (d.has_place) label += fmt::format("{:.1f} {:.1f} {:.1f}", d.place[0], d.place[1], d.place[2]);
+      out.push_back(std::move(label));
+    } else {
+      out.push_back(c.type == native::Command::Type::kClear     ? "clears\t\t"
+                    : c.type == native::Command::Type::kResolve ? "copies of the picture and its depth\t\t"
+                                                                : "split-screen views\t\t");
+    }
+  }
+  out.push_back("copies of the picture and its depth\t\t");
+  out.push_back("showing the finished picture\t\t");
+  return out;
+}
+
 // The second half (RECORD THREAD, native_renderer.h): only pass_frame_,
 // prepared_, scene_, the render targets and our images; no guest memory.
 void NativeRenderer::RecordPasses(VkCommandBuffer cmd) {
@@ -2910,7 +2942,9 @@ void NativeRenderer::RecordPasses(VkCommandBuffer cmd) {
   }
   const bool listing =
       !recording_check_ && gpu_listing_.Begin(cmd, slot_index_, listing_signature, frame.commands.size() + 2);
-  if (listing && gpu_listing_.wants_text()) gpu_listing_.SetText(DescribeCommands());
+  if (listing && gpu_listing_.wants_text()) {
+    gpu_listing_.SetText(gpu_listing_.wants_labels() ? LabelCommands() : DescribeCommands());
+  }
   // In the plan's order (the game's, with the sky behind the solid world).
   uint32_t before = UINT32_MAX;  // the command recorded last
   for (const uint32_t ci : plan.order()) {
@@ -2963,6 +2997,12 @@ void NativeRenderer::RecordPasses(VkCommandBuffer cmd) {
     }
     if (command.type == native::Command::Type::kResolve) {
       const native::ResolveCommand& r = todo.resolve;
+      using Mirror = native::ResolveCommand::Mirror;
+      if (r.mirror == Mirror::kReuse && render_targets_->ReuseMirror(r, cmd)) {
+        in_pass = false;
+        bound = VK_NULL_HANDLE;
+        continue;
+      }
       if (todo.action != Do::kShareToTexture || !render_targets_->ShareToTexture(r, cmd)) {
         // Three kinds, timed apart (gpu_profiler.h): which copies are worth cutting.
         mark(r.depth ? "resolves: depth + stencil copies"
@@ -2971,6 +3011,7 @@ void NativeRenderer::RecordPasses(VkCommandBuffer cmd) {
                  : "resolves: picture copies (1x)");
         render_targets_->Resolve(r, cmd, todo.region, todo.stencil_region);
       }
+      if (r.mirror == Mirror::kKeep) render_targets_->KeepMirror(r);
       in_pass = false;
       // A resolve may run a pass of its own (the multisampled depth copy)
       // with its own pipeline bound: the next draw binds its pipeline again
@@ -3299,6 +3340,7 @@ bool NativeRenderer::PrepareFrame() {
     tracker_->AwaitSubmissionCompletion(slot.submission);
     const double waited = MsSince(start);
     cost_.gpu_wait_ms += waited;
+    performance_report::NoteGpuWait(waited);
     NoteAnswer(slot, waited);
   }
   slot.started = next_started_;

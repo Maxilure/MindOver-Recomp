@@ -59,6 +59,11 @@ set(CRASHMOM_SOURCES
     src/fixed_step.cpp           # --fixed_step=N / console `clock`: every frame exactly 1/N s (exact replays)
     src/audio_trace.cpp          # --debug_audio_trace: logs every sound the game asks for, by name
     src/debug/sound_stop_trace.cpp  # --debug_sound_stop_trace: who starts / stops each sound
+    src/debug/performance_report.cpp  # how fast, what held it back, where: the log + <log name>-performance.txt
+    src/world/far_objects.cpp    # objects too small to see aren't drawn (picture + the water's mirror image)
+    src/precise_sleep.cpp        # sleeping until a moment, exactly (Windows' own sleep is coarse)
+    src/debug/pc_load.cpp        # how busy this PC is; whose code the main thread is in (both systems)
+    src/debug/name_keys.cpp      # the game's 64-bit name keys back to names, objects by place
     src/debug/hang_watch.cpp   # the main loop stands still: the game's call stack in the log (both systems)
     src/debug/ghost_watch.cpp  # who shows a not-joined player's hidden Crash (players 3-4 on shoulders)
     src/debug/damage_trace.cpp  # --debug_damage_trace: why a hit broke (or did not break) an object

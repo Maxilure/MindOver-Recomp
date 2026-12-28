@@ -44,5 +44,7 @@ std::string WindowTitle();
 
 // The graphics card's name, once the renderer knows it. Any thread.
 void SetGraphicsCard(const std::string& name);
+// The same, for the performance report ("?" before the renderer knows it).
+std::string GraphicsCard();
 
 }  // namespace version_overlay

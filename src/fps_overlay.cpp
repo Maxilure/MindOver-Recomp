@@ -21,6 +21,7 @@
 #include <rex/ui/imgui_drawer.h>
 #include <rex/ui/immediate_drawer.h>
 
+#include "debug/performance_report.h"
 #include "language/texts.h"
 #include "frame_rate.h"
 #include "pddi/intercept.h"
@@ -36,6 +37,9 @@ REXCVAR_DEFINE_INT32(fps_overlay, 0, "CrashMoM",
                      "Frame-rate counter at the top of the window: 0 off, 1 FPS, 2 + average and "
                      "1% low, 3 + frame times (game / swap)")
     .range(0, 3);
+REXCVAR_DEFINE_BOOL(performance_panel, false, "CrashMoM",
+                    "Developer: a panel in the frame-rate counter's place: what holds the frame rate back, how busy "
+                    "the PC is, the area and the heaviest thing in it (debug/performance_report.h)");
 
 namespace fps_overlay {
 namespace {
@@ -243,6 +247,10 @@ class CounterDialog : public rex::ui::ImGuiDialog {
       status_y = g_status_y;
     }
     if (!status.empty() && FontReady()) DrawStatus(io, status, status_y);
+    if (REXCVAR_GET(performance_panel)) {  // instead of the counter: it has the frame rate too
+      DrawPerformance(io);
+      return;
+    }
     const int style = REXCVAR_GET(fps_overlay);
     if (style <= 0) return;
     // New numbers 4 times a second (every frame would be unreadable).
@@ -296,6 +304,71 @@ class CounterDialog : public rex::ui::ImGuiDialog {
   }
 
  private:
+  // The panel: the performance report's live lines (new once a second) over a
+  // graph of the latest 240 frames, in the chosen corner.
+  void DrawPerformance(ImGuiIO& io) {
+    const Clock::time_point now = Clock::now();
+    if (now >= next_update_ || shown_style_ != kPanel) {
+      next_update_ = now + std::chrono::milliseconds(250);
+      shown_style_ = kPanel;
+      live_ = performance_report::Now();
+      line_.clear();
+    }
+    const float window_w = io.DisplaySize.x, window_h = io.DisplaySize.y;
+    if (!live_.valid || window_w <= 0 || window_h <= 0) return;
+    const widescreen::Rect pic = rex::cvar::Query<int32_t>("widescreen_hud") == 1
+                                     ? widescreen::Picture(window_w, window_h)
+                                     : widescreen::Game(window_w, window_h);
+    const float unit = pic.h / 720.0f;
+    ImFont* font = imgui_fonts::CounterFont();
+    if (!font) font = ImGui::GetFont();
+    const float size = std::max(11.0f, std::round(14.0f * unit));
+    const float pad = std::round(6.0f * unit), graph_h = std::round(44.0f * unit), margin = kMargin * unit;
+    float text_w = 260.0f * unit;
+    for (const std::string& l : live_.lines) {
+      text_w = std::max(text_w, font->CalcTextSizeA(size, 1e9f, 0.0f, l.c_str()).x);
+    }
+    text_w = std::min(text_w, pic.w - 2 * margin - 2 * pad);
+    const float width = std::round(text_w + 2 * pad);
+    const float height = std::round(size * 1.15f * float(live_.lines.size()) + graph_h + 3 * pad);
+    const int place = std::clamp(int(REXCVAR_GET(fps_overlay_position)), 0, 4);
+    float x = pic.x + margin;
+    if (place == 1) x = pic.x + (pic.w - width) * 0.5f;
+    if (place == 2 || place == 4) x = pic.x + pic.w - margin - width;
+    // (Bottom right: above the version's two lines, version_overlay.cpp.)
+    const float raised = place == 4 ? 2 * std::max(13.0f, std::round(14.0f * unit)) + 10.0f * unit : 0.0f;
+    const float y = place >= 3 ? pic.y + pic.h - margin - raised - height : pic.y + margin;
+    const ImVec2 a(std::round(x), std::round(y)), b(a.x + width, a.y + height);
+    ImDrawList* list = ImGui::GetForegroundDrawList();
+    list->AddRectFilled(a, b, IM_COL32(0, 0, 0, 175), 4.0f * unit);
+    list->PushClipRect(a, b, true);
+    float pen = a.y + pad;
+    for (size_t i = 0; i < live_.lines.size(); ++i) {
+      // The limit stands out: it is the answer the panel is there for.
+      list->AddText(font, size, ImVec2(a.x + pad, pen),
+                    i == 1 ? IM_COL32(0xFF, 0xD9, 0x40, 0xFF) : IM_COL32(235, 235, 235, 255), live_.lines[i].c_str());
+      pen += size * 1.15f;
+    }
+    // THE GRAPH: one bar per frame, newest right; its top = 50 ms (20 fps),
+    // the thin line = the frame time the cap asks for (60 fps without one).
+    const float left = a.x + pad, right = b.x - pad, base = b.y - pad;
+    const int cap = frame_rate::EffectiveCap();
+    const float target = 1000.0f / float(cap > 0 ? cap : 60), full = std::max(50.0f, target * 1.5f);
+    const float step = (right - left) / 240.0f;
+    float bar = right - step * float(live_.frame_ms.size());
+    for (float ms : live_.frame_ms) {
+      const ImU32 colour = ms <= target * 1.15f  ? IM_COL32(0x73, 0xFF, 0x73, 0xE0)
+                           : ms <= target * 1.6f ? IM_COL32(0xFF, 0xD9, 0x40, 0xE0)
+                                                 : IM_COL32(0xFF, 0x66, 0x59, 0xF0);
+      list->AddRectFilled(ImVec2(bar, base - graph_h * std::min(1.0f, ms / full)),
+                          ImVec2(bar + std::max(1.0f, step), base), colour);
+      bar += step;
+    }
+    const float goal = base - graph_h * target / full;
+    list->AddLine(ImVec2(left, goal), ImVec2(right, goal), IM_COL32(255, 255, 255, 110));
+    list->PopClipRect();
+  }
+
   // One line in the game's font at (x, y) (top left), `scale` x the font's
   // pixels: the outline layer first (dark), then the letters, each at whole
   // pixels so it stays sharp.
@@ -373,8 +446,10 @@ class CounterDialog : public rex::ui::ImGuiDialog {
   bool font_failed_ = false;
   std::vector<PageTextures> textures_;
   Clock::time_point next_update_;
+  static constexpr int kPanel = 100;  // (shown_style_ while the panel is up)
   int shown_style_ = -1;
   std::string line_;
+  performance_report::Live live_;  // the panel
   ImU32 colour_ = 0;
 };
 

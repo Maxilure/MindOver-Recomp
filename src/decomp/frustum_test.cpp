@@ -65,6 +65,7 @@
 #include <rex/ppc/func.h>
 
 #include "../guest_memory.h"
+#include "../world/far_objects.h"
 #include "check.h"
 #include "cpu_features.h"
 
@@ -234,6 +235,7 @@ decomp::Stats g_stats{"frustum test"};
 
 extern "C" REX_FUNC(sub_822ED0C8) {
   using namespace decomp_frustum_test;
+  const uint32_t box = ctx.r4.u32;
   const bool checking = REXCVAR_GET(debug_native_frustum_check);
   decomp::Ranges ranges{};
   if (checking) {
@@ -243,4 +245,5 @@ extern "C" REX_FUNC(sub_822ED0C8) {
   }
   decomp::Run(REXCVAR_GET(native_frustum_test), checking, g_stats, ctx, base, &__imp__sub_822ED0C8, ranges,
               [&](PPCContext& c) { return Pick()(c, base); });
+  if (ctx.r3.u32) far_objects::CountInReflection(base, box);  // (debug: world/far_objects.h)
 }

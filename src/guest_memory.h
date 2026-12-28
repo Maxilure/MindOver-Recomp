@@ -57,3 +57,15 @@ inline uint8_t* GuestPtr(uint8_t* base, uint32_t address) {
 inline const uint8_t* GuestPtr(const uint8_t* base, uint32_t address) {
   return base + address + guest_memory::HostOffset(address);
 }
+
+namespace guest_memory {
+// A word that may not be there: 0 then. For code that runs every frame.
+// (guest_stack::SafeRead32 asks the operating system for each word, which
+// also works inside a crash handler, but every read is a system call: 150 a
+// frame were 1.3 % of the main thread, 2026-12-28.)
+inline uint32_t WordOr0(uint8_t* base, uint32_t address) {
+  if (address < 0x1000 || !Readable(address, 4)) return 0;
+  const uint8_t* p = GuestPtr(base, address);
+  return uint32_t(p[0]) << 24 | uint32_t(p[1]) << 16 | uint32_t(p[2]) << 8 | p[3];
+}
+}  // namespace guest_memory

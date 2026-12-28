@@ -79,6 +79,7 @@
 
 #include "guest_memory.h"
 #include "players/split_screen.h"
+#include "world/far_objects.h"
 
 REXCVAR_DEFINE_BOOL(fix_state_prop_bounds, true, "CrashMoM",
                     "A prop that changes shape while off camera (a frozen pool) gets its visibility bounds "
@@ -230,6 +231,16 @@ void CrashMomStatePropCullBox(PPCRegister& r31, PPCRegister& r1) {
   if (split_screen::CulledInThisView(r31.u32)) {
     for (int i = 0; i < 6; ++i) StoreF(base, r1.u32 + 80 + 4 * i, i % 3 == 1 ? -100000.0f : 0.0f);
     return;
+  }
+  // TOO SMALL TO SEE (world/far_objects.h): the same empty box. Not for a prop
+  // whose new shape still has to be drawn once (below).
+  if (far_objects::Active()) {
+    const uint32_t prop = guest_memory::Readable(r31.u32 + kDrawableProp, 4) ? Load32(base, r31.u32 + kDrawableProp) : 0;
+    const auto seen = g_seen.find(prop);
+    if ((seen == g_seen.end() || !seen->second.widening) && far_objects::TooSmall(base, r1.u32 + 80)) {
+      for (int i = 0; i < 6; ++i) StoreF(base, r1.u32 + 80 + 4 * i, i % 3 == 1 ? -100000.0f : 0.0f);
+      return;
+    }
   }
   if (!REXCVAR_GET(fix_state_prop_bounds) || g_seen.empty()) return;
   const uint32_t render = r31.u32;

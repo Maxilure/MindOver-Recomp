@@ -43,7 +43,8 @@
 
 namespace decomp {
 
-inline bool CpuHasFma() {
+// CPUID.1:ECX bits (all of `wanted`), with the OS saving the AVX registers.
+inline bool CpuHas(unsigned wanted) {
   unsigned c = 0;
 #if DECOMP_GNU_CPUID
   unsigned a = 0, b = 0, d = 0;
@@ -53,7 +54,8 @@ inline bool CpuHasFma() {
   __cpuid(r, 1);
   c = unsigned(r[2]);
 #endif
-  if (!(c & (1u << 12)) || !(c & (1u << 27))) return false;
+  wanted |= 1u << 27;  // OSXSAVE: xgetbv may be asked
+  if ((c & wanted) != wanted) return false;
 #if DECOMP_GNU_CPUID
   unsigned lo = 0, hi = 0;
   __asm__ volatile("xgetbv" : "=a"(lo), "=d"(hi) : "c"(0));
@@ -63,6 +65,9 @@ inline bool CpuHasFma() {
 #endif
   return (xcr0 & 6) == 6;
 }
+inline bool CpuHasFma() { return CpuHas(1u << 12); }
+// AVX without FMA: Intel 2011-2012 (Sandy / Ivy Bridge), AMD Bulldozer.
+inline bool CpuHasAvx() { return CpuHas(1u << 28); }
 
 // a, b, c MUST hold float values (callers pass double(float)): see the header.
 #if defined(__clang__) || defined(__GNUC__)

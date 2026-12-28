@@ -65,6 +65,22 @@ std::string GpuFrameListing::Request(const std::string& path, int frames) {
   return fmt::format("gpu frame: watching {} frames, then {}\n", frames, path);
 }
 
+bool GpuFrameListing::RequestOne(Done done) {
+  if (!ready_) return false;
+  std::lock_guard<std::mutex> lock(mutex_);
+  if (wanted_.load() > 0) return false;
+  path_.clear();
+  text_.clear();
+  us_.clear();
+  cover_.clear();
+  layer_samples_.clear();
+  signature_ = 0;
+  skipped_ = 0;
+  done_ = done;
+  wanted_.store(1);
+  return true;
+}
+
 bool GpuFrameListing::Begin(VkCommandBuffer cmd, size_t slot, uint64_t signature, size_t commands) {
   active_ = false;
   current_ = nullptr;
@@ -160,6 +176,14 @@ void GpuFrameListing::Finish() {
     std::nth_element(v.begin(), v.begin() + v.size() / 2, v.end());
     return v[v.size() / 2];
   };
+  if (const Done done = done_.exchange(nullptr)) {
+    std::vector<Cost> costs;
+    for (size_t i = 0; i < us_.size() && i < text_.size(); ++i) {
+      if (!us_[i].empty()) costs.push_back({text_[i], median(us_[i]), median(cover_[i])});
+    }
+    done(costs);
+    return;
+  }
   std::ofstream out(path_);
   size_t frames = 0;
   double total_min = 0, total_median = 0;

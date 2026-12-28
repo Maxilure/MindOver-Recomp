@@ -10,6 +10,13 @@
 //   1  Simple    "60 FPS"
 //   2  Average   "60 FPS   AVG 59.8   1% LOW 54.2"
 //   3  Detailed  ... + "16.7 MS   GAME 8.1   SWAP 7.9"
+// THE PERFORMANCE PANEL (--performance_panel, Options -> Developer), in the
+// counter's place and corner:
+//      several lines and a graph of the latest frame times: what
+//      holds the frame rate back (the graphics card, the processor, the cap),
+//      how busy both are, the area and the heaviest thing in it. The live
+//      side of debug/performance_report.h; English like the logs, because a
+//      screenshot of it is meant for a problem report.
 // Coloured against the frame-rate cap: green at it, yellow below 90 %, red
 // below 75 %, with the game's dark outline.
 // HOW IT'S DRAWN: by us, on the SDK's overlay layer over the finished picture
@@ -49,6 +56,7 @@ class ImmediateDrawer;
 
 REXCVAR_DECLARE(int32_t, fps_overlay);
 REXCVAR_DECLARE(int32_t, fps_overlay_position);
+REXCVAR_DECLARE(bool, performance_panel);
 
 namespace fps_overlay {
 

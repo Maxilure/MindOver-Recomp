@@ -77,6 +77,10 @@ Motion AtPostPass(const uint8_t* base, int strength);
 // frame (a menu, a loading screen). Used by the in-game Wii cursor (ui/wii_cursor.cpp),
 // placed in the frame just before the finished picture is copied out.
 bool CurrentCamera(float vp[16]);
+// Where in the world is this D3D clip position (x, y, z, w)? By THIS frame's
+// camera so far; false = no camera. For the performance report's "what stands
+// where" (debug/performance_report.h).
+bool WorldOfClip(const float clip[4], float world[3]);
 // The frame is over (recorder::TakeFrame): this frame's camera becomes
 // "last frame's". `recorded` = false when the next frame isn't recorded (the
 // emulated picture is shown): then nothing carries over.

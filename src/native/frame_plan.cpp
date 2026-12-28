@@ -602,7 +602,8 @@ void FramePlan::Build(const Frame& frame, const std::vector<Draw>& draws, const 
           a = copy_live(t.key, CopyRead::kDepth);
           b = copy_live(t.key, CopyRead::kStencil);
         } else {
-          a = m.frontbuffer ? Region::All() : copy_live(t.key, CopyRead::kColour);
+          // (The mirror image may be needed whole by the NEXT frame.)
+          a = m.frontbuffer || m.mirror != ResolveCommand::Mirror::kNone ? Region::All() : copy_live(t.key, CopyRead::kColour);
         }
         if (a.empty() && b.empty()) {
           p.action = Do::kSkip;

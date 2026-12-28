@@ -111,6 +111,7 @@
 #include <rex/ppc/func.h>
 
 #include "pddi/intercept.h"
+#include "precise_sleep.h"
 
 // DEFAULT 60 (2026-11-06, the port's chosen out-of-the-box setting; 30 = the
 // Xbox 360's rate stays one Options pick away).
@@ -272,8 +273,8 @@ void CrashMomVsyncMode(PPCRegister& r10) {
 // vblank), one main-loop pass per frame. Before this, the main thread burned
 // a whole CPU core at any cap. Measured on Linux (2026-09-30): a sleep wakes
 // ~6 us late (99% within 40 us, rare outliers up to 0.8 ms), so 1 ms of spin
-// keeps frame starts exact. (Windows port: plain Sleep() is coarse there;
-// needs a high-resolution waitable timer or a bigger spin margin.)
+// keeps frame starts exact. (Windows: a plain Sleep
+// is far coarser there, so the sleep is precise_sleep.h's timer.)
 //
 // Where the wait happens matters for input lag: here, BEFORE the frame reads
 // the controller, so a frame's input is as fresh as it can be; a wait at
@@ -291,6 +292,7 @@ constexpr auto kPacerSpin = std::chrono::milliseconds(1);
 // The latest frame's wait for its start time, for the HUD frame-rate counter
 // (TakePaceWaitMs: read once per frame, its own copy).
 std::atomic<double> g_wait_for_counter{0.0};
+std::atomic<double> g_wait_for_report{0.0};  // (debug/performance_report.h: likewise)
 
 struct Pacer {
   int32_t cap = -1;            // the --fps_cap the schedule is for (F4 can change it)
@@ -323,7 +325,7 @@ bool PacerAllowsFrame(int32_t cap) {
       g_pacer.wait_start = now;
     }
     if (g_pacer.next - now > kPacerSpin) {
-      std::this_thread::sleep_until(g_pacer.next - kPacerSpin);
+      precise_sleep::Until(g_pacer.next - kPacerSpin);
     }
     while (PaceClock::now() < g_pacer.next) {
       CpuRelax();
@@ -334,6 +336,7 @@ bool PacerAllowsFrame(int32_t cap) {
       g_pacer.waiting ? std::chrono::duration<double, std::milli>(now - g_pacer.wait_start).count()
                       : 0.0;
   g_wait_for_counter.store(g_pacer.last_wait_ms, std::memory_order_relaxed);  // fps_overlay.h
+  g_wait_for_report.store(g_pacer.last_wait_ms, std::memory_order_relaxed);
   g_pacer.waiting = false;
   const auto period = std::chrono::duration_cast<PaceClock::duration>(
       std::chrono::duration<double>(1.0 / double(cap)));
@@ -686,4 +689,5 @@ int32_t EffectiveCap() {
 
 namespace frame_rate {
 double TakePaceWaitMs() { return g_wait_for_counter.exchange(0.0, std::memory_order_relaxed); }
+double TakePaceWaitMsForReport() { return g_wait_for_report.exchange(0.0, std::memory_order_relaxed); }
 }  // namespace frame_rate

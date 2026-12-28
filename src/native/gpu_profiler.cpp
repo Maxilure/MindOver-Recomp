@@ -194,6 +194,31 @@ std::string GpuProfiler::Report() {
   return Format(session_, "since start / gpu reset") + "\n" + Format(window_, "since the last log line") + "\n";
 }
 
+void GpuProfiler::Totals(std::map<std::string, double>* sections, double* total_ms, uint64_t* frames) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  *sections = session_.ms;
+  *total_ms = session_.total_ms;
+  *frames = session_.frames;
+}
+
+bool GpuProfiler::VideoMemory(double* used_mb, double* budget_mb, double* card_mb) const {
+  if (!device_ || !device_->extensions().ext_EXT_memory_budget) return false;
+  const auto& ifn = device_->vulkan_instance()->functions();
+  if (!ifn.vkGetPhysicalDeviceMemoryProperties2) return false;
+  VkPhysicalDeviceMemoryBudgetPropertiesEXT budget{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT};
+  VkPhysicalDeviceMemoryProperties2 props{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2};
+  props.pNext = &budget;
+  ifn.vkGetPhysicalDeviceMemoryProperties2(device_->physical_device(), &props);
+  *used_mb = *budget_mb = *card_mb = 0;
+  for (uint32_t i = 0; i < props.memoryProperties.memoryHeapCount; ++i) {
+    if (!(props.memoryProperties.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT)) continue;
+    *used_mb += budget.heapUsage[i] / 1048576.0;
+    *budget_mb += budget.heapBudget[i] / 1048576.0;
+    *card_mb += props.memoryProperties.memoryHeaps[i].size / 1048576.0;
+  }
+  return *card_mb > 0;
+}
+
 void GpuProfiler::Reset() {
   std::lock_guard<std::mutex> lock(mutex_);
   session_ = Sums{};

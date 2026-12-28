@@ -18,6 +18,7 @@
 //                       the newest is picked by default). A log over 8 MB (a
 //                       stuck fault repeating one line) keeps its first 2 MB
 //                       and last 6 MB, with a note where the middle was cut
+//   logs/play-*-performance.txt  how fast those sessions ran and what held them back
 //   logs/crash-*.txt    Windows crash reports written during those sessions
 //   logs/last-launch-output.txt   the game's terminal output of the LAST launch
 //                       (only when the newest session is chosen)

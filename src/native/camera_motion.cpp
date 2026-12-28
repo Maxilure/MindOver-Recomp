@@ -221,6 +221,18 @@ bool CurrentCamera(float vp[16]) {
   return true;
 }
 
+bool WorldOfClip(const float clip[4], float world[3]) {
+  Matrix vp, inverse;
+  if (!CurrentCamera(vp.data()) || !Invert(vp, inverse)) return false;
+  float out[4] = {};
+  for (int r = 0; r < 4; ++r) {
+    for (int c = 0; c < 4; ++c) out[r] += inverse[c * 4 + r] * clip[c];
+  }
+  if (std::abs(out[3]) < 1e-9f) return false;
+  for (int i = 0; i < 3; ++i) world[i] = out[i] / out[3];
+  return std::isfinite(world[0]) && std::isfinite(world[1]) && std::isfinite(world[2]);
+}
+
 void EndFrame(bool recorded) {
   // A frame without a post pass (loading screens draw no depth of field)
   // decides here, so its camera still counts as "last frame's".

@@ -191,6 +191,12 @@ class RenderTargets : public PlanImages {
   // the samples of a multisampled colour surface).
   // Only `region` of it (0..1 of the picture; depth resolves: the depth half
   // of the copy; `stencil_region` = the stencil half; empty = not at all).
+  // THE WATER'S MIRROR IMAGE (ResolveCommand::Mirror): KeepMirror after its
+  // copy holds on to the texture's image (a later copy into that texture gets
+  // another image: SHARED IMAGES); ReuseMirror gives it back to the texture.
+  // False = there is none of the right size: copy as always.
+  void KeepMirror(const ResolveCommand& resolve);
+  bool ReuseMirror(const ResolveCommand& resolve, VkCommandBuffer cmd);
   void Resolve(const ResolveCommand& resolve, VkCommandBuffer cmd, const Region& region = Region::All(),
                const Region& stencil_region = Region::All());
   // debug_frame_plan_check: before a copy that was cut or left out, its
@@ -442,6 +448,7 @@ class RenderTargets : public PlanImages {
   std::unordered_map<uint32_t, ImageRef> stencil_copies_;  // R8_UNORM, same keys (never shared)
   std::vector<ImageRef> spares_;  // images without a name, to use again
   ImageRef picture_;              // the finished picture (KeepPicture)
+  ImageRef mirror_;               // the water's mirror image, for the next frame (ResolveCommand::Mirror)
   bool poison_ = false;           // PoisonCopies
   // Staging buffer for depth resolves (depth/stencil image -> buffer ->
   // colour image), and replaced ones waiting for the GPU.

@@ -77,6 +77,7 @@
 #include <rex/logging.h>
 #include <rex/ppc/context.h>
 #include <rex/ppc/func.h>
+#include <rex/system/kernel_state.h>
 
 #include "debug/damage_trace.h"
 #include "game_bugs/breakable_protection.h"
@@ -104,8 +105,7 @@ constexpr uint32_t kDamageable = 180;
 constexpr uint32_t kStateProp = 184;
 
 uint32_t Word(uint32_t address) {
-  uint32_t v = 0;
-  return guest_stack::SafeRead32(address, &v) ? v : 0;
+  return guest_memory::WordOr0(rex::system::kernel_memory()->virtual_membase(), address);
 }
 
 void Write32(uint8_t* base, uint32_t address, uint32_t value) {

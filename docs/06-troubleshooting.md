@@ -454,6 +454,13 @@ renderer is the default).
 1. Check `user\settings.toml` has no `renderer = "emulated"` line: the
    emulated Xbox 360 GPU is much heavier than the port's own renderer.
 2. Check the frame rate cap isn't higher than your computer can keep up with.
+3. Turn on **Options** → **Developer** → **Performance Panel**. The yellow line says what holds the game back: with the graphics card, lower
+   **Resolution** or **Render Scale** in **Graphics**; with the processor,
+   close other programs.
+4. Still slow? Play for about 5 minutes where it's worst, then attach the
+   newest `user\logs\play-...-performance.txt` to a bug report (the launcher's
+   **Report a problem** packs it for you). It holds your processor, graphics
+   card, settings and the measurements; no names or folders.
 
 ### Odd movement above 60 fps
 

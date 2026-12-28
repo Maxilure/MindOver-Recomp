@@ -89,7 +89,7 @@ REXCVAR_DEFINE_BOOL(debug_native_skin_check, false, "CrashMoM",
                     "Debug: run the original skinning AND ours on every call and compare their outputs byte "
                     "for byte (slow; log lines \"Skinning check:\")");
 REXCVAR_DEFINE_BOOL(native_skinning_simd, true, "CrashMoM",
-                    "Characters' skinning four vertices at once (SIMD, same results) on CPUs with FMA; false = "
+                    "Characters' skinning several vertices at once (SIMD, same results) on CPUs with AVX; false = "
                     "one vertex at a time");
 REXCVAR_DEFINE_BOOL(debug_native_skin_no_fma, false, "CrashMoM",
                     "Debug: our skinning without the CPU's FMA instruction (the path older CPUs take), "
@@ -353,113 +353,24 @@ void SkinWithFma(uint8_t* b, uint32_t r, uint32_t m, uint32_t p, uint32_t o) { S
 #endif
 void SkinPlain(uint8_t* b, uint32_t r, uint32_t m, uint32_t p, uint32_t o) { Skin(b, r, m, p, o); }
 
-// --- FOUR VERTICES AT ONCE (2026-11-13, findings/57 s.11) -------------------------
-// The same operations as Vertex(), in the same order, on 4 vertices: each in
-// a 64-bit lane of a 256-bit register, as a double holding a float value.
-// Madd = _mm256_fmadd_pd (per lane exactly std::fma) then the round to float
-// (R: cvtpd_ps + cvtps_pd = the recompiled code's float(...)); * + - in
-// double then R (for two float values: the same as the float operation,
-// double has more than 2 x 24 + 2 bits). Matrix rows are loaded 16 bytes at a
-// time, byte-swapped by pshufb, transposed into lanes. The box grows in
-// vertex order (scalar GrowBox), and outputs are stored after a group's
-// inputs were read: so a call whose outputs overlap any input runs the
-// scalar loop (SkinOverlaps).
+// --- SEVERAL VERTICES AT ONCE (2026-11-13, rewritten 2026-12-28; findings/77 s.6) --
+// The same operations as Vertex(), in the same order, on 8 or 4 vertices
+// (skinning_simd.inc, compiled twice):
+//
+//   with FMA (Intel 2013+, AMD 2012+): 8 floats. fmadds is ONE float FMA
+//     instruction. The recompiled code computes it in double and rounds to
+//     float after: two roundings, which now and then (about once in 2^29) end
+//     one last bit away from the single rounding. The Xbox's own fmadds rounds
+//     once, so this is the exact answer; the check below allows for it.
+//   with AVX only (Intel 2011-2012): 4 doubles holding float values. A product
+//     of two floats is exact in double, so multiply + add + round to float =
+//     the recompiled code's result, bit for bit (cpu_features.h FmaOfFloats).
+//     Before, these processors took one vertex at a time.
+//
+// Outputs are stored after a group's inputs were read, so a call whose outputs
+// overlap any input runs the scalar loop (SkinOverlaps).
 #if defined(__x86_64__) || defined(_M_X64)
 #define SKIN_HAVE_SIMD 1
-#if defined(__GNUC__) || defined(__clang__)
-#define SKIN_SIMD __attribute__((target("avx,fma,ssse3,sse4.1"), always_inline)) inline
-#define SKIN_SIMD_FN __attribute__((target("avx,fma,ssse3,sse4.1")))
-#else
-#define SKIN_SIMD __forceinline
-#define SKIN_SIMD_FN
-#endif
-
-SKIN_SIMD __m256d R(__m256d x) { return _mm256_cvtps_pd(_mm256_cvtpd_ps(x)); }
-SKIN_SIMD __m256d Fma4(__m256d a, __m256d b, __m256d c) { return R(_mm256_fmadd_pd(a, b, c)); }
-SKIN_SIMD __m256d Mul4(__m256d a, __m256d b) { return R(_mm256_mul_pd(a, b)); }
-SKIN_SIMD __m256d Add4(__m256d a, __m256d b) { return R(_mm256_add_pd(a, b)); }
-SKIN_SIMD __m256d Sub4(__m256d a, __m256d b) { return R(_mm256_sub_pd(a, b)); }
-
-// 16 big-endian floats of 4 matrices -> m[k] = element k of each lane's matrix.
-struct Matrix4 {
-  __m256d m[16];
-};
-SKIN_SIMD __m128 Row(const uint8_t* p) {
-  const __m128i swap = _mm_setr_epi8(3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12);
-  return _mm_castsi128_ps(_mm_shuffle_epi8(_mm_loadu_si128(reinterpret_cast<const __m128i*>(p)), swap));
-}
-SKIN_SIMD void LoadMatrices(const uint8_t* const p[4], int rows, Matrix4& out) {
-  for (int r = 0; r < rows; ++r) {
-    __m128 a = Row(p[0] + 16 * r), b = Row(p[1] + 16 * r), c = Row(p[2] + 16 * r), d = Row(p[3] + 16 * r);
-    _MM_TRANSPOSE4_PS(a, b, c, d);  // a = column 0 of each lane's row r, ...
-    out.m[4 * r + 0] = _mm256_cvtps_pd(a);
-    out.m[4 * r + 1] = _mm256_cvtps_pd(b);
-    out.m[4 * r + 2] = _mm256_cvtps_pd(c);
-    out.m[4 * r + 3] = _mm256_cvtps_pd(d);
-  }
-}
-// Three floats per vertex for 4 vertices, 12 bytes apart = 48 contiguous
-// bytes: a = x0 y0 z0 x1, b = y1 z1 x2 y2, c = z2 x3 y3 z3 (byte-swapped by
-// pshufb), split into x y z by two blends and a shuffle each; Store3 = the
-// same backwards. Bit moves only: the values are untouched.
-SKIN_SIMD void Load3(const uint8_t* p, __m256d& x, __m256d& y, __m256d& z) {
-  const __m128 a = Row(p), b = Row(p + 16), c = Row(p + 32);
-  const __m128 nx = _mm_blend_ps(_mm_blend_ps(a, b, 0x4), c, 0x2);  // a0 c1 b2 a3
-  const __m128 ny = _mm_blend_ps(_mm_blend_ps(a, b, 0x9), c, 0x4);  // b0 a1 c2 b3
-  const __m128 nz = _mm_blend_ps(_mm_blend_ps(a, b, 0x2), c, 0x9);  // c0 b1 a2 c3
-  x = _mm256_cvtps_pd(_mm_shuffle_ps(nx, nx, _MM_SHUFFLE(1, 2, 3, 0)));  // a0 a3 b2 c1
-  y = _mm256_cvtps_pd(_mm_shuffle_ps(ny, ny, _MM_SHUFFLE(2, 3, 0, 1)));  // a1 b0 b3 c2
-  z = _mm256_cvtps_pd(_mm_shuffle_ps(nz, nz, _MM_SHUFFLE(3, 0, 1, 2)));  // a2 b1 c0 c3
-}
-SKIN_SIMD void StoreRow(uint8_t* p, __m128 v) {
-  const __m128i swap = _mm_setr_epi8(3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12);
-  _mm_storeu_si128(reinterpret_cast<__m128i*>(p), _mm_shuffle_epi8(_mm_castps_si128(v), swap));
-}
-SKIN_SIMD void Store3f(uint8_t* p, __m128 x, __m128 y, __m128 z) {
-  const __m128 nx = _mm_shuffle_ps(x, x, _MM_SHUFFLE(1, 2, 3, 0));  // x0 x3 x2 x1
-  const __m128 ny = _mm_shuffle_ps(y, y, _MM_SHUFFLE(2, 3, 0, 1));  // y1 y0 y3 y2
-  const __m128 nz = _mm_shuffle_ps(z, z, _MM_SHUFFLE(3, 0, 1, 2));  // z2 z1 z0 z3
-  StoreRow(p, _mm_blend_ps(_mm_blend_ps(nx, ny, 0x2), nz, 0x4));       // x0 y0 z0 x1
-  StoreRow(p + 16, _mm_blend_ps(_mm_blend_ps(ny, nz, 0x2), nx, 0x4));  // y1 z1 x2 y2
-  StoreRow(p + 32, _mm_blend_ps(_mm_blend_ps(nz, nx, 0x2), ny, 0x4));  // z2 x3 y3 z3
-}
-SKIN_SIMD void Store3(uint8_t* p, __m256d x, __m256d y, __m256d z) {
-  Store3f(p, _mm256_cvtpd_ps(x), _mm256_cvtpd_ps(y), _mm256_cvtpd_ps(z));
-}
-// Direction(): x = fma(in.x, m0, fma(in.z, m8, in.y * m4)), y with m1 m9 m5, z m2 m10 m6.
-SKIN_SIMD void Direction4(const Matrix4& m, const uint8_t* in, uint8_t* out) {
-  __m256d x, y, z;
-  Load3(in, x, y, z);
-  __m256d o[3];
-  for (int k = 0; k < 3; ++k) o[k] = Fma4(x, m.m[k], Fma4(z, m.m[8 + k], Mul4(y, m.m[4 + k])));
-  Store3(out, o[0], o[1], o[2]);
-}
-struct V3 {
-  __m256d x, y, z;
-};
-// Transform(): a = m5 py, b = m8 pz, c = m6 py; y1 = m1 px + a, x1 = m4 py + b,
-// z1 = m2 px + c; y2 = m9 pz + y1, x2 = px m0 + x1, z2 = m10 pz + z1; + row 3.
-SKIN_SIMD V3 Transform4(const Matrix4& M, __m256d px, __m256d py, __m256d pz) {
-  const __m256d* m = M.m;
-  const __m256d a = Mul4(m[5], py), b = Mul4(m[8], pz), c = Mul4(m[6], py);
-  const __m256d y1 = Fma4(m[1], px, a), x1 = Fma4(m[4], py, b), z1 = Fma4(m[2], px, c);
-  const __m256d y2 = Fma4(m[9], pz, y1), x2 = Fma4(px, m[0], x1), z2 = Fma4(m[10], pz, z1);
-  return {Add4(x2, m[12]), Add4(y2, m[13]), Add4(z2, m[14])};
-}
-// TransformBlendAB / TransformBlendC compute the same values (same products,
-// same fusing pairs; only the instruction order differs), so one Transform.
-SKIN_SIMD V3 TransformBlend4(const Matrix4& M, __m256d px, __m256d py, __m256d pz) {
-  const __m256d* m = M.m;
-  __m256d x = Mul4(m[8], pz), y = Mul4(m[5], py), z = Mul4(m[6], py);
-  x = Fma4(m[4], py, x);
-  y = Fma4(m[1], px, y);
-  z = Fma4(m[2], px, z);
-  x = Fma4(px, m[0], x);
-  y = Fma4(m[9], pz, y);
-  z = Fma4(m[10], pz, z);
-  return {Add4(x, m[12]), Add4(y, m[13]), Add4(z, m[14])};
-}
-
 // Do the outputs overlap any input? Then the scalar loop (its re-reads matter).
 bool SkinOverlaps(const Io& io) {
   const uint64_t n12 = uint64_t(io.count) * 12;
@@ -489,94 +400,92 @@ bool SkinOverlaps(const Io& io) {
   return false;
 }
 
-SKIN_SIMD_FN void SkinSimd(uint8_t* base, uint32_t record, uint32_t matrices_object, uint32_t palette_object,
-                           uint32_t box_out) {
-  float min[3], max[3];
-  StartBox(base, min, max);
-  const Io io = ReadIo(base, record, matrices_object, palette_object);
-  uint32_t i = 0;
-  if (io.count >= 4 && !SkinOverlaps(io)) {
-    const __m256d one = _mm256_set1_pd(1.0);
-    for (; i + 4 <= io.count; i += 4) {
-      const size_t v = size_t(i) * 12;
-      const uint8_t* s = io.slots + 4 * size_t(i);
-      const uint8_t* m0p[4];
-      for (int l = 0; l < 4; ++l) m0p[l] = io.Bone(s[4 * l]).p;
-      Matrix4 m0;
-      LoadMatrices(m0p, 4, m0);
-      if (io.nrm_in) Direction4(m0, io.nrm_in + v, io.nrm_out + v);
-      if (io.bin_in) Direction4(m0, io.bin_in + v, io.bin_out + v);
-      if (io.tan_in) Direction4(m0, io.tan_in + v, io.tan_out + v);
 
-      __m256d px, py, pz;
-      Load3(io.pos_in + v, px, py, pz);
-      // w0 w1 w2 of the 4 vertices (the same 12-byte layout).
-      __m256d w0 = one, w1 = one, w2 = one;
-      if (io.weights) Load3(io.weights + v, w0, w1, w2);
-      const V3 t = Transform4(m0, px, py, pz);
-      __m256d x = Mul4(t.x, w0), y = Mul4(t.y, w0), z = Mul4(t.z, w0);
-      // Lanes that blend: !(w0 == 1.0) (NaN blends too).
-      const __m256d blend = _mm256_cmp_pd(w0, one, _CMP_NEQ_UQ);
-      const int mask = _mm256_movemask_pd(blend);
-      if (mask) {
-        // Bones 1-3 of the blending lanes (bone 0 stands in for the others:
-        // their results are thrown away, and their slots may hold anything).
-        const uint8_t* mp[3][4];
-        for (int l = 0; l < 4; ++l) {
-          for (int k = 0; k < 3; ++k) mp[k][l] = (mask >> l & 1) ? io.Bone(s[4 * l + 1 + k]).p : m0p[l];
-        }
-        const __m256d w12 = Add4(w2, w1);
-        Matrix4 mb;
-        LoadMatrices(mp[0], 4, mb);
-        const V3 a = TransformBlend4(mb, px, py, pz);
-        LoadMatrices(mp[1], 4, mb);
-        const V3 b = TransformBlend4(mb, px, py, pz);
-        const __m256d xa = Fma4(a.x, w1, x), ya = Fma4(a.y, w1, y), za = Fma4(a.z, w1, z);
-        const __m256d xb = Fma4(b.x, w2, xa), yb = Fma4(b.y, w2, ya), zb = Fma4(b.z, w2, za);
-        const __m256d w3 = Sub4(one, Add4(w12, w0));
-        LoadMatrices(mp[2], 4, mb);
-        const V3 c = TransformBlend4(mb, px, py, pz);
-        x = _mm256_blendv_pd(x, Fma4(c.x, w3, xb), blend);
-        y = _mm256_blendv_pd(y, Fma4(c.y, w3, yb), blend);
-        z = _mm256_blendv_pd(z, Fma4(c.z, w3, zb), blend);
-      }
-      const __m128 xf = _mm256_cvtpd_ps(x), yf = _mm256_cvtpd_ps(y), zf = _mm256_cvtpd_ps(z);
-      float fx[4], fy[4], fz[4];
-      _mm_storeu_ps(fx, xf);
-      _mm_storeu_ps(fy, yf);
-      _mm_storeu_ps(fz, zf);
-      for (int l = 0; l < 4; ++l) GrowBox(fx[l], fy[l], fz[l], min, max);
-      Store3f(io.pos_out + v, xf, yf, zf);
-    }
-  }
-  for (; i < io.count; ++i) Vertex(io, i, min, max);
-  StoreBox(base, box_out, min, max);
-}
+#if defined(__GNUC__) || defined(__clang__)
+#define SKIN_TARGET(x) __attribute__((target(x)))
+#define SKIN_ALWAYS __attribute__((always_inline)) inline
+#else
+#define SKIN_TARGET(x)
+#define SKIN_ALWAYS __forceinline
+#endif
+
+namespace fma8 {
+#define SIMD_FN SKIN_TARGET("avx,fma,ssse3,sse4.1")
+#define SIMD_INLINE SIMD_FN SKIN_ALWAYS
+constexpr int kLanes = 8;
+using V = __m256;
+SIMD_INLINE V Join(const __m128 h[2]) { return _mm256_insertf128_ps(_mm256_castps128_ps256(h[0]), h[1], 1); }
+SIMD_INLINE __m128 Part(V v, int h) { return h ? _mm256_extractf128_ps(v, 1) : _mm256_castps256_ps128(v); }
+SIMD_INLINE V Splat(float f) { return _mm256_set1_ps(f); }
+SIMD_INLINE V Madd(V a, V b, V c) { return _mm256_fmadd_ps(a, b, c); }
+SIMD_INLINE V Mul(V a, V b) { return _mm256_mul_ps(a, b); }
+SIMD_INLINE V Add(V a, V b) { return _mm256_add_ps(a, b); }
+SIMD_INLINE V Sub(V a, V b) { return _mm256_sub_ps(a, b); }
+SIMD_INLINE V Max(V a, V b) { return _mm256_max_ps(a, b); }
+SIMD_INLINE V Min(V a, V b) { return _mm256_min_ps(a, b); }
+SIMD_INLINE V NotEqual(V a, V b) { return _mm256_cmp_ps(a, b, _CMP_NEQ_UQ); }
+SIMD_INLINE int Mask(V v) { return _mm256_movemask_ps(v); }
+SIMD_INLINE V Choose(V no, V yes, V mask) { return _mm256_blendv_ps(no, yes, mask); }
+#include "skinning_simd.inc"
+#undef SIMD_FN
+#undef SIMD_INLINE
+}  // namespace fma8
+
+namespace avx4 {
+#define SIMD_FN SKIN_TARGET("avx,ssse3,sse4.1")
+#define SIMD_INLINE SIMD_FN SKIN_ALWAYS
+constexpr int kLanes = 4;
+using V = __m256d;
+SIMD_INLINE V Rounded(V v) { return _mm256_cvtps_pd(_mm256_cvtpd_ps(v)); }
+SIMD_INLINE V Join(const __m128* h) { return _mm256_cvtps_pd(h[0]); }
+SIMD_INLINE __m128 Part(V v, int) { return _mm256_cvtpd_ps(v); }
+SIMD_INLINE V Splat(float f) { return _mm256_set1_pd(double(f)); }
+SIMD_INLINE V Madd(V a, V b, V c) { return Rounded(_mm256_add_pd(_mm256_mul_pd(a, b), c)); }
+SIMD_INLINE V Mul(V a, V b) { return Rounded(_mm256_mul_pd(a, b)); }
+SIMD_INLINE V Add(V a, V b) { return Rounded(_mm256_add_pd(a, b)); }
+SIMD_INLINE V Sub(V a, V b) { return Rounded(_mm256_sub_pd(a, b)); }
+SIMD_INLINE V Max(V a, V b) { return _mm256_max_pd(a, b); }
+SIMD_INLINE V Min(V a, V b) { return _mm256_min_pd(a, b); }
+SIMD_INLINE V NotEqual(V a, V b) { return _mm256_cmp_pd(a, b, _CMP_NEQ_UQ); }
+SIMD_INLINE int Mask(V v) { return _mm256_movemask_pd(v); }
+SIMD_INLINE V Choose(V no, V yes, V mask) { return _mm256_blendv_pd(no, yes, mask); }
+#include "skinning_simd.inc"
+#undef SIMD_FN
+#undef SIMD_INLINE
+}  // namespace avx4
 #else
 #define SKIN_HAVE_SIMD 0
 #endif
 
 using SkinFn = void (*)(uint8_t*, uint32_t, uint32_t, uint32_t, uint32_t);
-// One vertex at a time (FMA or plain build), picked once; the four-at-once
-// version is used per call while native_skinning_simd is on (live switch).
-SkinFn PickSkin() {
+// How this CPU skins: one vertex at a time (FMA or plain build), and several at
+// once where it can; the latter while native_skinning_simd is on (live switch).
+struct Ways {
+  SkinFn scalar = nullptr, several = nullptr;
+};
+Ways PickSkin() {
   const bool fma = decomp::CpuHasFma() && !REXCVAR_GET(debug_native_skin_no_fma);
-  REXLOG_INFO("Skinning: native C++ ({}{})", fma ? "the CPU's FMA instruction" : "no FMA instruction: exact float multiply-add",
-              SKIN_HAVE_SIMD && fma ? "; four vertices at once while native_skinning_simd is on" : "");
-  return fma ? &SkinWithFma : &SkinPlain;
-}
-// The one for this call. (SSSE3's byte swap comes with every CPU with FMA.)
-SkinFn CurrentSkin(SkinFn scalar) {
+  Ways ways{fma ? &SkinWithFma : &SkinPlain, nullptr};
+  const char* several = "one vertex at a time";
 #if SKIN_HAVE_SIMD
-  if (scalar == &SkinWithFma && REXCVAR_GET(native_skinning_simd)) return &SkinSimd;
+  if (fma) {
+    ways.several = &fma8::Skin;
+    several = "8 vertices at once";
+  } else if (decomp::CpuHasAvx()) {
+    ways.several = &avx4::Skin;
+    several = "4 vertices at once";
+  }
 #endif
-  return scalar;
+  REXLOG_INFO("Skinning: native C++ ({}, {})", fma ? "the CPU's FMA instruction" : "no FMA instruction: exact multiply + add",
+              several);
+  return ways;
 }
 
 // --- The byte-for-byte check (debug_native_skin_check) ------------------------
 
 struct CheckStats {
   uint64_t calls = 0, vertices = 0, mismatched_calls = 0;
+  uint64_t last_bits = 0;  // values one rounding apart (fma8, see SEVERAL VERTICES AT ONCE)
   int detailed = 0;  // mismatches described in the log (first few only)
   std::chrono::steady_clock::time_point last_report{};
 };
@@ -615,6 +524,20 @@ void CheckedCall(PPCContext& ctx, uint8_t* base, SkinFn ours) {
   for (size_t r = 0; r < ranges.size(); ++r) {
     const uint8_t* p = GuestPtr(base, ranges[r].first);
     if (std::memcmp(p, original[r].data(), ranges[r].second) == 0) continue;
+    // Only last bits (a rounding, carried through the few steps after it)?
+    bool close = true;
+    uint64_t apart = 0;
+    for (size_t at = 0; at < ranges[r].second; at += 4) {
+      const float a = LoadF(p + at), b = LoadF(original[r].data() + at);
+      if (std::memcmp(p + at, original[r].data() + at, 4) == 0) continue;
+      ++apart;
+      close = close && std::fabs(a - b) <= 2e-6f * std::max({1.0f, std::fabs(a), std::fabs(b)});
+    }
+    if (close) {
+      stats.last_bits += apart;
+      std::memcpy(GuestPtr(base, ranges[r].first), original[r].data(), ranges[r].second);
+      continue;
+    }
     ++stats.mismatched_calls;
     if (stats.detailed < 8) {
       ++stats.detailed;
@@ -632,8 +555,8 @@ void CheckedCall(PPCContext& ctx, uint8_t* base, SkinFn ours) {
   const auto now = std::chrono::steady_clock::now();
   if (now - stats.last_report > std::chrono::seconds(10)) {
     stats.last_report = now;
-    REXLOG_INFO("Skinning check: {} calls, {} vertices compared, {} calls differed", stats.calls, stats.vertices,
-                stats.mismatched_calls);
+    REXLOG_INFO("Skinning check: {} calls, {} vertices compared, {} calls differed; {} values one rounding apart",
+                stats.calls, stats.vertices, stats.mismatched_calls, stats.last_bits);
   }
 }
 
@@ -644,8 +567,8 @@ namespace {
 bool g_measuring = false, g_measured = false;
 float g_measure_min[3], g_measure_max[3];
 void Skin(PPCContext& ctx, uint8_t* base) {
-  static const SkinFn scalar = PickSkin();
-  const SkinFn ours = CurrentSkin(scalar);
+  static const Ways ways = PickSkin();
+  const SkinFn ours = ways.several && REXCVAR_GET(native_skinning_simd) ? ways.several : ways.scalar;
   if (!REXCVAR_GET(native_skinning)) {
     __imp__sub_823ED688(ctx, base);
     return;

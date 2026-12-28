@@ -132,7 +132,9 @@ class VersionDialog : public rex::ui::ImGuiDialog {
   // 3 px above and below at 720p, never under 10 px letters).
   static float Bottom(const widescreen::Rect& pic, float unit) {
     float bottom = pic.y + pic.h - kMargin * unit;
-    if (rex::cvar::Query<int32_t>("fps_overlay") > 0 && rex::cvar::Query<int32_t>("fps_overlay_position") == 4) {
+    // (The performance panel is tall: it stands above this box itself.)
+    const int style = rex::cvar::Query<int32_t>("fps_overlay");
+    if (style > 0 && !rex::cvar::Query<bool>("performance_panel") && rex::cvar::Query<int32_t>("fps_overlay_position") == 4) {
       bottom -= std::max(10.0f, std::round(17.0f * unit)) + 2 * std::round(3.0f * unit) + kCounterGap * unit;
     }
     return bottom;
@@ -148,6 +150,11 @@ VersionDialog* g_dialog = nullptr;  // kept for the whole session, like the coun
 std::string WindowTitle() {
   const std::string label = REXCVAR_GET(debug_window_label);
   return (label.empty() ? "" : label + " - ") + "Mind over Recomp " + build_version::Label();
+}
+
+std::string GraphicsCard() {
+  std::lock_guard lock(g_mutex);
+  return g_card.empty() ? "?" : g_card;
 }
 
 void SetGraphicsCard(const std::string& name) {
