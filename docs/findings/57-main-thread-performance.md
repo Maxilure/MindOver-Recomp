@@ -757,3 +757,65 @@ usual start has movies and menus to hide that in.
 Not covered: the first use of the particle layer (only with reduced particle
 resolution) and the copy passes, a handful made once. Measured with one driver,
 on Linux only.
+
+## 22. More than one processor core: what can move (2026-12-28)
+
+**Who does what.** Wumpa Island, uncapped, percent of one core: the game's main
+thread 99, our record thread 21, sound 11, two others 9 each, the command ring 8.
+The main thread's time: drawing the scene 46%, the actors' behaviours 25%.
+Neither can be split over cores: the behaviours depend on their order, and
+drawing reads live game objects everywhere. Three smaller jobs were looked at.
+
+**Done: a frame's preparation on the record thread** (`native_prepare_on_thread`,
+on). Every draw's textures, meshes and pipeline are looked up after the game's
+frame. Nearly always everything is as it was, and nothing of the game's memory
+is read. `PrepareCanWait()` decides per frame; it stays on the main thread when
+
+* watched memory was written during the frame, or the last frame used something
+  that isn't watched (just changed, so hashed every frame for a while);
+* the frame holds a movie, or a picture of the port's own that was made anew;
+* a photo or a debug check wants the frame at once.
+
+The game writes its next frame meanwhile. The write watch therefore got a cut
+(`WriteWatch::Cut`), taken as the frame ends: later writes count for the next
+frame. The half-second safety re-hash asks again after reading, so a write that
+overtook it is not reported as missed. What is left: a texture or mesh met for the
+first time is read a moment later than before. Waiting for the GPU stays on the
+main thread, before the game's next frame reads the controller.
+
+Instructions per frame on the main thread, which vary by 0.5% between runs where
+the time varies by 10%:
+
+| | on the main thread | on the record thread | |
+|---|---:|---:|---:|
+| Wumpa Island, level start (2 runs each) | 19.5 million | 18.1 million | -7% |
+| Ratcicle Kingdom, riding a titan (1 run each) | 22.0 | 20.9 | -5% |
+| Wumpa Island, one processor core with two threads (2 runs each) | 19.5 | 18.1 | -7% |
+
+The time per frame fell by 4 to 15%, also with the game held to one core (3.64 to
+3.46 ms). In play 297 to 300 of 300 frames qualified. Tried: boot movies, menus, a
+fight, an area change, split screen, a controller unplugged, resolution and
+anti-aliasing changed in play. In a frozen scene, switching back and forth made
+no difference beyond the slow drift the scene has anyway.
+
+**A palette that kept a whole area on the main thread.** Near Wumpa Island's R3 no
+frame qualified, in split screen or not. The water binds a palette through a
+sampler; the game rewrites that ring of 16 all the time, and unlike other
+materials' palettes it was read at the frame's end. It is now copied at the draw
+too: 300 of 300. The log line says how many frames stayed and why.
+
+**Split screen with area borders** (section 7 of findings/77): player 2 alone over
+the R3 / R3D border, 730 units from player 1, then both together, there and back.
+Both players' areas stayed loaded, nobody was held back while walking. Player 2
+alone, slowest 1%: 75 and 78 fps with the original's loading slices, 90 to 115
+with the new ones (2 and 8 crossings).
+
+**Not possible: skinning on another core** (5% of the main thread, more in fights).
+Only our recorder reads the skinned vertices, but the same loop makes the
+piece's bounding box, which `sub_823DE5B8` stores in the object for the game's
+visibility tests. A box that arrives at another moment every time would make
+characters appear and vanish at random; the box needs every skinned position, so
+it can't be made alone.
+
+**Not worth it: looking menu texts up by a kept key** instead of hashing some 30
+names per frame. 0.2% fewer instructions, hardly measurable. Removed.

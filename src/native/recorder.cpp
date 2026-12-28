@@ -255,6 +255,12 @@ bool ReadDeviceTexture(const uint8_t* base, uint32_t dev, uint32_t s, GuestTextu
       out.fetch[5] = address | (out.fetch[5] & 0xFFFu);
     }
   }
+  // A palette (256 x 1 of k_8_8_8_8, format 6): its colours now, as for the
+  // other materials (SnapshotPalette). Seen with the water of Wumpa Island's
+  // R3, whose ring of 16 the game writes again and again: read at
+  // the frame's end, it kept whole areas from being prepared on the record
+  // thread (findings/57 s.22).
+  if ((out.fetch[1] & 0x3F) == 6 && out.fetch[2] == 255 && !(out.fetch[5] >> 12)) SnapshotPalette(out);
   return true;
 }
 

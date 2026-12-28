@@ -229,6 +229,9 @@ class NativeRenderer {
   // next frame; it reads only our own copies (pass_frame_, prepared_). The
   // next OnFrameEnd waits for it first (FinishRecordedFrame). Switch
   // native_record_thread (false = both halves on the game thread, as before).
+  // On the record thread as well when PrepareCanWait() (native_prepare_on_thread).
+  void BeginSlot();
+  bool PrepareCanWait();
   bool PrepareFrame();
   void PrepareScene(VkCommandBuffer cmd, uint64_t submission, VkDescriptorPool descriptor_pool);
   // The presenter's callback (record thread): passes + present + submit.
@@ -371,6 +374,10 @@ class NativeRenderer {
   bool record_job_ = false;      // a frame is handed over and not finished
   bool record_quit_ = false;
   VulkanPresenter* job_target_ = nullptr;
+  bool prepare_here_ = true;     // this frame's PrepareFrame ran on the game thread
+  uint64_t own_pictures_seen_ = 0;  // the newest GuestTexture::revision drawn so far
+  uint32_t prepared_here_ = 0, prepared_there_ = 0;  // frames since the last cost line
+  uint32_t kept_wrote_ = 0, kept_unwatched_ = 0;     // ... and why some stayed
   bool job_deferred_ = false;    // a frame went to the thread: finish it next time
   double job_main_ms_ = 0;       // the game thread's half of that frame
   double job_thread_ms_ = 0;     // the record thread's half (under record_mutex_)

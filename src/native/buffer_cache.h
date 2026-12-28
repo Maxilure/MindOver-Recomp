@@ -42,6 +42,7 @@
 #include <chrono>
 #include <cstdint>
 #include <memory>
+#include <utility>
 #include <unordered_map>
 #include <vector>
 
@@ -85,6 +86,14 @@ class BufferCache {
   // The write watch on or off (off for the debug modes the texture cache
   // turns it off for: NativeRenderer::RecordScene).
   void UseWriteWatch(bool on) { use_write_watch_ = on; }
+
+  // Frame's end on the game's thread, before the next frame is made
+  // (write_watch.h THE CUT): true = something watched changed.
+  bool Cut() { return watch_.Cut(); }
+  // How many of the last frame's buffers had to be read from the game's memory
+  // without a watch on it (changing ones, or memory that can't be watched).
+  uint32_t last_unwatched() const { return last_unwatched_; }
+  uint32_t TakeUnwatched() { return std::exchange(unwatched_, 0); }
 
   // Stats for the renderer's periodic log line.
   size_t buffer_count() const { return entries_.size(); }
@@ -146,6 +155,7 @@ class BufferCache {
   WriteWatch watch_;
   bool use_write_watch_ = true;
   CheckStats stats_;
+  uint32_t unwatched_ = 0, last_unwatched_ = 0;  // how many; the last one's guest address
   uint32_t missed_logged_ = 0;
 };
 

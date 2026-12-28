@@ -887,6 +887,7 @@ TextureCache::View TextureCache::Get(const GuestTexture& texture, VkCommandBuffe
     } else {
       ++stats_.hashed;
       entry.watched = false;
+      const uint64_t before = entry.ticket;
       // Written while watched: probably a texture that changes (a movie
       // frame, a palette), so it's hashed every frame for a while instead
       // of faulting on every write. ~2 s at 60 fps.
@@ -925,7 +926,15 @@ TextureCache::View TextureCache::Get(const GuestTexture& texture, VkCommandBuffe
       if (mip_source) {
         hash = XXH3_64bits_withSeed(mip_source, mip_size, hash);
       }
-      if (hash != entry.content_hash) {
+      // (The safety net's look, on the record thread, while the game already
+      // writes the next frame into it: that is next frame's news.)
+      const bool too_late = watched && !written && hash != entry.content_hash &&
+                            (watch_.WrittenByNow(address, size, before) ||
+                             (has_mips && watch_.WrittenByNow(mip_address, mip_size, before)));
+      if (too_late) {
+        entry.ticket = before;
+        entry.watched = true;
+      } else if (hash != entry.content_hash) {
         if (watched && !written) {
           // Only the safety net got here: the pixels changed without the
           // watch noticing. Should never happen; if it does, a writer
@@ -945,6 +954,7 @@ TextureCache::View TextureCache::Get(const GuestTexture& texture, VkCommandBuffe
         Upload(entry, texture, source, mip_source, cmd, submission);
       }
       entry.revision = texture.revision;
+      if (!entry.watched) ++unwatched_, last_unwatched_ = address;
     }
   }
   if (!entry.image.view) {

@@ -69,14 +69,34 @@ class WriteWatch {
   // the ticket to pass to Written(). Take it BEFORE reading the data.
   uint64_t Arm(uint32_t address, uint32_t size);
 
-  // Has any page of the range been written since `ticket` was handed out?
+  // Has any page of the range been written since `ticket` was handed out (and
+  // up to the cut, below)?
   bool Written(uint32_t address, uint32_t size, uint64_t ticket) const;
+  // The same without the cut: written at any time until now.
+  bool WrittenByNow(uint32_t address, uint32_t size, uint64_t ticket) const {
+    return WrittenUpTo(address, size, ticket, UINT64_MAX);
+  }
+
+  // THE CUT (2026-12-28, findings/57 s.22): frame N is prepared on the record
+  // thread while the game already makes frame N + 1. What the game writes from
+  // then on belongs to N + 1: Written() only sees writes up to the cut, taken on
+  // the game's thread as frame N ends. The later ones are found a frame later.
+  // Returns whether watched memory was written since the previous cut: such a
+  // frame has something new to read, and that must happen before the game goes on.
+  bool Cut() {
+    const uint64_t previous = std::exchange(cut_, epoch_.load(std::memory_order_acquire));
+    return previous == UINT64_MAX || last_write_.load(std::memory_order_acquire) > previous;
+  }
 
  private:
   static std::pair<uint32_t, uint32_t> Callback(void* context, uint32_t physical_start,
                                                 uint32_t length, bool exact_range);
   // Marks the pages of a physical range as written now.
   void MarkWritten(uint32_t physical_start, uint32_t length);
+
+  bool WrittenUpTo(uint32_t address, uint32_t size, uint64_t ticket, uint64_t cut) const;
+  std::atomic<uint64_t> last_write_{0};  // the newest epoch of a written page
+  uint64_t cut_ = UINT64_MAX;  // handed over with the frame (the renderer's record_mutex_)
 
   static constexpr uint32_t kPageShift = 12;                     // 4 KB pages
   static constexpr uint32_t kPageCount = 0x20000000u >> kPageShift;  // 512 MB

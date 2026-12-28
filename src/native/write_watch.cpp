@@ -84,6 +84,10 @@ uint64_t WriteWatch::Arm(uint32_t address, uint32_t size) {
 }
 
 bool WriteWatch::Written(uint32_t address, uint32_t size, uint64_t ticket) const {
+  return WrittenUpTo(address, size, ticket, cut_);
+}
+
+bool WriteWatch::WrittenUpTo(uint32_t address, uint32_t size, uint64_t ticket, uint64_t cut) const {
   auto* memory = rex::system::kernel_memory();
   const uint32_t physical = memory ? memory->GetPhysicalAddress(address) : UINT32_MAX;
   if (physical == UINT32_MAX || !size) {
@@ -92,7 +96,8 @@ bool WriteWatch::Written(uint32_t address, uint32_t size, uint64_t ticket) const
   const uint32_t first = physical >> kPageShift;
   const uint32_t last = std::min((physical + size - 1) >> kPageShift, kPageCount - 1);
   for (uint32_t page = first; page <= last; ++page) {
-    if (page_epoch_[page].load(std::memory_order_acquire) > ticket) {
+    const uint64_t epoch = page_epoch_[page].load(std::memory_order_acquire);
+    if (epoch > ticket && epoch <= cut) {
       return true;
     }
   }
@@ -110,6 +115,7 @@ void WriteWatch::MarkWritten(uint32_t physical_start, uint32_t length) {
   for (uint32_t page = first; page <= last; ++page) {
     page_epoch_[page].store(now, std::memory_order_release);
   }
+  last_write_.store(now, std::memory_order_release);  // (one writer at a time: the SDK's lock)
 }
 
 std::pair<uint32_t, uint32_t> WriteWatch::Callback(void* context, uint32_t physical_start,

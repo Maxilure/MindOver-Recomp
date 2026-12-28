@@ -114,6 +114,9 @@ REXCVAR_DEFINE_BOOL(emulated_only, false, "CrashMoM",
 REXCVAR_DEFINE_STRING(debug_draw_list_dir, "", "CrashMoM",
                       "Debug: write EVERY frame's draw list (the F10 photo's _draws.txt) into this folder, "
                       "named by wall-clock time; switch it with the console's `flag` for a moment only");
+REXCVAR_DEFINE_BOOL(native_prepare_on_thread, true, "CrashMoM",
+                    "Native renderer: also look up the frame's textures, meshes and pipelines on the record thread, "
+                    "in frames where nothing of them changed (false = always on the game's main thread)");
 REXCVAR_DEFINE_BOOL(native_record_thread, true, "CrashMoM",
                     "Native renderer: record the render passes, the present and the submit on a thread of their "
                     "own while the game goes on with its next frame (false = all on the game's main thread)");
@@ -1984,14 +1987,18 @@ void NativeRenderer::OnFrameEnd() {
   out_height_ = uint32_t(native::ScaleSize(int32_t(kHeight), frame_scale_));
   UpdateCutsceneSides();
   if (pipelines_ahead_.running()) WantPipelinesAhead();  // (only does something after a settings change)
-  // 1st half, here: everything that reads guest memory (PrepareFrame).
-  if (!PrepareFrame()) {
+  // From here on everything reads pass_frame_; the recorder refills frame_'s
+  // storage (the frame before last) during the game's next frame.
+  std::swap(frame_, pass_frame_);
+  BeginSlot();
+  // 1st half (PrepareFrame): it may read the game's memory. Here, or on the
+  // record thread too if nothing it would have to read can change meanwhile.
+  prepare_here_ = !PrepareCanWait();
+  ++(prepare_here_ ? prepared_here_ : prepared_there_);
+  if (prepare_here_ && !PrepareFrame()) {
     LogCost(MsSince(start));
     return;
   }
-  // From here on the second half reads pass_frame_; the recorder refills
-  // frame_'s storage (the frame before last) during the game's next frame.
-  std::swap(frame_, pass_frame_);
   // 2nd half: on the record thread, unless switched off or an F10 photo /
   // A/B capture wants this very frame right after its present (ab_capture.h).
   if (!REXCVAR_GET(native_record_thread) || native::ab_capture::NeedsSameFrame()) {
@@ -2081,7 +2088,7 @@ void NativeRenderer::RecordThreadMain() {
     }
     lock.unlock();
     const CostClock::time_point start = CostClock::now();
-    RefreshAndSubmit(job_target_);
+    if (prepare_here_ || PrepareFrame()) RefreshAndSubmit(job_target_);
     const double ms = MsSince(start);
     lock.lock();
     job_thread_ms_ = ms;
@@ -2170,6 +2177,11 @@ void NativeRenderer::LogCost(double frame_ms, double thread_ms) {
                 plan.copy_area / frames, double(plan.shared) / frames, double(plan.joined) / frames,
                 double(plan.repeated) / frames, double(plan.unread) / frames, double(plan.draws_skipped) / frames);
   }
+  REXLOG_INFO("NativeRenderer: frames prepared on the record thread: {} of {} (kept: watched memory written {}, "
+              "something unwatched {}, the last {:08X})",
+              prepared_there_, prepared_there_ + prepared_here_, kept_wrote_, kept_unwatched_,
+              texture_cache_->last_unwatched() ? texture_cache_->last_unwatched() : buffer_cache_->last_unwatched());
+  prepared_there_ = prepared_here_ = kept_wrote_ = kept_unwatched_ = 0;
   if (pipelines_taken_) {
     REXLOG_INFO("NativeRenderer: {} pipelines were ready when first needed, {} in all", pipelines_taken_, pipelines_.size());
     pipelines_taken_ = 0;
@@ -2267,16 +2279,16 @@ void NativeRenderer::PrepareScene(VkCommandBuffer cmd, uint64_t submission,
       scene_.copies.push_back({mapping, data, bytes});  // copied at submit (SceneState)
     } else {
       REXLOG_WARN("NativeRenderer: frame {} has too much immediate geometry ({} bytes)",
-                  frame_.number, bytes);
+                  pass_frame_.number, bytes);
       buffer = VK_NULL_HANDLE;
     }
   };
-  upload(frame_.vertex_data.data(), frame_.vertex_data.size() * 4, vertex_buffer, vertex_base);
-  upload(frame_.indices.data(), frame_.indices.size() * 2, index_buffer, index_base);
+  upload(pass_frame_.vertex_data.data(), pass_frame_.vertex_data.size() * 4, vertex_buffer, vertex_base);
+  upload(pass_frame_.indices.data(), pass_frame_.indices.size() * 2, index_buffer, index_base);
   VkBuffer block_buffer = VK_NULL_HANDLE;
   VkDeviceSize block_base = 0;
   native::MaterialBlock* blocks = nullptr;
-  const size_t block_count = frame_.blocks.size();
+  const size_t block_count = pass_frame_.blocks.size();
   if (uint8_t* mapping =
           uniform_pool_->Request(submission, (block_count + 1) * sizeof(native::MaterialBlock),
                                  kUniformAlignment, block_buffer, block_base)) {
@@ -2285,24 +2297,24 @@ void NativeRenderer::PrepareScene(VkCommandBuffer cmd, uint64_t submission,
     // findings/57 s.16). So the zeroed spare block joins the frame's own
     // array, and the per-draw touches further down (texture sizes, flags)
     // write into that array, which is what gets copied: `blocks` points at
-    // frame_.blocks, not at the mapping. The array's storage moves into
+    // pass_frame_.blocks, not at the mapping. The array's storage moves into
     // pass_frame_ at the hand-over and lives until the copy.
-    frame_.blocks.emplace_back();
-    std::memset(&frame_.blocks.back(), 0, sizeof(native::MaterialBlock));
-    blocks = frame_.blocks.data();
+    pass_frame_.blocks.emplace_back();
+    std::memset(&pass_frame_.blocks.back(), 0, sizeof(native::MaterialBlock));
+    blocks = pass_frame_.blocks.data();
     scene_.copies.push_back(
         {mapping, blocks, (block_count + 1) * sizeof(native::MaterialBlock)});
   } else {
     // No draw can be set up without it (every set fills binding 9): the
     // frame keeps only its clears and resolves.
-    REXLOG_WARN("NativeRenderer: frame {} has too many material-block draws ({})", frame_.number,
+    REXLOG_WARN("NativeRenderer: frame {} has too many material-block draws ({})", pass_frame_.number,
                 block_count);
   }
 
   // 2. Images for the game's surfaces and resolve destinations (new ones
   //    are cleared), before anything samples them.
-  render_targets_->Prepare(frame_, cmd, submission);
-  if (check_targets_) check_targets_->Prepare(frame_, cmd, submission);
+  render_targets_->Prepare(pass_frame_, cmd, submission);
+  if (check_targets_) check_targets_->Prepare(pass_frame_, cmd, submission);
   // A texture: our image if the game resolves into it, else from guest memory.
   // Debug aid (--debug_native_emulated_resolves): sample the emulated GPU's
   // resolves (read back into guest memory) instead of our own.
@@ -2322,9 +2334,9 @@ void NativeRenderer::PrepareScene(VkCommandBuffer cmd, uint64_t submission,
     TickTimer timer(cost_.texture_ticks);
     // A palette copied at its draw (frame.h GuestTexture::snapshot).
     const size_t at = texture.snapshot - 1;  // (wraps for 0 = none: fails the check)
-    if (texture.snapshot != 0 && at < frame_.snapshots.size()) {
-      return texture_cache_->Get(texture, cmd, submission, frame_.snapshots.data() + at,
-                                 frame_.snapshots.size() - at);
+    if (texture.snapshot != 0 && at < pass_frame_.snapshots.size()) {
+      return texture_cache_->Get(texture, cmd, submission, pass_frame_.snapshots.data() + at,
+                                 pass_frame_.snapshots.size() - at);
     }
     return texture_cache_->Get(texture, cmd, submission);
   };
@@ -2333,7 +2345,7 @@ void NativeRenderer::PrepareScene(VkCommandBuffer cmd, uint64_t submission,
   //    record uploads), descriptor set, pipeline. A draw we can't do fully is
   //    skipped: a missing texture drawn as a plain quad could cover the
   //    whole screen.
-  prepared_.assign(frame_.draws.size(), PreparedDraw{});
+  prepared_.assign(pass_frame_.draws.size(), PreparedDraw{});
   uint32_t drawn = 0, meshes = 0, block_drawn = 0;
   // A draw dropped here is a NATIVE GAP (scan.h): named by its material and
   // the reason, counted, and the first time a banner + photo. (Until
@@ -2342,8 +2354,8 @@ void NativeRenderer::PrepareScene(VkCommandBuffer cmd, uint64_t submission,
     native::scan::NewGap(std::string("skipped draw: ") + MaterialName(draw.material) +
                          (draw.mesh ? " mesh: " : ": ") + reason);
   };
-  for (size_t i = 0; i < frame_.draws.size(); ++i) {
-    const native::DrawCommand& d = frame_.draws[i];
+  for (size_t i = 0; i < pass_frame_.draws.size(); ++i) {
+    const native::DrawCommand& d = pass_frame_.draws[i];
     PreparedDraw& p = prepared_[i];
     if (!blocks) {
       skipped(d, "no room for material blocks this frame");
@@ -2622,8 +2634,8 @@ void NativeRenderer::PrepareScene(VkCommandBuffer cmd, uint64_t submission,
     REXLOG_INFO(
         "NativeRenderer: game frame {}: {} of {} draws ({} meshes, {} with a material block), {} clears, {} vertex bytes; "
         "{} mesh buffers cached, {} KiB uploaded so far",
-        frame_.number, drawn, frame_.draws.size(), meshes, block_drawn, frame_.clears.size(),
-        frame_.vertex_data.size() * 4, buffer_cache_->buffer_count(),
+        pass_frame_.number, drawn, pass_frame_.draws.size(), meshes, block_drawn, pass_frame_.clears.size(),
+        pass_frame_.vertex_data.size() * 4, buffer_cache_->buffer_count(),
         buffer_cache_->bytes_uploaded() / 1024);
   }
 }
@@ -3393,10 +3405,44 @@ void NativeRenderer::RecordPasses(VkCommandBuffer cmd) {
 
 }
 
-bool NativeRenderer::PrepareFrame() {
+// WHERE A FRAME IS PREPARED (2026-12-28, findings/57 s.22). Preparing = every
+// draw's textures, buffers and pipeline looked up, new ones uploaded: 0.2 ms, 8 %
+// of the main thread at high frame rates. Nearly always it finds everything as
+// it was and reads nothing of the game's memory, so it can run beside the
+// game's next frame. It can NOT when something has to be read that the next
+// frame may overwrite:
+//   - watched memory was written during this frame (WriteWatch::Cut);
+//   - the last frame used something without a watch (just changed: hashed every
+//     frame for a while; or memory that can't be watched);
+//   - a movie frame, or a picture of the port's own that was made anew;
+//   - a photo or a debug mode wants the frame right away.
+// What the game writes later counts for the next frame (the cut). Left: a texture
+// or mesh met for the first time is read a moment later than before.
+bool NativeRenderer::PrepareCanWait() {
+  // (Both cuts always: `|` on purpose.)
+  const bool wrote = texture_cache_->Cut() | buffer_cache_->Cut();
+  const bool unwatched = (texture_cache_->TakeUnwatched() | buffer_cache_->TakeUnwatched()) != 0;
+  kept_wrote_ += wrote;
+  kept_unwatched_ += unwatched;
+  if (wrote || unwatched || !REXCVAR_GET(native_prepare_on_thread) || !REXCVAR_GET(native_record_thread) ||
+      native::ab_capture::NeedsSameFrame() || check_targets_ || REXCVAR_GET(debug_frame_plan_check) ||
+      REXCVAR_GET(debug_native_emulated_resolves) || !REXCVAR_GET(debug_native_write_watch)) {
+    return false;
+  }
+  uint64_t own = own_pictures_seen_;
+  bool movie = false;
+  for (const native::DrawCommand& d : pass_frame_.draws) {
+    movie = movie || d.material == native::Material::kBink;
+    own = std::max<uint64_t>(own, d.texture.revision);
+  }
+  return !movie && std::exchange(own_pictures_seen_, own) == own;
+}
+
+// The frame's slot, on the game's thread: waiting for the GPU belongs here, so
+// the game's next frame starts after it (WaitForTheGpu).
+void NativeRenderer::BeginSlot() {
   const VulkanDevice::Functions& dfn = device_->functions();
   const VkDevice device = device_->device();
-  scene_ = SceneState{};
 
   // Reuse the oldest slot, once the GPU is done with it.
   slot_index_ = (slot_index_ + 1) % kFramesInFlight;
@@ -3418,6 +3464,13 @@ bool NativeRenderer::PrepareFrame() {
   dfn.vkResetDescriptorPool(device, slot.descriptor_pool, 0);
   const uint64_t completed = tracker_->UpdateAndGetCompletedSubmission();
   completed_at_prepare_ = completed;
+}
+
+bool NativeRenderer::PrepareFrame() {
+  const VulkanDevice::Functions& dfn = device_->functions();
+  FrameSlot& slot = slots_[slot_index_];
+  const uint64_t completed = completed_at_prepare_;
+  scene_ = SceneState{};
   {
     CostTimer timer(cost_.textures_ms);
     texture_cache_->BeginFrame(completed);

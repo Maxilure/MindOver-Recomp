@@ -231,6 +231,7 @@ VkBuffer BufferCache::Get(const GuestBuffer& guest, VkCommandBuffer cmd, uint64_
     } else {
       ++stats_.hashed;
       entry.watched = false;
+      const uint64_t before = entry.ticket;
       constexpr uint32_t kCooldownChecks = 120;  // ~2 s at 60 fps of plain hashing after a write
       if (written) {
         entry.cooldown = kCooldownChecks;
@@ -243,7 +244,12 @@ VkBuffer BufferCache::Get(const GuestBuffer& guest, VkCommandBuffer cmd, uint64_
         entry.watched = true;
       }
       const uint64_t hash = XXH3_64bits(source, guest.size);
-      if (hash != entry.content_hash) {
+      // (texture_cache.cpp: the safety net met next frame's writes.)
+      if (watched && !written && hash != entry.content_hash &&
+          watch_.WrittenByNow(guest.address, guest.size, before)) {
+        entry.ticket = before;
+        entry.watched = true;
+      } else if (hash != entry.content_hash) {
         if (watched && !written && entry.content_hash != 0) {
           ++stats_.missed;  // only the safety net saw it (should never happen)
           if (missed_logged_ < 16) {
@@ -258,6 +264,7 @@ VkBuffer BufferCache::Get(const GuestBuffer& guest, VkCommandBuffer cmd, uint64_
         entry.content_hash = hash;
         Upload(entry, guest, source, cmd, submission);
       }
+      if (!entry.watched) ++unwatched_, last_unwatched_ = guest.address;
     }
   }
   if (!entry.buffer.buffer) {

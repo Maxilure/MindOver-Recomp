@@ -58,6 +58,7 @@
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <utility>
 #include <unordered_map>
 #include <vector>
 
@@ -108,6 +109,14 @@ class TextureCache {
   // writes (--debug_native_emulated_resolves): its writes bypass the
   // protection (write_watch.h, "what it doesn't see").
   void UseWriteWatch(bool on) { use_write_watch_ = on; }
+
+  // Frame's end on the game's thread, before the next frame is made
+  // (write_watch.h THE CUT): true = something watched changed.
+  bool Cut() { return watch_.Cut(); }
+  // How many of the last frame's textures had to be read from the game's memory
+  // without a watch on it (changing ones, or memory that can't be watched).
+  uint32_t last_unwatched() const { return last_unwatched_; }
+  uint32_t TakeUnwatched() { return std::exchange(unwatched_, 0); }
 
   // How the per-frame checks went since the last call (the renderer's cost
   // log): `unchanged` = write watch said nothing was written (no hash),
@@ -210,6 +219,7 @@ class TextureCache {
   WriteWatch watch_;
   bool use_write_watch_ = true;
   CheckStats stats_;
+  uint32_t unwatched_ = 0, last_unwatched_ = 0;  // how many; the last one's guest address
   uint32_t missed_logged_ = 0;
   uint64_t round_ = 0;
   uint64_t completed_ = 0;
