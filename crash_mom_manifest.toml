@@ -2486,3 +2486,16 @@ registers = ["r31", "r1"]
 address = 0x822AFEE4
 name = "CrashMomGlassDepthPass"
 registers = ["r29"]
+
+# LOADING THE NEXT AREA (src/world/load_slices.cpp, flag load_slices_by_frame_rate;
+# findings/77 s.7). The loader's read function sub_82354C88, after each piece:
+# 0x82354D34 bl sub_8235AB58 (clock, us), 0x82354D38 ld r11,72(r31) (slice began),
+# 0x82354D3C lwz r10,64(r31) (slice length: 5000 in play, 20000 loading screen,
+# from sub_8227CDD0), 0x82354D40 subf r9,r11,r3, 0x82354D44 cmpld r9,r10 +
+# blt = go on reading, else yield to the frame. The hook runs before the compare;
+# r10 is used only there. Found with `profile heavy` (area borders took 9 ms a
+# frame for half a second), checked with xexdis.
+[[entrypoint.midasm_hook]]
+address = 0x82354D44
+name = "CrashMomLoadSlice"
+registers = ["r10"]

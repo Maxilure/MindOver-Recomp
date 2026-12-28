@@ -32,7 +32,7 @@
 //     does (Memory::GetPhysicalHeap()).
 //
 // WHAT YOU GET:
-//   - debug console `memory`: the latest report (refreshed every second on the
+//   - debug console `memory`: the latest report (refreshed on demand and every 10 s on the
 //     game thread), with each heap's PEAK since the start;
 //   - a log line every --debug_memory_log_s seconds (default 60, 0 = off):
 //     "Memory: h0 used/total KB ... | physical free N MB (largest M MB) ...";

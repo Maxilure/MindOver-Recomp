@@ -72,6 +72,7 @@
 #include "ui/crash_window.h"
 #include "debug/slow_load_sampler.h"
 #include "debug/memory_survey.h"
+#include "world/load_slices.h"
 #include "debug/use_trace.h"
 #include "debug/write_watchpoints.h"
 #include "input/name_typing.h"
@@ -210,6 +211,8 @@ class CrashMomApp : public rex::ReXApp {
     // refused allocations named (src/debug/memory_survey.h).
     use_trace::Install();  // log line: why a press of B did nothing (debug/use_trace.h)
     memory_survey::Install();
+    // The next area loads in slices that fit the frame rate (no dip at area borders).
+    load_slices::Install();
     // Debug screenshots, only with --debug_capture_dir (see
     // debug_frame_capture.h). The presenter is the SDK object that holds
     // the final picture the emulated GPU sends to the "TV".

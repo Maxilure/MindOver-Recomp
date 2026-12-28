@@ -1144,7 +1144,7 @@ const char kHelp[] =
     "inputmaps <socket 1-4 | 0xADDR> [all] |\n"
     "who <expr> [bytes] | who | who stop | wait who [ms] | clock [fixed <fps> [fast] | real] |\n"
     "track <file> [frames] | track stop | track | xbox | memory | performance | flag <name> [value | - = empty] |\n"
-    "profile <seconds> [file] [thread] | wait profile [ms] |\n"
+    "profile <seconds> [file] [thread] | profile long <ms> | heavy <million instructions> <seconds> [file] | wait profile [ms] |\n"
     "<any FIFO input line>\n"
     "types: u8 u16 u32 s32 f32 vec3 str wstr bytes; names: uber game p1-p4 t1-t4; [x] = word at x\n";
 
@@ -1252,6 +1252,15 @@ std::string Run(std::string_view line) {
   if (verb == "profile") {
     // `profile <seconds> [file] [thread name...]`: where the main thread's (or
     // the named thread's, e.g. GPU Commands) time goes (debug/slow_load_sampler.h).
+    // `profile long <ms> <seconds> [file]`: only the frames longer than <ms>.
+    // `profile heavy <million instructions> <seconds> [file]`: the frames that did more work.
+    if (w.size() >= 4 && (w[1] == "long" || w[1] == "heavy")) {
+      const double limit = std::strtod(std::string(w[2]).c_str(), nullptr);
+      const bool heavy = w[1] == "heavy";
+      return slow_load_sampler::StartProfile(std::strtod(std::string(w[3]).c_str(), nullptr),
+                                             w.size() >= 5 ? std::string(w[4]) : "profile.txt", "",
+                                             heavy ? 0.0 : limit, heavy ? limit : 0.0);
+    }
     if (w.size() < 2) throw Error{"profile <seconds> [file] [thread name]"};
     const double seconds = std::strtod(std::string(w[1]).c_str(), nullptr);
     const std::string path = w.size() >= 3 ? std::string(w[2]) : "profile.txt";

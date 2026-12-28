@@ -150,3 +150,61 @@ real 2012 processor was not measured.
 Pitfall for measurements: after the console's `goto` the camera sometimes stays
 where it was (about every second try here), and the frame rate is then that of
 the old view. A photo per run tells.
+
+## 7. The dip at the border between two areas
+
+**Seen.** Walking from `L1_S3_R3` into `L1_S3_R3D` (Wumpa Island): 270 fps, but
+the slowest 1% at about 105. Not one long frame: about 40 in a row of 9 ms.
+
+**How it was found.** An average hides half a second, so the console's profiler
+got two filters: `profile long <ms> <seconds> [file]` keeps only the samples of
+frames longer than that, `profile heavy <million instructions> <seconds> [file]`
+only those that did more work. Both list processor time, instructions and cycles
+of each such frame: more instructions = more work; the same number in more
+cycles = the core was shared or waiting for memory (single slow frames here are
+often that). The frames of the dip had 64 million instructions, the usual ones
+21, and half the samples were on another stack: the game's loading task.
+
+**The cause: a slice of time in milliseconds.** The areas next to the new one
+are loaded by a cooperative task (a fiber, findings/05) on the main thread, a
+slice in every frame. After each piece the loader (`sub_82354C88`) compares the
+time since its slice began with a fixed length, set by `sub_8227CDD0`: 5 ms in
+play, 20 ms on a loading screen. On the console 5 ms was 15% of a frame. At
+270 fps it comes on top of a 3.7 ms frame. No file, shader or texture of ours
+was behind it.
+
+**The fix** (`src/world/load_slices.*`, `load_slices_by_frame_rate`, on): the
+slice keeps its share of the frame, 5 ms x frame time / 33.3 ms, through a hook
+on that one comparison (0x82354D44). Nothing changes at 30 fps and below, on
+loading screens, in menus and cutscenes, or when a player stands in an area that
+isn't loaded yet.
+
+Walking over the border and back, uncapped at 720p, fix on and off in turn in
+the same run, five runs:
+
+| | off (7 crossings) | on (10 crossings) |
+|---|---:|---:|
+| slowest 1% | 106 fps (100-112) | 154 fps (129-177) |
+| frames over 7 ms | 38 (36-41) | 9 (1-26) |
+| time until the area is loaded | 0.4-0.5 s | 1.0-1.2 s |
+
+The longer loading is the price. At the original's 30 fps the same border takes
+1.5 to 1.9 s, so the areas still come sooner than in the original. (The first
+crossing after a test teleport took 2.1 s in the last two runs, probably with
+the rest of the teleport's own loading in it.)
+
+With a cap of 60 the frame rate hides it, the work per frame does not: longest
+frame of a crossing 14.2 ms before, 8.9 after (one crossing each). A processor
+half as fast misses 60 fps with the first and not with the second; that is a
+calculation, only one PC was measured, on Linux.
+
+Starting a level takes as long as before (11.0 s from launch, three runs each).
+
+**Our own part:** the memory survey (`debug/memory_survey.cpp`) walked the memory
+tables once a second, 16 million instructions, 1 to 2 ms in one frame. Now every
+10 s, and when the console asks.
+
+**The other slow stretch, `L1_S2_R2` (231 fps), is a fight.** At its slowest
+place, with the enemies 4.08 ms per frame, without them 3.33. The 0.75 ms are
+spread over the characters: skinning 0.16, their drawing and shadows, their AI.
+No single piece to take out (one run).

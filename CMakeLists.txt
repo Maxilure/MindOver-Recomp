@@ -61,6 +61,7 @@ set(CRASHMOM_SOURCES
     src/debug/sound_stop_trace.cpp  # --debug_sound_stop_trace: who starts / stops each sound
     src/debug/performance_report.cpp  # how fast, what held it back, where: the log + <log name>-performance.txt
     src/world/far_objects.cpp    # objects too small to see aren't drawn (picture + the water's mirror image)
+    src/world/load_slices.cpp    # the next area loads in slices that fit the frame rate
     src/precise_sleep.cpp        # sleeping until a moment, exactly (Windows' own sleep is coarse)
     src/debug/pc_load.cpp        # how busy this PC is; whose code the main thread is in (both systems)
     src/debug/name_keys.cpp      # the game's 64-bit name keys back to names, objects by place

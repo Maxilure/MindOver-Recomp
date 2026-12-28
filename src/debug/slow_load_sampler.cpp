@@ -16,8 +16,11 @@ REXCVAR_DEFINE_BOOL(debug_slow_load_sampler, true, "CrashMoM",
 #include <dirent.h>
 #include <dlfcn.h>
 #include <execinfo.h>
+#include <linux/perf_event.h>
 #include <signal.h>
+#include <sys/ioctl.h>
 #include <sys/syscall.h>
+#include <time.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -68,6 +71,35 @@ struct FrameSums {
   double game_ms = 0, swap_ms = 0, listeners_ms = 0, worst_game_ms = 0;
 };
 std::atomic<bool> g_profiling{false};
+
+// LONG FRAMES ONLY (console `profile long <ms> ...`, 2026-12-28): a dip of half
+// a second disappears in a profile's average. With a limit set, the samples of
+// every frame at or under it are thrown away at its end (the count goes back to
+// where the frame began), so the report is made of the long frames alone.
+std::atomic<double> g_long_ms{0};  // 0 = keep every frame
+double g_heavy = 0;  // not 0: the limit is this many million instructions, not the time
+struct LongFrame {
+  double at_s = 0, ms = 0;  // since the run began; its length
+  int samples = 0;
+  // MORE WORK, OR THE SAME WORK DONE SLOWLY? The thread's own processor time
+  // tells whether something kept it from running; the processor's counters
+  // tell the rest: more instructions = the game did more, the same number in
+  // more cycles = it waited for memory or shared its core, the same cycles in
+  // more time = a lower clock.
+  double cpu_ms = 0;
+  uint64_t instructions = 0, cycles = 0;  // 0 = the system doesn't allow the counters
+};
+struct Counters {
+  double cpu_ms = 0;
+  uint64_t instructions = 0, cycles = 0;
+};
+int g_perf_fd[2] = {-1, -1};  // instructions, cycles of the main thread (user code only)
+Counters g_frame_counters;    // at the frame's start
+LongFrame g_short_sum;        // the frames under the limit, summed
+std::vector<LongFrame> g_long_frames;  // main thread while g_profiling, then the sampler's
+int g_frames_seen = 0;                 // long and short, for the report
+int g_frame_first_sample = 0;          // g_count when this frame began
+std::chrono::steady_clock::time_point g_frame_began{}, g_run_began{};
 FrameSums g_sums;  // main thread writes while g_profiling, the sampler reads after it's cleared
 std::atomic<pid_t> g_main_tid{0};
 // A profile run's thread: the main thread unless `profile` named another one.
@@ -81,6 +113,31 @@ void OnSignal(int, siginfo_t*, void*) {
   const int i = g_count.fetch_add(1, std::memory_order_relaxed);
   if (i >= g_capacity.load(std::memory_order_relaxed)) return;
   g_samples[size_t(i)].depth = backtrace(g_samples[size_t(i)].frames, kDepth);
+}
+
+// The main thread's counters, opened on it at a run's first frame end.
+void OpenCounters() {
+  if (g_perf_fd[0] >= 0) return;
+  const uint64_t what[2] = {PERF_COUNT_HW_INSTRUCTIONS, PERF_COUNT_HW_CPU_CYCLES};
+  for (int i = 0; i < 2; ++i) {
+    perf_event_attr a{};
+    a.type = PERF_TYPE_HARDWARE;
+    a.size = sizeof(a);
+    a.config = what[i];
+    a.exclude_kernel = a.exclude_hv = 1;
+    g_perf_fd[i] = int(syscall(SYS_perf_event_open, &a, 0, -1, -1, 0));
+  }
+}
+
+Counters ReadCounters() {
+  Counters c;
+  timespec t{};
+  clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t);
+  c.cpu_ms = double(t.tv_sec) * 1000.0 + double(t.tv_nsec) / 1e6;
+  uint64_t v = 0;
+  if (g_perf_fd[0] >= 0 && read(g_perf_fd[0], &v, 8) == 8) c.instructions = v;
+  if (g_perf_fd[1] >= 0 && read(g_perf_fd[1], &v, 8) == 8) c.cycles = v;
+  return c;
 }
 
 bool LoadingState(int32_t state) { return state >= 51 && state <= 53; }
@@ -148,11 +205,44 @@ void OnFrameEnd(void*) {
   if (!g_main_tid.load(std::memory_order_relaxed)) g_main_tid = pid_t(syscall(SYS_gettid));
   if (g_profiling.load(std::memory_order_acquire)) {
     const pddi::FrameTiming& t = pddi::LastFrameTiming();
-    ++g_sums.frames;
-    g_sums.game_ms += t.game_ms;
-    g_sums.swap_ms += t.swap_ms;
-    g_sums.listeners_ms += t.listeners_ms;
-    g_sums.worst_game_ms = std::max(g_sums.worst_game_ms, t.game_ms);
+    bool keep = true;
+    if (const double limit = g_long_ms.load(std::memory_order_relaxed); limit > 0) {
+      // (The samples come from a signal handler ON THIS THREAD: nothing else
+      // counts while these lines run, and one landing in between is one
+      // sample more or less.)
+      const auto now = std::chrono::steady_clock::now();
+      const bool whole = g_frame_began != std::chrono::steady_clock::time_point{};  // not the run's first, cut one
+      const double ms = std::chrono::duration<double, std::milli>(now - g_frame_began).count();
+      OpenCounters();
+      const Counters c = ReadCounters();
+      keep = whole && (g_heavy > 0 ? double(c.instructions - g_frame_counters.instructions) > g_heavy * 1e6 : ms > limit);
+      if (whole) ++g_frames_seen;
+      const LongFrame frame{std::chrono::duration<double>(now - g_run_began).count(), ms,
+                            g_count.load(std::memory_order_relaxed) - g_frame_first_sample,
+                            c.cpu_ms - g_frame_counters.cpu_ms, c.instructions - g_frame_counters.instructions,
+                            c.cycles - g_frame_counters.cycles};
+      g_frame_counters = c;
+      if (keep) {
+        g_long_frames.push_back(frame);
+      } else {
+        if (whole) {
+          g_short_sum.ms += ms;
+          g_short_sum.cpu_ms += frame.cpu_ms;
+          g_short_sum.instructions += frame.instructions;
+          g_short_sum.cycles += frame.cycles;
+        }
+        g_count.store(g_frame_first_sample, std::memory_order_relaxed);
+      }
+      g_frame_first_sample = g_count.load(std::memory_order_relaxed);
+      g_frame_began = now;
+    }
+    if (keep) {
+      ++g_sums.frames;
+      g_sums.game_ms += t.game_ms;
+      g_sums.swap_ms += t.swap_ms;
+      g_sums.listeners_ms += t.listeners_ms;
+      g_sums.worst_game_ms = std::max(g_sums.worst_game_ms, t.game_ms);
+    }
   }
   if (g_running.load(std::memory_order_relaxed) || !REXCVAR_GET(debug_slow_load_sampler)) return;
   const double ms = pddi::LastFrameTiming().game_ms;
@@ -333,6 +423,29 @@ void ProfileReport(double seconds) {
         sums.frames, sums.frames / std::max(seconds, 0.001), sums.game_ms / sums.frames, sums.worst_game_ms,
         sums.swap_ms / sums.frames, sums.listeners_ms / sums.frames);
   }
+  if (const double limit = g_long_ms.load(); limit > 0) {
+    out += fmt::format("LONG FRAMES ONLY: {} of {} frames took over {:.1f} {}; everything below is about them\n",
+                       g_long_frames.size(), g_frames_seen, g_heavy > 0 ? g_heavy : limit,
+                       g_heavy > 0 ? "million instructions" : "ms");
+    // One line of numbers, for a frame or for the average of several.
+    auto numbers = [](const LongFrame& f, double n) {
+      return fmt::format("{:6.2f} ms, {:6.2f} on the processor, {:6.2f} million instructions, {:6.2f} million cycles",
+                         f.ms / n, f.cpu_ms / n, double(f.instructions) / n / 1e6, double(f.cycles) / n / 1e6);
+    };
+    LongFrame sum;
+    for (const LongFrame& f : g_long_frames) {
+      sum.ms += f.ms;
+      sum.cpu_ms += f.cpu_ms;
+      sum.instructions += f.instructions;
+      sum.cycles += f.cycles;
+    }
+    const size_t shorts = size_t(g_frames_seen) - std::min(size_t(g_frames_seen), g_long_frames.size());
+    if (shorts) out += "  the others, average: " + numbers(g_short_sum, double(shorts)) + "\n";
+    if (!g_long_frames.empty()) out += "  these, average:      " + numbers(sum, double(g_long_frames.size())) + "\n";
+    for (const LongFrame& f : g_long_frames) {
+      out += fmt::format("  at {:7.3f} s: {}, {} samples\n", f.at_s, numbers(f, 1), f.samples);
+    }
+  }
   out += fmt::format("idle samples (no stack): {} ({:.1f}%)\n", idle, pct(idle));
   auto table = [&](const char* title, auto& counts, auto label, size_t rows) {
     std::vector<std::pair<int, std::string>> v;
@@ -439,7 +552,8 @@ void ProfileRun(double seconds) {
   const auto end = start + std::chrono::duration<double>(seconds);
   while (std::chrono::steady_clock::now() < end && g_count.load() < g_capacity.load()) {
     syscall(SYS_tgkill, pid, tid, kSignal);
-    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    // (Long frames are few: looked at four times as often.)
+    std::this_thread::sleep_for(std::chrono::microseconds(g_long_ms.load() > 0 ? 250 : 1000));
   }
   g_profiling.store(false, std::memory_order_release);
   std::this_thread::sleep_for(std::chrono::milliseconds(50));  // (a last signal + frame end land)
@@ -449,7 +563,8 @@ void ProfileRun(double seconds) {
 
 }  // namespace
 
-std::string StartProfile(double seconds, const std::string& path, const std::string& thread) {
+std::string StartProfile(double seconds, const std::string& path, const std::string& thread, double long_ms,
+                         double heavy) {
   if (!g_main_tid.load()) return "the game's main thread hasn't finished a frame yet\n";
   if (g_running.load()) return "a sampler run is already under way\n";
   if (thread.empty()) {
@@ -468,6 +583,13 @@ std::string StartProfile(double seconds, const std::string& path, const std::str
   g_samples.resize(size_t(kMaxProfileSamples));
   g_capacity = kMaxProfileSamples;
   g_count = 0;
+  g_heavy = heavy;
+  g_long_ms = thread.empty() ? (heavy > 0 ? 1.0 : long_ms) : 0.0;  // (frames are the main thread's)
+  g_long_frames.clear();
+  g_short_sum = LongFrame{};
+  g_frames_seen = g_frame_first_sample = 0;
+  g_frame_began = {};
+  g_run_began = std::chrono::steady_clock::now();
   g_sums = FrameSums{};  // (the main thread only sums while g_profiling is set)
   g_profiling.store(true, std::memory_order_release);
   std::thread(ProfileRun, seconds).detach();
@@ -496,7 +618,7 @@ void Install() {
 
 namespace slow_load_sampler {
 void Install() {}
-std::string StartProfile(double, const std::string&, const std::string&) { return "profiling needs Linux\n"; }
+std::string StartProfile(double, const std::string&, const std::string&, double, double) { return "profiling needs Linux\n"; }
 bool ProfileRunning() { return false; }
 }  // namespace slow_load_sampler
 

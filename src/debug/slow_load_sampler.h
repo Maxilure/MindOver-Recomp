@@ -26,6 +26,11 @@
 // (innermost) and INCLUSIVE time (anywhere on the stack), host functions the
 // same way, plus the game frames' average timings over the run. Measure with
 // --fps_cap=0 (uncapped), or the frame pacer's sleep shows up as time.
+//
+// LONG FRAMES ONLY (2026-12-28): `profile long <ms> <seconds> [file]` keeps only
+// the samples of frames longer than <ms>, and lists those frames. For dips too
+// short to show in an average (findings/77 section 7). `profile heavy <million
+// instructions> <seconds> [file]` picks the frames that did more work instead.
 // =============================================================================
 #pragma once
 
@@ -40,7 +45,10 @@ void Install();
 // line for the console, or why it can't). The report goes to `path`.
 // `thread` = a thread name prefix ("GPU Commands", "Audio Worker"): sample
 // that thread instead of the game's main one ("" = the main thread).
-std::string StartProfile(double seconds, const std::string& path, const std::string& thread = "");
+// `long_ms` over 0: only frames longer than that (main thread only).
+// `heavy` over 0: only frames with more than that many million instructions.
+std::string StartProfile(double seconds, const std::string& path, const std::string& thread = "",
+                         double long_ms = 0, double heavy = 0);
 // A profile (or slow-load) run is still sampling or writing its report.
 bool ProfileRunning();
 

@@ -170,7 +170,10 @@ void OnFrameEnd(void*) {
   const int32_t log_s = REXCVAR_GET(debug_memory_log_s);
   const bool log = log_s > 0 && now - g.last_log >= std::chrono::seconds(log_s);
   const bool fresh = g.want_fresh.exchange(false);
-  if (!log && !fresh && now - g.last_refresh < std::chrono::seconds(1)) return;
+  // Every 10 s (once a second until 2026-12-28): walking the memory tables takes
+  // 1 to 2 ms on this thread, one longer frame each time (findings/77 section 7).
+  // The console's `memory` asks for a fresh one anyway.
+  if (!log && !fresh && now - g.last_refresh < std::chrono::seconds(10)) return;
   g.last_refresh = now;
   if (log) g.last_log = now;
   Refresh(log);
