@@ -722,5 +722,38 @@ scaled up to the window by the present pass (`RenderScaleSetting`; never
 below 200 rows). Waterfall, defaults otherwise, six times the load: 100% =
 11.5 ms, 75% = 6.7 ms, 50% = 5.2 ms per frame on the GPU.
 
-**Next:** a pipeline cache for first-time stutters, a texture resolution
-setting.
+**Next:** first-time stutters (section 21), a texture resolution setting.
+
+## 21. Pipelines ready before a draw needs them (2026-12-28)
+
+**Seen.** A 17-minute session across Wumpa Island had one 34 ms frame that built
+ten pipelines (30 ms), although the driver kept a cache on disk. A pipeline is
+the driver's compiled program for one combination of shaders and drawing state.
+Ours were made by the first draw that needed one, on the game's main thread.
+
+**Cost on a first start** (NVIDIA driver, its disk cache pointed at an empty
+folder, start straight into a level, a short fight): 46 to 55 pipelines, 510 to
+660 ms of the main thread, the slowest 70 to 78 ms.
+
+**The change** (`src/native/pipelines_ahead.*`, `native_pipelines_ahead`, on). A
+`PipelineKey` (32 bytes) says everything a pipeline is made of, so
+`MakePipeline(key)` needs no draw. A thread of low priority makes all known
+keys from launch on. The game's thread takes a finished one; if the one it needs
+is being made at that moment, it waits for the rest; if it is unknown, it makes
+it as before and notes the key in `<cache>/native/pipelines.txt` for the next
+start. The port ships 125 keys (`known_pipelines.inc`), met in 33 places across
+the game with two titans spawned in each; `tools/known_pipelines.py` adds more.
+Anti-aliasing and smooth cut-outs change the keys, so the list is fitted to the
+settings and made again, in the background, when they change in play.
+
+**After,** same first start, no list from the PC itself, four runs, two of them
+in places the list was not collected from: no pipeline made on the main thread.
+The thread needs 1.3 s for all 125 (12 ms when the driver has them cached).
+
+On one processor core (two threads) also none, but the level appeared 28.6 s
+after launch instead of 26.9 (one run each, starting straight into a save). The
+usual start has movies and menus to hide that in.
+
+Not covered: the first use of the particle layer (only with reduced particle
+resolution) and the copy passes, a handful made once. Measured with one driver,
+on Linux only.

@@ -122,6 +122,7 @@
 #include "gpu_profiler.h"
 #include "buffer_cache.h"
 #include "frame.h"
+#include "pipelines_ahead.h"
 #include "render_targets.h"
 #include "texture_cache.h"
 
@@ -297,6 +298,16 @@ class NativeRenderer {
   VkPipeline GetPipeline(const native::DrawCommand& draw, bool has_depth,
                          VkSampleCountFlagBits samples, bool soft_glow, bool layer = false,
                          bool plain = false);
+  // A key alone says everything a pipeline is made of. Any thread.
+  VkPipeline MakePipeline(const PipelineKey& key) const;
+  // PIPELINES AHEAD (pipelines_ahead.h): made on a thread of their own before
+  // a draw needs them. Keys are stored as with the game's own anti-aliasing
+  // (2x) and smooth cut-outs, and fitted to the settings here: at the start
+  // and whenever one of the two changes.
+  void WantPipelinesAhead();
+  native::PipelinesAhead pipelines_ahead_;
+  int pipelines_ahead_for_ = -1;  // the settings the last WantPipelinesAhead() was for
+  uint32_t pipelines_taken_ = 0;  // since the last cost line: were ready when first drawn
   // `plain`: the shaders as written, nothing compiled in or left out (what
   // debug_frame_plan_check compares against).
   uint32_t pipelines_made_ = 0;     // since the last cost line, and the time they took

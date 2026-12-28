@@ -132,6 +132,8 @@ class RenderTargets : public PlanImages {
   // The render pass draws happen in (and pipelines are built for): one
   // colour + one depth/stencil attachment of `samples` samples, contents
   // loaded and stored. One per sample count (1, 2, 4).
+  // What the surfaces the game draws at 2x have with the setting now.
+  VkSampleCountFlagBits GameSamples() const { return SamplesFor(1); }
   VkRenderPass render_pass(VkSampleCountFlagBits samples) const {
     return render_passes_[SampleIndex(samples)];
   }

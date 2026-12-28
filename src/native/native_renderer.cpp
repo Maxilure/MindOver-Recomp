@@ -29,6 +29,7 @@
 
 #include <rex/graphics/command_processor.h>
 #include <rex/logging.h>
+#include <rex/runtime.h>
 #include <rex/ui/keybinds.h>
 #include <rex/ui/vulkan/util.h>
 
@@ -160,6 +161,9 @@ REXCVAR_DECLARE(int32_t, sharpening);  // effects/post_effects.cpp
 REXCVAR_DECLARE(int32_t, colourblindness_mode);       // effects/post_effects.cpp
 REXCVAR_DECLARE(int32_t, colourblindness_intensity);  // effects/post_effects.cpp
 REXCVAR_DECLARE(bool, reduce_screen_flashes);  // effects/post_effects.cpp
+REXCVAR_DEFINE_BOOL(native_pipelines_ahead, true, "CrashMoM",
+                    "Make the graphics driver's programs (pipelines) on a thread of their own from launch on, "
+                    "instead of in the frame that first needs one (restart)");
 REXCVAR_DECLARE(int32_t, smooth_cutouts);  // effects/post_effects.cpp
 // Texture write watch (write_watch.h, docs/findings/20): on = a texture is
 // re-hashed only when its memory was written. Off = every used texture is
@@ -639,6 +643,9 @@ NativeRenderer::~NativeRenderer() {
     record_thread_.join();
   }
   native::recorder::Uninstall();
+  for (VkPipeline pipeline : pipelines_ahead_.Stop()) {  // (never drawn with)
+    device_->functions().vkDestroyPipeline(device_->device(), pipeline, nullptr);
+  }
   rex::ui::UnregisterBind("bind_renderer");
   presenter_->SetGuestOutputExternal(false);
   if (tracker_) {
@@ -953,6 +960,18 @@ bool NativeRenderer::Initialize() {
   // The record thread (native_renderer.h, RECORD THREAD), before the first
   // frame can be handed to it.
   record_thread_ = std::thread([this] { RecordThreadMain(); });
+  if (REXCVAR_GET(native_pipelines_ahead)) {
+    auto* runtime = rex::Runtime::instance();
+    const std::filesystem::path cache = runtime ? runtime->cache_root() : std::filesystem::path();
+    pipelines_ahead_.Start(
+        [this](const native::PipelinesAhead::Key& bytes) {
+          PipelineKey key;
+          std::memcpy(&key, bytes.data(), sizeof(key));
+          return MakePipeline(key);
+        },
+        std::filesystem::absolute(cache) / "native" / "pipelines.txt");
+    WantPipelinesAhead();
+  }
   // GPU time per kind of draw (gpu_profiler.h): before the first frame.
   if (gpu_profiler_.Initialize(device_, kFramesInFlight)) native::SetActiveGpuProfiler(&gpu_profiler_);
   if (gpu_listing_.Initialize(device_, kFramesInFlight)) native::SetActiveGpuFrameListing(&gpu_listing_);
@@ -1429,6 +1448,55 @@ VkPipeline NativeRenderer::GetPipeline(const native::DrawCommand& draw, bool has
   if (it != pipelines_.end()) {
     return it->second;
   }
+  // First time: ready already (pipelines_ahead.h), or made now.
+  if (pipelines_ahead_.running() && !plain) {
+    native::PipelinesAhead::Key bytes;
+    PipelineKey stored = key;
+    if (stored.samples > 1) stored.samples = 2;
+    if (stored.known) stored.alpha_to_coverage = 0;  // (worked out again from the flags: WantPipelinesAhead)
+    std::memcpy(bytes.data(), &stored, sizeof(stored));
+    pipelines_ahead_.Remember(bytes);
+    std::memcpy(bytes.data(), &key, sizeof(key));
+    VkPipeline ready = VK_NULL_HANDLE;
+    if (pipelines_ahead_.Take(bytes, ready)) {
+      ++pipelines_taken_;
+      return pipelines_[key] = ready;
+    }
+  }
+  const auto made_at = std::chrono::steady_clock::now();
+  const VkPipeline pipeline = MakePipeline(key);
+  pipelines_[key] = pipeline;  // a failure is cached too (not retried)
+  const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - made_at).count();
+  ++pipelines_made_;
+  pipelines_ms_ += ms;
+  pipelines_worst_ms_ = std::max(pipelines_worst_ms_, ms);
+  performance_report::NoteShaderBuilt(ms);
+  return pipeline;
+}
+
+void NativeRenderer::WantPipelinesAhead() {
+  const VkSampleCountFlagBits samples = render_targets_->GameSamples();  // what the game's 2x is drawn with
+  const bool smooth = REXCVAR_GET(smooth_cutouts) != 0;
+  const int settings = int(samples) << 1 | int(smooth);
+  if (settings == pipelines_ahead_for_) return;
+  pipelines_ahead_for_ = settings;
+  std::vector<native::PipelinesAhead::Key> wanted = pipelines_ahead_.Stored();
+  for (native::PipelinesAhead::Key& bytes : wanted) {
+    PipelineKey key;
+    std::memcpy(&key, bytes.data(), sizeof(key));
+    if (key.samples > 1) key.samples = uint8_t(samples);
+    // The same rule as MakePipelineKey's, read from the flags compiled in
+    // (alpha test on, compare function 4 "greater", nothing blended).
+    if ((key.known & kFlagAlphaTest) && (key.known >> 11 & 7) == 4 && !key.blend_enable) key.alpha_to_coverage = 1;
+    if (key.samples == 1 || !smooth) key.alpha_to_coverage = 0;
+    std::memcpy(bytes.data(), &key, sizeof(key));
+  }
+  pipelines_ahead_.Want(wanted);
+}
+
+VkPipeline NativeRenderer::MakePipeline(const PipelineKey& key) const {
+  const auto material = native::Material(key.material);
+  const auto samples = VkSampleCountFlagBits(key.samples);
   // Vertex layout (frame.h): the game's own, for meshes and immediate
   // geometry alike. A component the vertex lacks still gets an attribute
   // (Vulkan wants every shader input fed) reading offset 0; the shader is
@@ -1458,7 +1526,7 @@ VkPipeline NativeRenderer::GetPipeline(const native::DrawCommand& draw, bool has
   const uint32_t* vs = kSimpleVs;
   const uint32_t* fs = kSimpleFs;
   size_t vs_size = sizeof(kSimpleVs), fs_size = sizeof(kSimpleFs);
-  switch (draw.material) {
+  switch (material) {
     case native::Material::kSimple:
     case native::Material::kMotionTrail:  // the same shaders (guest.h)
       use({0, 1, 2});
@@ -1564,22 +1632,15 @@ VkPipeline NativeRenderer::GetPipeline(const native::DrawCommand& draw, bool has
     // already fades it to nothing behind the scene: LayerEligible).
     depth.depthTestEnable = depth.depthWriteEnable = depth.stencilTestEnable = VK_FALSE;
   }
-  const auto made_at = std::chrono::steady_clock::now();
   VkPipeline pipeline =
       BuildPipeline(device_, draw_layout_, render_targets_->render_pass(samples), vs, vs_size,
-                    fs, fs_size, vertex_input, ToTopology(draw.topology), blend,
+                    fs, fs_size, vertex_input, ToTopology(native::Topology(key.topology)), blend,
                     ToFacing(key.cull).cull, ToFacing(key.cull).front, &depth, samples,
                     key.alpha_to_coverage != 0, key.soft_glow != 0, key.layer != 0, key.known);
   if (!pipeline) {
     REXLOG_ERROR("NativeRenderer: can't create a pipeline (material {}, stride {})", key.material,
                  key.stride);
   }
-  pipelines_[key] = pipeline;  // a failure is cached too (not retried)
-  const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - made_at).count();
-  ++pipelines_made_;
-  pipelines_ms_ += ms;
-  pipelines_worst_ms_ = std::max(pipelines_worst_ms_, ms);
-  performance_report::NoteShaderBuilt(ms);
   return pipeline;
 }
 
@@ -1922,6 +1983,7 @@ void NativeRenderer::OnFrameEnd() {
   out_width_ = uint32_t(native::ScaleSize(int32_t(kWidth), frame_scale_ * frame_wide_));
   out_height_ = uint32_t(native::ScaleSize(int32_t(kHeight), frame_scale_));
   UpdateCutsceneSides();
+  if (pipelines_ahead_.running()) WantPipelinesAhead();  // (only does something after a settings change)
   // 1st half, here: everything that reads guest memory (PrepareFrame).
   if (!PrepareFrame()) {
     LogCost(MsSince(start));
@@ -2107,6 +2169,10 @@ void NativeRenderer::LogCost(double frame_ms, double thread_ms) {
                 REXCVAR_GET(native_frame_plan), double(plan.copies_run) / frames, double(plan.copies_partial) / frames,
                 plan.copy_area / frames, double(plan.shared) / frames, double(plan.joined) / frames,
                 double(plan.repeated) / frames, double(plan.unread) / frames, double(plan.draws_skipped) / frames);
+  }
+  if (pipelines_taken_) {
+    REXLOG_INFO("NativeRenderer: {} pipelines were ready when first needed, {} in all", pipelines_taken_, pipelines_.size());
+    pipelines_taken_ = 0;
   }
   if (pipelines_made_) {
     // (Shader + state combinations met for the first time: a hitch if slow.)
