@@ -63,6 +63,9 @@ REXCVAR_DEFINE_BOOL(native_zone_fade, true, "CrashMoM",
 REXCVAR_DEFINE_BOOL(debug_native_zone_check, false, "CrashMoM",
                     "Debug: run the original zone fade AND ours on every call and compare memory and every register "
                     "(slow; log lines \"Native check:\")");
+REXCVAR_DEFINE_BOOL(debug_native_zone_no_fma, false, "CrashMoM",
+                    "Debug: the zone fade's build for CPUs without the FMA instruction, on any CPU (read once, at "
+                    "the first call; with debug_native_zone_check to compare it)");
 
 namespace decomp_zone_fade {
 namespace {
@@ -105,6 +108,10 @@ inline bool Fade(PPCContext& ctx, uint8_t* base) {
   const uint32_t point = ctx.r4.u32;
   const uint32_t r1 = ctx.r1.u32;
   const double dt = ctx.f1.f64;
+  // The fade step's fmadds (speed x dt + fade): speed and fade are lfs loads
+  // (floats); dt comes in f1 from the caller, so it is checked once here.
+  // A float -> FmaOfFloats (exact, cpu_features.h); else std::fma as before.
+  const bool dt_float = double(float(dt)) == dt;
 
   // Prologue (no frame: a leaf).
   const uint64_t end = L(base, zone + 188);
@@ -146,8 +153,8 @@ inline bool Fade(PPCContext& ctx, uint8_t* base) {
     f3 = LF(base, obj + 56);
     f2 = LF(base, obj + 84);
     f0 = double(float(f8 * f8));
-    f13 = double(float(std::fma(f6, f6, f0)));
-    f10 = double(float(std::fma(f4, f4, f13)));
+    f13 = double(float(decomp::FmaOfFloats(f6, f6, f0)));  // all floats (fsubs / fmuls / fmadds)
+    f10 = double(float(decomp::FmaOfFloats(f4, f4, f13)));
     f9 = double(float(std::sqrt(f10)));
     f8 = double(float(f9 - f3));
     const bool near = f8 < f2;
@@ -173,7 +180,7 @@ inline bool Fade(PPCContext& ctx, uint8_t* base) {
 
     f0 = LF(base, speed_at - 4);
     f13 = LF(base, speed_at);
-    f0 = double(float(std::fma(f13, dt, f0)));
+    f0 = double(float(dt_float ? decomp::FmaOfFloats(f13, dt, f0) : std::fma(f13, dt, f0)));
     SF(base, speed_at - 4, f0);
     f10 = double(float(f0 - f11));
     f13 = !(f10 < f12) ? f11 : f0;
@@ -213,8 +220,11 @@ inline bool Fade(PPCContext& ctx, uint8_t* base) {
   return true;
 }
 
-// Two builds: with the CPU's FMA and sqrt inlined, and without (std::fma = a
-// maths-library call); same bits. Picked once (decomp/cpu_features.h).
+// Two builds: with the CPU's FMA and sqrt inlined, and without (an exact float
+// multiply-add, FmaOfFloats; until 2026-12-20 std::fma = a maths-library call,
+// in software on CPUs without FMA: findings/57 s.19); same bits. Picked once
+// (decomp/cpu_features.h); debug_native_zone_no_fma takes the plain one on any
+// CPU (with debug_native_zone_check: compare it on a PC that has FMA).
 #if defined(__clang__) || defined(__GNUC__)
 __attribute__((target("fma"), flatten)) bool FadeFma(PPCContext& c, uint8_t* b) { return Fade(c, b); }
 __attribute__((flatten)) bool FadePlain(PPCContext& c, uint8_t* b) { return Fade(c, b); }
@@ -224,8 +234,9 @@ bool FadePlain(PPCContext& c, uint8_t* b) { return Fade(c, b); }
 #endif
 bool (*Pick())(PPCContext&, uint8_t*) {
   static bool (*const fn)(PPCContext&, uint8_t*) = [] {
-    const bool fma = decomp::CpuHasFma();
-    REXLOG_INFO("Zone fade: native C++ ({})", fma ? "the CPU's FMA instruction" : "no FMA instruction: std::fma");
+    const bool fma = decomp::CpuHasFma() && !REXCVAR_GET(debug_native_zone_no_fma);
+    REXLOG_INFO("Zone fade: native C++ ({})",
+                fma ? "the CPU's FMA instruction" : "no FMA instruction: exact float multiply-add");
     return fma ? &FadeFma : &FadePlain;
   }();
   return fn;
