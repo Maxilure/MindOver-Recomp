@@ -47,6 +47,7 @@
 #include "../debug/guest_stack.h"
 #include "../native/recorder.h"
 #include "../native/widescreen.h"
+#include "coop_camera.h"
 #include "more_players.h"
 #include "../system/game_memory.h"
 #include "../system/guest_pool.h"
@@ -225,6 +226,21 @@ uint32_t g_settings = 0;      // the camera settings, sub_822C8358() + 16 (THE L
 constexpr uint32_t kFocusList = 492;          // volume camera: focus list (2 entries + end pointer at +500)
 constexpr uint32_t kGameObject = 0x825B0008;  // the game object (sub_82270608)
 constexpr uint32_t kGameFocus = 40;           // its focus player
+
+// THE LENS WORD IS FOR A 4:3 PICTURE (2026-12-29, findings/28 s.15): the camera
+// settings' +4 is the horizontal field of view a 4:3 screen would have (0.873
+// = 50 degrees); the VectorCamera's +16 is the picture's own (1.113 = 64
+// degrees at 16:9): tan(fov / 2) = tan(lens / 2) x aspect / (4 / 3), aspect =
+// its +28. Written into +16 as it was, the lens made RunCamera's and
+// AimCamera's view a third too narrow. Returns 0 for a word that is no lens.
+float FovOfLens(uint32_t lens_word, uint32_t camera) {
+  float lens;
+  std::memcpy(&lens, &lens_word, 4);  // (Read32's host value of the float's bits)
+  if (!std::isfinite(lens) || lens < 0.1f || lens > 2.8f) return 0.0f;
+  const float aspect = camera ? ReadFloat(camera + 28) : 0.0f;
+  const float wide = aspect > 1.0f && aspect < 4.0f ? aspect / (4.0f / 3.0f) : 4.0f / 3.0f;
+  return 2.0f * std::atan(std::tan(0.5f * lens) * wide);
+}
 
 void SaveCamera(uint32_t self, CameraOf& c) {
   c.behaviour = self;
@@ -1511,9 +1527,7 @@ class RunCamera {
     saved_fov_ = Read32(camera + 16);
     for (int i = 0; i < 9; ++i) WriteFloat(camera + kPosition + 4 * i, c.view[i]);
     if (c.lens_valid) {
-      float own = 0;
-      std::memcpy(&own, &c.lens[0], 4);  // (Read32's host value of the float's bits)
-      if (std::isfinite(own) && own > 0.1f && own < 2.8f) WriteFloat(camera + 16, own);
+      if (const float own = FovOfLens(c.lens[0], camera); own > 0) WriteFloat(camera + 16, own);
     }
     *Guest(camera + kMatricesCurrent) = 0;  // its matrices rebuilt from this view
   }
@@ -1759,12 +1773,410 @@ void RunOnlineCamera(PPCContext& ctx, uint8_t* base, uint32_t self) {
 }  // namespace
 }  // namespace split_screen
 
+namespace split_screen {
+namespace {
+// ONE PLAYER'S CAMERA RUN: the game's own one-player camera for player p. The
+// live camera object (self) must hold p's state already (LoadCamera); after it
+// g_cameras[p] holds the new state, view and lens, and the live object too.
+// `players` = everybody whose camera runs this frame; `saved` = the registers
+// at the Update's entry; `cut` = this camera starts afresh (it held another's
+// state): its first run jumps instead of gliding. Used for every split-screen
+// view and, since 2026-12-29, for the shared co-op camera (below).
+void RunPlayerCamera(PPCContext& ctx, uint8_t* base, const PPCContext& saved, uint32_t self, int p, const int* players,
+                     int count, bool cut) {
+  CameraOf& c = g_cameras[p];
+  uint8_t transition_saved[kTransitionEnd - kTransition];
+  if (cut) {
+    std::memcpy(transition_saved, Guest(self + kTransition), sizeof(transition_saved));
+    Write32(self + kTransitionKind, 0);
+    if (REXCVAR_GET(debug_split_camera_trace)) REXLOG_INFO("Split camera: player {}'s camera starts with a cut", p + 1);
+  }
+  ctx = saved;
+  g_camera_player = p;
+  // THE SOLO CAMERA'S FOCUS (2026-11-22, playtest: player 2's camera "still
+  // tracks the other players", rises with player 2's jumps, jitters while
+  // climbing). The volume camera follows its FOCUS: the first entry of its
+  // focus list (camera +492 / +496, end pointer +500; more_players.cpp
+  // "THE CAMERA'S FOCUS LIST") and the game object's +40 (the focus player,
+  // sub_821099C0). Both stayed player 1 during player 2's run, so whatever
+  // the camera works out from its focus (the jump hold, the lead ahead of a
+  // running target) came from player 1. For each player's run the list
+  // holds only that player's body (their titan when riding one) and +40 is
+  // that player; both are put back after the run.
+  uint8_t focus_saved[12];
+  std::memcpy(focus_saved, Guest(self + kFocusList), sizeof(focus_saved));
+  const uint32_t focus_player_saved = Read32(kGameObject + kGameFocus);
+  const uint32_t titan = more_players::TitanOfPlayer(p);
+  const uint32_t body = titan ? titan : more_players::CharacterOfPlayer(p);
+  const bool refocus = body >= 0x40000000;
+  if (refocus) {
+    Write32(self + kFocusList, body);
+    Write32(self + kFocusList + 4, 0);
+    Write32(self + kFocusList + 8, self + kFocusList + 4);  // end pointer: one entry
+    Write32(kGameObject + kGameFocus, uint32_t(p));
+  }
+  // Other players' interest flags (+56: 0x80 in the air ...) are one shared
+  // byte each; this run must not change them (measured with `who`: player
+  // 2's "in the air" set by the script at take-off was cleared 2 ms later
+  // inside a camera run by sub_82105538's "landed lower" step, before
+  // player 2's own run used it). Put back after the run.
+  uint32_t other_interest[4] = {};
+  uint8_t other_flags[4] = {};
+  for (int q = 0; q < count; ++q) {
+    const int o = players[q];
+    if (o == p) continue;
+    const uint32_t ot = more_players::TitanOfPlayer(o);
+    const uint32_t ob = ot ? ot : more_players::CharacterOfPlayer(o);
+    const uint32_t rec = ob ? OwnRecord(self, ob) : 0;
+    if (rec) {
+      other_interest[q] = Read32(rec + kRecordInterestAt);
+      other_flags[q] = *Guest(other_interest[q] + 56);
+    }
+  }
+  if (REXCVAR_GET(debug_split_camera_trace)) {
+    const uint32_t mt = more_players::TitanOfPlayer(p);
+    const uint32_t mb = mt ? mt : more_players::CharacterOfPlayer(p);
+    const uint32_t rec = mb ? OwnRecord(self, mb) : 0;
+    if (rec) {
+      const uint32_t m = Read32(mb + 44);
+      REXLOG_INFO("Split camera: before player {}'s run (list {:08X}): flags {:02X} blend {:.2f} held {:.2f} body y {:.2f}",
+                  p + 1, Read32(self + kRecordsBegin), *Guest(Read32(rec + kRecordInterestAt) + 56), ReadFloat(rec + 8), ReadFloat(rec + 16),
+                  m ? ReadFloat(m + 52) : 0.0f);
+    }
+  }
+  // ONE PRIMARY RECORD: THE REAL SOLO CAMERA (2026-11-22, playtest: the
+  // other players' cameras still "finicky, with extras"). The volume
+  // camera's per-record step sub_82107000 counts the primary (group 0)
+  // interest records it walks (+0x1E4); when that count isn't 1 it takes
+  // its MULTI-PLAYER path (+0x1C0 = 1, +0x1C4 = 1.85, flag +0x1F8 0x80
+  // cleared) and measures the players' spread (+0x1E8). Every run walked
+  // all players' records (and the hidden players 3-4's), so no player's
+  // camera was ever the one-player camera. For the run the list (+0xC4
+  // begin, +0xC8 end, 36-byte records) holds ONLY this player's record (put
+  // first); afterwards the list's bytes and end come back, with this
+  // player's record as the run left it. (Read with Ghidra: sub_82107000.)
+  const uint32_t rb = Read32(self + kRecordsBegin), re = Read32(self + kRecordsEnd);
+  std::vector<uint8_t> all_records;
+  uint32_t own_slot = 0;
+  bool solo_list = false;
+  {
+    const uint32_t mt = more_players::TitanOfPlayer(p);
+    const uint32_t mb = mt ? mt : more_players::CharacterOfPlayer(p);
+    own_slot = mb ? OwnRecord(self, mb) : 0;
+    if (own_slot && re > rb && re - rb < 0x1000 && re - rb > kRecordSize) {
+      all_records.assign(Guest(rb), Guest(rb) + (re - rb));
+      if (own_slot != rb) std::memcpy(Guest(rb), all_records.data() + (own_slot - rb), kRecordSize);
+      Write32(self + kRecordsEnd, rb + kRecordSize);
+      solo_list = true;
+    }
+  }
+  // THE CAMERA'S SIZE CLASS, PER PLAYER (2026-12-16, parity test: player
+  // 2 on the desert climbing wall sat 15.8 units back where player 1 sat
+  // 14, the whole climb). Each interest carries a size class (CRASH,
+  // STRONG, BEAR, CAPTAIN, BOSS, PROJECTILE: sub_82105518); a volume with
+  // combat data (record +0x194 bit 7) pushes the zoom out for the biggest
+  // class among the camera's interests (sub_821076B0 reads the current
+  // class +0x1CC, primary list, and +0x1D8, secondary). The wanted class
+  // (+0x1D0 / +0x1DC, current after 2 frames: +0x1D4 / +0x1E0 timers in the
+  // Update) is worked out by sub_82109EE0 over the whole list, and only
+  // when an interest is added, removed or re-prioritised: outside the
+  // runs, over EVERY player's record. Player 1 riding a titan gave every
+  // player's camera the titan's class, kept for good in the others' saved
+  // state. Worked out again here with this player's one record in the list:
+  // what the original computes with one player.
+  if (solo_list) {
+    const PPCContext before = ctx;
+    ctx.r3.u64 = self;
+    sub_82109EE0(ctx, base);
+    ctx = before;
+  }
+  {
+    RunCamera own_view(p);  // (THE GAME CAMERA DURING A PLAYER'S CAMERA RUN, above)
+    __imp__sub_82106C38(ctx, base);
+  }
+  if (solo_list) {
+    // The list back: every other record as it was, this player's as the
+    // run left it. THE RUN MAY HAVE CHANGED THE LIST (2026-12-17): it may
+    // have taken this player's record out (0 left) or added records (the
+    // game appends at the end). The first version wrote the list back only
+    // when exactly one record was left, so a change lost every OTHER
+    // player's record for good. Now: the others always come back; this
+    // player's record only if it is still there; records the run added
+    // follow (as long as the list's room, +0xCC, allows).
+    const uint32_t now_end = Read32(self + kRecordsEnd);
+    const uint32_t room = Read32(self + kRecordsRoom);
+    const uint32_t left = now_end >= rb && now_end - rb < 0x1000 ? (now_end - rb) / kRecordSize : 0;
+    std::vector<uint8_t> run(Guest(rb), Guest(rb) + left * kRecordSize);
+    std::vector<uint8_t> list;
+    const size_t own_at = own_slot - rb;
+    for (size_t k = 0; k + kRecordSize <= all_records.size(); k += kRecordSize) {
+      if (k == own_at) {
+        if (left >= 1) list.insert(list.end(), run.begin(), run.begin() + kRecordSize);
+        continue;
+      }
+      list.insert(list.end(), all_records.begin() + k, all_records.begin() + k + kRecordSize);
+    }
+    for (uint32_t k = 1; k < left; ++k) {  // added by the run
+      list.insert(list.end(), run.begin() + k * kRecordSize, run.begin() + (k + 1) * kRecordSize);
+    }
+    if (room >= rb && rb + list.size() <= room) {
+      std::memcpy(Guest(rb), list.data(), list.size());
+      Write32(self + kRecordsEnd, rb + uint32_t(list.size()));
+    }
+  }
+  for (int q = 0; q < count; ++q) {
+    if (other_interest[q]) *Guest(other_interest[q] + 56) = other_flags[q];
+  }
+  if (refocus) {
+    std::memcpy(Guest(self + kFocusList), focus_saved, sizeof(focus_saved));
+    Write32(kGameObject + kGameFocus, focus_player_saved);
+  }
+  g_camera_player = -1;
+  if (cut) std::memcpy(Guest(self + kTransition), transition_saved, sizeof(transition_saved));
+  if (REXCVAR_GET(debug_split_camera_trace)) TraceCamera(self, p, "split");
+  SaveCamera(self, c);
+  ViewFromMatrix(self, c);
+  c.lens_valid = g_settings != 0;
+  if (c.lens_valid) c.lens[0] = Read32(g_settings + 4), c.lens[1] = Read32(g_settings + 0xC);
+  NoteFacing(ctx, base, true, p, c.view + 3);  // the stick's meaning for this player
+  if (REXCVAR_GET(debug_split_camera_trace)) {
+    // + the volume the camera picked (+264, -1 = none) and the player's zone.
+    const uint32_t t = more_players::TitanOfPlayer(p);
+    const uint32_t body = t ? t : more_players::CharacterOfPlayer(p);
+    REXLOG_INFO("Split camera: frame {} player {} pos {:.3f} {:.3f} {:.3f} dir {:.3f} {:.3f} {:.3f} volume {} "
+                "zone {:08X} target {:.2f} {:.2f} {:.2f} lens {:08X} {:08X} records {} changed {} own flags {:02X} "
+                "hold {:.2f} interest {:08X}",
+                g_camera_frame, p + 1, c.view[0], c.view[1], c.view[2], c.view[3], c.view[4], c.view[5],
+                int32_t(Read32(self + 264)), body ? Read32(body + 40) : 0, ReadFloat(self + 0xE4),
+                ReadFloat(self + 0xE8), ReadFloat(self + 0xEC), c.lens[0], c.lens[1],
+                c.records.size() / kRecordSize, g_records_changed, OwnInterestFlags(self, body, 0),
+                OwnInterestHold(self, body),
+                OwnRecord(self, body) ? Read32(OwnRecord(self, body) + kRecordInterestAt) : 0);
+  }
+}
+}  // namespace
+}  // namespace split_screen
+
+// =============================================================================
+// THE SHARED CO-OP CAMERA (2026-12-29, findings/28 s.15): one picture made
+// from every player's own camera. The same per-player runs as split screen,
+// then coop_camera::Compose blends their views, and the blend goes into the
+// live camera object's final matrix (+0x1C: right, up, forward, position =
+// exactly what the render camera is set from) and the lens settings.
+//
+// The live object keeps being ONE player's real camera, the lead's
+// (g_shared_live): the blend is written over its matrix only after the
+// lead's run and taken out again before the next frame's, so the game's own
+// smoothing never sees it. When everybody but one has faded out, the blend is
+// that player's camera to the digit and the original simply goes on from the
+// live object (Settled).
+// =============================================================================
+namespace split_screen {
+namespace {
+bool g_shared_on = false;     // the shared camera made the last volume view
+int g_shared_live = -1;       // whose camera the live object holds
+uint32_t g_shared_self = 0;   // the volume camera it runs on (another level = another object)
+uint8_t g_shared_pure[64];    // the live object's own matrix, before the blend went in
+uint8_t g_shared_shown[64];   // the blend as written
+
+// The live object's own matrix and lens back (if nobody else wrote it since).
+void TakeOutBlend(uint32_t self) {
+  if (std::memcmp(Guest(self + kMatrix), g_shared_shown, 64) == 0) std::memcpy(Guest(self + kMatrix), g_shared_pure, 64);
+  if (g_settings && g_shared_live >= 0 && g_cameras[g_shared_live].lens_valid) {
+    Write32(g_settings + 4, g_cameras[g_shared_live].lens[0]);
+    Write32(g_settings + 0xC, g_cameras[g_shared_live].lens[1]);
+  }
+}
+bool g_solo_before = false;   // the original's own volume camera made the view just before this one
+void StopShared() {
+  g_shared_on = false;
+  g_shared_live = -1;
+}
+
+// Everybody on foot or riding a titan now, in player order.
+int SharedPlayers(int players[4]) {
+  int count = 0;
+  Vec at;
+  for (int p = 0; p < 4; ++p) {
+    if (Read32(kCoopState + 4 * uint32_t(p)) == 2 && BodyOf(p, at)) players[count++] = p;
+  }
+  return count;
+}
+
+// The volume camera's Update for the shared picture (r3 = self, f1 = the time
+// step). False = not ours this frame (one player, a cutscene, the setting off).
+bool RunSharedCamera(PPCContext& ctx, uint8_t* base, uint32_t self) {
+  const bool wanted = coop_camera::Wanted() && more_players::InPlay() && !more_players::Loading() && !InCinematic();
+  int players[4];
+  const int count = wanted ? SharedPlayers(players) : 0;
+  if (g_shared_on && (!wanted || g_shared_self != self)) {
+    if (g_shared_self == self) TakeOutBlend(self);
+    StopShared();
+  }
+  const bool scene_cut = coop_camera::TakeSceneCut();
+  if (!wanted || (count < 2 && !g_shared_on)) {
+    g_solo_before = wanted && self == g_shared_self;
+    g_shared_self = self;
+    return false;
+  }
+  if (scene_cut) {
+    // Back from a scripted shot: the picture cut, so everybody starts afresh.
+    g_solo_before = false;
+    if (g_shared_on) TakeOutBlend(self);
+    StopShared();
+    if (count < 2) return false;
+  }
+  if (g_shared_on) TakeOutBlend(self);
+  if (g_shared_on && count == 1 && players[0] == g_shared_live && coop_camera::Settled()) {
+    StopShared();  // one player left, nothing to ease: the original goes on from here
+    g_solo_before = true;
+    return false;
+  }
+  ++g_camera_frame;
+  DropBlankRecords(self);
+  CarryRecordEvents(self);
+  g_settings = CameraSettings(ctx, base);
+  bool afresh = false;
+  if (!g_shared_on) {
+    // THE PICTURE CUT (a new level, back from a cutscene): every camera starts
+    // with a cut, the live one too. For a frame or two around a cutscene the
+    // original ran with both players' records = its two-player distance (20
+    // where one player's is 12), and the shared picture then crept in from
+    // there for a second (measured after N. Gin's lab).
+    afresh = !g_solo_before;
+    // Starting: the live object is the original's camera, on its focus player.
+    for (CameraOf& c : g_cameras) c.valid = false;
+    const int32_t focus = int32_t(Read32(kGameObject + kGameFocus));
+    g_shared_live = players[0];
+    for (int v = 0; v < count; ++v) {
+      if (players[v] == focus) g_shared_live = focus;
+    }
+    g_shared_self = self;
+    coop_camera::Reset(!g_solo_before);
+  }
+  const PPCContext saved = ctx;
+  // What happened to the live object since its last run (messages, scripts)
+  // belongs to the player it holds.
+  CameraOf live;
+  SaveCamera(self, live);
+  if (g_shared_live >= 0) {
+    CameraOf& c = g_cameras[g_shared_live];
+    const bool known = c.valid;
+    SaveCamera(self, c);
+    if (!known && g_settings) c.lens[0] = Read32(g_settings + 4), c.lens[1] = Read32(g_settings + 0xC), c.lens_valid = true;
+  }
+  coop_camera::SoloView views[4];
+  for (int v = 0; v < count; ++v) {
+    views[players[v]].in_game = true;
+    views[players[v]].titan = more_players::TitanOfPlayer(players[v]) != 0;
+  }
+  const int lead = coop_camera::LeadPlayer(views);
+  const float dt = float(ctx.f1.f64);
+  // NOBODY ON FOOT (all dead at once, both hopping): the original's own step,
+  // shown as the last lead's camera.
+  if (count == 0) {
+    __imp__sub_82106C38(ctx, base);
+    if (g_shared_live < 0) return true;
+    CameraOf& c = g_cameras[g_shared_live];
+    SaveCamera(self, c);
+    ViewFromMatrix(self, c);
+    players[0] = g_shared_live;
+    views[g_shared_live].in_game = true;
+  }
+  const int runs = std::max(count, 1), shown_lead = count ? lead : g_shared_live;
+  for (int v = 0; v < count; ++v) {
+    // The lead last: the live object stays their camera.
+    int order[4], n = 0;
+    for (int k = 0; k < count; ++k) {
+      if (players[k] != lead) order[n++] = players[k];
+    }
+    order[n++] = lead;
+    const int p = order[v];
+    CameraOf& c = g_cameras[p];
+    const bool known = c.valid && c.behaviour == self && !afresh;
+    LoadCamera(self, known ? c : live);
+    if (known && c.lens_valid && g_settings) Write32(g_settings + 4, c.lens[0]), Write32(g_settings + 0xC, c.lens[1]);
+    views[p].cut = !known;
+    RunPlayerCamera(ctx, base, saved, self, p, players, count, !known);
+    // A FRESH CAMERA RUNS TWICE: the Update places the camera (sub_82108780)
+    // with the distance of the frame BEFORE and only then works out the new
+    // one (sub_821076B0), so after a cut its first frame is as far away as the
+    // camera it was copied from (20 instead of 12 after a cutscene).
+    if (!known) RunPlayerCamera(ctx, base, saved, self, p, players, count, true);
+  }
+  for (int v = 0; v < runs; ++v) {
+    const int p = players[v];
+    const CameraOf& c = g_cameras[p];
+    coop_camera::SoloView& view = views[p];
+    auto number = [&c](uint32_t at) {  // a float of the saved state, by its offset in the object
+      uint32_t w;
+      std::memcpy(&w, at >= kStateB ? c.b + (at - kStateB) : c.a + (at - kStateA), 4);
+      w = __builtin_bswap32(w);
+      float f;
+      std::memcpy(&f, &w, 4);
+      return f;
+    };
+    for (int i = 0; i < 3; ++i) {
+      view.eye[i] = c.view[i], view.forward[i] = c.view[3 + i], view.up[i] = c.view[6 + i];
+      view.target[i] = number(0xE4 + 4 * uint32_t(i));
+    }
+    if (!coop_camera::SoloPoint(p, view.feet)) std::memcpy(view.feet, view.target, sizeof(view.feet));
+    view.zoom = number(0x128);
+    view.fov = c.lens_valid ? FovOfLens(c.lens[0], 0) : 0.0f;  // (for a 16:9 picture)
+    if (view.fov < 0.2f || view.fov > 2.6f) view.fov = 1.113f;
+    // Their volume's designed range: the index as their run left it.
+    const uint32_t volume_now = Read32(self + 0x108);
+    uint32_t index;
+    std::memcpy(&index, c.b + (0x108 - kStateB), 4);
+    Write32(self + 0x108, __builtin_bswap32(index));
+    coop_camera::VolumeZoomRange(self, view.zoom_min, view.zoom_max);
+    Write32(self + 0x108, volume_now);
+  }
+  g_shared_live = shown_lead;
+  coop_camera::SharedView shown;
+  const bool good = coop_camera::Compose(ctx, base, views, shown_lead, dt, shown);
+  std::memcpy(g_shared_pure, Guest(self + kMatrix), 64);
+  if (good) {
+    // Right-handed or left-handed as the game's own matrix is.
+    float right[3], own = 0;
+    for (int i = 0; i < 3; ++i) {
+      const int j = (i + 1) % 3, k = (i + 2) % 3;
+      right[i] = shown.up[j] * shown.forward[k] - shown.up[k] * shown.forward[j];
+      own += right[i] * ReadFloat(self + kMatrix + 4 * uint32_t(i));
+    }
+    for (int i = 0; i < 3; ++i) {
+      const uint32_t at = self + kMatrix + 4 * uint32_t(i);
+      WriteFloat(at, own < 0 ? -right[i] : right[i]);
+      WriteFloat(at + 16, shown.up[i]);
+      WriteFloat(at + 32, shown.forward[i]);
+      WriteFloat(at + 48, shown.eye[i]);
+    }
+    // Back to the settings' 4:3 lens (FovOfLens the other way round).
+    if (g_settings) WriteFloat(g_settings + 4, 2.0f * std::atan(std::tan(0.5f * shown.fov) * 0.75f));
+  }
+  std::memcpy(g_shared_shown, Guest(self + kMatrix), 64);
+  g_shared_on = true;
+  NoteFacing(ctx, base, false, -1, nullptr);  // the stick means what the shared picture shows
+  RememberLiveRecords(self);
+  RememberLiveState(self);
+  return true;
+}
+}  // namespace
+}  // namespace split_screen
+
 extern "C" REX_FUNC(sub_82106C38) {
   using namespace split_screen;
   const uint32_t self = ctx.r3.u32;
   int players[4];
   Vec at[4];
   const int count = Read32(self) == kVolumeVtable ? ViewPlayers(players, at) : 0;
+  if (count >= 2 && g_shared_on) {  // split screen just came on: the live object back to one player's camera
+    if (g_shared_self == self) TakeOutBlend(self);
+    StopShared();
+    for (CameraOf& c : g_cameras) c.valid = false;
+  }
+  // THE SHARED CO-OP CAMERA (above): split screen off, 2+ players in one picture.
+  if (count < 2 && Read32(self) == kVolumeVtable && RunSharedCamera(ctx, base, self)) return;
   if (count < 2) {
     for (CameraOf& c : g_cameras) c.valid = false;  // start again from the shared camera
     NoteFacing(ctx, base, false, -1, nullptr);
@@ -1839,174 +2251,7 @@ extern "C" REX_FUNC(sub_82106C38) {
       LoadCamera(self, main_state);  // a new camera starts where the shared one is
       cut = true;
     }
-    uint8_t transition_saved[kTransitionEnd - kTransition];
-    if (cut) {
-      std::memcpy(transition_saved, Guest(self + kTransition), sizeof(transition_saved));
-      Write32(self + kTransitionKind, 0);
-      if (REXCVAR_GET(debug_split_camera_trace)) REXLOG_INFO("Split camera: player {}'s camera starts with a cut", p + 1);
-    }
-    ctx = saved;
-    g_camera_player = p;
-    // THE SOLO CAMERA'S FOCUS (2026-11-22, playtest: player 2's camera "still
-    // tracks the other players", rises with player 2's jumps, jitters while
-    // climbing). The volume camera follows its FOCUS: the first entry of its
-    // focus list (camera +492 / +496, end pointer +500; more_players.cpp
-    // "THE CAMERA'S FOCUS LIST") and the game object's +40 (the focus player,
-    // sub_821099C0). Both stayed player 1 during player 2's run, so whatever
-    // the camera works out from its focus (the jump hold, the lead ahead of a
-    // running target) came from player 1. For each player's run the list
-    // holds only that player's body (their titan when riding one) and +40 is
-    // that player; both are put back after the run.
-    uint8_t focus_saved[12];
-    std::memcpy(focus_saved, Guest(self + kFocusList), sizeof(focus_saved));
-    const uint32_t focus_player_saved = Read32(kGameObject + kGameFocus);
-    const uint32_t titan = more_players::TitanOfPlayer(p);
-    const uint32_t body = titan ? titan : more_players::CharacterOfPlayer(p);
-    const bool refocus = body >= 0x40000000;
-    if (refocus) {
-      Write32(self + kFocusList, body);
-      Write32(self + kFocusList + 4, 0);
-      Write32(self + kFocusList + 8, self + kFocusList + 4);  // end pointer: one entry
-      Write32(kGameObject + kGameFocus, uint32_t(p));
-    }
-    // Other players' interest flags (+56: 0x80 in the air ...) are one shared
-    // byte each; this run must not change them (measured with `who`: player
-    // 2's "in the air" set by the script at take-off was cleared 2 ms later
-    // inside a camera run by sub_82105538's "landed lower" step, before
-    // player 2's own run used it). Put back after the run.
-    uint32_t other_interest[4] = {};
-    uint8_t other_flags[4] = {};
-    for (int q = 0; q < count; ++q) {
-      const int o = players[q];
-      if (o == p) continue;
-      const uint32_t ot = more_players::TitanOfPlayer(o);
-      const uint32_t ob = ot ? ot : more_players::CharacterOfPlayer(o);
-      const uint32_t rec = ob ? OwnRecord(self, ob) : 0;
-      if (rec) {
-        other_interest[q] = Read32(rec + kRecordInterestAt);
-        other_flags[q] = *Guest(other_interest[q] + 56);
-      }
-    }
-    if (REXCVAR_GET(debug_split_camera_trace)) {
-      const uint32_t mt = more_players::TitanOfPlayer(p);
-      const uint32_t mb = mt ? mt : more_players::CharacterOfPlayer(p);
-      const uint32_t rec = mb ? OwnRecord(self, mb) : 0;
-      if (rec) {
-        const uint32_t m = Read32(mb + 44);
-        REXLOG_INFO("Split camera: before player {}'s run (list {:08X}): flags {:02X} blend {:.2f} held {:.2f} body y {:.2f}",
-                    p + 1, Read32(self + kRecordsBegin), *Guest(Read32(rec + kRecordInterestAt) + 56), ReadFloat(rec + 8), ReadFloat(rec + 16),
-                    m ? ReadFloat(m + 52) : 0.0f);
-      }
-    }
-    // ONE PRIMARY RECORD: THE REAL SOLO CAMERA (2026-11-22, playtest: the
-    // other players' cameras still "finicky, with extras"). The volume
-    // camera's per-record step sub_82107000 counts the primary (group 0)
-    // interest records it walks (+0x1E4); when that count isn't 1 it takes
-    // its MULTI-PLAYER path (+0x1C0 = 1, +0x1C4 = 1.85, flag +0x1F8 0x80
-    // cleared) and measures the players' spread (+0x1E8). Every run walked
-    // all players' records (and the hidden players 3-4's), so no player's
-    // camera was ever the one-player camera. For the run the list (+0xC4
-    // begin, +0xC8 end, 36-byte records) holds ONLY this player's record (put
-    // first); afterwards the list's bytes and end come back, with this
-    // player's record as the run left it. (Read with Ghidra: sub_82107000.)
-    const uint32_t rb = Read32(self + kRecordsBegin), re = Read32(self + kRecordsEnd);
-    std::vector<uint8_t> all_records;
-    uint32_t own_slot = 0;
-    bool solo_list = false;
-    {
-      const uint32_t mt = more_players::TitanOfPlayer(p);
-      const uint32_t mb = mt ? mt : more_players::CharacterOfPlayer(p);
-      own_slot = mb ? OwnRecord(self, mb) : 0;
-      if (own_slot && re > rb && re - rb < 0x1000 && re - rb > kRecordSize) {
-        all_records.assign(Guest(rb), Guest(rb) + (re - rb));
-        if (own_slot != rb) std::memcpy(Guest(rb), all_records.data() + (own_slot - rb), kRecordSize);
-        Write32(self + kRecordsEnd, rb + kRecordSize);
-        solo_list = true;
-      }
-    }
-    // THE CAMERA'S SIZE CLASS, PER PLAYER (2026-12-16, parity test: player
-    // 2 on the desert climbing wall sat 15.8 units back where player 1 sat
-    // 14, the whole climb). Each interest carries a size class (CRASH,
-    // STRONG, BEAR, CAPTAIN, BOSS, PROJECTILE: sub_82105518); a volume with
-    // combat data (record +0x194 bit 7) pushes the zoom out for the biggest
-    // class among the camera's interests (sub_821076B0 reads the current
-    // class +0x1CC, primary list, and +0x1D8, secondary). The wanted class
-    // (+0x1D0 / +0x1DC, current after 2 frames: +0x1D4 / +0x1E0 timers in the
-    // Update) is worked out by sub_82109EE0 over the whole list, and only
-    // when an interest is added, removed or re-prioritised: outside the
-    // runs, over EVERY player's record. Player 1 riding a titan gave every
-    // player's camera the titan's class, kept for good in the others' saved
-    // state. Worked out again here with this player's one record in the list:
-    // what the original computes with one player.
-    if (solo_list) {
-      const PPCContext before = ctx;
-      ctx.r3.u64 = self;
-      sub_82109EE0(ctx, base);
-      ctx = before;
-    }
-    {
-      RunCamera own_view(p);  // (THE GAME CAMERA DURING A PLAYER'S CAMERA RUN, above)
-      __imp__sub_82106C38(ctx, base);
-    }
-    if (solo_list) {
-      // The list back: every other record as it was, this player's as the
-      // run left it. THE RUN MAY HAVE CHANGED THE LIST (2026-12-17): it may
-      // have taken this player's record out (0 left) or added records (the
-      // game appends at the end). The first version wrote the list back only
-      // when exactly one record was left, so a change lost every OTHER
-      // player's record for good. Now: the others always come back; this
-      // player's record only if it is still there; records the run added
-      // follow (as long as the list's room, +0xCC, allows).
-      const uint32_t now_end = Read32(self + kRecordsEnd);
-      const uint32_t room = Read32(self + kRecordsRoom);
-      const uint32_t left = now_end >= rb && now_end - rb < 0x1000 ? (now_end - rb) / kRecordSize : 0;
-      std::vector<uint8_t> run(Guest(rb), Guest(rb) + left * kRecordSize);
-      std::vector<uint8_t> list;
-      const size_t own_at = own_slot - rb;
-      for (size_t k = 0; k + kRecordSize <= all_records.size(); k += kRecordSize) {
-        if (k == own_at) {
-          if (left >= 1) list.insert(list.end(), run.begin(), run.begin() + kRecordSize);
-          continue;
-        }
-        list.insert(list.end(), all_records.begin() + k, all_records.begin() + k + kRecordSize);
-      }
-      for (uint32_t k = 1; k < left; ++k) {  // added by the run
-        list.insert(list.end(), run.begin() + k * kRecordSize, run.begin() + (k + 1) * kRecordSize);
-      }
-      if (room >= rb && rb + list.size() <= room) {
-        std::memcpy(Guest(rb), list.data(), list.size());
-        Write32(self + kRecordsEnd, rb + uint32_t(list.size()));
-      }
-    }
-    for (int q = 0; q < count; ++q) {
-      if (other_interest[q]) *Guest(other_interest[q] + 56) = other_flags[q];
-    }
-    if (refocus) {
-      std::memcpy(Guest(self + kFocusList), focus_saved, sizeof(focus_saved));
-      Write32(kGameObject + kGameFocus, focus_player_saved);
-    }
-    g_camera_player = -1;
-    if (cut) std::memcpy(Guest(self + kTransition), transition_saved, sizeof(transition_saved));
-    if (REXCVAR_GET(debug_split_camera_trace)) TraceCamera(self, p, "split");
-    SaveCamera(self, c);
-    ViewFromMatrix(self, c);
-    c.lens_valid = g_settings != 0;
-    if (c.lens_valid) c.lens[0] = Read32(g_settings + 4), c.lens[1] = Read32(g_settings + 0xC);
-    NoteFacing(ctx, base, true, p, c.view + 3);  // the stick's meaning for this player
-    if (REXCVAR_GET(debug_split_camera_trace)) {
-      // + the volume the camera picked (+264, -1 = none) and the player's zone.
-      const uint32_t t = more_players::TitanOfPlayer(p);
-      const uint32_t body = t ? t : more_players::CharacterOfPlayer(p);
-      REXLOG_INFO("Split camera: frame {} player {} pos {:.3f} {:.3f} {:.3f} dir {:.3f} {:.3f} {:.3f} volume {} "
-                  "zone {:08X} target {:.2f} {:.2f} {:.2f} lens {:08X} {:08X} records {} changed {} own flags {:02X} "
-                  "hold {:.2f} interest {:08X}",
-                  g_camera_frame, p + 1, c.view[0], c.view[1], c.view[2], c.view[3], c.view[4], c.view[5],
-                  int32_t(Read32(self + 264)), body ? Read32(body + 40) : 0, ReadFloat(self + 0xE4),
-                  ReadFloat(self + 0xE8), ReadFloat(self + 0xEC), c.lens[0], c.lens[1],
-                  c.records.size() / kRecordSize, g_records_changed, OwnInterestFlags(self, body, 0),
-                  OwnInterestHold(self, body),
-                  OwnRecord(self, body) ? Read32(OwnRecord(self, body) + kRecordInterestAt) : 0);
-    }
+    RunPlayerCamera(ctx, base, saved, self, p, players, count, cut);
   }
   // A MASK'S OWN CAMERA FOLLOWS ITS HOST'S (2026-12-16, a replay of a real
   // two-player session: player 2 jumped out of the mask and their view flew
@@ -3727,9 +3972,7 @@ AimCamera::AimCamera(uint8_t* base, int player) : base_(base) {
   // half drawn 1.5x wider, a reticle off the centre aimed past its target.
   float fov = ReadFloat(camera + 16);
   if (c.lens_valid) {
-    float own = 0;
-    std::memcpy(&own, &c.lens[0], 4);
-    if (std::isfinite(own) && own > 0.1f && own < 2.8f) fov = own;
+    if (const float own = FovOfLens(c.lens[0], camera); own > 0) fov = own;
   }
   const double widen = shape != Shape::kQuarter ? REXCVAR_GET(split_screen_wider_view) : 1.0;
   if (fov > 0.1f && fov < 2.8f) {

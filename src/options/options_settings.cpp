@@ -1523,7 +1523,7 @@ std::vector<Row> GameplayRows() {
   };
   split_three_row.unavailable = split_layout.unavailable;
   // CO-OP CAMERA: not online (2026-12-19): every PC's camera follows its own
-  // player only (players/coop_camera.cpp skips the zoom-out while net::Active),
+  // player only (split_screen.cpp RunOnlineCamera; coop_camera::Wanted is false),
   // so the row greys out there like Split Screen.
   Row coop_camera = OnOffRow(tr(u"Co-op Camera"), "coop_camera", tr(u"Frame Everyone"), tr(u"Original"),
                              tr(u"The camera pulls back to keep everyone on screen."),

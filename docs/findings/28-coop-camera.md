@@ -1,9 +1,10 @@
 # 28. The co-op camera: framing every player
 
-Status: experimental, **needs extensive testing** (on by default;
-`--coop_camera=false` = the original). The group focus for three or four
-players (section 2, item 4) is the newest part and has only been tested
-with fake controllers.
+**Current design: section 15** (third rework). Sections 1, 4, 6 and 12 describe
+the game and still hold; sections 2, 3, 5, 7-11, 13 and 14 describe the first
+two versions of the port's camera, kept for what they found out.
+
+Status: experimental, on by default (`--coop_camera=false` = the original).
 
 With two players, the original camera follows one of them and only backs off
 a little when the other walks away; the other player easily ends up off
@@ -797,3 +798,110 @@ held back on player 2's side. The trace's "volume -1" in that session came
 from places the level has no camera volume for at all (the original
 camera, one player, logged them at the same spots).
 
+## 15. Third rework: every player's own camera, blended
+
+### 15.1 What was wrong, measured
+
+A camera kit (scripted inputs for up to four players, exact 1/60 s steps, one
+trace line per frame) compared how far the picture moves in ONE frame. A
+running player moves it about 0.15 units.
+
+| Scene | Largest single-frame move |
+|---|---|
+| Partner turns into a mask | 8.3 units |
+| Partner dies / player 1 dies | 11.0 / 19.5 |
+| A recorded two-player session, 70 s | 14.4 (three such jumps) |
+
+Two causes, both in the design:
+
+1. **It was either on or off.** With fewer than two players on foot the
+   co-op camera stopped, and the original's one-player camera, which had been
+   somewhere else all along, took over in one frame. Every mask, every death
+   and every drop-out did this.
+2. **It corrected a made-up player.** The volumes were asked about the
+   players' middle, a spot where nobody stands, and the answer was repaired:
+   a distance fit that read the last picture, rules with yes / no answers that
+   moved the aim when they flipped, springs behind springs.
+
+### 15.2 The design
+
+Split screen ([findings/70](70-split-screen.md)) runs the game's own
+one-player camera once per player, with that player's saved state. That camera
+is right by construction: inside the level, smooth, the designed angle. The
+shared picture is now made from those (`RunSharedCamera` in
+`src/players/split_screen.cpp`, `Compose` in `src/players/coop_camera.cpp`):
+
+1. **One real camera per player** in game, each frame.
+   A camera that starts afresh runs twice: the game places it with the distance
+   of the frame before and works out the new distance only afterwards.
+2. **Weights that only glide.** Each player has a weight from 0 to 1. The
+   picture is the weighted blend of the targets, directions, distances and
+   lenses. Joining glides a weight up; a mask, a death or dropping out glides
+   it down, from the player's last view. With one weight left the blend is that
+   player's original camera to the digit, and the original simply goes on. The
+   farther apart the cameras, the longer the glide (about 13 units a second).
+3. **Front to back, the nearest player counts** (a soft minimum): a far player
+   is only smaller, not outside.
+4. **Backing off is computed, not searched.** For a fixed direction a point is
+   inside the picture when |sideways| <= margin x depth, and depth grows by
+   exactly the distance backed off, so the need is a plain maximum over the
+   players' feet, head and surroundings. It never reads the last picture. The
+   limit is the area's own farthest camera distance.
+5. **Letting go.** A partner who can't be shown even from there (more than 4.5
+   units past the limit, a speck in the distance, a place filmed from the other
+   side, scenery between the cameras) glides to weight 0 and the camera is the
+   lead's own; B brings them back (section 4). The test uses the even blend of
+   the two, whatever their weights are, and has room between "let go" and "take
+   back", so it can't chase itself.
+6. **The lead** is a titan's rider, else the game's focus player. With 3-4
+   players, a lead cut off from everybody for 1.2 s gives way to a group.
+7. **A cut stays a cut:** a new level, the end of a cutscene, a new lead more
+   than 35 units away. Anything smaller that still jumps in one frame is eased
+   out (the "jolt" net).
+8. **Pinned rooms** (section 10): nobody is let go, the lens widens.
+
+With one player the original camera runs, untouched. Online each PC shows its
+own player, as before.
+
+### 15.3 The lens number is for a 4:3 picture
+
+The camera settings' field of view (`sub_822C8358()` + 16, +4) is what a 4:3
+screen would show: 0.873 rad (50 degrees). The render camera's +16 is the
+16:9 picture's own: 1.113 rad (64 degrees); tan(b / 2) = tan(a / 2) x 4/3.
+Split screen wrote the first into the second in two places (a player's camera
+run and the mouse / mask aim in a view): those views were a third too narrow
+for the tests made with them. Fixed (`FovOfLens`).
+
+### 15.4 Results
+
+Same inputs on both builds. "Off" = share of the time a player in game was
+outside the picture.
+
+| Scene | Largest move before | after | Off before | after |
+|---|---|---|---|---|
+| Joining and turning into a mask, four times | 8.31 | 0.29 | 5.4 % | 0.2 % |
+| Player 2 dies, rejoins, player 1 dies | 19.52 | 0.24 | 1.1 % | 0 |
+| The same joins while player 1 rides a titan | 7.26 | 0.36 | 4.8 % | 2.9 % |
+| Two players at random, 23 s | 8.12 | 0.30 | 0.2 % | 0 |
+| Four players at random, 23 s | 0.44 | 0.16 | 17.6 % | 0 |
+| Four players running four ways | 0.48 | 0.33 | 19.8 % | 2.1 % |
+| Two players running apart and back | 0.16 | 0.24 | 17.8 % | 6.0 % |
+| The same, player 1 on a titan | 0.14 | 0.30 | 13.2 % | 8.6 % |
+| One on the cliff by the house, one below | 7.18 | 0.35 | 10.0 % | 0 |
+| Climbing a wall together (desert) | 0.53 | 0.16 | 0 | 0 |
+| Crash's house, opposite walls | 0.11 | 0.17 | 2.1 % | 0 |
+| A recorded two-player session, 70 s | 14.41 | 0.27 | 0.1 % | 0 |
+
+In the rows where the largest move went up a little, the camera travels to
+frame a player the old one left outside, or a little faster around the room;
+all stay near a running player's own speed.
+
+Also run: 30, 60 and 180 fps (the same speed in units per second), unplugging
+and plugging a controller, dropping out from the pause menu, both players dying
+(one cut, at the checkpoint), a level change (one cut), a cutscene (play resumes
+without a move), a fight with six enemies, split screen (0 differing frames of
+1,929 between player 1's and player 2's camera on the same course), and two
+copies online. Cost: about 0.8% of the main thread, uncapped.
+
+Not tested: the Cortex arena (section 12.4), other bosses, real controllers,
+the look of long play sessions.

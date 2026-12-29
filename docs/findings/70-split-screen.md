@@ -1589,3 +1589,14 @@ brightness per frame).
 `phase.py <name>` (loudness per phase of the recorded output), `ret.sh` (mouse to
 the edges, reticle spot), `card.sh` (test cards + photos), `rep.sh` + `ana.py`
 (replay a session recording with the output recorded).
+
+## 33. One camera run, two users
+
+The per-player camera run (`RunPlayerCamera`) is now shared with the co-op
+camera's single picture ([findings/28](28-coop-camera.md) section 15). While
+moving it, a slip came out: the saved lens is the camera settings' 4:3 field of
+view, but it was written into the render camera's 16:9 one during a player's
+camera run and for the mouse / mask aim inside a view (a third too narrow).
+Both convert it now (`FovOfLens`). Parity after the change: 0 differing frames
+of 1,929 on the Wumpa Island course, 12 of 1,819 on the desert climb (51
+before).

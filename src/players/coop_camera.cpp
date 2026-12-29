@@ -1,66 +1,54 @@
 // =============================================================================
-// players/coop_camera.cpp -- the co-op camera: frames EVERY player in game
+// players/coop_camera.cpp -- the shared co-op camera: one picture, 2-4 players
 // =============================================================================
-// THE ORIGINAL CO-OP CAMERA (traced 2026-10-06, Wumpa Island, two players).
-// Gameplay views come from a CCameraVolumeBehaviour (vtable 0x8202998C): the
-// level's camera volumes (levels/<L>/cameradata.p3d, 424-byte records in the
-// camera manager *(*(0x8259B190)+44)+8) each give an angle, a field of view and
-// a zoom range (cameraoverrides.lua: MinZoomValue / MaxZoomValue, e.g. 12 / 20
-// on Wumpa Island). Players are "camera interests" (CCameraInterestBehaviour
-// on each Crash / titan): both players are PRIMARY interests in the volume
-// behaviour's list (+196, 36-byte records), and ONE of them is the FOCUS
-// (+492 list, the game object's +40 = "EPlayer_CAMERA_FOCUSING_ON").
-//   - target (+228)  = the FOCUS player's position (sub_82107290), pulled a
-//     little toward secondary interests (enemies, bosses) by weight;
-//   - volume (+264)  = the one containing that target (sub_82107628);
-//   - spread (+488)  = how far the other primaries are from the focus;
-//   - zoom (+296)    = the camera's DISTANCE from the target: min zoom, or with
-//     2+ primaries min + (max - min) x f(spread) (sub_821076B0), smoothed.
-// So the camera stays glued to one player and only backs off from 12 to 20
-// units: the other player walks off screen (measured: 57 units apart, player 2
-// far outside the picture). The +492 "players" list has room for 2, so players
-// 3-4 never counted at all (more_players.cpp now refills it when a player
-// leaves it: findings/26 s.43).
+// THE GAME'S CAMERA (findings/28 s.1 + s.12, short version). A level is filled
+// with CAMERA VOLUMES the designers placed. Each maps "where the player is" to
+// "where the camera sits and looks", smoothly, with a zoom range. With one
+// player it is always right: inside the level, looking the designed way.
 //
-// OUR CAMERA (the camera rework, step 1: two players; players 3-4 count too).
-// Everything still happens INSIDE the game's camera, so each area keeps its
-// designed angle, its volume changes, its collision and its smoothing:
-//   1. TARGET = the centre of the players in game. Every position the volume
-//      code reads of an interest goes through sub_82105538 (interest record ->
-//      pointer to a position: the interest's own override at +32 if flagged
-//      0x10, else its actor's matrix position, its height HELD through a
-//      jump). For a PLAYER's interest we answer the centre instead (a guest
-//      buffer of ours), made of each player's own answer from the original,
-//      so jumps keep the original's hold. The volume is then picked by the
-//      centre, and the spread is 0, so the game's own zoom stays at its
-//      minimum (the single-player look). The centre moves with a spring,
-//      faster when a player nears the edge of the picture (URGENCY). With 3-4
-//      players the centre leans toward the biggest GROUP (kGroupNear).
-//   2. DISTANCE = enough to see everyone: a mid-function hook right where the
-//      zoom is handed to its smoother (0x82107864) raises it to the smallest
-//      distance at which every player (feet and head) is inside the picture,
-//      with margins (the HUD sits in the top corners), never closer than the
-//      game's own and never farther than the area's designed farthest x
-//      --coop_camera_reach (capped at --coop_camera_max_distance; REACH).
-// With one player in game nothing changes: the original camera, untouched.
-// Cutscenes and scripted cameras don't use the volume behaviour: untouched,
-// and while one runs ours is OFF (a view counts as the volume's only when the
-// volume's zoom ran since the previous view: section 5 of findings/28). Back
-// in play, ours takes over again from where the game's camera was looking.
-// STEADY: the fit reads where the camera was last frame, and the camera moves
-// with the fit, so a raw fit chased itself (12.1 -> 12.5 -> 12.1 units every
-// ~5 frames with both players standing still: a visible shimmer). The camera's
-// offset from the centre is now averaged over ~0.4 s, and the distance holds
-// still for small changes (kZoomOutHold / kZoomInHold).
-// ROOM: each player needs --coop_camera_room units of their surroundings on
-// screen (left / right and beyond them), not just their own body.
+// WHAT WAS WRONG BEFORE (two reworks, 2026-10-06 and 2026-11-14). The old
+// co-op camera fed that machine ONE made-up player, the middle of everybody,
+// and then corrected the result: a distance fit reading last frame's picture
+// (so it chased itself), rules with yes / no answers (is the middle inside a
+// volume? does a ray hit?) that flipped and moved the aim, springs on springs.
+// And it was either ON or OFF: a partner turning into a mask or dying switched
+// it off, and the picture lurched to the original camera in ONE frame
+// (measured 2026-12-29: 8 units at a mask, 11 and 19 at a death; a running
+// player moves the camera 0.15 a frame).
 //
-// --debug_coop_camera_trace logs the camera, the players and the volume's
-// numbers every 10th frame.
+// NOW (third rework, 2026-12-29, findings/28 s.15). Split screen taught us to
+// run the game's own one-player camera once PER PLAYER, exactly as the
+// original would (players/split_screen.cpp). So:
+//   1. Every player in game has their real one-player camera (SoloView).
+//   2. Every player has a WEIGHT, 0..1, that only ever GLIDES. The shared
+//      picture is the weighted blend of the players' cameras: what they look
+//      at, which way, from how far, through which lens. Joining = a weight
+//      gliding up; a mask, a death, dropping out = gliding down. With one
+//      weight left the blend IS that player's original camera, so there is no
+//      switching on or off any more.
+//   3. If somebody would be outside the picture it moves straight BACK, by an
+//      amount computed directly from the blend (NeedOf: no search, nothing
+//      read back from the last picture), up to the area's own designed
+//      farthest distance.
+//   4. A partner who can't be shown even from there (too far, behind
+//      scenery, in a place filmed from the other side) is LET GO: their weight
+//      glides to 0 and the camera is the lead player's own. The game's B button
+//      brings them back as a mask (findings/28 s.4). Whether they fit is
+//      worked out as if they were fully counted, so letting go can't change
+//      the answer (no back and forth).
+//   5. A NEW LEAD far from what is on screen (the lead died, the partner is half
+//      a level away) is a cut, like the original's, not a flight through the
+//      scenery (kCutBeyond).
+//   6. SAFETY NET (JOLTS): whatever still jumps in one frame (a script, a
+//      teleport, a new lead) is noticed and eased out.
+// With one player nothing here runs: the original camera, untouched.
+// Online every PC shows its own player (RunOnlineCamera): not here either.
+//
+// --debug_coop_camera_trace logs the drawn camera and the players;
+// tools: notes/scratch-tools/coop-camera-3 (motion.py measures the motion).
 #include "coop_camera.h"
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <string>
@@ -78,19 +66,11 @@
 #include "split_screen.h"
 
 REXCVAR_DEFINE_BOOL(coop_camera, true, "CrashMoM",
-                    "Co-op camera: frame every player in game (centre between them, back off until all "
+                    "Co-op camera: frame every player in game (blend their own cameras, back off until all "
                     "fit); false = the original camera that follows one player");
-// REACH (2026-10-25): 45 units was far too far (players became specks; the
-// original never goes past ~20). Now the farthest = the area's OWN designed
-// farthest distance x coop_camera_reach (Wumpa Island 20), and never
-// past coop_camera_max_distance. A player beyond that leaves the screen, where
-// the game's own catch-up takes over (off screen, B = mask on a partner).
 REXCVAR_DEFINE_DOUBLE(coop_camera_max_distance, 30.0, "CrashMoM",
-                      "Co-op camera: the farthest it ever backs off from the players' centre (game units; the "
-                      "original's range is about 12-20)");
-// SECOND REWORK (2026-11-14, findings/28 s.12-13): 1.3 -> 1.0. Each volume's
-// farthest zoom is designed for its place; past it the camera's line runs on
-// beyond the designed camera space (behind scenery, out of the level).
+                      "Co-op camera: the farthest it ever sits from the players (game units; the original's "
+                      "range is about 12-20)");
 REXCVAR_DEFINE_DOUBLE(coop_camera_reach, 1.0, "CrashMoM",
                       "Co-op camera: how far it may back off compared to the area's own farthest camera distance "
                       "(1 = never farther than the original camera; 1.3 = 30% farther)");
@@ -102,17 +82,11 @@ REXCVAR_DEFINE_DOUBLE(coop_camera_room, 2.0, "CrashMoM",
                       "Co-op camera: how much of each player's surroundings must stay on screen (game units "
                       "left / right of them and beyond them; Crash is about 2 tall). 0 = just the players");
 REXCVAR_DEFINE_BOOL(coop_camera_pinned_rooms, true, "CrashMoM",
-                    "Co-op camera: in rooms whose camera never moves in the original (Crash's house), stay near "
-                    "its spot and widen the view instead of backing off (backing off there shows the outside)");
+                    "Co-op camera: in rooms whose camera never moves in the original (Crash's house), widen the "
+                    "view instead of backing off (backing off there shows the outside)");
 REXCVAR_DEFINE_BOOL(coop_camera_walls, true, "CrashMoM",
-                    "Co-op camera: never back off through a wall (the scenery behind the camera); false = back "
-                    "off freely (indoors it can end up outside the room)");
-// GAME CLOCK (2026-11-14): our springs measured time by the PC's clock, the
-// game's camera moves by the game's own frame step; with uneven frames the two
-// disagree a little every frame (suspected fine jitter, uncapped play). On =
-// our springs use the step the game handed its camera this frame.
-REXCVAR_DEFINE_BOOL(coop_camera_game_clock, true, "CrashMoM",
-                    "Co-op camera: smooth by the game's own frame step (false = the PC clock)");
+                    "Co-op camera: don't share the picture through scenery (a cliff or wall between the players' "
+                    "cameras): stay with the lead player's own camera there");
 REXCVAR_DEFINE_BOOL(debug_coop_camera_trace, false, "CrashMoM",
                     "Debug: log the game camera, the players and the camera volume's numbers (co-op camera)");
 REXCVAR_DEFINE_INT32(debug_coop_camera_trace_every, 10, "CrashMoM",
@@ -124,142 +98,70 @@ namespace {
 constexpr int kMaxPlayers = 4;
 constexpr uint32_t kPlayerStates = 0x8259B11C;  // u32 per player (4 entries since more_players)
 constexpr uint32_t kInGame = 2;                 // ECoOpPlayerState IN_GAME
+constexpr uint32_t kFocusPlayer = 0x825B0008 + 40;  // the game object's focus player
 
 // VectorCamera (findings/27): position / direction / up, horizontal field of
-// view (radians) and aspect ratio (found 2026-10-06: Crash's feet on screen
-// match +16 = 1.113 rad = 64 degrees at 16:9).
-constexpr uint32_t kCamPosition = 216, kCamDirection = 228, kCamUp = 240;
-constexpr uint32_t kCamFovX = 16, kCamAspect = 28;
-
+// view (radians) and aspect ratio.
+constexpr uint32_t kCamPosition = 216, kCamDirection = 228;
+constexpr uint32_t kCamFovX = 16;
 // CCameraInterestBehaviour: +28 its actor, +56 flags (0x10 = fixed position).
 constexpr uint32_t kInterestActor = 28, kInterestFlags = 56;
-// An interest record of the volume behaviour (36 bytes): +4 the interest,
-// +12 a position the original uses while blending a new record in.
-constexpr uint32_t kRecordInterest = 4, kRecordPosition = 12;
+// An interest record of the volume behaviour (36 bytes): +4 the interest.
+constexpr uint32_t kRecordInterest = 4;
+// CCameraVolumeBehaviour: the volume it is in (index), the zoom now.
+constexpr uint32_t kVolumeIndex = 264, kVolumeDistance = 296;
 
+// --- Tuning ---------------------------------------------------------------------
 // How much of the picture the players may use (fractions of the half-width /
-// half-height from the centre). Top and bottom are tighter: HUDs sit in the
-// corners (players 3-4 have theirs at the bottom).
-constexpr float kMarginX = 0.78f, kMarginTop = 0.62f, kMarginBottom = 0.85f;  // (bottom 0.75 until 2026-11-14)
-// The points of a player that must be on screen: feet and head.
+// half-height from the centre): HUDs sit in the corners.
+constexpr float kMarginX = 0.78f, kMarginTop = 0.62f, kMarginBottom = 0.85f;
 constexpr float kCrashHeight = 2.0f, kTitanHeight = 4.5f;
-// A player joining / leaving moves the centre over this long (seconds).
-constexpr float kBlendSeconds = 0.6f;
-// SMOOTHING: the camera glides after the players, and hurries only when one
-// of them is about to leave the picture. URGENCY 0..1 =
-// how close the player nearest the edge of the picture is to leaving it: 0
-// inside 85% of the half-width / half-height, 1 at the edge or beyond.
-//   - the centre follows the players with a critically damped spring, its
-//     smoothing time from kSmoothCalm (urgency 0) to kSmoothUrgent (1);
-//   - the distance: ONE spring both ways (kZoomSmooth, faster when urgent;
-//     see CoopCameraDistance).
-constexpr float kSmoothCalm = 0.22f, kSmoothUrgent = 0.06f;
-// (0.85 until 2026-11-14: urgency then rose while everyone was still in the
-// picture, the back-off ran at up to 10x, overshot, and the zoom came back in:
-// the "bump and readjust" in play. Now 0 anywhere inside the picture, 1 once a
-// player is kUrgentRange past its edge.)
-constexpr float kUrgentFrom = 1.0f, kUrgentRange = 0.15f;
-// GROUPS (3-4 players; added 2026-10-06): the camera leans toward where MOST
-// players are. Each player's group size = 1 + how "near" every other player in
-// game is (1 within kGroupNear units, fading to 0 at kGroupFar: a soft edge so
-// nobody's weight jumps when someone crosses a line). In the centre a player
-// counts group ^ coop_camera_group_focus: two together + one alone (power 2) =
-// 4 : 4 : 1, so the centre sits with the pair and the lone player gets 1/9 of
-// the say. 2 vs 2 = 4 each = balanced; with two players both always count the
-// same, so two-player co-op doesn't change. The FIT still takes everyone: the
-// lone player stays in the picture while the maximum distance allows it, and
-// past it they are the one who leaves the screen first (where the game's own
-// catch-up applies: off screen, B = become a mask on a partner).
-constexpr float kGroupNear = 7.0f, kGroupFar = 15.0f;
-// CCameraVolumeBehaviour +296: the camera's current (smoothed) distance from
-// its target; +228: the target it is looking at (the game's own choice when we
-// take over: the focus player, pulled toward enemies).
-constexpr uint32_t kVolumeDistance = 296, kVolumeTarget = 228;
-// STEADINESS (see the header): the camera's offset from the centre (in its
-// own right / up / forward frame) is averaged with this time constant; the
-// distance holds still for small changes (kZoomOutHold / kZoomInHold).
-// Urgency falls back over kUrgencyFall seconds (rises at once), so the
-// spring's speed doesn't flip with every step near the edge.
-constexpr float kOffsetSeconds = 0.4f;
-constexpr float kZoomSmooth = 1.0f, kZoomSmoothUrgent = 0.15f, kZoomOutHold = 0.8f, kZoomInHold = 0.5f;  // (0.6: swung 13 <-> 18 every 1-2 s)
-constexpr float kUrgencyFall = 0.4f;
-// BUMP JITTER (2026-10-25): bumping into scenery shook the camera a little.
-// A bump pushes a player's position back and forth for a few frames, and
-// three things answered that at once: urgency jumped to 1 (the spring went
-// from 0.22 s to 0.06 s smoothing and the back-off to 10x), the fit pushed the
-// distance out, and the wall test (a ray that hits / misses scenery edges
-// frame by frame) pulled the camera in at once and let it out again. Now:
-//   - the points the fit and urgency measure are each player's position
-//     eased over kPointSeconds (the centre has its own spring anyway);
-//   - urgency RISES over kUrgencyRise too (still falls over kUrgencyFall),
-//     and while nobody-fits-even-at-the-farthest it stays below
-//     kUrgencyCapped: hurrying can't help then, it only shook the picture;
-//   - a wall that comes closer counts at once (never show outside the room),
-//     one that goes away lets the camera out at kWallRelease units / second.
-constexpr float kPointSeconds = 0.08f;
-constexpr float kJoinIgnore = 1.2f;  // seconds after a join in which the fit ignores the joiner
-constexpr float kUrgencyRise = 0.12f, kUrgencyCapped = 0.25f;
-constexpr float kWallRelease = 3.0f;
-// Camera frames after a take-over during which we don't push the distance
-// out ourselves (see CoopCameraDistance).
-constexpr int kSettleFrames = 15;
-// BACK FROM A CUTSCENE (added 2026-10-09, findings/28 s.8): the picture cut
-// anyway, so ours takes over at once: the centre jumps to the players and, for
-// kSnapSeconds, the distance IS the fit (no settle, no gentle back-off, no
-// deadband), measured on the last STEADY view from before the cutscene while
-// the game's camera glides (~0.6 s from its own one-player spot, where the cut
-// puts it, to ours), then on the live view once its direction holds still.
-// Fits measured on the gliding view asked for the maximum (45 units), then
-// crept back to 19.5 over ~3 s: the "zoom out + readjust" after the NV lab
-// cutscene with partners left behind.
-constexpr float kSnapSeconds = 1.0f;
-// A LEVEL CHANGE / TELEPORT (added 2026-10-23): the players' middle moving
-// more than kJumpUnits in ONE camera frame. Found: walking out of Crash's
-// house, our camera stayed on under the loading screen and its smoothed
-// centre was still in the house, 360 units away; at the first frames of
-// Wumpa Island it glided across the map, the players looked like they were at
-// the edge of the picture (urgency 1), the fit pushed the distance to ~35 and
-// the game's smoother took ~4 s to come back to 12 with both players standing
-// together at the door. Now such a jump cuts: the centre jumps to the players,
-// and the distance stays the GAME'S own until the game's camera has stopped
-// gliding into the new level (kLiveStill frames with an unchanged direction),
-// then snaps to the fit (kSnapSeconds) on that settled view.
-constexpr float kJumpUnits = 20.0f;
-// WALLS (added 2026-10-23): the camera never backs off through the scenery.
-// The original never needs it: each volume's zoom range is designed for its
-// room (Crash's house: min = max = 6, it never moves). Ours backs off to fit
-// everyone and, with two players at opposite walls of the house, went to 12.9
-// units: outside the house, the sky beside it on screen. Each camera frame the
-// game's own scenery ray (sub_8224C7F8, query flag 0x80 = scenery only: the
-// one the Wii cursor uses to place its mojo collector, findings/47) runs from
-// where the GAME'S OWN distance puts the camera (inside the room by design;
-// kWallRayLift up) outward along the camera's line; a hit caps the distance
-// kWallMargin before it. Furniture between the players and the camera
-// doesn't count (a ray from the players hit the house's table). The test is skipped while the fit needs nothing more than the game's
-// distance.
-constexpr float kWallRayLift = 1.0f, kWallMargin = 0.6f;
-// LINE OF SIGHT (second rework, 2026-11-14, findings/28 s.14): the walls test
-// above starts where the GAME'S distance puts the camera; when that spot is
-// already inside the scenery (the aim between a player on a cliff and one on
-// the beach below: the volume's line from the low aim runs into the cliff) it
-// never hits, and the camera sat inside the ground. A second ray runs from
-// the aim itself (kSightLift up: over low things like a table) toward the
-// camera; a hit puts the camera kWallMargin before it, closer than our
-// distance, eased in (kSightIn); never closer than the game's own distance:
-// the aim's fourth rule (room behind it) keeps that much clear.
-constexpr float kSightLift = 1.5f, kSightIn = 3.0f;  // (8: still a visible lurch, 20 -> 15 units in 0.1 s)
-// PINNED ROOMS (added 2026-10-23): a camera volume whose designed zoom range
-// is a single value (min == max: Crash's house 6 / 6) is one the designers
-// never let move. Its room is built for that one spot: the house has no wall
-// on the camera's side at all (a stage set), so no ray finds one, and from
-// 8 units back (6 by design) the floor's edge and the sky show. There the
-// camera stays at kPinnedReach x the designed distance (1 = exactly; 1.15 still showed the sky in a corner), and when
-// that isn't enough for everyone the FIELD OF VIEW widens instead (up to
-// kMaxFovScale on the tangent: 64 -> ~82 degrees at 16:9), from the camera's
-// own spot, eased (kFovOut / kFovIn per second). Volumes with a range (most
-// of the outdoors: 12-20, 14-20) back off as before.
-constexpr float kPinnedReach = 1.0f, kMaxFovScale = 1.4f;
-constexpr float kFovOut = 4.0f, kFovIn = 1.5f;
+// WEIGHTS: a joiner pops out of the mask in a jump ~4 units up; they start to
+// count kJoinWait seconds later, over about kJoinTime. Leaving (mask, death,
+// drop out) takes about kLeaveTime, being let go / picked up again kLetGoTime.
+// The farther apart the two cameras, the longer it takes (GlideTime): the
+// picture never travels faster than about 1.5 x kGlideSpeed units a second (a
+// running Crash does 8-9).
+constexpr float kJoinWait = 0.35f, kJoinTime = 0.8f, kLeaveTime = 0.6f, kLetGoTime = 0.7f;
+constexpr float kGlideSpeed = 13.0f, kGlideMost = 2.5f;
+// BACKING OFF: out within about kBackTime; the need is remembered on its way
+// down (it falls at most kNeedFall units a second), so players milling about
+// don't pump the picture in and out.
+constexpr float kBackTime = 0.55f, kNeedFall = 3.0f;
+constexpr float kShiftTime = 0.35f;
+// LETTING GO is a clear yes or no with room in between (kTakeBack), then the
+// weight glides: a first version shared "a little" near the limit, and the
+// picture settled between the two players with neither in it. How far past the
+// farthest distance (units) both are still shown, sharing the picture's edges;
+// and how different their cameras' directions may be (cosines of 60 and 100
+// degrees).
+// A partner deep in the picture always "fits", as a speck: let go between
+// kSpeckFrom and kSpeckTo x the area's farthest camera distance (20 units
+// mostly: 36 .. 50, where Crash is about 1/14 of the picture's height).
+constexpr float kSpeckFrom = 1.8f, kSpeckTo = 2.5f;
+constexpr float kTakeBack = 0.35f;  // taken back once this far (0..1) from the limit
+constexpr float kLetGoOver = 4.5f, kSameWay = 0.5f, kOtherWay = -0.17f;
+// SCENERY between the cameras must last this long to count, and be gone this
+// long to stop counting (a passing tree trunk must not move the picture).
+// The camera itself behind scenery counts in full; the lead only hidden from
+// it (in a ditch, behind a rock) at kHiddenCounts of the time: a much smaller
+// problem, and mostly over by itself.
+constexpr float kBlockedAfter = 0.4f, kClearAfter = 1.0f, kHiddenCounts = 0.15f;
+// THE GROUP LEADS (3-4 players): the lead cut off from everybody this long
+// while others are together: the camera goes to them.
+constexpr float kAloneAfter = 1.2f;
+// NEAREST PLAYER: front to back the picture stays with the player nearest the
+// camera (a far one is just smaller, not outside); blended over this many units.
+constexpr float kNearBlend = 2.0f;
+// PINNED ROOMS: the lens widens up to this much (on the tangent) instead.
+constexpr float kMaxFovScale = 1.4f;
+// JOLTS: a change of the picture's speed of more than this many units / second
+// (radians / second for the direction) in one frame is eased over kJoltTime;
+// farther than kCutBeyond units = a real cut (gliding across half a level
+// through the scenery would be worse).
+constexpr float kJoltSpeed = 14.0f, kJoltTurn = 0.9f, kJoltTime = 0.45f, kCutBeyond = 35.0f;
+// Groups (3-4 players): "near each other" fades from kGroupNear to kGroupFar.
+constexpr float kGroupNear = 7.0f, kGroupFar = 15.0f, kGroupTime = 1.5f;
 
 uint8_t* Guest(uint32_t a) { return rex::system::kernel_memory()->TranslateVirtual<uint8_t*>(a); }
 uint32_t Read32(uint32_t a) {
@@ -290,367 +192,55 @@ Vec Normalized(Vec a) {
   const float l = Length(a);
   return l > 1e-6f ? a * (1.0f / l) : Vec{0, 0, 1};
 }
+Vec Load(const float f[3]) { return {f[0], f[1], f[2]}; }
+void Store(float f[3], Vec v) { f[0] = v.x, f[1] = v.y, f[2] = v.z; }
 Vec ReadVec(uint32_t a) { return {ReadFloat(a), ReadFloat(a + 4), ReadFloat(a + 8)}; }
 bool Finite(Vec v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); }
+float Smoothstep(float from, float to, float x) {
+  const float t = std::clamp((x - from) / (to - from), 0.0f, 1.0f);
+  return t * t * (3.0f - 2.0f * t);
+}
 
-// Where player p's body is (the titan they ride, else their Crash), false if
-// they have none / an unreadable matrix.
-bool BodyOf(int p, Vec& at, bool& titan) {
+// A critically damped spring: eases in and out, never overshoots (exact for
+// any frame rate). `time` = about how long it takes to arrive.
+struct Spring {
+  float at = 0, speed = 0;
+  void Set(float v) { at = v, speed = 0; }
+  float Go(float goal, float time, float dt) {
+    const float w = 4.0f / std::max(time, 1e-3f), e = std::exp(-w * dt);
+    const float off = at - goal, k = speed + w * off;
+    at = goal + (off + k * dt) * e;
+    speed = (speed - w * k * dt) * e;
+    if (std::fabs(at - goal) < 1e-4f && std::fabs(speed) < 1e-3f) Set(goal);
+    return at;
+  }
+};
+
+// A WEIGHT's way from 0 to 1 and back: the spring above behind a short lag, so
+// it starts as softly as it ends (the bare spring pulls at full strength from
+// its first frame: the picture set off with a small kick).
+struct Glide {
+  Spring spring;
+  float goal = 0;  // lagging behind the real goal
+  float at = 0;
+  void Set(float v) { spring.Set(v), goal = at = v; }
+  float Go(float to, float time, float dt) {
+    goal += (to - goal) * (1.0f - std::exp(-dt / (0.2f * std::max(time, 1e-3f))));
+    if (std::fabs(goal - to) < 1e-3f) goal = to;
+    return at = spring.Go(goal, 0.8f * time, dt);
+  }
+};
+
+// Where player p's body is (the titan they ride, else their Crash).
+bool BodyOf(int p, Vec& at) {
   const uint32_t t = more_players::TitanOfPlayer(p);
   const uint32_t actor = t ? t : more_players::CharacterOfPlayer(p);
-  titan = t != 0;
   if (!actor) return false;
   const uint32_t matrix = Read32(actor + 44);  // the actor's world matrix (position at +48)
   if (matrix < 0x40000000) return false;
   at = ReadVec(matrix + 48);
   return Finite(at);
 }
-
-// --- State (game main thread only) ---------------------------------------------
-using Clock = std::chrono::steady_clock;
-struct Player {
-  float weight = 0.0f;  // 0..1: how much this player counts in the centre (ramps)
-  float joining = 0.0f; // seconds left in which the fit and centre ignore them (kJoinIgnore)
-  bool seen = false;    // in game last frame (false = the next sighting is a join)
-  float group = 1.0f;   // 1..4: this player's group size (see kGroupNear), for the centre
-  Vec last;             // last known camera point (kept while fading out)
-  Vec eased;            // `last` eased over kPointSeconds: what the fit / urgency measure
-  bool eased_valid = false;
-  bool in_game = false, titan = false;
-  // The game's own camera point for this player (sub_82105538's answer for
-  // their interest: the height HELD through a jump, eased after landing) and
-  // the frame it was read in.
-  Vec point;
-  uint32_t point_frame = 0;
-};
-Player g_players[kMaxPlayers];
-int g_in_game = 0;          // players in game this frame
-bool g_active = false;      // our camera is in charge this frame
-Vec g_centre;               // the target we answer (smoothed)
-Vec g_centre_velocity;      // its spring's velocity
-float g_urgency = 0.0f;     // 0..1, see kUrgentFrom
-uint32_t g_frame = 1;       // camera frames counted (for Player::point_frame)
-uint32_t g_answer = 0;      // guest buffer (3 floats) our answers point to
-Clock::time_point g_last_update{};
-float g_frame_dt = 0.0f;    // seconds since the previous camera frame
-float g_game_dt = -1.0f;    // the step the game handed its camera this frame (sub_821076B0's f1), -1 = none
-// The last camera view (read at every rebuild): for the "does everyone fit".
-struct View {
-  bool valid = false;
-  Vec position, direction, up;
-  float tan_x = 0.62f, tan_y = 0.35f;  // the GAME'S field of view (tangents of the half angles)
-  float fov_scale = 1.0f;               // ours on top (PINNED ROOMS): the drawn view = tan x this
-} g_view;
-uint32_t g_volume = 0;     // the last CCameraVolumeBehaviour seen
-// The volume's zoom ran since the last camera rebuild = the view being built
-// is the volume's (gameplay). Cutscenes / scripted shots / the NIS camera
-// rebuild the same VectorCamera without it.
-bool g_volume_ran = false;
-// The camera's offset from the centre in its own frame (right, up, forward),
-// averaged (kOffsetSeconds); valid once seen.
-Vec g_offset_local;
-bool g_offset_valid = false;
-float g_fit = 0.0f;        // the distance we ask for (deadband / ease-in state; 0 = none yet)
-float g_zoom = 0.0f, g_zoom_velocity = 0.0f;  // ONE ZOOM SPRING: the distance we set, its speed
-bool g_zoom_valid = false;  // false = the next frame starts from the camera's current distance
-int g_active_frames = 0;    // camera frames since ours took over
-// A non-volume view (cutscene, scripted shot) was seen in play since ours was
-// last on: the next take-over SNAPS (kSnapSeconds) instead of gliding.
-bool g_after_cutscene = false;
-float g_snap_left = 0.0f;   // seconds left in which the distance snaps to the fit
-// The last view (and averaged offset) while ours was on and settled: what the
-// fit reads during the snap. Forgotten outside play (a level change).
-View g_steady_view;
-bool g_steady_valid = false;
-Vec g_steady_offset;
-// Camera frames in a row in which the live view's direction didn't change
-// (the game's glide after a cut has ended once it's a few).
-int g_live_still_frames = 0;
-constexpr int kLiveStill = 3;
-int32_t g_steady_volume = -1;  // the camera volume (+264) the steady view was seen in
-// The steady view is used for the whole snap when the camera is back in the
-// SAME volume (same angle: exact; measured 17.4 before and after the NV lab
-// cutscene, while live fits wandered 19 -> 24 -> 17.4: the first views after a
-// cut are still built around the game's own one-player target). In another
-// volume only until the live view stops gliding.
-bool UsingSteadyView() {
-  if (g_snap_left <= 0.0f || !g_steady_valid) return false;
-  const bool same_volume = g_volume && int32_t(Read32(g_volume + 264)) == g_steady_volume;
-  return same_volume || g_live_still_frames < kLiveStill;
-}
-// The view the fit, the urgency and the near focus measure on: the steady one
-// while snapping and the game's camera is still gliding, else the live one.
-const View& FitView() { return UsingSteadyView() ? g_steady_view : g_view; }
-// LEVEL CHANGE / TELEPORT (kJumpUnits): last frame's raw centre, and "hold the
-// game's distance until its camera stops gliding".
-Vec g_prev_raw;
-bool g_prev_raw_valid = false;
-bool g_hold_for_still = false;
-// PINNED ROOMS: the field-of-view scale wanted this frame and the eased one drawn.
-float g_fov_want = 1.0f, g_fov_scale = 1.0f;
-// WALLS: the farthest distance the scenery allows (1e30 = none): the ray's
-// answer this frame, and the one used (closer at once, released gently:
-// kWallRelease).
-float g_wall_raw = 1e30f;
-float g_wall = 1e30f;
-// LINE OF SIGHT: the ray's answer this frame and the one used (same easing).
-float g_sight_raw = 1e30f;
-float g_sight = 1e30f;
-// The last fit couldn't get everyone in even at the farthest (kUrgencyCapped).
-bool g_capped = false;
-float g_game_zoom = 0.0f;  // the game's own zoom this frame, and ours (debug trace)
-float g_our_zoom = 0.0f;
-int g_trace_count = 0;
-// INSIDE THE VOLUMES (second rework, findings/28 s.12.3 + s.13 item 3). The
-// original's camera only follows its designed boxes while its target is
-// inside a camera volume's target shape; with the target in NO volume
-// (+264 = -1) sub_82106C38 skips the box mapping and drags the camera along
-// by however much the target moved: nothing keeps it in the level then, and
-// the zoom stops mattering. The players' middle lands in such gaps (between
-// two ledges, over a wall, the hole in the middle of the Cortex arena's ring
-// of volumes). So the point we answer (the AIM) is the centre only when the
-// game's own volume search (sub_82107490: the current volume, its listed
-// neighbours, then every volume of an enabled group) finds a volume for it;
-// otherwise it slides from the ANCHOR (the camera's player: the game's focus,
-// +40, else the first player in game) toward the centre and stops at the
-// last point that is still inside a volume (bisection, kAimSteps).
-constexpr int kAimSteps = 10;
-Vec g_aim;                  // the point answered this camera frame (smoothed)
-Vec g_aim_goal;             // what the rules ask for this frame
-Vec g_hold;                 // the held-back part, smoothed (aim = centre + this)
-Vec g_hold_velocity;        // its spring
-bool g_aim_valid = false;   // false = the next aim jumps to its goal
-constexpr float kAimSmooth = 0.3f;
-constexpr float kHoldSpeed = 6.0f;  // units / second (see UpdateAim)
-uint32_t g_aim_frame = 0;   // g_frame it was made in
-bool g_aim_clamped = false; // the centre was outside every volume (trace)
-float g_aim_t = 1.0f;       // how far from the anchor toward the centre it got
-uint32_t g_probe = 0;       // guest buffer (3 floats) for the volume search
-
-// Once per frame (from the camera rebuild): who is in game, their weights and
-// the centre. Players in game ramp up to 1, the others down to 0.
-void UpdatePlayers(bool volume_view) {
-  const Clock::time_point now = Clock::now();
-  float dt = g_last_update == Clock::time_point{}
-                 ? 0.0f
-                 : std::chrono::duration<float>(now - g_last_update).count();
-  g_last_update = now;
-  if (REXCVAR_GET(coop_camera_game_clock) && g_game_dt > 0.0f && g_game_dt < 0.25f) dt = g_game_dt;
-  g_game_dt = -1.0f;
-  dt = std::clamp(dt, 0.0f, 0.1f);
-  g_frame_dt = dt;
-  const float step = dt / kBlendSeconds;
-  ++g_frame;
-  g_in_game = 0;
-  for (int p = 0; p < kMaxPlayers; ++p) {
-    Player& pl = g_players[p];
-    Vec at;
-    bool titan = false;
-    pl.in_game = Read32(kPlayerStates + 4 * p) == kInGame && BodyOf(p, at, titan);
-    if (pl.in_game) {
-      // A first sighting starts fully counted when nobody else is (load, the
-      // first player); later joins fade in.
-      if (!pl.seen) {  // a first sighting (a join, or loading)
-        pl.seen = true;
-        if (pl.weight == 0.0f) pl.weight = g_in_game == 0 && !g_active ? 1.0f : 0.0f;
-        pl.joining = pl.weight == 0.0f ? kJoinIgnore : 0.0f;  // (a first player on loading: no)
-      }
-      pl.joining = std::max(0.0f, pl.joining - dt);
-      // The game's camera point when the volume code asked for it this frame
-      // or the last (jump hold), else the body (feet).
-      pl.last = pl.point_frame + 2 >= g_frame ? pl.point : at;
-      // BUMP JITTER: the eased point (a jump of kJumpUnits = a teleport: no easing).
-      if (!pl.eased_valid || Length(pl.last - pl.eased) > kJumpUnits) {
-        pl.eased = pl.last;
-        pl.eased_valid = true;
-      } else {
-        pl.eased = pl.eased + (pl.last - pl.eased) * (1.0f - std::exp(-dt / kPointSeconds));
-      }
-      pl.titan = titan;
-      // (Not in the centre either until the join's jump is over: their jump
-      // lifted the centre 2 units and the camera backed off to keep player 1's
-      // feet in the picture.)
-      if (pl.joining <= 0.0f) pl.weight = std::min(1.0f, pl.weight + step);
-      ++g_in_game;
-    } else {
-      pl.seen = false;
-      pl.joining = 0.0f;
-      pl.weight = std::max(0.0f, pl.weight - step);
-      pl.eased_valid = false;
-    }
-  }
-  // Group sizes (kGroupNear): players fading in / out count by their weight.
-  for (int p = 0; p < kMaxPlayers; ++p) {
-    Player& pl = g_players[p];
-    pl.group = 1.0f;
-    for (int q = 0; q < kMaxPlayers; ++q) {
-      const Player& other = g_players[q];
-      if (q == p || other.weight <= 0.0f) continue;
-      // ("closeness", not "near": Windows' headers define near / far as macros)
-      const float closeness = std::clamp((kGroupFar - Length(other.last - pl.last)) / (kGroupFar - kGroupNear), 0.0f, 1.0f);
-      pl.group += closeness * other.weight;
-    }
-  }
-  const float focus = std::max(0.0f, float(REXCVAR_GET(coop_camera_group_focus)));
-  Vec sum;
-  float total = 0.0f;
-  for (const Player& pl : g_players) {
-    const float w = pl.weight * std::pow(pl.group, focus);
-    sum = sum + pl.last * w;
-    total += w;
-  }
-  const bool was_active = g_active;
-  if (!volume_view && more_players::InPlay()) g_after_cutscene = true;
-  if (!more_players::InPlay()) g_steady_valid = false;
-  g_snap_left = std::max(0.0f, g_snap_left - dt);
-  // (Split screen: every player has a camera of their own, players/split_screen.h.)
-  g_active = volume_view && g_answer && REXCVAR_GET(coop_camera) && !split_screen::Active() &&
-             more_players::InPlay() && g_in_game >= 2 &&
-             total > 0.0f;
-  if (!g_active) {  // the next take-over starts fresh
-    g_aim_valid = false;
-    g_zoom_valid = false;
-    g_offset_valid = false;
-    g_fit = 0.0f;
-    g_active_frames = 0;
-  } else {
-    ++g_active_frames;
-  }
-  if (total <= 0.0f) return;
-  Vec raw = sum * (1.0f / total);
-  // (NEAR FOCUS, 2026-10-09 .. 2026-11-14: front to back the centre sat with
-  // the player nearest the camera. Removed in the second rework, findings/28
-  // s.12-13: it could put the aim in a different camera volume than either
-  // player, and felt iffy in play.)
-  // LEVEL CHANGE / TELEPORT (kJumpUnits): cut to the players, keep the game's
-  // distance while its camera glides in (CoopCameraDistance), then snap.
-  const bool jumped = g_prev_raw_valid && Length(raw - g_prev_raw) > kJumpUnits;
-  g_prev_raw = raw;
-  g_prev_raw_valid = true;
-  if (g_active && jumped) {
-    g_hold_for_still = true;
-    g_after_cutscene = false;
-    g_steady_valid = false;  // (the old level's view)
-    g_offset_valid = false;
-    g_fit = 0.0f;
-    g_snap_left = 0.0f;
-    g_centre = raw;
-    g_centre_velocity = {};
-    g_aim_valid = false;
-    return;
-  }
-  if (g_hold_for_still) {
-    if (!g_active) {
-      g_hold_for_still = false;
-    } else if (g_view.valid && g_live_still_frames >= kLiveStill && g_volume &&
-               int32_t(Read32(g_volume + 264)) >= 0 &&
-               Length(g_view.position - raw) < 2.0f * std::max(g_game_zoom, 6.0f) + 4.0f) {
-      // (Near the players too: under the loading screen the game's camera
-      // stands still back in the OLD level, which looked "arrived" and gave a
-      // 45-unit fit on that far view.)
-      g_hold_for_still = false;  // the game's camera has arrived: snap to the fit on this view
-      g_snap_left = kSnapSeconds;
-      g_offset_valid = false;
-    }
-  }
-  if (!was_active && g_after_cutscene && g_active) {
-    // Back from a cutscene / scripted shot: the picture cut anyway, so start
-    // on the players' centre right away (kSnapSeconds). Gliding from the
-    // game's own view (one player) showed as a zoom out + re-aim lasting
-    // ~2 s after the NV lab cutscene with partners left far behind.
-    g_after_cutscene = false;
-    g_snap_left = kSnapSeconds;
-    if (g_steady_valid) {
-      g_offset_local = g_steady_offset;
-      g_offset_valid = true;
-    }
-    g_centre = raw;
-    g_centre_velocity = {};
-    g_aim_valid = false;
-    return;
-  }
-  if (g_active) g_after_cutscene = false;
-  // Remember a settled view (not while snapping, nor in the first frames).
-  if (g_active && g_snap_left <= 0.0f && g_offset_valid && g_view.valid && g_active_frames > kSettleFrames) {
-    g_steady_view = g_view;
-    g_steady_offset = g_offset_local;
-    g_steady_volume = g_volume ? int32_t(Read32(g_volume + 264)) : -1;
-    g_steady_valid = true;
-  }
-  if (!was_active || !Finite(g_centre)) {
-    // Taking over (a second player joins): start where the game's camera was
-    // looking and glide to the players' centre, so the picture doesn't jump.
-    const Vec target = g_volume ? ReadVec(g_volume + kVolumeTarget) : raw;
-    g_centre = Finite(target) && Length(target - raw) < 30.0f ? target : raw;
-    g_centre_velocity = {};
-    return;
-  }
-  // Critically damped spring toward the raw centre (the usual "smooth damp":
-  // no overshoot, eases in and out), faster the more urgent.
-  const float smooth = kSmoothCalm + (kSmoothUrgent - kSmoothCalm) * g_urgency;
-  const float omega = 2.0f / smooth, x = omega * dt;
-  const float decay = 1.0f / (1.0f + x + 0.48f * x * x + 0.235f * x * x * x);
-  const Vec change = g_centre - raw;
-  const Vec temp = (g_centre_velocity + change * omega) * dt;
-  g_centre_velocity = (g_centre_velocity - temp * omega) * decay;
-  g_centre = raw + (change + temp) * decay;
-}
-
-// URGENCY from the view the game just drew: 0 while every player's feet and
-// head are inside kUrgentFrom of the picture, 1 at its edge or beyond.
-void UpdateUrgency() {
-  const float before = g_urgency;
-  g_urgency = 0.0f;
-  const View& view = FitView();
-  if (!view.valid || !g_active) return;
-  const Vec d = Normalized(view.direction);
-  const Vec r = Normalized(Cross(view.up, d));
-  const Vec u = Cross(d, r);
-  float edge = 0.0f;  // 1 = the edge of the picture
-  for (const Player& pl : g_players) {
-    // (Only players fully in the centre: one still fading in after a join
-    // isn't aimed at yet, so they sit near the edge and raised the alarm.)
-    if (!pl.in_game || pl.weight < 0.999f) continue;
-    const float height = pl.titan ? kTitanHeight : kCrashHeight;
-    for (float h : {0.0f, height}) {
-      const Vec v = pl.eased + Vec{0, h, 0} - view.position;
-      const float depth = Dot(v, d);
-      if (depth <= 0.5f) {
-        edge = 2.0f;
-        continue;
-      }
-      edge = std::max({edge, std::fabs(Dot(v, r) / (depth * view.tan_x * view.fov_scale)),
-                       std::fabs(Dot(v, u) / (depth * view.tan_y * view.fov_scale))});
-    }
-  }
-  float now = std::clamp((edge - kUrgentFrom) / kUrgentRange, 0.0f, 1.0f);
-  // Nobody-fits-even-at-the-farthest: hurrying can't help (BUMP JITTER).
-  if (g_capped) now = std::min(now, kUrgencyCapped);
-  // Rises over kUrgencyRise, falls back over kUrgencyFall (BUMP JITTER: it
-  // used to rise at once, so one bump near the edge flipped the spring fast).
-  g_urgency = now > before ? std::min(now, before + g_frame_dt / kUrgencyRise)
-                           : std::max(now, before - g_frame_dt / kUrgencyFall);
-}
-
-// The camera's offset from the centre, averaged (see kOffsetSeconds): from
-// the view the game just built around the centre we answered.
-void UpdateOffset() {
-  if (!g_view.valid || !g_active || UsingSteadyView()) return;  // (the steady offset holds)
-  const Vec d = Normalized(g_view.direction);
-  const Vec r = Normalized(Cross(g_view.up, d));
-  const Vec u = Cross(d, r);
-  const Vec off = Normalized(g_view.position - g_aim);  // (the point this view was built on)
-  const Vec local{Dot(off, r), Dot(off, u), Dot(off, d)};
-  // Snapping on the live view (its glide ended): no averaging, it IS the offset.
-  if (!g_offset_valid || g_snap_left > 0.0f) {
-    g_offset_local = local;
-    g_offset_valid = true;
-    return;
-  }
-  const float k = 1.0f - std::exp(-g_frame_dt / kOffsetSeconds);
-  g_offset_local = g_offset_local + (local - g_offset_local) * k;
-}
-
 // Player p whose body this actor is (Crash or jacked titan), -1 if none.
 int PlayerOfActor(uint32_t actor) {
   if (!actor) return -1;
@@ -660,27 +250,268 @@ int PlayerOfActor(uint32_t actor) {
   return -1;
 }
 
-// Where the camera sits relative to the centre (unit vector): the averaged
-// offset (not last frame's raw position: see STEADY in the header).
-Vec OffsetDirection(const View& view) {
-  const Vec d = Normalized(view.direction);
-  const Vec r = Normalized(Cross(view.up, d));
-  const Vec u = Cross(d, r);
-  Vec offset = g_offset_valid ? r * g_offset_local.x + u * g_offset_local.y + d * g_offset_local.z
-                              : view.position - g_aim;
-  if (Length(offset) < 1e-3f) offset = d * -1.0f;
-  return Normalized(offset);
+// --- State (game main thread only) ---------------------------------------------
+// A camera's axes: right, up, forward.
+struct Axes { Vec r, u, f; };
+Axes AxesOf(Vec forward, Vec up) {
+  const Vec f = Normalized(forward), r = Normalized(Cross(up, f));
+  return {r, Cross(f, r), f};
+}
+struct Player {
+  bool known = false;   // `view` holds a view (kept while fading out)
+  bool was_in = false;  // in game last frame
+  float wait = 0;       // seconds until a joiner starts to count
+  Glide in;             // 0..1: in game
+  float in_time = kJoinTime;  // how long that glide takes (worked out when it begins)
+  Glide shared;         // 0..1: can share the picture with the lead (LETTING GO)
+  Glide group;          // 1..4: how many players are together there, themself included
+  Spring zoom_max;      // their volume's farthest distance, eased across volumes
+  Spring pinned;        // 0..1: their volume never moves its camera
+  bool let_go = false;  // LETTING GO, before the scenery test
+  bool blocked = false; // scenery between the cameras (debounced)
+  float blocked_for = 0;  // seconds the ray's answer has differed from `blocked`
+  // Their view, as numbers to blend.
+  Vec target, feet, offset;  // offset: target -> eye in the camera's own axes (right, up, forward)
+  Axes axes;
+  float zoom = 0, tan_x = 0.62f, aspect = 16.0f / 9.0f, height = kCrashHeight;
+};
+Player g_players[kMaxPlayers];
+bool g_started = false;     // something was composed since Reset
+bool g_all_at_once = true;  // Reset's `cut`
+bool g_settled = false;     // see Settled()
+bool g_scene_cut = false;   // see TakeSceneCut()
+float g_need = 0;           // the back-off asked for, remembered on its way down
+Spring g_back;              // units backed off
+Spring g_shift_x, g_shift_y;  // sideways help at the farthest distance
+Spring g_fov;               // 1 = the blend's lens, up to kMaxFovScale
+// JOLTS: what is still being eased out, and last frame's blend to notice one.
+Spring g_jolt[6];           // position x y z, forward x y z
+Vec g_last_eye, g_last_f, g_speed_eye, g_speed_f;
+float g_jolt_time = kJoltTime;
+bool g_just_jolted = false;  // the frame after a jolt only measures the new speed
+// THE GROUP LEADS: the player leading instead of the usual one, -1 = nobody.
+int g_group_lead = -1;
+int g_last_lead = -1;       // last frame's lead
+float g_alone_for = 0;      // seconds the usual lead has been cut off from everybody
+std::string g_note;         // (trace) what the last Compose did
+
+Vec OwnEye(const Player& pl) {
+  return pl.target + pl.axes.r * pl.offset.x + pl.axes.u * pl.offset.y + pl.axes.f * pl.offset.z;
+}
+// How long player p's weight takes to change (see kGlideSpeed): by how far
+// their own camera is from the others that count.
+float GlideTime(int p, float shortest) {
+  float farthest = 0;
+  for (int q = 0; q < kMaxPlayers; ++q) {
+    if (q == p || !g_players[q].known) continue;
+    farthest = std::max(farthest, Length(OwnEye(g_players[p]) - OwnEye(g_players[q])));
+  }
+  return std::clamp(farthest / kGlideSpeed, shortest, kGlideMost);
 }
 
-bool AllFit(float dist, float fov_scale, const View& view, Vec d, Vec r, Vec u, Vec offset);
-float FitDistanceUncapped(float game_zoom, float max_d, const View& view, Vec d, Vec r, Vec u, Vec offset);
+// The blend of some players' views. weight[] needn't add up to 1.
+struct Blend {
+  bool valid = false;
+  Axes axes;
+  Vec eye;
+  float tan_x = 0.62f, tan_y = 0.35f;
+  float zoom = 0, zoom_max = 0, pinned = 0;
+  float together = 0;  // 0 = one player's view, 1 = shared evenly
+};
+Blend BlendOf(const float weight[4]) {
+  Blend b;
+  float total = 0, most = 0;
+  for (int p = 0; p < kMaxPlayers; ++p) {
+    if (g_players[p].known) total += weight[p], most = std::max(most, weight[p]);
+  }
+  if (total < 1e-4f) return b;
+  Vec f, u, target, offset;
+  float aspect = 0;
+  b.tan_x = 0;
+  for (int p = 0; p < kMaxPlayers; ++p) {
+    const Player& pl = g_players[p];
+    if (!pl.known || weight[p] <= 0) continue;
+    const float k = weight[p] / total;
+    f = f + pl.axes.f * k, u = u + pl.axes.u * k;
+    target = target + pl.target * k, offset = offset + pl.offset * k;
+    b.zoom += pl.zoom * k, b.zoom_max += pl.zoom_max.at * k, b.pinned += pl.pinned.at * k;
+    b.tan_x += pl.tan_x * k, aspect += pl.aspect * k;
+  }
+  b.tan_y = b.tan_x / std::max(aspect, 0.5f);
+  b.axes = AxesOf(f, u);
+  b.together = std::clamp(2.0f * (1.0f - most / total), 0.0f, 1.0f);
+  // NEAREST PLAYER: along the view, stay with whoever is nearest the camera
+  // (a soft minimum, so two players swapping places changes nothing at once).
+  const float middle = Dot(target, b.axes.f);
+  float nearest = 1e9f;
+  for (int p = 0; p < kMaxPlayers; ++p) {
+    if (!g_players[p].known || weight[p] <= 0) continue;
+    const float d = (Dot(g_players[p].target, b.axes.f) - middle) * (weight[p] / most);
+    if (nearest > 1e8f) {
+      nearest = d;
+    } else {
+      const float h = std::max(kNearBlend - std::fabs(nearest - d), 0.0f) / kNearBlend;
+      nearest = std::min(nearest, d) - h * h * kNearBlend * 0.25f;
+    }
+  }
+  target = target + b.axes.f * (nearest * b.together);
+  b.eye = target + b.axes.r * offset.x + b.axes.u * offset.y + b.axes.f * offset.z;
+  b.valid = true;
+  return b;
+}
 
-// The current camera volume's designed zoom range (+388 min, +392 max of its
-// 424-byte record in the camera manager *(*(0x8259B190)+44), records from +8
-// to +12; the volume behaviour's +264 = its index). False if unknown.
-bool VolumeZoomRange(float& zoom_min, float& zoom_max) {
-  if (!g_volume) return false;
-  const int32_t index = int32_t(Read32(g_volume + 264));
+// The room player `pl` takes in the picture seen from `eye`: how far (units)
+// the camera must move straight back until their feet, head and surroundings
+// are inside the margins (negative = room to spare), and the lens scale that
+// would do the same without moving. DIRECT: for a camera with a fixed
+// direction, "inside the picture" is |sideways| <= margin x depth, and depth
+// grows by exactly what we back off.
+struct Need { float back = -1e9f, lens = 0; };
+Need NeedOf(const Player& pl, Vec eye, const Axes& a, float tan_x, float tan_y) {
+  const float room = std::clamp(float(REXCVAR_GET(coop_camera_room)), 0.0f, 10.0f);
+  const Vec side = Normalized(Vec{a.r.x, 0, a.r.z}) * room, ahead = Normalized(Vec{a.f.x, 0, a.f.z}) * room;
+  const Vec points[5] = {pl.feet, pl.feet + Vec{0, pl.height, 0}, pl.feet + side, pl.feet - side, pl.feet + ahead};
+  Need n;
+  for (const Vec& point : points) {
+    const Vec v = point - eye;
+    const float x = std::fabs(Dot(v, a.r)) / (kMarginX * tan_x), y = Dot(v, a.u), z = Dot(v, a.f);
+    const float up = y >= 0 ? y / (kMarginTop * tan_y) : -y / (kMarginBottom * tan_y);
+    const float wide = std::max(x, up);
+    n.back = std::max({n.back, wide - z, 1.0f - z});
+    n.lens = std::max(n.lens, z > 0.5f ? wide / z : 10.0f);
+  }
+  return n;
+}
+// The same in the player's OWN camera: what the original accepts (it lets
+// Crash stand low in some pictures). Only more than this is worth a back-off.
+float OwnNeed(const Player& pl) {
+  return std::max(0.0f, NeedOf(pl, OwnEye(pl), pl.axes, pl.tan_x, pl.tan_x / pl.aspect).back);
+}
+// How far the camera may back off from this blend: to the area's farthest.
+float RoomBehind(const Blend& b) {
+  const float farthest = std::min(b.zoom_max * std::max(1.0f, float(REXCVAR_GET(coop_camera_reach))),
+                                  float(REXCVAR_GET(coop_camera_max_distance)));
+  const bool pinned_rooms = REXCVAR_GET(coop_camera_pinned_rooms);
+  return std::max(0.0f, farthest - b.zoom) * (pinned_rooms ? 1.0f - b.pinned : 1.0f);
+}
+
+float SceneryRay(PPCContext& ctx, uint8_t* base, Vec from, Vec to);  // (below)
+
+// LETTING GO: can `p` share the picture with the lead? Worked out on the EVEN
+// blend of just these two, whatever their weights are now, so the answer
+// doesn't depend on what the camera is doing about it. Returns 0..1.
+float CanShare(PPCContext& ctx, uint8_t* base, int lead, int p, float dt) {
+  Player& a = g_players[lead];
+  Player& b = g_players[p];
+  float even[4] = {};
+  even[lead] = even[p] = 1.0f;
+  const Blend both = BlendOf(even);
+  if (!both.valid) return 0.0f;
+  // Too far apart: the smallest back-off with BOTH in the picture, the camera
+  // free to slide sideways: the two players' allowed ranges must overlap.
+  const Vec va = a.feet + Vec{0, 0.5f * a.height, 0} - both.eye, vb = b.feet + Vec{0, 0.5f * b.height, 0} - both.eye;
+  const float mx = kMarginX * both.tan_x, mt = kMarginTop * both.tan_y, mb = kMarginBottom * both.tan_y;
+  const float za = Dot(va, both.axes.f), zb = Dot(vb, both.axes.f);
+  const float ya = Dot(va, both.axes.u), yb = Dot(vb, both.axes.u);
+  const float across = (std::fabs(Dot(va - vb, both.axes.r)) - mx * (za + zb)) / (2.0f * mx);
+  const float above = std::max(ya - yb - mt * za - mb * zb, yb - ya - mt * zb - mb * za) / (mt + mb);
+  const float need = std::max({across, above, 1.0f - std::min(za, zb)});
+  const float room = RoomBehind(both);
+  // PINNED ROOMS (Crash's house: one small room, a camera that never moves):
+  // nobody is ever let go, the lens widens for them; the furniture between the
+  // camera and the players is no scenery to stop at.
+  if (REXCVAR_GET(coop_camera_pinned_rooms) && both.pinned > 0.5f) {
+    b.blocked = b.let_go = false, b.blocked_for = 0;
+    return 1.0f;
+  }
+  const float deep = (std::max(za, zb) + std::clamp(need, 0.0f, room)) / std::max(both.zoom_max, 1.0f);
+  // 0 = no problem, 1 = let go: too far apart, a speck, filmed from another side.
+  const float strain = std::max({(need - room) / kLetGoOver, (deep - kSpeckFrom) / (kSpeckTo - kSpeckFrom),
+                                 (kSameWay - Dot(a.axes.f, b.axes.f)) / (kSameWay - kOtherWay)});
+  if (strain > 1.0f) b.let_go = true;
+  if (strain < kTakeBack) b.let_go = false;
+  // Scenery between the lead's own camera (always a good spot) and the shared
+  // one, or between the lead and the shared one while their own sees them.
+  float hit = 0;  // 1 = the camera would be behind scenery, kHiddenCounts = the lead hidden
+  if (REXCVAR_GET(coop_camera_walls)) {
+    const Vec own = OwnEye(a);
+    const Vec eye = both.eye - both.axes.f * std::clamp(need, 0.0f, room);
+    const Vec head = a.feet + Vec{0, a.height, 0};
+    if (SceneryRay(ctx, base, own, eye) < 1e29f) {
+      hit = 1.0f;
+    } else if (SceneryRay(ctx, base, head, eye) < 1e29f && SceneryRay(ctx, base, head, own) >= 1e29f) {
+      hit = kHiddenCounts;
+    }
+  }
+  if ((hit > 0) == b.blocked) {
+    b.blocked_for = 0;
+  } else {
+    b.blocked_for += dt * (b.blocked ? 1.0f : hit);
+    if (b.blocked_for > (b.blocked ? kClearAfter : kBlockedAfter)) b.blocked = hit > 0, b.blocked_for = 0;
+  }
+  return b.blocked || b.let_go ? 0.0f : 1.0f;
+}
+
+int g_trace_count = 0;
+bool g_volume_ran = false;  // the volume camera built the view since the last rebuild
+uint32_t g_volume = 0;      // the last CCameraVolumeBehaviour seen
+uint32_t g_frame = 1;       // camera rebuilds counted
+Vec g_view_direction;       // the drawn camera's forward
+uint32_t g_answer = 0;      // guest buffer (3 floats) our answers point to
+Vec g_solo_point[kMaxPlayers];
+bool g_solo_point_valid[kMaxPlayers] = {};
+
+void Trace(uint32_t camera) {
+  if (++g_trace_count % std::max(1, REXCVAR_GET(debug_coop_camera_trace_every))) return;
+  const Vec c = ReadVec(camera + kCamPosition), d = ReadVec(camera + kCamDirection);
+  std::string s = fmt::format("Co-op camera: {} cam ({:.3f} {:.3f} {:.3f}) dir ({:.4f} {:.4f} {:.4f}) fov {:.3f}{}",
+                              g_started ? "ON " : "off", c.x, c.y, c.z, d.x, d.y, d.z, ReadFloat(camera + kCamFovX),
+                              g_started ? g_note : std::string());
+  for (int p = 0; p < kMaxPlayers; ++p) {
+    const uint32_t state = Read32(kPlayerStates + 4 * p);
+    const Player& pl = g_players[p];
+    Vec at;
+    if ((state != kInGame && !(g_started && pl.in.at > 0)) || !BodyOf(p, at)) continue;
+    s += fmt::format(" | P{} st {} w {:.2f} group {:.2f} ({:.3f} {:.3f} {:.3f})", p + 1, state,
+                     g_started ? pl.in.at : 1.0f, g_started ? pl.shared.at : 1.0f, at.x, at.y, at.z);
+  }
+  if (g_volume) {
+    s += fmt::format(" || volume {} distance {:.1f} focus P{}", int32_t(Read32(g_volume + kVolumeIndex)),
+                     ReadFloat(g_volume + kVolumeDistance), int32_t(Read32(kFocusPlayer)) + 1);
+  }
+  REXLOG_INFO("{}", s);
+}
+
+}  // namespace
+
+bool Wanted() { return REXCVAR_GET(coop_camera) && !split_screen::Wanted() && !net::Active(); }
+
+void Reset(bool cut) {
+  g_all_at_once = cut;
+  for (Player& pl : g_players) pl = Player{};
+  g_started = g_settled = false;
+  g_group_lead = g_last_lead = -1, g_alone_for = 0;
+}
+
+bool TakeSceneCut() {
+  const bool cut = g_scene_cut;
+  g_scene_cut = false;
+  return cut;
+}
+
+bool Settled() { return g_settled; }
+
+bool SoloPoint(int p, float out[3]) {
+  if (p < 0 || p >= kMaxPlayers || !g_solo_point_valid[p]) return false;
+  Store(out, g_solo_point[p]);
+  return true;
+}
+
+// +388 min, +392 max of the volume's 424-byte record in the camera manager
+// (*(*(0x8259B190)+44), records from +8 to +12).
+bool VolumeZoomRange(uint32_t behaviour, float& zoom_min, float& zoom_max) {
+  if (!behaviour) return false;
+  const int32_t index = int32_t(Read32(behaviour + kVolumeIndex));
   const uint32_t uber = Read32(0x8259B190);
   const uint32_t manager = uber ? Read32(uber + 44) : 0;
   if (index < 0 || !manager) return false;
@@ -691,399 +522,336 @@ bool VolumeZoomRange(float& zoom_min, float& zoom_max) {
   return std::isfinite(zoom_min) && std::isfinite(zoom_max) && zoom_max > 0.0f;
 }
 
-// REACH: the farthest ours may back off in this area (see coop_camera_reach):
-// the volume's designed farthest x the reach, never past the absolute maximum,
-// never closer than the game's own distance this frame.
-float MaxDistance(float game_zoom) {
-  float max_d = float(REXCVAR_GET(coop_camera_max_distance));
-  float zoom_min = 0.0f, zoom_max = 0.0f;
-  if (VolumeZoomRange(zoom_min, zoom_max)) {
-    max_d = std::min(max_d, zoom_max * std::max(1.0f, float(REXCVAR_GET(coop_camera_reach))));
-  }
-  return std::max(game_zoom, max_d);
-}
-
-
-// The smallest camera distance (target -> camera) at which every player in
-// game is inside the picture, the camera keeping its current angle: from the
-// last view, the camera sits on the line target + offset x d (offset = where
-// the camera was relative to the centre, normalised), looking along its
-// direction. Bisection between the game's own distance and the maximum.
-float FitDistance(float game_zoom) {
-  float max_d = MaxDistance(game_zoom);
-  g_fov_want = 1.0f;
-  g_capped = false;
-  const View& view = FitView();
-  if (!view.valid) return game_zoom;
-  const Vec d = Normalized(view.direction);
-  const Vec r = Normalized(Cross(view.up, d));  // screen right
-  const Vec u = Cross(d, r);                       // screen up
-  const Vec offset = OffsetDirection(view);
-  // PINNED ROOMS (kPinnedReach): the designers' "never moves" volume keeps
-  // the camera near its spot; the rest of the room comes from a wider view.
-  float zoom_min = 0.0f, zoom_max = 0.0f;
-  const bool pinned = REXCVAR_GET(coop_camera_pinned_rooms) && VolumeZoomRange(zoom_min, zoom_max) &&
-                      zoom_max - zoom_min < 0.01f;
-  if (pinned) max_d = std::max(game_zoom, std::min(max_d, zoom_max * kPinnedReach));
-  // WALLS: never past the scenery behind the camera (g_wall, from the ray).
-  if (g_wall < max_d) max_d = std::max(game_zoom, g_wall);
-  const float dist = FitDistanceUncapped(game_zoom, max_d, view, d, r, u, offset);
-  g_capped = dist >= max_d - 1e-3f && !AllFit(max_d, 1.0f, view, d, r, u, offset);
-  if (pinned && !AllFit(max_d, 1.0f, view, d, r, u, offset)) {
-    // Not everyone fits at the pinned distance: the smallest field-of-view
-    // scale (up to kMaxFovScale) that shows them all.
-    if (!AllFit(max_d, kMaxFovScale, view, d, r, u, offset)) {
-      g_fov_want = kMaxFovScale;
-    } else {
-      float lo = 1.0f, hi = kMaxFovScale;
-      for (int i = 0; i < 14; ++i) {
-        const float mid = 0.5f * (lo + hi);
-        (AllFit(max_d, mid, view, d, r, u, offset) ? hi : lo) = mid;
-      }
-      g_fov_want = hi;
-    }
-  }
-  return std::min(dist, max_d);
-}
-
-// Every player in game inside the picture with the camera `dist` from the
-// centre and the field of view widened by fov_scale (on the tangent)?
-bool AllFit(float dist, float fov_scale, const View& view, Vec d, Vec r, Vec u, Vec offset) {
-  // ROOM: besides feet and head, points `room` units to the player's left /
-  // right (screen right, kept level) and beyond them (the camera's forward,
-  // kept level) must be on screen too, so a player at the edge still sees the
-  // ground around them. Not the ground between them and the camera: the
-  // game's own view keeps Crash in the lower half, so that point (below him
-  // on screen) would back the camera off even with everyone together (tried:
-  // 12 -> 18-22 units at rest).
-  const float room = std::max(0.0f, float(REXCVAR_GET(coop_camera_room)));
-  const Vec side = Normalized(Vec{r.x, 0, r.z}) * room;
-  const Vec ahead = Normalized(Vec{d.x, 0, d.z}) * room;
-  const Vec cam = g_aim + offset * dist;  // (the camera is built around the answered aim)
-  const float tan_x = view.tan_x * fov_scale, tan_y = view.tan_y * fov_scale;
-  auto inside = [&](Vec point) {
-    const Vec v = point - cam;
-    const float depth = Dot(v, d);
-    if (depth <= 0.5f) return false;
-    const float sx = Dot(v, r) / (depth * tan_x);
-    const float sy = Dot(v, u) / (depth * tan_y);
-    return std::fabs(sx) <= kMarginX && sy <= kMarginTop && sy >= -kMarginBottom;
-  };
-  for (const Player& pl : g_players) {
-    // (A player who just joined (kJoinIgnore), or is still fading into the
-    // centre after it, doesn't push the distance yet: the aim isn't on them
-    // yet, so they sat near the edge and the camera rushed out. A
-    // join pops them out of the mask in a jump ~4 units up lasting about a
-    // second, and the fit backed off 12 -> 17 for their head in mid-air, then
-    // came back in over ~2 s. 2026-11-14.)
-    if (!pl.in_game || pl.joining > 0.0f || pl.weight < 0.999f) continue;
-    const float height = pl.titan ? kTitanHeight : kCrashHeight;
-    const Vec feet = pl.eased_valid ? pl.eased : pl.last;
-    const Vec head = feet + Vec{0, height, 0};
-    if (!inside(feet) || !inside(head)) return false;
-    if (room > 0.0f && (!inside(feet + side) || !inside(feet - side) || !inside(feet + ahead))) {
-      return false;
-    }
-  }
-  return true;
-}
-
-// The fit itself: the smallest distance between the game's and max_d at
-// which everyone is in the picture (max_d when nobody-fits-even-there).
-float FitDistanceUncapped(float game_zoom, float max_d, const View& view, Vec d, Vec r, Vec u, Vec offset) {
-  if (AllFit(game_zoom, 1.0f, view, d, r, u, offset)) return game_zoom;
-  if (!AllFit(max_d, 1.0f, view, d, r, u, offset)) return max_d;
-  float lo = game_zoom, hi = max_d;
-  for (int i = 0; i < 18; ++i) {
-    const float mid = 0.5f * (lo + hi);
-    (AllFit(mid, 1.0f, view, d, r, u, offset) ? hi : lo) = mid;
-  }
-  return hi;
-}
-
-void Trace(uint32_t camera) {
-  if (++g_trace_count % std::max(1, REXCVAR_GET(debug_coop_camera_trace_every))) return;
-  std::string s = fmt::format("Co-op camera: {} cam ({:.3f} {:.3f} {:.3f}) dir ({:.4f} {:.4f} {:.4f}) centre "
-                              "({:.2f} {:.2f} {:.2f}) urgency {:.2f} zoom game {:.2f} ours {:.3f} dt {:.4f}{}{}{}{}{}{}",
-                              g_active ? "ON " : "off", ReadFloat(camera + 216), ReadFloat(camera + 220),
-                              ReadFloat(camera + 224), ReadFloat(camera + 228), ReadFloat(camera + 232),
-                              ReadFloat(camera + 236), g_centre.x, g_centre.y, g_centre.z, g_urgency, g_game_zoom, g_our_zoom, g_frame_dt,
-                              g_wall < 1e29f ? fmt::format(" wall {:.1f} (ray {})", g_wall,
-                                                             g_wall_raw < 1e29f ? fmt::format("{:.1f}", g_wall_raw) : "none")
-                                             : std::string(),
-                              g_hold_for_still ? " (holding: level change)" : "",
-                              g_sight < 1e29f ? fmt::format(" sight {:.1f}", g_sight) : std::string(),
-                              g_fov_scale > 1.0005f ? fmt::format(" fov x{:.2f}", g_fov_scale) : std::string(),
-                              g_capped ? " (at the farthest)" : "",
-                              g_active && g_aim_clamped ? fmt::format(" AIM HELD BACK ({:.1f} {:.1f} {:.1f}, {:.0f}% of the way)",
-                                                          g_aim_goal.x, g_aim_goal.y, g_aim_goal.z, 100.0f * g_aim_t)
-                                            : std::string());
+int LeadPlayer(const SoloView views[4]) {
+  const int32_t focus = int32_t(Read32(kFocusPlayer));
+  const bool focus_ok = focus >= 0 && focus < kMaxPlayers && views[focus].in_game;
+  // A TITAN RIDER FIRST (2026-11-14, the Cortex fight: the one riding the
+  // platform up is doing the important thing).
+  if (focus_ok && views[focus].titan) return focus;
   for (int p = 0; p < kMaxPlayers; ++p) {
-    const Player& pl = g_players[p];
-    if (pl.weight == 0.0f && !pl.in_game) continue;
-    s += fmt::format(" | P{} st {} w {:.2f} group {:.2f} ({:.1f} {:.1f} {:.1f})", p + 1,
-                     Read32(kPlayerStates + 4 * p), pl.weight, pl.group, pl.last.x, pl.last.y, pl.last.z);
+    if (views[p].in_game && views[p].titan) return p;
   }
-  if (const uint32_t v = g_volume) {
-    s += fmt::format(" || volume {} primaries {} spread {:.1f} distance {:.1f} focus P{}", int32_t(Read32(v + 264)),
-                     Read32(v + 484), ReadFloat(v + 488), ReadFloat(v + 296), int32_t(Read32(0x825B0008 + 40)) + 1);
-  }
-  REXLOG_INFO("{}", s);
-}
-
-}  // namespace
-
-void OnGameCameraRebuilt(uint32_t camera) {
-  // The view the game just set (the next frame's fit starts from it).
-  const Vec previous_direction = g_view.direction;
-  g_view.position = ReadVec(camera + kCamPosition);
-  g_view.direction = ReadVec(camera + kCamDirection);
-  g_live_still_frames = Dot(Normalized(previous_direction), Normalized(g_view.direction)) > 0.99999f
-                            ? g_live_still_frames + 1
-                            : 0;
-  g_view.up = ReadVec(camera + kCamUp);
-  const float fov_x = ReadFloat(camera + kCamFovX), aspect = ReadFloat(camera + kCamAspect);
-  if (fov_x > 0.1f && fov_x < 3.0f && aspect > 0.5f && aspect < 4.0f) {
-    g_view.tan_x = std::tan(0.5f * fov_x);
-    g_view.tan_y = g_view.tan_x / aspect;
-  }
-  // PINNED ROOMS: our wider view goes in before the rebuild (the game sets
-  // +16 again every frame, so it never piles up). Eased; off at once when
-  // ours isn't in charge (a cutscene's own view is never touched).
-  if (g_volume_ran && g_active && Finite(g_view.position)) {
-    const float rate = g_fov_want > g_fov_scale ? kFovOut : kFovIn;
-    g_fov_scale += (g_fov_want - g_fov_scale) * std::min(1.0f, g_frame_dt * rate);
-    if (std::fabs(g_fov_scale - g_fov_want) < 0.002f) g_fov_scale = g_fov_want;
-  } else {
-    g_fov_scale = 1.0f;
-    g_fov_want = 1.0f;
-  }
-  if (g_fov_scale > 1.0005f && fov_x > 0.1f && fov_x < 3.0f) {
-    WriteFloat(camera + kCamFovX, 2.0f * std::atan(std::tan(0.5f * fov_x) * g_fov_scale));
-  }
-  g_view.fov_scale = g_fov_scale;
-  // A view only counts when the volume camera built it (see g_volume_ran).
-  const bool volume_view = g_volume_ran;
-  g_volume_ran = false;
-  g_view.valid = volume_view && Finite(g_view.position) && Finite(g_view.direction) && Finite(g_view.up);
-  // Our answer's home in guest memory (once): the volume code reads the
-  // position through the pointer we return.
-  if (!g_answer) g_answer = rex::system::kernel_memory()->SystemHeapAlloc(16);
-  if (REXCVAR_GET(debug_coop_camera_trace) && more_players::InPlay()) Trace(camera);
-  UpdateOffset();  // (around the centre this view was built on: before it moves)
-  UpdatePlayers(volume_view);
-  UpdateUrgency();
-}
-
-bool GetForwardXZ(float& out_x, float& out_z) {
-  if (!Finite(g_view.direction)) return false;
-  const float len = std::hypot(g_view.direction.x, g_view.direction.z);
-  if (len < 1e-4f) return false;
-  out_x = g_view.direction.x / len;
-  out_z = g_view.direction.z / len;
-  return true;
-}
-
-}  // namespace coop_camera
-
-extern "C" REX_FUNC(sub_82107490);
-extern "C" REX_FUNC(__imp__sub_8224C7F8);
-namespace coop_camera {
-namespace {
-float SceneryRay(PPCContext& ctx, uint8_t* base, Vec from, Vec to);  // (below, with the wall test)
-// The game's own volume search (r3 = the current volume's index, r4 = a
-// position; returns r3 = the index of an enabled volume whose target shape
-// holds it, -1 if none). Read-only: it only tests shapes and groups.
-bool InsideAVolume(PPCContext& ctx, uint8_t* base, Vec at) {
-  if (!g_probe) g_probe = rex::system::kernel_memory()->SystemHeapAlloc(16);
-  if (!g_probe || !g_volume) return true;  // can't ask: assume yes (the original's behaviour)
-  WriteFloat(g_probe, at.x);
-  WriteFloat(g_probe + 4, at.y);
-  WriteFloat(g_probe + 8, at.z);
-  const PPCContext saved = ctx;
-  ctx.r3.u64 = Read32(g_volume + 264);  // (sign-extension doesn't matter: compared as a word)
-  ctx.r4.u64 = g_probe;
-  sub_82107490(ctx, base);
-  const int32_t found = int32_t(ctx.r3.u32);
-  ctx = saved;
-  return found != -1;
-}
-
-// The camera's player (INSIDE THE VOLUMES): who the camera stays with when
-// not everyone can be framed. A player RIDING A TITAN first (the game's focus
-// if it rides one, else the first rider), then the game's focus, then the
-// first player in game. -1 if none. (Riders first since 2026-11-14: in the
-// Cortex fight player 2 jacked Cortex and rode the spinner platform up while
-// player 1 stayed on the floor; the camera stayed with player 1, the focus,
-// and the rider left the picture. The rider is the one doing the important
-// thing; a partner left on foot goes off screen as in the original.)
-int AnchorPlayer() {
-  const int32_t focus = int32_t(Read32(0x825B0008 + 40));
-  const bool focus_ok = focus >= 0 && focus < kMaxPlayers && g_players[focus].in_game;
-  if (focus_ok && g_players[focus].titan) return focus;
-  for (int p = 0; p < kMaxPlayers; ++p) {
-    if (g_players[p].in_game && g_players[p].titan && g_players[p].weight >= 0.999f) return p;
+  // THE GROUP LEADS (Compose), as long as that player is in game and the usual
+  // lead hasn't come back to them.
+  if (g_group_lead >= 0) {
+    const Player& usual = g_players[focus_ok ? focus : g_group_lead];
+    if (views[g_group_lead].in_game && focus_ok && focus != g_group_lead && (usual.let_go || usual.blocked)) {
+      return g_group_lead;
+    }
+    g_group_lead = -1;
   }
   if (focus_ok) return focus;
   for (int p = 0; p < kMaxPlayers; ++p) {
-    if (g_players[p].in_game) return p;
+    if (views[p].in_game) return p;
   }
   return -1;
 }
 
-// The AIM for this camera frame (see INSIDE THE VOLUMES). A good aim is
-// inside a camera volume AND sees the camera's player (the scenery ray from
-// it to them, both kSightLift up, is clear). The second rule found
-// 2026-11-14 on Wumpa Island: one player on the cliff by the house, one on
-// the beach below; their middle was INSIDE the cliff, still inside a camera
-// volume (target shapes are 20-25 units tall), and the camera, built around a
-// point in the rock, showed the inside of the ground.
-void UpdateAimTarget(PPCContext& ctx, uint8_t* base);
-// The AIM glides to its target (AIM SMOOTHING, same day: the held-back point
-// jumped up to 7 units between frames when a rule flipped, and the camera
-// lurched): a critically damped spring (kAimSmooth), the rules' answer as
-// its goal. A cut (a teleport, a level change, a take-over) jumps.
-// Only the HELD-BACK PART (goal - centre) is smoothed, not the aim itself:
-// the centre has its own spring already, and two springs in a row made the
-// camera lag the players by ~0.5 s while they moved; the fit then backed off
-// extra to keep the moving player in the picture and came back in once the
-// aim caught up (measured: 12 -> 14.2 -> 12 at a join, 19.7 -> 18.1 after a
-// short walk; seen in play as the camera "adjusting itself"). With nothing
-// held back the part is 0 and the aim is the centre, without extra lag.
-void UpdateAim(PPCContext& ctx, uint8_t* base) {
-  g_aim_frame = g_frame;
-  UpdateAimTarget(ctx, base);
-  const Vec goal = g_aim_goal - g_centre;
-  if (!g_aim_valid || !Finite(g_hold) || Length(goal - g_hold) > kJumpUnits) {
-    g_hold = goal;
-    g_hold_velocity = {};
-    g_aim_valid = true;
-  } else {
-    const float omega = 2.0f / kAimSmooth, x = omega * g_frame_dt;
-    const float decay = 1.0f / (1.0f + x + 0.48f * x * x + 0.235f * x * x * x);
-    const Vec change = g_hold - goal;
-    const Vec temp = (g_hold_velocity + change * omega) * g_frame_dt;
-    g_hold_velocity = (g_hold_velocity - temp * omega) * decay;
-    const Vec next = goal + (change + temp) * decay;
-    // At most kHoldSpeed units a second: a rule flipping (a ray just hitting
-    // or missing) moved the aim's goal several units and the view turned
-    // ~2 degrees in 0.2 s, felt as a bump.
-    const Vec step = next - g_hold;
-    const float most = kHoldSpeed * g_frame_dt;
-    g_hold = Length(step) > most ? g_hold + step * (most / Length(step)) : next;
+bool Compose(PPCContext& ctx, uint8_t* base, const SoloView views[4], int lead, float dt, SharedView& out) {
+  dt = std::clamp(dt, 0.0f, 0.1f);
+  const bool first = !g_started;
+  bool anybody = false;
+  for (const Player& pl : g_players) anybody = anybody || pl.known;
+  if (!anybody && lead < 0) return false;
+
+  // --- 1. Take in the players' own cameras -------------------------------------
+  for (int p = 0; p < kMaxPlayers; ++p) {
+    Player& pl = g_players[p];
+    const SoloView& v = views[p];
+    if (v.in_game) {
+      const bool fresh = !pl.known;
+      const Vec old_target = pl.target;
+      pl.target = Load(v.target), pl.feet = Load(v.feet);
+      pl.axes = AxesOf(Load(v.forward), Load(v.up));
+      const Vec off = Load(v.eye) - pl.target;
+      pl.offset = {Dot(off, pl.axes.r), Dot(off, pl.axes.u), Dot(off, pl.axes.f)};
+      pl.zoom = v.zoom, pl.aspect = std::clamp(v.aspect, 1.0f, 4.0f);
+      pl.tan_x = std::tan(0.5f * std::clamp(v.fov, 0.2f, 2.6f));
+      pl.height = v.titan ? kTitanHeight : kCrashHeight;
+      const float far_goal = v.zoom_max > 0 ? v.zoom_max : v.zoom;
+      const float pinned_goal = v.zoom_max > 0 && v.zoom_max - v.zoom_min < 0.01f ? 1.0f : 0.0f;
+      if (fresh || !pl.was_in) {
+        pl.zoom_max.Set(far_goal), pl.pinned.Set(pinned_goal);
+        pl.blocked = pl.let_go = false, pl.blocked_for = 0;
+        if (first && (g_all_at_once || p == lead)) {
+          pl.in.Set(1.0f), pl.shared.Set(1.0f), pl.wait = 0;
+        } else {
+          pl.shared.Set(1.0f), pl.wait = kJoinWait;  // (`in` goes on from where it is: a quick mask and back)
+        }
+      } else if (!first && p != lead && Length(pl.target - old_target) > kCutBeyond) {
+        pl.in.Set(0.0f), pl.wait = kJoinWait;  // a partner teleported: like leaving and joining
+      }
+      pl.zoom_max.Go(far_goal, 0.6f, dt), pl.pinned.Go(pinned_goal, 0.6f, dt);
+      pl.known = pl.was_in = true;
+      pl.wait = std::max(0.0f, pl.wait - dt);
+      if (pl.wait > 0.0f || fresh) pl.in_time = GlideTime(p, kJoinTime);
+      if (pl.wait <= 0.0f) pl.in.Go(1.0f, pl.in_time, dt);
+    } else if (pl.known) {
+      if (pl.was_in) pl.in_time = GlideTime(p, kLeaveTime);
+      pl.was_in = false;  // their last view stays while they fade out
+      if (pl.in.Go(0.0f, pl.in_time, dt) <= 0.0f) pl.known = false;
+    }
   }
-  g_aim = g_centre + g_hold;
+  // Nobody counted yet (the only ones left just died or hopped): the lead does.
+  // A NEW LEAD far away: cut to them (their own camera, nobody else counted).
+  if (!first && lead >= 0 && lead != g_last_lead && g_players[lead].known &&
+      Length(OwnEye(g_players[lead]) - g_last_eye) > kCutBeyond) {
+    for (int p = 0; p < kMaxPlayers; ++p) {
+      Player& pl = g_players[p];
+      if (p == lead) {
+        pl.in.Set(1.0f), pl.shared.Set(1.0f), pl.wait = 0;
+      } else {
+        pl.shared.Set(0.0f), pl.let_go = true;  // (CanShare takes them back if they are near)
+        if (!pl.was_in) pl.known = false;
+      }
+    }
+    g_need = 0, g_back.Set(0), g_shift_x.Set(0), g_shift_y.Set(0), g_fov.Set(1.0f);
+    REXLOG_INFO("Co-op camera: cut to player {} (the picture was {:.0f} units away)", lead + 1, Length(OwnEye(g_players[lead]) - g_last_eye));
+  }
+  g_last_lead = lead;
+  // --- 2. Who can share the lead's picture -------------------------------------
+  bool with_lead = false;
+  int partners = 0;
+  for (int p = 0; p < kMaxPlayers; ++p) {
+    Player& pl = g_players[p];
+    if (!pl.known) continue;
+    if (p == lead || lead < 0) {
+      if (first) pl.shared.Set(1.0f);
+      else pl.shared.Go(1.0f, GlideTime(p, kLetGoTime), dt);
+    } else if (pl.was_in) {
+      const float share = CanShare(ctx, base, lead, p, dt);
+      if (first) pl.shared.Set(share);
+      // (as far as the lead's own camera is: that is where it goes)
+      else pl.shared.Go(share, std::clamp(Length(OwnEye(pl) - OwnEye(g_players[lead])) / kGlideSpeed, kLetGoTime, kGlideMost), dt);
+      with_lead = with_lead || share > 0.3f;
+      ++partners;
+    }
+  }
+  // THE GROUP LEADS (see kAloneAfter; LeadPlayer gives the answer next frame).
+  if (partners < 2 || with_lead || lead < 0) {
+    g_alone_for = 0;
+  } else if ((g_alone_for += dt) > kAloneAfter) {
+    g_alone_for = 0;
+    int pick = -1;
+    for (int p = 0; p < kMaxPlayers && pick < 0; ++p) {
+      for (int q = 0; q < kMaxPlayers && pick < 0; ++q) {
+        if (p == lead || q == lead || p == q || !g_players[p].was_in || !g_players[q].was_in) continue;
+        if (Length(g_players[p].target - g_players[q].target) < kGroupFar) pick = p;
+      }
+    }
+    if (pick >= 0) {
+      REXLOG_INFO("Co-op camera: player {} is cut off from everybody: the camera goes to player {}'s group", lead + 1, pick + 1);
+      g_group_lead = pick;
+      g_players[lead].let_go = true;  // (until CanShare, now asked from the group's side, says otherwise)
+    }
+  }
+  // --- 3. The blend --------------------------------------------------------------
+  float count[4] = {}, weight[4] = {}, most = 0;
+  for (int p = 0; p < kMaxPlayers; ++p) {
+    if (!g_players[p].known) continue;
+    count[p] = std::clamp(g_players[p].in.at, 0.0f, 1.0f) * std::clamp(g_players[p].shared.at, 0.0f, 1.0f);
+    most = std::max(most, count[p]);
+  }
+  if (most < 1e-3f) {  // everyone at 0 at once: the lead's own camera (the JOLT net eases it)
+    const int only = lead >= 0 ? lead : -1;
+    if (only < 0) return false;
+    g_players[only].in.Set(1.0f), g_players[only].shared.Set(1.0f), g_players[only].wait = 0;
+    count[only] = most = 1.0f;
+  }
+  // GROUPS (3-4 players): the middle leans toward where most players are.
+  const float power = std::max(0.0f, float(REXCVAR_GET(coop_camera_group_focus)));
+  for (int p = 0; p < kMaxPlayers; ++p) {
+    if (count[p] <= 0) continue;
+    float group = 1.0f;
+    for (int q = 0; q < kMaxPlayers; ++q) {
+      if (q == p || count[q] <= 0) continue;
+      const float apart = Length(g_players[q].target - g_players[p].target);
+      group += count[q] * std::clamp((kGroupFar - apart) / (kGroupFar - kGroupNear), 0.0f, 1.0f);
+    }
+    Player& pl = g_players[p];
+    if (pl.group.at < 1.0f || first) pl.group.Set(group);
+    weight[p] = count[p] * std::pow(std::max(pl.group.Go(group, kGroupTime, dt), 1.0f), power);
+  }
+  const Blend b = BlendOf(weight);
+  if (!b.valid || !Finite(b.eye)) return false;
+
+  // --- 4. Back off until everybody fits ------------------------------------------
+  const float room = RoomBehind(b);
+  float need = 0, lens = 1.0f;
+  for (int p = 0; p < kMaxPlayers; ++p) {
+    if (count[p] <= 0) continue;
+    const Need n = NeedOf(g_players[p], b.eye, b.axes, b.tan_x, b.tan_y);
+    const float share = count[p] / most;  // (someone fading in or out asks for a part of it)
+    need = std::max(need, share * (n.back - OwnNeed(g_players[p])));
+    lens = std::max(lens, 1.0f + share * (std::min(n.lens, kMaxFovScale) - 1.0f));
+  }
+  need *= b.together;
+  g_need = std::max(std::min(need, room), first ? 0.0f : std::min(g_need, room) - kNeedFall * dt);
+  const float back_goal = g_need;
+  const float fov_goal = 1.0f + (lens - 1.0f) * b.together * b.pinned * (REXCVAR_GET(coop_camera_pinned_rooms) ? 1.0f : 0.0f);
+  if (first) g_back.Set(back_goal), g_fov.Set(fov_goal), g_shift_x.Set(0), g_shift_y.Set(0);
+  g_back.Go(back_goal, kBackTime, dt), g_fov.Go(fov_goal, kBackTime, dt);
+  // At the farthest and still not everybody: slide sideways / up so that all
+  // fit if they can, the lead in any case.
+  float sx = 0, sy = 0;
+  if (const float over = Smoothstep(0.0f, 1.0f, need - room) * b.together; over > 0 && b.pinned < 0.5f) {
+    float x0 = -1e6f, x1 = 1e6f, y0 = -1e6f, y1 = 1e6f, lx0 = -1e6f, lx1 = 1e6f, ly0 = -1e6f, ly1 = 1e6f;
+    for (int p = 0; p < kMaxPlayers; ++p) {
+      if (count[p] <= 0) continue;
+      const Player& pl = g_players[p];
+      const Vec v = pl.feet + Vec{0, 0.5f * pl.height, 0} - b.eye;
+      const float z = std::max(Dot(v, b.axes.f) + g_back.at, 1.0f), x = Dot(v, b.axes.r), y = Dot(v, b.axes.u);
+      const float loose = (1.0f - count[p] / most) * 60.0f;  // a fading player holds less and less
+      const float ax0 = x - kMarginX * b.tan_x * z - loose, ax1 = x + kMarginX * b.tan_x * z + loose;
+      const float ay0 = y - kMarginTop * b.tan_y * z - loose, ay1 = y + kMarginBottom * b.tan_y * z + loose;
+      x0 = std::max(x0, ax0), x1 = std::min(x1, ax1), y0 = std::max(y0, ay0), y1 = std::min(y1, ay1);
+      if (p == lead) lx0 = ax0, lx1 = ax1, ly0 = ay0, ly1 = ay1;
+    }
+    sx = x0 <= x1 ? std::clamp(0.0f, x0, x1) : 0.5f * (x0 + x1);
+    sy = y0 <= y1 ? std::clamp(0.0f, y0, y1) : 0.5f * (y0 + y1);
+    if (lx0 <= lx1) sx = std::clamp(sx, lx0, lx1);
+    if (ly0 <= ly1) sy = std::clamp(sy, ly0, ly1);
+    sx *= over, sy *= over;
+  }
+  g_shift_x.Go(sx, kShiftTime, dt), g_shift_y.Go(sy, kShiftTime, dt);
+  const Vec eye = b.eye - b.axes.f * g_back.at + b.axes.r * g_shift_x.at + b.axes.u * g_shift_y.at;
+  const Vec f = b.axes.f;
+
+  // --- 5. Jolts ------------------------------------------------------------------
+  // Whatever moved the blend at once: go on as the picture was going and ease
+  // the difference out.
+  if (first) {
+    for (Spring& s : g_jolt) s.Set(0);
+    g_speed_eye = g_speed_f = {};
+    g_just_jolted = true;  // (nothing measured yet)
+  } else if (dt > 0) {
+    const Vec jump = g_last_eye + g_speed_eye * dt - eye, turn = g_last_f + g_speed_f * dt - f;
+    const bool jolted = !g_just_jolted && (Length(jump) > kJoltSpeed * dt || Length(turn) > kJoltTurn * dt);
+    g_just_jolted = jolted;
+    if (jolted) {
+      const Vec left{g_jolt[0].at + jump.x, g_jolt[1].at + jump.y, g_jolt[2].at + jump.z};
+      if (Length(left) > kCutBeyond) {
+        for (Spring& s : g_jolt) s.Set(0);
+      } else {
+        g_jolt[0].at += jump.x, g_jolt[1].at += jump.y, g_jolt[2].at += jump.z;
+        g_jolt[3].at += turn.x, g_jolt[4].at += turn.y, g_jolt[5].at += turn.z;
+      }
+    } else {
+      g_speed_eye = (eye - g_last_eye) * (1.0f / dt), g_speed_f = (f - g_last_f) * (1.0f / dt);
+    }
+    const float left = Length({g_jolt[0].at, g_jolt[1].at, g_jolt[2].at});
+    if (jolted) g_jolt_time = std::clamp(left / kGlideSpeed, kJoltTime, kGlideMost);
+    for (Spring& s : g_jolt) s.Go(0, g_jolt_time, dt);
+  }
+  g_last_eye = eye, g_last_f = f;
+  const Vec ease{g_jolt[0].at, g_jolt[1].at, g_jolt[2].at}, ease_f{g_jolt[3].at, g_jolt[4].at, g_jolt[5].at};
+  const Axes shown = AxesOf(f + ease_f, b.axes.u);
+  Store(out.eye, eye + ease), Store(out.forward, shown.f), Store(out.up, shown.u);
+  out.fov = 2.0f * std::atan(b.tan_x * g_fov.at);
+
+  g_started = true;
+  g_settled = b.together <= 0 && lead >= 0 && count[lead] >= most && g_back.at < 1e-3f && g_fov.at < 1.0005f &&
+              std::fabs(g_shift_x.at) + std::fabs(g_shift_y.at) < 1e-3f && Length(ease) < 1e-3f && Length(ease_f) < 1e-4f;
+  if (REXCVAR_GET(debug_coop_camera_trace)) {
+    g_note = fmt::format(" lead P{} back {:.2f} need {:.2f} room {:.2f} shift {:.2f} {:.2f} lens x{:.2f} ease {:.2f}{}", lead + 1,
+                         g_back.at, need, room, g_shift_x.at, g_shift_y.at, g_fov.at, Length(ease), g_settled ? " settled" : "");
+    for (int p = 0; p < kMaxPlayers; ++p) {
+      if (g_players[p].known && g_players[p].blocked) g_note += fmt::format(" P{} behind scenery", p + 1);
+    }
+  }
+  return true;
 }
 
-void UpdateAimTarget(PPCContext& ctx, uint8_t* base) {
-  g_aim_goal = g_centre;
-  g_aim_clamped = false;
-  g_aim_t = 1.0f;
-  const int a = AnchorPlayer();
-  const Vec anchor = a >= 0 ? g_players[a].last : g_centre;
-  const Vec lift{0, kSightLift, 0};
-  const bool walls = REXCVAR_GET(coop_camera_walls);
-  // Third rule (same day, same place: players 75 units apart): the camera's
-  // player must stay in the picture with the camera at its farthest. The aim
-  // went 95% of the way to the middle, the camera ended up IN FRONT of player
-  // 1 and both players were off screen. When not everyone can fit, the
-  // original keeps its player and the other walks off screen (B brings them
-  // back, findings/28 s.4): so does ours now.
-  const View& view = FitView();
-  const bool can_frame = view.valid && a >= 0;
-  const Vec vd = Normalized(view.direction);
-  const Vec vr = Normalized(Cross(view.up, vd));
-  const Vec vu = Cross(vd, vr);
-  const Vec offset = can_frame ? OffsetDirection(view) : Vec{};
-  const float farthest = MaxDistance(g_game_zoom);
-  const float anchor_height = a >= 0 && g_players[a].titan ? kTitanHeight : kCrashHeight;
-  auto anchor_in_picture = [&](Vec at) {
-    if (!can_frame) return true;
-    const Vec cam = at + offset * farthest;
-    for (float h : {0.0f, anchor_height}) {
-      const Vec v = anchor + Vec{0, h, 0} - cam;
-      const float depth = Dot(v, vd);
-      if (depth <= 0.5f) return false;
-      const float sx = Dot(v, vr) / (depth * view.tan_x * view.fov_scale);
-      const float sy = Dot(v, vu) / (depth * view.tan_y * view.fov_scale);
-      if (std::fabs(sx) > kMarginX || sy > kMarginTop || sy < -kMarginBottom) return false;
-    }
-    return true;
-  };
-  // Fourth rule (same day, from the motion: the camera LURCHED): room behind
-  // the aim. From a spot hemmed in by a slope the line of sight hit the
-  // ground a few units back and pulled the camera from 20 to 3 units in one
-  // frame. The aim must see out to the game's own camera distance along the
-  // camera's line; then the camera is never pulled closer than that.
-  float zoom_lo = 0.0f, zoom_hi = 0.0f;
-  const bool pinned = REXCVAR_GET(coop_camera_pinned_rooms) && VolumeZoomRange(zoom_lo, zoom_hi) &&
-                      zoom_hi - zoom_lo < 0.01f;
-  const bool check_back = walls && can_frame && !pinned && g_game_zoom > 0.5f;
-  auto room_behind = [&](Vec at) {
-    return !check_back || SceneryRay(ctx, base, at + lift, at + lift + offset * g_game_zoom) >= 1e29f;
-  };
-  auto good = [&](Vec at) {
-    if (!anchor_in_picture(at) || !InsideAVolume(ctx, base, at) || !room_behind(at)) return false;
-    return !walls || a < 0 || Length(at - anchor) < 0.5f || SceneryRay(ctx, base, at + lift, anchor + lift) >= 1e29f;
-  };
-  if (!Finite(g_centre) || good(g_centre)) return;
-  if (a < 0 || !Finite(anchor) || !InsideAVolume(ctx, base, anchor)) return;  // nothing better to offer
-  float lo = 0.0f, hi = 1.0f;
-  for (int i = 0; i < kAimSteps; ++i) {
-    const float mid = 0.5f * (lo + hi);
-    (good(anchor + (g_centre - anchor) * mid) ? lo : hi) = mid;
+void OnGameCameraRebuilt(uint32_t camera) {
+  // During a player's own camera run the game looks through THEIR view for a
+  // moment (split_screen.cpp RunCamera): not a drawn picture.
+  if (split_screen::CameraPlayer() >= 0) return;
+  g_view_direction = ReadVec(camera + kCamDirection);
+  // Cutscenes and scripted shots rebuild the same VectorCamera without the
+  // volume camera (findings/28 s.5): after one, the picture has cut.
+  // (Only if it really shows something else: a paused game rebuilds the same view.)
+  static Vec volume_position;
+  const Vec position = ReadVec(camera + kCamPosition);
+  if (g_volume_ran) volume_position = position;
+  else if (Length(position - volume_position) > 0.5f) g_scene_cut = true;
+  g_volume_ran = false;
+  ++g_frame;
+  // Our answers' home in guest memory (once).
+  if (!g_answer) g_answer = rex::system::kernel_memory()->SystemHeapAlloc(16);
+  if (REXCVAR_GET(debug_coop_camera_trace) && more_players::InPlay()) Trace(camera);
+}
+
+bool GetForwardXZ(float& out_x, float& out_z) {
+  if (!Finite(g_view_direction)) return false;
+  const float len = std::hypot(g_view_direction.x, g_view_direction.z);
+  if (len < 1e-4f) return false;
+  out_x = g_view_direction.x / len;
+  out_z = g_view_direction.z / len;
+  return true;
+}
+
+// ONLINE: each PC's camera follows its own player (split_screen.cpp
+// RunOnlineCamera hides the other players' records). What is left to do here:
+// the record it keeps may belong to somebody without a fresh camera point.
+namespace {
+Vec g_online_point[kMaxPlayers];
+uint32_t g_online_frame[kMaxPlayers] = {};
+// The point the camera follows online, false = the original's own answer.
+bool OnlinePoint(Vec& at) {
+  const int local_slot = net::LocalSlot();
+  int follow = more_players::OnlineViewPlayer();
+  // OUR PLAYER IS A MASK (2026-11-27 playtest: player 3's camera wandered off):
+  // a mask gets no camera point of its own; it follows the player CARRYING it.
+  // Entering a mask (3) keeps its own point while it still has one.
+  if (follow == local_slot && follow >= 0 && follow < kMaxPlayers && Read32(kPlayerStates + 4 * uint32_t(follow)) == 3 &&
+      g_online_frame[follow] + 5 < g_frame) {
+    const int host = more_players::MaskHostOf(follow);
+    if (host >= 0 && host < kMaxPlayers) follow = host;
   }
-  g_aim_goal = anchor + (g_centre - anchor) * lo;
-  g_aim_t = lo;
-  g_aim_clamped = true;
+  if (follow < 0 || follow >= kMaxPlayers) return false;
+  if (net::DebugTraceOn() && follow != local_slot) {
+    static int traced = -1;
+    if (traced != follow) {
+      traced = follow;
+      REXLOG_INFO("OnlineTrace: our mask's camera follows P{}", follow + 1);
+    }
+  }
+  // No fresh point (digging in, a warp, a respawn): their body's place, never
+  // the middle of everybody (2026-12-24: a guest's camera framed the host too).
+  if (g_online_frame[follow] + 5 >= g_frame) {
+    at = g_online_point[follow];
+    return true;
+  }
+  return BodyOf(follow, at);
+}
+bool OnlineCoop() {
+  if (!net::Active() || !REXCVAR_GET(coop_camera) || !more_players::InPlay() || !g_answer) return false;
+  int in_game = 0;
+  for (int p = 0; p < kMaxPlayers; ++p) {
+    Vec at;
+    in_game += Read32(kPlayerStates + 4 * p) == kInGame && BodyOf(p, at);
+  }
+  return in_game >= 2;
 }
 }  // namespace
 }  // namespace coop_camera
 
-// SAFETY NET for INSIDE THE VOLUMES: the volume pick (r3 = the volume
-// behaviour; +0xE4 = the target, the aim pulled toward SECONDARY interests:
-// enemies, a boss, which can still push it out of every volume; result in
-// +264). If it found none while ours is on, the target goes back to the aim
-// and the pick runs again.
-extern "C" REX_FUNC(__imp__sub_82107628);
-extern "C" REX_FUNC(sub_82107628) {
-  using namespace coop_camera;
-  const uint32_t behaviour = ctx.r3.u32;
-  const PPCContext saved = ctx;
-  __imp__sub_82107628(ctx, base);
-  if (!g_active || g_aim_frame + 1 < g_frame || int32_t(Read32(behaviour + 264)) != -1) return;
-  WriteFloat(behaviour + 0xE4, g_aim.x);
-  WriteFloat(behaviour + 0xE8, g_aim.y);
-  WriteFloat(behaviour + 0xEC, g_aim.z);
-  ctx = saved;
-  __imp__sub_82107628(ctx, base);
-}
-
 // The position of an interest record (r3 = record; returns r3 = a pointer to 3
-// floats). A player's interest answers the players' centre while ours is on.
-// The original still runs first for it: it keeps the record's JUMP HOLD going
-// (sub_82105758 / this function: the height is held from take-off while the
-// interest's "in the air" flag 0x80 is set, eased to the new ground after
-// landing, followed at once when landing lower; measured 2026-10-06 in one-
-// player play: the camera's height didn't move during a jump, and eased up
-// in ~0.25 s after landing 2 units higher), and its answer becomes that
-// player's camera point in the centre. Record creation (sub_82105420 copies
-// the answer into the new record, call at 0x82105450) gets the original.
+// floats). While the volume camera runs for ONE player (split screen and the
+// shared co-op camera: split_screen::CameraPlayer()), every player's interest
+// answers that player's own point, so the game sees one player. The original
+// runs first for that player's record: it keeps the JUMP HOLD going
+// (sub_82105758: the height is held from take-off while the interest's "in the
+// air" flag 0x80 is set, eased to the new ground after landing, followed at
+// once when landing lower; findings/28 s.1). Record creation (sub_82105420
+// copies the answer into the new record, call at 0x82105450) gets the original.
 REXCVAR_DECLARE(bool, debug_split_hold_trace);  // players/split_screen.cpp
 extern "C" REX_FUNC(__imp__sub_82105538);
 extern "C" REX_FUNC(sub_82105538) {
   using namespace coop_camera;
   const uint32_t record = ctx.r3.u32;
-  // SPLIT SCREEN (players/split_screen.cpp): the volume camera runs once per
-  // player; during player `solo`'s run every player's interest answers
-  // solo's own point (its record's answer, jump hold included), so the game
-  // sees one player: the target is that player and the spread is 0 (the
-  // one-player zoom). The other players' records are left alone (their
-  // jump holds advance only in their own runs: the records are swapped per
-  // camera too).
   const int solo = split_screen::CameraPlayer();
   if (solo >= 0 && uint32_t(ctx.lr) != 0x82105454) {
-    static Vec solo_point[kMaxPlayers];
     if (!g_answer) g_answer = rex::system::kernel_memory()->SystemHeapAlloc(16);
     const uint32_t interest = Read32(record + kRecordInterest);
     const int p = interest && !(*Guest(interest + kInterestFlags) & 0x10)
@@ -1114,20 +882,19 @@ extern "C" REX_FUNC(sub_82105538) {
           WriteFloat(g_answer + 8, point.z);
           ctx.r3.u64 = g_answer;
         }
-        if (Finite(point)) solo_point[solo] = point;
+        if (Finite(point)) g_solo_point[solo] = point, g_solo_point_valid[solo] = true;
       }
       return;
     }
-    Vec point = solo_point[solo];
-    bool titan = false;
-    if (!(Finite(point) && Length(point) > 0.0f)) BodyOf(solo, point, titan);
+    Vec point = g_solo_point[solo];
+    if (!(Finite(point) && Length(point) > 0.0f)) BodyOf(solo, point);
     WriteFloat(g_answer, point.x);
     WriteFloat(g_answer + 4, point.y);
     WriteFloat(g_answer + 8, point.z);
     ctx.r3.u64 = g_answer;
     return;
   }
-  if (g_active && uint32_t(ctx.lr) != 0x82105454) {
+  if (OnlineCoop() && uint32_t(ctx.lr) != 0x82105454) {
     const uint32_t interest = Read32(record + kRecordInterest);
     // An interest with a fixed position (flag 0x10, set by scripts) keeps it.
     const int p = interest && !(*Guest(interest + kInterestFlags) & 0x10)
@@ -1136,71 +903,37 @@ extern "C" REX_FUNC(sub_82105538) {
     if (p >= 0) {
       __imp__sub_82105538(ctx, base);
       const Vec point = ReadVec(ctx.r3.u32);
-      if (Finite(point)) {
-        g_players[p].point = point;
-        g_players[p].point_frame = g_frame;
+      if (Finite(point)) g_online_point[p] = point, g_online_frame[p] = g_frame;
+      Vec at;
+      if (OnlinePoint(at) && Finite(at)) {
+        WriteFloat(g_answer, at.x);
+        WriteFloat(g_answer + 4, at.y);
+        WriteFloat(g_answer + 8, at.z);
+        ctx.r3.u64 = g_answer;
       }
-      if (g_aim_frame != g_frame) UpdateAim(ctx, base);  // once per camera frame
-      // Online state-sync co-op: each PC's camera follows its own local player
-      // (single-player view) instead of stretching between distant online players.
-      // OUR PLAYER IS A MASK (2026-11-27 playtest: player 3's camera wandered off
-      // as a mask with players 1 and 2 on foot): a mask gets no camera point of
-      // its own, so after 5 frames this fell back to g_aim = the centre of ALL
-      // players, drifting between them. Now a mask's camera follows the player
-      // CARRYING it (the "who rides whom" record, more_players::MaskHostOf),
-      // like the camera of the one it rides. Entering a mask (3) keeps its own
-      // point while it still has one.
-      // (2026-12-24: more_players::OnlineViewPlayer = the one answer, also
-      // while our player is out.)
-      const int local_slot = net::LocalSlot();
-      int follow = net::Active() ? more_players::OnlineViewPlayer() : local_slot;
-      if (net::Active() && follow == local_slot && follow >= 0 && follow < 4 &&
-          Read32(kPlayerStates + 4 * uint32_t(follow)) == 3 && g_players[follow].point_frame + 5 < g_frame) {
-        const int host = more_players::MaskHostOf(follow);
-        if (host >= 0 && host < 4) follow = host;
-      }
-      Vec cam_target = g_aim;
-      if (follow >= 0 && follow < 4) {
-        // NEVER THE CENTRE OF ALL PLAYERS ONLINE (2026-12-24): after a
-        // digging section a guest's camera framed the host as well.
-        // Whenever our player had no fresh camera point (5 frames: digging in,
-        // a warp, a respawn) this fell back to g_aim, the middle of everybody,
-        // wherever the others were. Their body's place instead.
-        Vec body;
-        bool titan = false;
-        if (g_players[follow].point_frame + 5 >= g_frame) cam_target = g_players[follow].point;
-        else if (BodyOf(follow, body, titan)) cam_target = body;
-      }
-      if (net::DebugTraceOn() && follow != local_slot) {
-        static int traced = -1;
-        if (traced != follow) {
-          traced = follow;
-          REXLOG_INFO("OnlineTrace: our mask's camera follows P{}", follow + 1);
-        }
-      }
-      WriteFloat(g_answer, cam_target.x);
-      WriteFloat(g_answer + 4, cam_target.y);
-      WriteFloat(g_answer + 8, cam_target.z);
-      ctx.r3.u64 = g_answer;
       return;
     }
   }
   __imp__sub_82105538(ctx, base);
 }
 
-// The camera volume's zoom (r3 = CCameraVolumeBehaviour): remember the object
-// for the debug trace.
-// Before it, the WALL test for this frame (see kWallRayLift): the game's
-// scenery ray sub_8224C7F8 (r3 the world = *(uber + 48), r4 start, r5 end, r6
-// a query: +0x1C flags 0x80 = scenery only, the rest unused for that; r7 the
-// result: +0 the hit's distance from the start, +12 nonzero = hit; read from
-// its decompile and sub_8224C6C0, the screen-spot ray around it).
+// The camera volume's zoom (r3 = CCameraVolumeBehaviour): runs every frame the
+// volume camera does = this view is the gameplay camera's, not a cutscene's.
 extern "C" REX_FUNC(__imp__sub_821076B0);
+extern "C" REX_FUNC(sub_821076B0) {
+  coop_camera::g_volume = ctx.r3.u32;
+  coop_camera::g_volume_ran = true;
+  __imp__sub_821076B0(ctx, base);
+}
+
 extern "C" REX_FUNC(__imp__sub_8224C7F8);
 namespace coop_camera {
 namespace {
 // The game's scenery ray from `from` to `to`: the hit's distance from `from`,
-// 1e30 if nothing is in the way (see the WALL comment above).
+// 1e30 if nothing is in the way (sub_8224C7F8:
+// r3 the world = *(uber + 48), r4 start, r5 end, r6 a query: +0x1C flags 0x80 =
+// scenery only, r7 the result: +0 the hit's distance from the start, +12
+// nonzero = hit).
 float SceneryRay(PPCContext& ctx, uint8_t* base, Vec from, Vec to) {
   static uint32_t room = 0;  // start, end, query, result (guest memory, made once)
   constexpr uint32_t kStart = 0, kEnd = 16, kQuery = 32, kResult = 32 + 0x24;
@@ -1227,159 +960,6 @@ float SceneryRay(PPCContext& ctx, uint8_t* base, Vec from, Vec to) {
 }
 }  // namespace
 }  // namespace coop_camera
-
-extern "C" REX_FUNC(sub_821076B0) {
-  using namespace coop_camera;
-  g_volume = ctx.r3.u32;
-  g_volume_ran = true;
-  g_game_dt = float(ctx.f1.f64);  // (GAME CLOCK: the camera update's step, passed on unchanged)
-  g_wall_raw = 1e30f;
-  g_sight_raw = 1e30f;
-  const bool pinned_room = [] {
-    float lo = 0.0f, hi = 0.0f;
-    return REXCVAR_GET(coop_camera_pinned_rooms) && VolumeZoomRange(lo, hi) && hi - lo < 0.01f;
-  }();
-  // Only while ours is on and has backed off (or wants to), or a wall is
-  // still held (else: the wall pulls the camera in, the ray stops, the camera
-  // goes out, the ray starts again = a back-and-forth): the game's own
-  // distance is designed for the room.
-  if (g_active && !g_hold_for_still && g_view.valid && REXCVAR_GET(coop_camera_walls) &&
-      (g_fit > g_game_zoom + 0.05f || g_urgency > 0.0f || g_wall < 1e29f)) {
-    const float reach = MaxDistance(g_game_zoom) + kWallMargin;
-    // From the game's OWN camera spot (its distance: inside the room by
-    // design) outward. (A first try started at the players: the table
-    // between them and the camera in Crash's house stopped every back-off.)
-    const Vec dir = OffsetDirection(g_view);
-    const float hit = SceneryRay(ctx, base, g_aim + Vec{0, kWallRayLift, 0} + dir * g_game_zoom,
-                                 g_aim + Vec{0, kWallRayLift, 0} + dir * reach);
-    if (hit < 1e29f) g_wall_raw = g_game_zoom + std::max(0.0f, hit - kWallMargin);
-  }
-  // LINE OF SIGHT (second rework, 2026-11-14): from the aim (kSightLift up)
-  // out to the farthest the camera may go. Not in pinned rooms (their
-  // camera never moves; Crash's house has a table between the players and
-  // the camera).
-  if (g_active && !g_hold_for_still && g_view.valid && REXCVAR_GET(coop_camera_walls) && !pinned_room) {
-    const Vec dir = OffsetDirection(g_view);
-    const Vec from = g_aim + Vec{0, kSightLift, 0};
-    const float hit = SceneryRay(ctx, base, from, from + dir * (MaxDistance(g_game_zoom) + kWallMargin));
-      if (hit < 1e29f) g_sight_raw = std::max(g_game_zoom, hit - kWallMargin);
-  }
-  // BUMP JITTER: a closer wall counts at once, a wall that went away (or a
-  // ray that slipped past an edge for a frame) lets the camera out gently.
-  if (!g_active || g_hold_for_still) {
-    g_wall = 1e30f;
-  } else if (g_wall_raw <= g_wall) {
-    g_wall = g_wall_raw;
-  } else if (g_wall < 1e29f) {
-    g_wall = std::min(g_wall_raw, g_wall + kWallRelease * g_frame_dt);
-    if (g_wall > MaxDistance(g_game_zoom) + kWallMargin) g_wall = 1e30f;  // out of reach: no wall
-  }
-  // The same for the line of sight.
-  if (!g_active || g_hold_for_still) {
-    g_sight = 1e30f;
-  } else if (g_sight_raw <= g_sight) {
-    // In quickly but not in one frame (kSightIn x the gap per second).
-    g_sight = g_sight >= 1e29f ? std::max(g_sight_raw, g_our_zoom - (g_our_zoom - g_sight_raw) * std::min(1.0f, g_frame_dt * kSightIn))
-                               : std::max(g_sight_raw, g_sight - (g_sight - g_sight_raw) * std::min(1.0f, g_frame_dt * kSightIn));
-  } else if (g_sight < 1e29f) {
-    g_sight = std::min(g_sight_raw, g_sight + kWallRelease * g_frame_dt);
-    if (g_sight > MaxDistance(g_game_zoom) + kWallMargin) g_sight = 1e30f;
-  }
-  __imp__sub_821076B0(ctx, base);
-}
-
-// ... the zoom is about to be handed to its smoother (sub_821076B0 at
-// 0x82107864: f1 = the distance the game wants, r31 = the volume behaviour;
-// both of its paths meet here). Ours: at least far enough for every player in
-// game to be in the picture. The game's smoother (+296 = the current distance)
-// backs off slowly (12 -> 45 took ~4 s: two players running apart left it
-// behind, one of them off screen), so when more room is needed we move the
-// current distance ourselves (ONE ZOOM SPRING below).
-// (Both ways since 2026-11-14.)
-void CoopCameraDistance(PPCRegister& f1, PPCRegister& r31) {
-  using namespace coop_camera;
-  g_game_zoom = float(f1.f64);
-  g_our_zoom = g_game_zoom;
-  // Online state-sync co-op: each PC has its own single-player camera following
-  // only its local player (sub_82105538 above), so never zoom out for remote players.
-  if (!g_active || net::Active() || !std::isfinite(g_game_zoom) || g_game_zoom <= 0.0f) return;
-  // Just after a level change / teleport: the game's own distance until its
-  // camera has glided in (kJumpUnits).
-  if (g_hold_for_still) return;
-  const uint32_t current = r31.u32 + kVolumeDistance;
-  // WALLS: a wall closer than the current distance pulls the camera in at once
-  // (easing in would leave it outside the room for a second).
-  const float wall_cap = std::max(g_game_zoom, g_wall);
-  if (g_wall < 1e29f) {
-    const float now = ReadFloat(current);
-    if (std::isfinite(now) && now > wall_cap) WriteFloat(current, wall_cap);
-    if (g_fit > wall_cap) g_fit = wall_cap;
-  }
-  // Out at once (when more room is needed), back in only once the fit is
-  // clearly closer, then easing (STEADY in the header).
-  const float fit = FitDistance(g_game_zoom);
-  if (g_snap_left > 0.0f) {
-    // Back from a cutscene (kSnapSeconds): the distance is the fit, at once.
-    g_fit = fit;
-    g_our_zoom = std::min(std::max(g_game_zoom, g_fit), g_sight);
-    g_zoom = g_our_zoom;
-    g_zoom_velocity = 0.0f;
-    g_zoom_valid = true;
-    f1.f64 = g_our_zoom;
-    WriteFloat(r31.u32 + kVolumeDistance, g_our_zoom);
-    return;
-  }
-  // ONE ZOOM SPRING (2026-11-14, from a replay of a real session: the zoom
-  // "hit bumps and readjusted"). It used to go out by our own easing and come
-  // back in by the game's slower smoother after a 0.6-unit dead zone: hold,
-  // then suddenly move. Now, while ours is on, the distance is ours in both
-  // directions: a critically damped spring toward the fit (kZoomSmooth, faster
-  // when urgent), still with small dead zones (kZoomOutHold / kZoomInHold) so standing still
-  // doesn't shimmer. The game's smoother then has nothing left to do.
-  const float now = ReadFloat(current);
-  if (!g_zoom_valid || !std::isfinite(g_zoom)) {
-    g_zoom = std::isfinite(now) && now > 0.0f ? now : g_game_zoom;
-    g_zoom_velocity = 0.0f;
-    g_zoom_valid = true;
-  }
-  g_fit = fit;
-  float want = std::max(g_game_zoom, fit);
-  // Aim held back (someone can't be framed): the original in that situation
-  // sits at its farthest distance (spread at its maximum); ours too, instead
-  // of chasing a fit that can't succeed (it rippled 18 <-> 20 about once a
-  // second as the held-back aim shifted).
-  if (g_aim_clamped) want = MaxDistance(g_game_zoom);
-  want = std::min(want, g_sight);
-  // Not in the first quarter second after taking over (back from a cutscene:
-  // the first fit reads the game's own one-player view), unless urgent.
-  const bool settling = g_active_frames < kSettleFrames && g_urgency <= 0.0f;
-  if (settling) want = std::min(want, std::max(g_zoom, g_game_zoom));
-  // Small needs are ignored while the zoom is at rest (BREATHING, same day,
-  // from a replay of a real session: out 1.5 units when a partner stepped 9
-  // units away, back in when they came within 4, felt as "hitting a bump and
-  // readjusting"): out only for at least kZoomOutHold more (at once when
-  // someone is past the edge of the picture), in only for kZoomInHold less.
-  // Once moving, it follows the fit all the way.
-  if (std::fabs(g_zoom_velocity) < 0.5f) {
-    const bool out_small = want > g_zoom && want < g_zoom + kZoomOutHold && g_urgency <= 0.0f;
-    const bool in_small = want < g_zoom && want > g_zoom - kZoomInHold;
-    if (out_small || in_small) want = g_zoom;
-  }
-  const float smooth = kZoomSmooth + (kZoomSmoothUrgent - kZoomSmooth) * g_urgency;
-  const float omega = 2.0f / smooth, x = omega * g_frame_dt;
-  const float decay = 1.0f / (1.0f + x + 0.48f * x * x + 0.235f * x * x * x);
-  const float change = g_zoom - want;
-  const float temp = (g_zoom_velocity + change * omega) * g_frame_dt;
-  g_zoom_velocity = (g_zoom_velocity - temp * omega) * decay;
-  g_zoom = want + (change + temp) * decay;
-  // Scenery limits act at once on top (they already ease where measured).
-  g_zoom = std::min(g_zoom, std::max(g_game_zoom, g_wall));
-  if (g_sight < g_zoom) g_zoom = g_sight;
-  g_our_zoom = g_zoom;
-  f1.f64 = g_our_zoom;
-  WriteFloat(current, g_our_zoom);
-}
-
 
 // ACTIVE ZONES: every player keeps their part of the level running.
 // A level is split into ZONES (the world manager's list at +20; each frame
