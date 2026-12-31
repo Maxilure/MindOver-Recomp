@@ -93,16 +93,19 @@ msgid "Are you sure you want to quit the game?"
 msgstr "Tem certeza de que quer sair do jogo?"
 
 #: src/gameplay/talk_skip.cpp:724 src/net/session_sync.cpp:1241
+#, fuzzy
 msgid "Exit on Hold"
-msgstr ""
+msgstr "Saída em espera"
 
 #: src/gameplay/talk_skip.cpp:724
+#, fuzzy
 msgid "Story on Hold"
-msgstr ""
+msgstr "História em espera"
 
 #: src/gameplay/talk_skip.cpp:725 src/net/session_sync.cpp:1242
+#, fuzzy
 msgid "Waiting for Player {0} to finish talking."
-msgstr ""
+msgstr "Esperando o jogador {0} terminar de conversar."
 
 #. a tutorial's extra line: {0} = the Spin key / LB button's picture.
 #: src/input/prompt_icons.cpp:2496
@@ -151,13 +154,14 @@ msgstr "É assim que as legendas ficam."
 
 #. in front of a warning under an option's description (Options screen).
 #: src/subtitles/subtitles.cpp:1340
+#, fuzzy
 msgid "Note"
-msgstr ""
+msgstr "Nota"
 
 #: src/saves/save_library.cpp:776
 #, fuzzy
 msgid "Create New Save"
-msgstr "Novo jogo salvo"
+msgstr "Criar novo save"
 
 #: src/saves/save_library.cpp:860
 #, fuzzy
@@ -172,7 +176,7 @@ msgstr "Renomear"
 #: src/saves/save_library.cpp:1102
 #, fuzzy
 msgid "Are you sure you wish to delete this save file? It will be moved to the Deleted saves folder."
-msgstr "Tem certeza de que quer apagar este jogo salvo? Ele será movido para a pasta Deleted saves."
+msgstr "Tem certeza de que quer apagar este save? Ele será movido para a pasta Deleted saves."
 
 #: src/saves/save_library.cpp:1991
 #, fuzzy
@@ -198,14 +202,15 @@ msgid "Saving..."
 msgstr "Salvando..."
 
 #: src/net/leave_session.cpp:297 src/net/online_menu.cpp:488 src/net/online_menu.cpp:503 src/players/lost_controller.cpp:867
+#, fuzzy
 msgid "The host ended the session."
-msgstr ""
+msgstr "O host encerrou a sessão."
 
 #. Online, the loading screen: this PC is in, the host's PC has gone quiet.
 #: src/net/loading_sync.cpp:181
 #, fuzzy
 msgid "Waiting for the host..."
-msgstr "Aguardando o anfitrião..."
+msgstr "Aguardando o host..."
 
 #. Online, the loading screen's corner: {0} = the one player still loading, {1} = "[3/4]".
 #: src/net/loading_sync.cpp:188
@@ -221,58 +226,69 @@ msgstr "Jogadores prontos {0}"
 
 #. Online session, who can join: only the host's Steam friends.
 #: src/net/lobby.cpp:291
+#, fuzzy
 msgid "Friends Only"
-msgstr ""
+msgstr "Só amigos"
 
 #. Online session, who can join: Steam friends of any player who is in the lobby.
 #: src/net/lobby.cpp:293
+#, fuzzy
 msgid "Friends of Friends"
-msgstr ""
+msgstr "Amigos de amigos"
 
 #. Online session, who can join: only players invited through Steam.
 #: src/net/lobby.cpp:295
+#, fuzzy
 msgid "Invite Only"
-msgstr ""
+msgstr "Só com convite"
 
 #. Online session, who can join, on Direct IP: anyone who has the host's address.
 #: src/net/lobby.cpp:297
+#, fuzzy
 msgid "Anyone"
-msgstr ""
+msgstr "Qualquer um"
 
 #. Play Online, Steam can't be used: Steam's file is missing next to the game (keep the file name).
 #: src/net/online_menu.cpp:124
+#, fuzzy
 msgid "steam_api64.dll is missing next to the game."
-msgstr ""
+msgstr "Falta o steam_api64.dll ao lado do jogo."
 
 #. Play Online, Steam can't be used: Steam's file is missing next to the game (keep the file name).
 #: src/net/online_menu.cpp:127
+#, fuzzy
 msgid "libsteam_api.so is missing next to the game."
-msgstr ""
+msgstr "Falta o libsteam_api.so ao lado do jogo."
 
 #. Play Online, Steam can't be used: the Steam file next to the game is an old version.
 #: src/net/online_menu.cpp:131
+#, fuzzy
 msgid "The Steam file next to the game is too old."
-msgstr ""
+msgstr "O arquivo da Steam ao lado do jogo é antigo demais."
 
 #. Play Online, Steam can't be used: the Steam app isn't open or no account is signed in.
 #: src/net/online_menu.cpp:134
+#, fuzzy
 msgid "Steam isn't running, or isn't signed in."
-msgstr ""
+msgstr "A Steam não está aberta, ou nenhuma conta está conectada."
 
 #. Play Online, Steam can't be used, for another reason.
 #: src/net/online_menu.cpp:137
+#, fuzzy
 msgid "Steam didn't start."
-msgstr ""
+msgstr "A Steam não iniciou."
 
 #. Joining an online session, full-screen message with a Cancel button. {0} = the host's name or address.
 #: src/net/online_menu.cpp:197
+#, fuzzy
 msgid "Connecting..."
-msgstr ""
+msgstr "Conectando..."
 
 #. Joining an online session, full-screen message with a Cancel button. {0} = the host's name or address.
 #: src/net/online_menu.cpp:197
+#, fuzzy
 msgid "Connecting to {0}..."
-msgstr ""
+msgstr "Conectando a {0}..."
 
 #: src/net/online_menu.cpp:230 src/options/options_menu.cpp:1503 launcher/folder_page.cpp:246 launcher/installer.cpp:1730 launcher/setup.cpp:2290
 #, fuzzy
@@ -281,123 +297,148 @@ msgstr "Cancelar"
 
 #. The game's difficulty levels (as its own New Game screen names them).
 #: src/net/online_menu.cpp:447
+#, fuzzy
 msgid "Mild"
-msgstr ""
+msgstr "Leve"
 
 #. The game's difficulty levels (as its own New Game screen names them).
 #: src/net/online_menu.cpp:447
+#, fuzzy
 msgid "Bonkers"
-msgstr ""
+msgstr "Maluco"
 
 #. The game's difficulty levels (as its own New Game screen names them).
 #: src/net/online_menu.cpp:447
+#, fuzzy
 msgid "Tricky"
-msgstr ""
+msgstr "Complicado"
 
 #: src/net/online_menu.cpp:482 src/net/online_menu.cpp:515 src/net/online_menu.cpp:875
+#, fuzzy
 msgid "Couldn't start Steam's networking."
-msgstr ""
+msgstr "Não foi possível iniciar a rede da Steam."
 
 #: src/net/online_menu.cpp:503 src/players/lost_controller.cpp:869 src/players/lost_controller.cpp:891
+#, fuzzy
 msgid "The host isn't responding."
-msgstr ""
+msgstr "O host não está respondendo."
 
 #. Main menu item: opens the online play choices (host / join).
 #: src/net/online_menu.cpp:552 src/options/options_menu.cpp:3438
+#, fuzzy
 msgid "Play Online"
-msgstr ""
+msgstr "Jogar online"
 
 #. Main menu, Play Online, after Host Game: host a new game (the game's own New Game).
 #: src/net/online_menu.cpp:555
+#, fuzzy
 msgid "New Game"
-msgstr ""
+msgstr "Novo jogo"
 
 #. Main menu, Play Online, while joined or joining: leave the host's session.
 #: src/net/online_menu.cpp:557
+#, fuzzy
 msgid "Leave Session"
-msgstr ""
+msgstr "Sair da sessão"
 
 #. Main menu, Play Online: start hosting a game others can join.
 #: src/net/online_menu.cpp:559
+#, fuzzy
 msgid "Host Game"
-msgstr ""
+msgstr "Criar partida"
 
 #. Main menu, Play Online, after Host Game: host one of this player's saves (the game's own Load Game).
 #: src/net/online_menu.cpp:562
+#, fuzzy
 msgid "Load Game"
-msgstr ""
+msgstr "Carregar jogo"
 
 #. Main menu, Play Online: join another player's game (a friend's lobby, or a typed address).
 #: src/net/online_menu.cpp:564 src/options/options_menu.cpp:2384
+#, fuzzy
 msgid "Join Game"
-msgstr ""
+msgstr "Entrar em partida"
 
 #. Main menu, Play Online, after Host Game: who can join, how many players, the session's rules.
 #. Play Online, Host Game: the screen with who can join, how many players and the session's rules.
 #: src/net/online_menu.cpp:567 src/options/options_settings.cpp:2019
+#, fuzzy
 msgid "Session Settings"
-msgstr ""
+msgstr "Configurações da sessão"
 
 #. Main menu, Play Online: the name the other players see; A changes it. {0} = the name.
 #: src/net/online_menu.cpp:569
+#, fuzzy
 msgid "Name: {0}"
-msgstr ""
+msgstr "Nome: {0}"
 
 #. Main menu, Play Online: which network online play uses; A switches. Steam = through Steam (friends' lobbies, invites).
 #: src/net/online_menu.cpp:572
+#, fuzzy
 msgid "Network: Steam"
-msgstr ""
+msgstr "Rede: Steam"
 
 #. Main menu, Play Online: which network online play uses; A switches. Direct IP = by typing the host's IP address.
 #: src/net/online_menu.cpp:574
+#, fuzzy
 msgid "Network: Direct IP"
-msgstr ""
+msgstr "Rede: IP direto"
 
 #. Play Online, Network switched to Steam but it can't be used: the message's first line; the reason follows.
 #: src/net/online_menu.cpp:642
+#, fuzzy
 msgid "Steam can't be used."
-msgstr ""
+msgstr "Não dá para usar a Steam."
 
 #. Main menu, Play Online: hosting failed (the port is taken, ...). {0} = port number.
 #: src/net/online_menu.cpp:736
+#, fuzzy
 msgid "Couldn't host on port {0}."
-msgstr ""
+msgstr "Não foi possível criar a partida na porta {0}."
 
 #: src/net/online_menu.cpp:782
+#, fuzzy
 msgid "New Game: {0}, {1}"
-msgstr ""
+msgstr "Novo jogo: {0}, {1}"
 
 #. bar card heading: a Steam invite arrived while already in an online session.
 #. bar card for a Steam invite received during play; {0} = the friend's Steam name.
 #: src/net/online_menu.cpp:854 src/net/online_menu.cpp:862
+#, fuzzy
 msgid "Steam Invite"
-msgstr ""
+msgstr "Convite da Steam"
 
 #. bar card heading: a Steam invite arrived while already in an online session.
 #: src/net/online_menu.cpp:854
+#, fuzzy
 msgid "Leave this session first to join another."
-msgstr ""
+msgstr "Saia desta sessão antes de entrar em outra."
 
 #: src/net/online_menu.cpp:863
+#, fuzzy
 msgid "Quit to the main menu to join {0}."
-msgstr ""
+msgstr "Volte ao menu principal para entrar na partida de {0}."
 
 #. Join Game, invalid host. An example of a complete IPv4 address.
 #: src/net/online_menu.cpp:934
+#, fuzzy
 msgid "Enter a host name or a full IP address like 192.168.1.2."
-msgstr ""
+msgstr "Digite o nome de um host ou um endereço IP completo, como 192.168.1.2."
 
 #: src/net/online_menu.cpp:937
+#, fuzzy
 msgid "Enter a port from 1 to 65535."
-msgstr ""
+msgstr "Digite uma porta de 1 a 65535."
 
 #: src/net/online_menu.cpp:948
+#, fuzzy
 msgid "Couldn't reach the host. Check the address."
-msgstr ""
+msgstr "Não foi possível chegar ao host. Confira o endereço."
 
 #: src/net/state_sync.cpp:526 src/players/marker_names.cpp:524
+#, fuzzy
 msgid "Player {0}"
-msgstr ""
+msgstr "Jogador {0}"
 
 #: src/net/state_sync.cpp:533 src/cheats/cheats.cpp:263
 #, fuzzy
@@ -405,29 +446,35 @@ msgid "Cheats Enabled"
 msgstr "Trapaças ativadas"
 
 #: src/net/state_sync.cpp:533
+#, fuzzy
 msgid "A player used a cheat: no achievements this session"
-msgstr ""
+msgstr "Um jogador usou uma trapaça: sem conquistas nesta sessão"
 
 #: src/net/state_sync.cpp:585
+#, fuzzy
 msgid "The session is full."
-msgstr ""
+msgstr "A sessão está cheia."
 
 #: src/net/state_sync.cpp:587
+#, fuzzy
 msgid "The host plays version {0}, you have {1}. Both need the same version."
-msgstr ""
+msgstr "O host joga na versão {0}, e você tem a {1}. Os dois precisam da mesma versão."
 
 #: src/net/state_sync.cpp:588
+#, fuzzy
 msgid "The host's build talks differently. Update both games to the same build."
-msgstr ""
+msgstr "A compilação do host não é compatível com a sua. Atualizem os dois jogos para a mesma compilação."
 
 #: src/net/state_sync.cpp:589
+#, fuzzy
 msgid "The host's game disc is different from yours (another region or revision)."
-msgstr ""
+msgstr "O disco do jogo do host é diferente do seu (outra região ou revisão)."
 
 #. Online: the host removed this player from the session (lobby or game).
 #: src/net/state_sync.cpp:591
+#, fuzzy
 msgid "The host removed you from the session."
-msgstr ""
+msgstr "O host removeu você da sessão."
 
 #. Online: this player's PC hadn't loaded the level after two minutes; the others went on (full-screen message).
 #: src/net/state_sync.cpp:593
@@ -437,37 +484,41 @@ msgstr "Seu jogo demorou demais para carregar."
 
 #. Online: joining a session whose game is already running (full-screen message; nobody can join mid-game).
 #: src/net/state_sync.cpp:595
+#, fuzzy
 msgid "The host has started the session."
-msgstr ""
+msgstr "O host já começou a sessão."
 
 #. Online over Steam: the session only takes the host's friends (or friends of its players).
 #: src/net/state_sync.cpp:597
+#, fuzzy
 msgid "This session is for friends only."
-msgstr ""
+msgstr "Esta sessão é só para amigos."
 
 #. Online over Steam: the session only takes players invited through Steam.
 #: src/net/state_sync.cpp:599
+#, fuzzy
 msgid "This session is invite only."
-msgstr ""
+msgstr "Esta sessão é só com convite."
 
 #: src/net/state_sync.cpp:601
+#, fuzzy
 msgid "The host turned the connection down."
-msgstr ""
+msgstr "O host recusou a conexão."
 
 #: src/cheats/cheats.cpp:263
 #, fuzzy
 msgid "No achievements until a save is loaded"
-msgstr "Sem conquistas até carregar um jogo salvo"
+msgstr "Sem conquistas até carregar um save"
 
 #: src/cheats/cheats.cpp:949
 #, fuzzy
 msgid "Save Made With Cheats"
-msgstr "Jogo salvo com trapaças"
+msgstr "Save feito com trapaças"
 
 #: src/cheats/cheats.cpp:949
 #, fuzzy
 msgid "No achievements while playing this save"
-msgstr "Sem conquistas jogando este jogo salvo"
+msgstr "Sem conquistas enquanto jogar neste save"
 
 #: src/players/lost_controller.cpp:286
 #, fuzzy
@@ -479,7 +530,7 @@ msgid ""
 "Or {0} to drop out Player 1."
 msgstr ""
 "O controle do jogador 1\n"
-"desconectou.\n"
+"foi desconectado.\n"
 "Reconecte-o, ou aperte\n"
 "uma tecla para usar o teclado.\n"
 "Ou {0} para tirar o jogador 1."
@@ -493,7 +544,7 @@ msgid ""
 "key to use the keyboard."
 msgstr ""
 "O controle do jogador 1\n"
-"desconectou.\n"
+"foi desconectado.\n"
 "Reconecte-o, ou aperte\n"
 "uma tecla para usar o teclado."
 
@@ -504,8 +555,8 @@ msgid ""
 "Player {0}'s controller disconnected.\n"
 "Reconnect it to continue."
 msgstr ""
-"O controle do jogador {0} desconectou.\n"
-"Conecte o controle de novo para continuar."
+"O controle do jogador {0} foi desconectado.\n"
+"Reconecte-o para continuar."
 
 #. the question box (2 lines): {0} = the player whose controller went, {1} = the player who can take over, {2} = the START button's picture.
 #: src/players/lost_controller.cpp:307
@@ -514,8 +565,8 @@ msgid ""
 "Player {0}'s controller disconnected.\n"
 "Reconnect it, or Player {1}: press {2} to take over."
 msgstr ""
-"O controle do jogador {0} desconectou.\n"
-"Conecte-o de novo, ou jogador {1}: aperte {2} para assumir."
+"O controle do jogador {0} foi desconectado.\n"
+"Reconecte-o, ou jogador {1}: aperte {2} para assumir."
 
 #: src/players/lost_controller.cpp:311
 #, fuzzy
@@ -523,7 +574,7 @@ msgid ""
 "Controller reconnected.\n"
 "Press any button to resume."
 msgstr ""
-"Controle conectado de novo.\n"
+"Controle reconectado.\n"
 "Aperte qualquer botão para continuar."
 
 #: src/players/lost_controller.cpp:312
@@ -533,7 +584,7 @@ msgid ""
 "Reconnect your controller to continue."
 msgstr ""
 "Controle desconectado.\n"
-"Conecte o controle de novo para continuar."
+"Reconecte o controle para continuar."
 
 #. the question box (2 lines): {0} = the player's number.
 #: src/players/lost_controller.cpp:316
@@ -552,50 +603,65 @@ msgid ""
 "Player {0}'s controller disconnected.\n"
 "Reconnect it, or press {1} to drop out Player {0}."
 msgstr ""
-"O controle do jogador {0} desconectou.\n"
-"Conecte-o de novo, ou aperte {1} para tirar o jogador {0} da partida."
+"O controle do jogador {0} foi desconectado.\n"
+"Reconecte-o, ou aperte {1} para tirar o jogador {0} da partida."
 
 #: src/players/lost_controller.cpp:783
+#, fuzzy
 msgid ""
 "Connection to the host was lost.\n"
 "Waiting for the host... {0}"
 msgstr ""
+"A conexão com o host caiu.\n"
+"Aguardando o host... {0}"
 
 #: src/players/lost_controller.cpp:785
+#, fuzzy
 msgid ""
 "The host ended the session.\n"
 "Press any button to return to the main menu."
 msgstr ""
+"O host encerrou a sessão.\n"
+"Aperte qualquer botão para voltar ao menu principal."
 
 #: src/players/lost_controller.cpp:787
+#, fuzzy
 msgid "Press any button to return to the main menu."
-msgstr ""
+msgstr "Aperte qualquer botão para voltar ao menu principal."
 
 #: src/players/lost_controller.cpp:789
+#, fuzzy
 msgid ""
 "The host isn't responding.\n"
 "Press any button to return to the main menu."
 msgstr ""
+"O host não está respondendo.\n"
+"Aperte qualquer botão para voltar ao menu principal."
 
 #: src/players/lost_controller.cpp:839
+#, fuzzy
 msgid "Controller reconnected"
-msgstr ""
+msgstr "Controle reconectado"
 
 #: src/players/lost_controller.cpp:839
+#, fuzzy
 msgid "Carry on playing"
-msgstr ""
+msgstr "Pode continuar jogando"
 
 #: src/players/lost_controller.cpp:847
+#, fuzzy
 msgid "Controller disconnected"
-msgstr ""
+msgstr "Controle desconectado"
 
 #: src/players/lost_controller.cpp:847
+#, fuzzy
 msgid "Reconnect it, or carry on with the keyboard"
-msgstr ""
+msgstr "Reconecte-o, ou continue com o teclado"
 
 #: src/players/marker_names.cpp:527
+#, fuzzy
 msgid "Waiting to join back"
-msgstr ""
+msgstr "Esperando para voltar"
 
 #: src/players/outfit_rows.cpp:183
 #, fuzzy
@@ -779,8 +845,9 @@ msgid "Locked"
 msgstr "Bloqueado"
 
 #: src/options/options_menu.cpp:1248
+#, fuzzy
 msgid "{0} of {1} earned"
-msgstr ""
+msgstr "{0} de {1} obtidas"
 
 #: src/options/options_menu.cpp:1497
 #, fuzzy
@@ -846,33 +913,39 @@ msgstr "Aperte qualquer botão para entrar"
 
 #. The online lobby's prompt: the host removes the selected player.
 #: src/options/options_menu.cpp:2145 src/options/options_menu.cpp:2163
+#, fuzzy
 msgid "Kick"
-msgstr ""
+msgstr "Expulsar"
 
 #. The online lobby's prompt: the host starts the game for everyone.
 #: src/options/options_menu.cpp:2158
+#, fuzzy
 msgid "Start"
-msgstr ""
+msgstr "Começar"
 
 #. The online lobby: Start can't be used yet. {0} = how many players aren't Ready.
 #: src/options/options_menu.cpp:2160
+#, fuzzy
 msgid "({0} not ready)"
-msgstr ""
+msgstr "({0} sem confirmar)"
 
 #. The online lobby's prompts: a guest says it's ready to play / takes it back.
 #: src/options/options_menu.cpp:2167
+#, fuzzy
 msgid "Not Ready"
-msgstr ""
+msgstr "Não estou pronto"
 
 #. The online lobby's prompts: a guest says it's ready to play / takes it back.
 #: src/options/options_menu.cpp:2167
+#, fuzzy
 msgid "Ready"
-msgstr ""
+msgstr "Pronto"
 
 #. The online lobby's prompt: leave (a host: closes the session).
 #: src/options/options_menu.cpp:2170
+#, fuzzy
 msgid "Leave"
-msgstr ""
+msgstr "Sair"
 
 #: src/options/options_menu.cpp:2252 src/options/options_settings.cpp:1289
 #, fuzzy
@@ -905,53 +978,63 @@ msgid "Keep Combos"
 msgstr "Mantêm combos"
 
 #: src/options/options_menu.cpp:2254 src/options/options_settings.cpp:1354
+#, fuzzy
 msgid "Allow Cheats"
-msgstr ""
+msgstr "Permitir trapaças"
 
 #. Online Session Settings: who can join the host's session.
 #: src/options/options_menu.cpp:2259 src/options/options_settings.cpp:1303
+#, fuzzy
 msgid "Who Can Join"
-msgstr ""
+msgstr "Quem pode entrar"
 
 #. Online Session Settings and the lobby: the most players in the session, the host included.
 #: src/options/options_menu.cpp:2260 src/options/options_settings.cpp:1339
+#, fuzzy
 msgid "Max Players"
-msgstr ""
+msgstr "Máximo de jogadores"
 
 #. The online lobby, under the game's name, on a guest's screen. {0} = the host's name.
 #: src/options/options_menu.cpp:2326 src/options/options_menu.cpp:2588 src/options/options_menu.cpp:2597
+#, fuzzy
 msgid "{0}'s game"
-msgstr ""
+msgstr "Partida de {0}"
 
 #. Join Game's list of open lobbies: a friend of this player is in that lobby. {0} = the friend's name.
 #: src/options/options_menu.cpp:2330
+#, fuzzy
 msgid "with {0}"
-msgstr ""
+msgstr "com {0}"
 
 #. Join Game's list of open lobbies: no place left (capitals).
 #: src/options/options_menu.cpp:2335
+#, fuzzy
 msgid "FULL"
-msgstr ""
+msgstr "LOTADO"
 
 #. Join Game's list of open lobbies: join the selected one.
 #: src/options/options_menu.cpp:2352
+#, fuzzy
 msgid "Join"
-msgstr ""
+msgstr "Entrar"
 
 #. Join Game on Steam, under the title: what the list shows.
 #: src/options/options_menu.cpp:2387
+#, fuzzy
 msgid "Open lobbies your Steam friends are in"
-msgstr ""
+msgstr "Lobbies abertos onde estão seus amigos da Steam"
 
 #. Join Game on Steam: the list's heading, over the open lobbies to pick from.
 #: src/options/options_menu.cpp:2393
+#, fuzzy
 msgid "Choose a Lobby"
-msgstr ""
+msgstr "Escolha um lobby"
 
 #. Join Game on Steam: the list is empty.
 #: src/options/options_menu.cpp:2412
+#, fuzzy
 msgid "No open lobbies right now."
-msgstr ""
+msgstr "Nenhum lobby aberto no momento."
 
 #. The in-game Players screen online: its two tabs.
 #: src/options/options_menu.cpp:2561 launcher/main.cpp:1115
@@ -962,98 +1045,118 @@ msgstr "Configurações"
 #. The in-game Players screen online, Settings tab: the heading over the session's settings, which nobody can change now.
 #. The in-game Players screen online, on the host's screen.
 #: src/options/options_menu.cpp:2585
+#, fuzzy
 msgid "Set by the host for this session"
-msgstr ""
+msgstr "Definido pelo host para esta sessão"
 
 #: src/options/options_menu.cpp:2586
+#, fuzzy
 msgid "You are hosting this game"
-msgstr ""
+msgstr "Você é o host desta partida"
 
 #. The online lobby, under the game's name, on the host's screen: the session is on Steam, invites are sent in Steam.
 #: src/options/options_menu.cpp:2591
+#, fuzzy
 msgid "Hosting on Steam. Invite friends from your Steam friends list."
-msgstr ""
+msgstr "Partida aberta na Steam. Convide amigos pela sua lista de amigos da Steam."
 
 #. The online lobby, under the game's name: the port others join on. {0} = port number.
 #: src/options/options_menu.cpp:2594
+#, fuzzy
 msgid "Hosting on port {0}"
-msgstr ""
+msgstr "Partida aberta na porta {0}"
 
 #. The online lobby: how many players are in. {0} = players here, {1} = the most there can be.
 #: src/options/options_menu.cpp:2616
+#, fuzzy
 msgid "{0} of {1}"
-msgstr ""
+msgstr "{0} de {1}"
 
 #: src/options/options_menu.cpp:2643
+#, fuzzy
 msgid "Empty"
-msgstr ""
+msgstr "Vazio"
 
 #: src/options/options_menu.cpp:2644
+#, fuzzy
 msgid "Waiting for a player..."
-msgstr ""
+msgstr "Esperando um jogador..."
 
 #. The online lobby: a player row nobody can take (the host's Max Players is lower).
 #: src/options/options_menu.cpp:2646
+#, fuzzy
 msgid "Closed"
-msgstr ""
+msgstr "Fechado"
 
 #. The online lobby: this PC's own row.
 #: src/options/options_menu.cpp:2661
+#, fuzzy
 msgid "You"
-msgstr ""
+msgstr "Você"
 
 #. The in-game Players screen online: the host's row, under the name.
 #: src/options/options_menu.cpp:2665
+#, fuzzy
 msgid "Host"
-msgstr ""
+msgstr "Host"
 
 #: src/options/options_menu.cpp:2669
+#, fuzzy
 msgid "{0} ms"
-msgstr ""
+msgstr "{0} ms"
 
 #. The in-game Players screen online: a player row's tag (capitals).
 #: src/options/options_menu.cpp:2682
+#, fuzzy
 msgid "OUT"
-msgstr ""
+msgstr "FORA"
 
 #. The in-game Players screen online: the player has a menu open (capitals).
 #: src/options/options_menu.cpp:2684
+#, fuzzy
 msgid "IN A MENU"
-msgstr ""
+msgstr "NUM MENU"
 
 #. The in-game Players screen online: the player rides a partner as a mask (capitals).
 #: src/options/options_menu.cpp:2686
+#, fuzzy
 msgid "MASK"
-msgstr ""
+msgstr "MÁSCARA"
 
 #. The in-game Players screen online: the player is playing (capitals).
 #: src/options/options_menu.cpp:2688
+#, fuzzy
 msgid "PLAYING"
-msgstr ""
+msgstr "JOGANDO"
 
 #. The online lobby: the host's row tag (capitals).
 #. The online lobby: a player who is playing a level right now (capitals).
 #: src/options/options_menu.cpp:2692
+#, fuzzy
 msgid "IN GAME"
-msgstr ""
+msgstr "EM JOGO"
 
 #: src/options/options_menu.cpp:2693
+#, fuzzy
 msgid "HOST"
-msgstr ""
+msgstr "HOST"
 
 #. The online lobby: a guest's state, seen by everyone (capitals).
 #: src/options/options_menu.cpp:2695
+#, fuzzy
 msgid "READY"
-msgstr ""
+msgstr "PRONTO"
 
 #: src/options/options_menu.cpp:2696
+#, fuzzy
 msgid "NOT READY"
-msgstr ""
+msgstr "NÃO PRONTO"
 
 #. The online lobby: the host's question before removing a player. {0} = the player's name.
 #: src/options/options_menu.cpp:2725
+#, fuzzy
 msgid "Kick {0}? They can't come back to this session."
-msgstr ""
+msgstr "Expulsar {0}? A pessoa não poderá voltar a esta sessão."
 
 #: src/options/options_menu.cpp:2990
 #, fuzzy
@@ -1098,8 +1201,9 @@ msgid "Unlimited"
 msgstr "Sem limite"
 
 #: src/options/options_settings.cpp:215
+#, fuzzy
 msgid "The original runs at 30."
-msgstr ""
+msgstr "O original roda a 30."
 
 #: src/options/options_settings.cpp:220
 #, fuzzy
@@ -1137,8 +1241,9 @@ msgid "The port reads the game's graphics commands itself this session (a launch
 msgstr "Nesta sessão, o port lê sozinho os comandos gráficos do jogo (uma opção de inicialização): só o renderizador dele pode mostrar a imagem."
 
 #: src/options/options_settings.cpp:271
+#, fuzzy
 msgid "Imitates the Xbox 360's graphics chip. The heaviest."
-msgstr ""
+msgstr "Imita o chip gráfico do Xbox 360. O mais pesado."
 
 #: src/options/options_settings.cpp:275
 #, fuzzy
@@ -1156,8 +1261,9 @@ msgid "The port's own renderer, made for PC. The imitation keeps drawing behind 
 msgstr "O renderizador do próprio port, feito para PC. A imitação continua desenhando por trás: o menu Ferramentas {0} volta na hora."
 
 #: src/options/options_settings.cpp:285
+#, fuzzy
 msgid "The port's own renderer. The lightest."
-msgstr ""
+msgstr "O renderizador do próprio port. O mais leve."
 
 #: src/options/options_settings.cpp:291
 #, fuzzy
@@ -1180,8 +1286,9 @@ msgid "0 (original)"
 msgstr "0 (original)"
 
 #: src/options/options_settings.cpp:341
+#, fuzzy
 msgid "Raise it until the darkest squares can just be told apart."
-msgstr ""
+msgstr "Aumente até mal conseguir distinguir os quadrados mais escuros."
 
 #: src/options/options_settings.cpp:350
 #, fuzzy
@@ -1196,7 +1303,7 @@ msgstr "Acompanha o seu monitor: só imagens inteiras, sem tearing, e o jogo rod
 #: src/options/options_settings.cpp:353
 #, fuzzy
 msgid "Pictures show the moment they're ready: the least delay, but the picture can tear."
-msgstr "As imagens aparecem assim que ficam prontas: o menor atraso, mas a imagem pode rasgar."
+msgstr "As imagens aparecem assim que ficam prontas: o menor atraso, mas pode haver tearing."
 
 #: src/options/options_settings.cpp:368
 #, fuzzy
@@ -1219,16 +1326,19 @@ msgid "Detailed"
 msgstr "Detalhado"
 
 #: src/options/options_settings.cpp:377
+#, fuzzy
 msgid "Frames per second."
-msgstr ""
+msgstr "Quadros por segundo."
 
 #: src/options/options_settings.cpp:378
+#, fuzzy
 msgid "Also the average and the slowest 1 %."
-msgstr ""
+msgstr "Também a média e o 1 % mais lento."
 
 #: src/options/options_settings.cpp:379
+#, fuzzy
 msgid "Also how long a frame takes, and where the time goes."
-msgstr ""
+msgstr "Também quanto tempo leva um quadro, e onde esse tempo é gasto."
 
 #: src/options/options_settings.cpp:387
 #, fuzzy
@@ -1266,8 +1376,9 @@ msgid "HUD Size"
 msgstr "Tamanho do HUD"
 
 #: src/options/options_settings.cpp:429
+#, fuzzy
 msgid "Each piece shrinks toward its own corner."
-msgstr ""
+msgstr "Cada elemento diminui em direção ao próprio canto."
 
 #: src/options/options_settings.cpp:435
 #, fuzzy
@@ -1275,12 +1386,14 @@ msgid "Smaller for 3-4 Players"
 msgstr "Menor com 3-4 jogadores"
 
 #: src/options/options_settings.cpp:436
+#, fuzzy
 msgid "With 3-4 players the HUD is at most 80% so four corners fit."
-msgstr ""
+msgstr "Com 3-4 jogadores, o HUD fica com no máximo 80% para caber nos quatro cantos."
 
 #: src/options/options_settings.cpp:437
+#, fuzzy
 msgid "The HUD keeps its size with any number of players."
-msgstr ""
+msgstr "O HUD mantém o tamanho com qualquer número de jogadores."
 
 #: src/options/options_settings.cpp:447
 #, fuzzy
@@ -1300,11 +1413,12 @@ msgstr "Tela cheia"
 #: src/options/options_settings.cpp:449
 #, fuzzy
 msgid "Borderless Window"
-msgstr "Janela sem Borda"
+msgstr "Janela sem borda"
 
 #: src/options/options_settings.cpp:461
+#, fuzzy
 msgid "A window without a border that fills the monitor. Switching programs and overlays work as in a window."
-msgstr ""
+msgstr "Uma janela sem borda que preenche o monitor. Trocar de programa e usar sobreposições funciona como numa janela."
 
 #: src/options/options_settings.cpp:475 src/options/options_settings.cpp:482 launcher/settings_page.cpp:466 launcher/settings_page.cpp:473
 #, fuzzy
@@ -1318,8 +1432,9 @@ msgid "{0}: Not Connected"
 msgstr "{0}: não conectado"
 
 #: src/options/options_settings.cpp:506
+#, fuzzy
 msgid "Not connected: the game stays on its current monitor."
-msgstr ""
+msgstr "Não conectado: o jogo fica no monitor atual."
 
 #: src/options/options_settings.cpp:538
 #, fuzzy
@@ -1339,8 +1454,9 @@ msgid "Match Window"
 msgstr "Ajustar à Janela"
 
 #: src/options/options_settings.cpp:563
+#, fuzzy
 msgid "4:3"
-msgstr ""
+msgstr "4:3"
 
 #: src/options/options_settings.cpp:563
 msgid "16:9 (original)"
@@ -1355,24 +1471,29 @@ msgid "32:9"
 msgstr "32:9"
 
 #: src/options/options_settings.cpp:564
+#, fuzzy
 msgid "A wider window shows more of the world. Nothing is stretched."
-msgstr ""
+msgstr "Uma janela mais larga mostra mais do mundo. Nada é esticado."
 
 #: src/options/options_settings.cpp:565
+#, fuzzy
 msgid "The game's own mode for old 4:3 TVs."
-msgstr ""
+msgstr "O modo do próprio jogo para TVs antigas 4:3."
 
 #: src/options/options_settings.cpp:566
+#, fuzzy
 msgid "The original shape. Wider windows get black bars."
-msgstr ""
+msgstr "O formato original. Janelas mais largas ficam com barras pretas."
 
 #: src/options/options_settings.cpp:567
+#, fuzzy
 msgid "More of the world at the sides. Nothing is stretched."
-msgstr ""
+msgstr "Mais do mundo nos lados. Nada é esticado."
 
 #: src/options/options_settings.cpp:568
+#, fuzzy
 msgid "Much more of the world at the sides."
-msgstr ""
+msgstr "Muito mais do mundo nos lados."
 
 #: src/options/options_settings.cpp:582
 msgid "Widescreen HUD"
@@ -1387,40 +1508,49 @@ msgid "Screen Edges"
 msgstr "Bordas da tela"
 
 #: src/options/options_settings.cpp:583
+#, fuzzy
 msgid "Wide pictures: the HUD stays where it is at 16:9."
-msgstr ""
+msgstr "Telas largas: o HUD fica onde estaria em 16:9."
 
 #: src/options/options_settings.cpp:584
+#, fuzzy
 msgid "Wide pictures: the HUD moves out to the screen's corners."
-msgstr ""
+msgstr "Telas largas: o HUD vai para os cantos da tela."
 
 #: src/options/options_settings.cpp:593
+#, fuzzy
 msgid "Movie Sides"
-msgstr ""
+msgstr "Laterais dos filmes"
 
 #: src/options/options_settings.cpp:593
+#, fuzzy
 msgid "Black"
-msgstr ""
+msgstr "Pretas"
 
 #: src/options/options_settings.cpp:593
+#, fuzzy
 msgid "Blurred"
-msgstr ""
+msgstr "Desfocadas"
 
 #: src/options/options_settings.cpp:593
+#, fuzzy
 msgid "Aurora"
-msgstr ""
+msgstr "Aurora"
 
 #: src/options/options_settings.cpp:594
+#, fuzzy
 msgid "Wide pictures: black bars beside movies."
-msgstr ""
+msgstr "Telas largas: barras pretas ao lado dos filmes."
 
 #: src/options/options_settings.cpp:595
+#, fuzzy
 msgid "Wide pictures: a blurred copy beside movies and cutscenes."
-msgstr ""
+msgstr "Telas largas: uma cópia desfocada ao lado dos filmes e das cutscenes."
 
 #: src/options/options_settings.cpp:596
+#, fuzzy
 msgid "Wide pictures: the movie's edge colours glow beside it."
-msgstr ""
+msgstr "Telas largas: as cores das bordas do filme brilham ao lado dele."
 
 #: src/options/options_settings.cpp:603
 #, fuzzy
@@ -1448,16 +1578,19 @@ msgid "High"
 msgstr "Alto"
 
 #: src/options/options_settings.cpp:605
+#, fuzzy
 msgid "The scenery smears a little when the camera moves. Players stay sharp."
-msgstr ""
+msgstr "O cenário borra um pouco quando a câmera se move. Os jogadores continuam nítidos."
 
 #: src/options/options_settings.cpp:606
+#, fuzzy
 msgid "More smear when the camera moves. Players stay sharp."
-msgstr ""
+msgstr "Borra mais quando a câmera se move. Os jogadores continuam nítidos."
 
 #: src/options/options_settings.cpp:607
+#, fuzzy
 msgid "A strong smear. Players stay sharp."
-msgstr ""
+msgstr "Um borrão forte. Os jogadores continuam nítidos."
 
 #: src/options/options_settings.cpp:629
 #, fuzzy
@@ -1473,36 +1606,44 @@ msgid "{0} (original)"
 msgstr "{0} (original)"
 
 #: src/options/options_settings.cpp:656
+#, fuzzy
 msgid "The window's own size. Heavy on big screens."
-msgstr ""
+msgstr "O tamanho da própria janela. Pesado em telas grandes."
 
 #: src/options/options_settings.cpp:657
+#, fuzzy
 msgid "The Xbox 360's size."
-msgstr ""
+msgstr "O tamanho do Xbox 360."
 
 #: src/options/options_settings.cpp:658
+#, fuzzy
 msgid "Below the Xbox 360's size: a softer picture, much lighter for small GPUs."
-msgstr ""
+msgstr "Menor que o tamanho do Xbox 360: imagem mais suave, muito mais leve para GPUs fracas."
 
 #: src/options/options_settings.cpp:661 src/options/options_settings.cpp:712
+#, fuzzy
 msgid "The heaviest."
-msgstr ""
+msgstr "O mais pesado."
 
 #: src/options/options_settings.cpp:674
+#, fuzzy
 msgid "Render Scale"
-msgstr ""
+msgstr "Escala de renderização"
 
 #: src/options/options_settings.cpp:681
+#, fuzzy
 msgid "{0} (full)"
-msgstr ""
+msgstr "{0} (total)"
 
 #: src/options/options_settings.cpp:682
+#, fuzzy
 msgid "{0} ({1})"
-msgstr ""
+msgstr "{0} ({1})"
 
 #: src/options/options_settings.cpp:697
+#, fuzzy
 msgid "Draws fewer pixels and scales the picture up to the window: much lighter for small GPUs, softer. "
-msgstr ""
+msgstr "Desenha menos pixels e amplia a imagem até o tamanho da janela: muito mais leve para GPUs fracas, porém menos nítido. "
 
 #: src/options/options_settings.cpp:708
 #, fuzzy
@@ -1525,12 +1666,14 @@ msgid "8x"
 msgstr "8x"
 
 #: src/options/options_settings.cpp:709
+#, fuzzy
 msgid "Jagged edges. The lightest."
-msgstr ""
+msgstr "Bordas serrilhadas. O mais leve."
 
 #: src/options/options_settings.cpp:710 src/options/options_settings.cpp:742 src/options/options_settings.cpp:754
+#, fuzzy
 msgid "Like the Xbox 360."
-msgstr ""
+msgstr "Como no Xbox 360."
 
 #: src/options/options_settings.cpp:729
 #, fuzzy
@@ -1563,12 +1706,14 @@ msgid "Sharpest"
 msgstr "Mais nítidas ainda"
 
 #: src/options/options_settings.cpp:743
+#, fuzzy
 msgid "Crisper in the distance."
-msgstr ""
+msgstr "Mais nítido ao longe."
 
 #: src/options/options_settings.cpp:744
+#, fuzzy
 msgid "Crispest, with a little shimmer when moving."
-msgstr ""
+msgstr "O mais nítido, com um pouco de tremulação em movimento."
 
 #: src/options/options_settings.cpp:752
 #, fuzzy
@@ -1586,32 +1731,39 @@ msgid "Softest"
 msgstr "Mais suaves ainda"
 
 #: src/options/options_settings.cpp:753
+#, fuzzy
 msgid "Crisper shadow edges."
-msgstr ""
+msgstr "Bordas das sombras mais nítidas."
 
 #: src/options/options_settings.cpp:766
+#, fuzzy
 msgid "Particle Resolution"
-msgstr ""
+msgstr "Resolução das partículas"
 
 #: src/options/options_settings.cpp:766
+#, fuzzy
 msgid "Full (original)"
-msgstr ""
+msgstr "Total (original)"
 
 #: src/options/options_settings.cpp:766
+#, fuzzy
 msgid "Half"
-msgstr ""
+msgstr "Metade"
 
 #: src/options/options_settings.cpp:766
+#, fuzzy
 msgid "Quarter"
-msgstr ""
+msgstr "Um quarto"
 
 #: src/options/options_settings.cpp:768
+#, fuzzy
 msgid "Glows and smoke at half size: much lighter for the GPU, looks the same."
-msgstr ""
+msgstr "Brilhos e fumaça na metade do tamanho: muito mais leve para a GPU, com a mesma aparência."
 
 #: src/options/options_settings.cpp:769
+#, fuzzy
 msgid "Lightest. Edges of mist and glows look a little blocky."
-msgstr ""
+msgstr "O mais leve. As bordas da névoa e dos brilhos ficam um pouco quadriculadas."
 
 #: src/options/options_settings.cpp:777
 #, fuzzy
@@ -1619,8 +1771,9 @@ msgid "Sharpening"
 msgstr "Aumento de nitidez"
 
 #: src/options/options_settings.cpp:781
+#, fuzzy
 msgid "May look grainy in places."
-msgstr ""
+msgstr "Pode parecer granulado em alguns pontos."
 
 #: src/options/options_settings.cpp:789
 #, fuzzy
@@ -1633,8 +1786,9 @@ msgid "Strong"
 msgstr "Forte"
 
 #: src/options/options_settings.cpp:791
+#, fuzzy
 msgid "The distance is gently blurred."
-msgstr ""
+msgstr "O que está longe fica levemente desfocado."
 
 #: src/options/options_settings.cpp:859
 #, fuzzy
@@ -1658,17 +1812,20 @@ msgstr "Não conectado"
 
 #. {0} = the sound device's full name.
 #: src/options/options_settings.cpp:915
+#, fuzzy
 msgid "Follows the system's sound output."
-msgstr ""
+msgstr "Acompanha a saída de som do sistema."
 
 #: src/options/options_settings.cpp:916
+#, fuzzy
 msgid "Follows the system's sound output (now: {0})."
-msgstr ""
+msgstr "Acompanha a saída de som do sistema (agora: {0})."
 
 #. {0} = the sound device's full name.
 #: src/options/options_settings.cpp:922
+#, fuzzy
 msgid "{0} isn't connected: the system's output plays instead."
-msgstr ""
+msgstr "{0} não está conectado: a saída de som do sistema é usada no lugar."
 
 #: src/options/options_settings.cpp:933
 #, fuzzy
@@ -1696,24 +1853,29 @@ msgid "7.1 Surround"
 msgstr "Surround 7.1"
 
 #: src/options/options_settings.cpp:945
+#, fuzzy
 msgid "Surround sound folded into two speakers."
-msgstr ""
+msgstr "O som surround reunido em dois alto-falantes."
 
 #: src/options/options_settings.cpp:946
+#, fuzzy
 msgid "Each side leaks a little into the other ear, like speakers in a room."
-msgstr ""
+msgstr "Um pouco de cada lado chega ao outro ouvido, como alto-falantes numa sala."
 
 #: src/options/options_settings.cpp:947
+#, fuzzy
 msgid "As the game mixes it."
-msgstr ""
+msgstr "Como o jogo faz a mixagem."
 
 #: src/options/options_settings.cpp:948
+#, fuzzy
 msgid "The surround pair plays on the side and back speakers."
-msgstr ""
+msgstr "O par surround toca nos alto-falantes laterais e traseiros."
 
 #: src/options/options_settings.cpp:949
+#, fuzzy
 msgid "Your system fits the game's surround sound to your speakers."
-msgstr ""
+msgstr "O seu sistema ajusta o som surround do jogo aos seus alto-falantes."
 
 #: src/options/options_settings.cpp:970
 #, fuzzy
@@ -2009,8 +2171,9 @@ msgid "Controller Icons"
 msgstr "Ícones do controle"
 
 #: src/options/options_settings.cpp:1117
+#, fuzzy
 msgid "Matches the controller in use."
-msgstr ""
+msgstr "Acompanha o controle em uso."
 
 #: src/options/options_settings.cpp:1118
 #, fuzzy
@@ -2028,8 +2191,9 @@ msgid "Default Keys"
 msgstr "Teclas padrão"
 
 #: src/options/options_settings.cpp:1130
+#, fuzzy
 msgid "Every key back as it came."
-msgstr ""
+msgstr "Todas as teclas voltam a ser como no início."
 
 #: src/options/options_settings.cpp:1133
 #, fuzzy
@@ -2087,12 +2251,14 @@ msgid "After 5 s"
 msgstr "Depois de 5 s"
 
 #: src/options/options_settings.cpp:1178
+#, fuzzy
 msgid "Vibration"
-msgstr ""
+msgstr "Vibração"
 
 #: src/options/options_settings.cpp:1181
+#, fuzzy
 msgid "Twice the original strength."
-msgstr ""
+msgstr "O dobro da força original."
 
 #: src/options/options_settings.cpp:1195
 #, fuzzy
@@ -2115,8 +2281,9 @@ msgid "Controllers keep playing while another window is in front. The keyboard a
 msgstr "Os controles continuam jogando com outra janela na frente. O teclado e o mouse param até você clicar de novo no jogo."
 
 #: src/options/options_settings.cpp:1198
+#, fuzzy
 msgid "The game pauses when its window loses focus."
-msgstr ""
+msgstr "O jogo pausa quando a janela dele vai para segundo plano."
 
 #: src/options/options_settings.cpp:1203
 #, fuzzy
@@ -2124,8 +2291,9 @@ msgid "The game keeps going online."
 msgstr "Online, o jogo continua."
 
 #: src/options/options_settings.cpp:1217
+#, fuzzy
 msgid "Mouse"
-msgstr ""
+msgstr "Mouse"
 
 #: src/options/options_settings.cpp:1218
 #, fuzzy
@@ -2164,8 +2332,9 @@ msgstr "Para girar, gire o {0} de um controle, ou ligue Giro simples (aba Jogabi
 #. Options, a greyed row during an online session, seen by the HOST:
 #. "Session Settings" = Play Online -> Host Game -> Session Settings (same words as there).
 #: src/options/options_settings.cpp:1282
+#, fuzzy
 msgid "Set in Session Settings before hosting."
-msgstr ""
+msgstr "Defina em Configurações da sessão antes de criar a partida."
 
 #. Options, a greyed row during an online session, seen by a GUEST.
 #: src/options/options_settings.cpp:1284
@@ -2174,45 +2343,54 @@ msgid "Only the host can change this setting."
 msgstr "Só o host pode mudar esta configuração."
 
 #: src/options/options_settings.cpp:1290
+#, fuzzy
 msgid "Players' attacks hurt each other."
-msgstr ""
+msgstr "Os ataques dos jogadores machucam uns aos outros."
 
 #: src/options/options_settings.cpp:1291
+#, fuzzy
 msgid "A partner's hits do nothing."
-msgstr ""
+msgstr "Os golpes de um parceiro não fazem nada."
 
 #: src/options/options_settings.cpp:1295
+#, fuzzy
 msgid "A partner's hit ends your combo."
-msgstr ""
+msgstr "O golpe de um parceiro quebra o seu combo."
 
 #. Online Session Settings, Who Can Join = Friends Only.
 #: src/options/options_settings.cpp:1323
+#, fuzzy
 msgid "Your Steam friends see your lobby in Join Game and can join it."
-msgstr ""
+msgstr "Seus amigos da Steam veem o seu lobby em Entrar em partida e podem entrar."
 
 #: src/options/options_settings.cpp:1326
+#, fuzzy
 msgid "Steam friends of any player in the lobby can join it too, without being your friend."
-msgstr ""
+msgstr "Amigos da Steam de qualquer jogador do lobby também podem entrar, mesmo sem serem seus amigos."
 
 #. Online Session Settings, Who Can Join = Invite Only.
 #: src/options/options_settings.cpp:1328
+#, fuzzy
 msgid "Only players invited through Steam can join. Nobody else sees the lobby."
-msgstr ""
+msgstr "Só entra quem for convidado pela Steam. Ninguém mais vê o lobby."
 
 #. Online Session Settings, Who Can Join, greyed out: the network is Direct IP.
 #: src/options/options_settings.cpp:1334
+#, fuzzy
 msgid "On Direct IP, anyone with your address can join."
-msgstr ""
+msgstr "No IP direto, qualquer pessoa com o seu endereço pode entrar."
 
 #. Online Session Settings, Max Players = 1.
 #: src/options/options_settings.cpp:1345
+#, fuzzy
 msgid "You play alone: nobody can join."
-msgstr ""
+msgstr "Você joga sozinho: ninguém pode entrar."
 
 #. Online Session Settings, Max Players = 2 to 4. {0} = the number.
 #: src/options/options_settings.cpp:1347
+#, fuzzy
 msgid "Up to {0} players, you included."
-msgstr ""
+msgstr "Até {0} jogadores, contando com você."
 
 #: src/options/options_settings.cpp:1352 src/options/options_settings.cpp:1377
 #, fuzzy
@@ -2221,13 +2399,15 @@ msgstr "O fogo amigo está desligado: os parceiros não podem acertar você."
 
 #. Online Session Settings, Allow Cheats = On.
 #: src/options/options_settings.cpp:1356
+#, fuzzy
 msgid "Every player can use the cheat menu. Using it turns achievements off for everyone."
-msgstr ""
+msgstr "Todos os jogadores podem usar o menu de trapaças. Usá-lo desliga as conquistas para todos."
 
 #. Online Session Settings, Allow Cheats = Off.
 #: src/options/options_settings.cpp:1358
+#, fuzzy
 msgid "Nobody can use the cheat menu in this session."
-msgstr ""
+msgstr "Ninguém pode usar o menu de trapaças nesta sessão."
 
 #: src/options/options_settings.cpp:1359
 #, fuzzy
@@ -2241,17 +2421,20 @@ msgstr "Giro simples"
 
 #. {0} = the spin button's or key's picture.
 #: src/options/options_settings.cpp:1387
+#, fuzzy
 msgid "{0} spins."
-msgstr ""
+msgstr "{0} gira."
 
 #. {0} = the left stick's picture.
 #: src/options/options_settings.cpp:1390
+#, fuzzy
 msgid "Circle {0} to spin."
-msgstr ""
+msgstr "Faça círculos com {0} para girar."
 
 #: src/options/options_settings.cpp:1391
+#, fuzzy
 msgid "Circle the movement keys to spin."
-msgstr ""
+msgstr "Aperte as teclas de movimento em círculo para girar."
 
 #: src/options/options_settings.cpp:1393
 #, fuzzy
@@ -2271,8 +2454,9 @@ msgstr "Segure {0} para continuar girando."
 
 #. {0} = the light attack's button or key picture.
 #: src/options/options_settings.cpp:1399
+#, fuzzy
 msgid "Spin, then tap {0} to keep spinning."
-msgstr ""
+msgstr "Gire e depois toque {0} várias vezes para continuar girando."
 
 #: src/options/options_settings.cpp:1404
 #, fuzzy
@@ -2280,12 +2464,14 @@ msgid "Turn on Simple Spinning first."
 msgstr "Ligue primeiro o Giro simples."
 
 #: src/options/options_settings.cpp:1408 src/options/options_settings.cpp:1541
+#, fuzzy
 msgid "Split Screen"
-msgstr ""
+msgstr "Tela dividida"
 
 #: src/options/options_settings.cpp:1409
+#, fuzzy
 msgid "Every player gets their own view and camera."
-msgstr ""
+msgstr "Cada jogador tem a própria imagem e a própria câmera."
 
 #: src/options/options_settings.cpp:1418 src/options/options_settings.cpp:1451 src/options/options_settings.cpp:1522
 #, fuzzy
@@ -2293,100 +2479,124 @@ msgid "Not Available in Online Mode"
 msgstr "Indisponível no Modo Online"
 
 #: src/options/options_settings.cpp:1429
+#, fuzzy
 msgid "Available after the conversation."
-msgstr ""
+msgstr "Disponível depois da conversa."
 
 #: src/options/options_settings.cpp:1436
+#, fuzzy
 msgid "Two Players View"
-msgstr ""
+msgstr "Divisão com 2 jogadores"
 
 #: src/options/options_settings.cpp:1438
+#, fuzzy
 msgid "Side by Side"
-msgstr ""
+msgstr "Lado a lado"
 
 #: src/options/options_settings.cpp:1438
+#, fuzzy
 msgid "Top and Bottom"
-msgstr ""
+msgstr "Em cima e embaixo"
 
 #: src/options/options_settings.cpp:1443
+#, fuzzy
 msgid "Two players: one tall view each."
-msgstr ""
+msgstr "Dois jogadores: uma imagem alta para cada um."
 
 #: src/options/options_settings.cpp:1444
+#, fuzzy
 msgid "Two players: one wide view each."
-msgstr ""
+msgstr "Dois jogadores: uma imagem larga para cada um."
 
 #: src/options/options_settings.cpp:1457
+#, fuzzy
 msgid "Turn on Split Screen first."
-msgstr ""
+msgstr "Ligue primeiro a Tela dividida."
 
 #: src/options/options_settings.cpp:1467
+#, fuzzy
 msgid "Two Players Lens"
-msgstr ""
+msgstr "Lente com 2 jogadores"
 
 #: src/options/options_settings.cpp:1470 src/options/options_settings.cpp:1493
+#, fuzzy
 msgid "Wide"
-msgstr ""
+msgstr "Ampla"
 
 #: src/options/options_settings.cpp:1470
+#, fuzzy
 msgid "Wider"
-msgstr ""
+msgstr "Mais ampla"
 
 #: src/options/options_settings.cpp:1470
+#, fuzzy
 msgid "Widest"
-msgstr ""
+msgstr "A mais ampla"
 
 #: src/options/options_settings.cpp:1482
+#, fuzzy
 msgid "The game's own lens: close up."
-msgstr ""
+msgstr "A lente do próprio jogo: bem de perto."
 
 #: src/options/options_settings.cpp:1483
+#, fuzzy
 msgid "A wider lens: more of the world around each player."
-msgstr ""
+msgstr "Uma lente mais ampla: mais do mundo em volta de cada jogador."
 
 #: src/options/options_settings.cpp:1491
+#, fuzzy
 msgid "Three Players View"
-msgstr ""
+msgstr "Divisão com 3 jogadores"
 
 #: src/options/options_settings.cpp:1493
+#, fuzzy
 msgid "Blurred Sides"
-msgstr ""
+msgstr "Laterais desfocadas"
 
 #: src/options/options_settings.cpp:1493
+#, fuzzy
 msgid "Black Sides"
-msgstr ""
+msgstr "Laterais pretas"
 
 #: src/options/options_settings.cpp:1498
+#, fuzzy
 msgid "Player 3's view takes its whole row."
-msgstr ""
+msgstr "A imagem do jogador 3 ocupa a faixa inteira."
 
 #: src/options/options_settings.cpp:1500
+#, fuzzy
 msgid "Player 3's view is a quarter, its picture blurred beside it."
-msgstr ""
+msgstr "A imagem do jogador 3 ocupa um quarto da tela, com uma cópia desfocada ao lado."
 
 #: src/options/options_settings.cpp:1502
+#, fuzzy
 msgid "Player 3's view is a quarter, black beside it."
-msgstr ""
+msgstr "A imagem do jogador 3 ocupa um quarto da tela, com preto ao lado."
 
 #: src/options/options_settings.cpp:1506
+#, fuzzy
 msgid "Third Player's Row"
-msgstr ""
+msgstr "Lugar do jogador 3"
 
 #: src/options/options_settings.cpp:1507
+#, fuzzy
 msgid "Bottom"
-msgstr ""
+msgstr "Embaixo"
 
 #: src/options/options_settings.cpp:1507
+#, fuzzy
 msgid "Top"
-msgstr ""
+msgstr "Em cima"
 
 #: src/options/options_settings.cpp:1511
+#, fuzzy
 msgid "Player 3 at the bottom."
-msgstr ""
+msgstr "Jogador 3 embaixo."
 
 #: src/options/options_settings.cpp:1512
+#, fuzzy
 msgid "Player 3 at the top."
-msgstr ""
+msgstr "Jogador 3 em cima."
 
 #: src/options/options_settings.cpp:1518
 #, fuzzy
@@ -2399,21 +2609,25 @@ msgid "Frame Everyone"
 msgstr "Todos na tela"
 
 #: src/options/options_settings.cpp:1519
+#, fuzzy
 msgid "The camera pulls back to keep everyone on screen."
-msgstr ""
+msgstr "A câmera se afasta para manter todos na tela."
 
 #: src/options/options_settings.cpp:1528
+#, fuzzy
 msgid "Skip Conversations"
-msgstr ""
+msgstr "Pular conversas"
 
 #: src/options/options_settings.cpp:1530
+#, fuzzy
 msgid "Characters you talk to always finish what they say."
-msgstr ""
+msgstr "Os personagens com quem você conversa sempre terminam de falar."
 
 #. {0} = the jump button's or key's picture.
 #: src/options/options_settings.cpp:1533
+#, fuzzy
 msgid "{0} skips what a character you talk to is saying."
-msgstr ""
+msgstr "{0} pula o que um personagem está dizendo na conversa."
 
 #: src/options/options_settings.cpp:1537 launcher/settings_page.cpp:494
 #, fuzzy
@@ -2473,13 +2687,15 @@ msgid "Same as Text"
 msgstr "Igual ao texto"
 
 #: src/options/options_settings.cpp:1653
+#, fuzzy
 msgid "The disc has no voices in the text's language: English plays."
-msgstr ""
+msgstr "O disco não tem vozes no idioma do texto: tocam as em inglês."
 
 #. {0} = the language's name in its own language ("Deutsch").
 #: src/options/options_settings.cpp:1656
+#, fuzzy
 msgid "Same as the text: {0}."
-msgstr ""
+msgstr "Igual ao texto: {0}."
 
 #: src/options/options_settings.cpp:1668
 #, fuzzy
@@ -2487,8 +2703,9 @@ msgid "Notifications"
 msgstr "Notificações"
 
 #: src/options/options_settings.cpp:1670
+#, fuzzy
 msgid "Achievements are still earned."
-msgstr ""
+msgstr "As conquistas continuam sendo obtidas."
 
 #: src/options/options_settings.cpp:1673
 #, fuzzy
@@ -2523,24 +2740,29 @@ msgid "The game's messages at the bottom (voodoo dolls, missions) use the achiev
 msgstr "As mensagens do jogo na parte inferior (bonecos de vodu, missões) usam o cartão de conquistas, com o boneco de vodu girando nele."
 
 #: src/options/options_settings.cpp:1689
+#, fuzzy
 msgid "The game's own message bar."
-msgstr ""
+msgstr "A barra de mensagens do próprio jogo."
 
 #: src/options/options_settings.cpp:1697
+#, fuzzy
 msgid "Level Ups"
-msgstr ""
+msgstr "Subidas de nível"
 
 #: src/options/options_settings.cpp:1697
+#, fuzzy
 msgid "Screen"
-msgstr ""
+msgstr "Tela"
 
 #: src/options/options_settings.cpp:1698
+#, fuzzy
 msgid "A card at the bottom: play goes on."
-msgstr ""
+msgstr "Um cartão embaixo: o jogo continua."
 
 #: src/options/options_settings.cpp:1699
+#, fuzzy
 msgid "The game's own \"Level Up!\" screen, which pauses the game until it is closed."
-msgstr ""
+msgstr "A tela \"Subiu de Nível!\" do próprio jogo, que pausa o jogo até ser fechada."
 
 #: src/options/options_settings.cpp:1704
 #, fuzzy
@@ -2643,8 +2865,9 @@ msgid "Reduce Screen Flashes"
 msgstr "Reduzir flashes de tela"
 
 #: src/options/options_settings.cpp:1768
+#, fuzzy
 msgid "Flashes and glows are much weaker."
-msgstr ""
+msgstr "Flashes e brilhos bem mais fracos."
 
 #: src/options/options_settings.cpp:1784
 #, fuzzy
@@ -2652,16 +2875,19 @@ msgid "Camera Shake"
 msgstr "Tremor de câmera"
 
 #: src/options/options_settings.cpp:1785
+#, fuzzy
 msgid "No shaking in play. Cutscenes are unchanged."
-msgstr ""
+msgstr "Sem tremor durante o jogo. As cutscenes não mudam."
 
 #: src/options/options_settings.cpp:1786
+#, fuzzy
 msgid "A little shaking in play. Cutscenes are unchanged."
-msgstr ""
+msgstr "Um pouco de tremor durante o jogo. As cutscenes não mudam."
 
 #: src/options/options_settings.cpp:1787
+#, fuzzy
 msgid "About half the shaking in play. Cutscenes are unchanged."
-msgstr ""
+msgstr "Cerca de metade do tremor durante o jogo. As cutscenes não mudam."
 
 #: src/options/options_settings.cpp:1799
 msgid "Reduce Motion"
@@ -2703,8 +2929,9 @@ msgid "Subtitle Background"
 msgstr "Fundo da legenda"
 
 #: src/options/options_settings.cpp:1876
+#, fuzzy
 msgid "Only the letters and their outline."
-msgstr ""
+msgstr "Só as letras e o contorno delas."
 
 #: src/options/options_settings.cpp:1884
 #, fuzzy
@@ -2727,8 +2954,9 @@ msgid "Display"
 msgstr "Tela"
 
 #: src/options/options_settings.cpp:1947
+#, fuzzy
 msgid "Frame Rate"
-msgstr ""
+msgstr "Taxa de quadros"
 
 #: src/options/options_settings.cpp:1948
 #, fuzzy
@@ -2741,8 +2969,9 @@ msgid "Graphics"
 msgstr "Gráficos"
 
 #: src/options/options_settings.cpp:1952
+#, fuzzy
 msgid "Detail"
-msgstr ""
+msgstr "Detalhes"
 
 #: src/options/options_settings.cpp:1953
 #, fuzzy
@@ -2750,8 +2979,9 @@ msgid "Effects"
 msgstr "Efeitos"
 
 #: src/options/options_settings.cpp:1955
+#, fuzzy
 msgid "Interface"
-msgstr ""
+msgstr "Interface"
 
 #: src/options/options_settings.cpp:1961
 #, fuzzy
@@ -2764,8 +2994,9 @@ msgid "Music"
 msgstr "Música"
 
 #: src/options/options_settings.cpp:1966
+#, fuzzy
 msgid "Also the music and effects in movies."
-msgstr ""
+msgstr "Também a música e os efeitos dos filmes."
 
 #: src/options/options_settings.cpp:1967
 #, fuzzy
@@ -2773,8 +3004,9 @@ msgid "Dialogue"
 msgstr "Diálogo"
 
 #: src/options/options_settings.cpp:1968
+#, fuzzy
 msgid "Also the dialogue in movies."
-msgstr ""
+msgstr "Também os diálogos dos filmes."
 
 #: src/options/options_settings.cpp:1969
 #, fuzzy
@@ -2782,8 +3014,9 @@ msgid "SFX"
 msgstr "Efeitos sonoros"
 
 #: src/options/options_settings.cpp:1970
+#, fuzzy
 msgid "Hits, crates, footsteps and the rest."
-msgstr ""
+msgstr "Golpes, caixas, passos e todo o resto."
 
 #: src/options/options_settings.cpp:1971
 #, fuzzy
@@ -3016,40 +3249,49 @@ msgid "Couldn't remove {0}: {1}"
 msgstr "Não foi possível remover {0}: {1}"
 
 #: launcher/folder_page.cpp:65
+#, fuzzy
 msgid "Pick a folder, or type its full path (it starts with /)."
-msgstr ""
+msgstr "Escolha uma pasta, ou digite o caminho completo (começa com /)."
 
 #: launcher/folder_page.cpp:86
+#, fuzzy
 msgid "{0} is a file, not a folder."
-msgstr ""
+msgstr "{0} é um arquivo, não uma pasta."
 
 #: launcher/folder_page.cpp:90
+#, fuzzy
 msgid "You can't write in {0}. Pick another folder."
-msgstr ""
+msgstr "Você não pode gravar em {0}. Escolha outra pasta."
 
 #: launcher/folder_page.cpp:97
+#, fuzzy
 msgid "Programs aren't allowed to run on this drive. Pick a folder on another one."
-msgstr ""
+msgstr "Programas não têm permissão para rodar neste disco. Escolha uma pasta em outro."
 
 #: launcher/folder_page.cpp:106
+#, fuzzy
 msgid "This drive's format (exFAT, FAT) can't hold the game. Pick a folder on a drive formatted for Linux, such as ext4 or btrfs."
-msgstr ""
+msgstr "O formato deste disco (exFAT, FAT) não serve para o jogo. Escolha uma pasta em um disco formatado para Linux, como ext4 ou btrfs."
 
 #: launcher/folder_page.cpp:113
+#, fuzzy
 msgid "Not enough free space: about 15 GB are needed, {0} GB are free."
-msgstr ""
+msgstr "Espaço livre insuficiente: são necessários cerca de 15 GB, e há {0} GB livres."
 
 #: launcher/folder_page.cpp:188
+#, fuzzy
 msgid "Where should the game go?"
-msgstr ""
+msgstr "Onde o jogo deve ficar?"
 
 #: launcher/folder_page.cpp:190
+#, fuzzy
 msgid "The game is built on your PC. Everything goes into this one folder: the disc's files, your saves and later updates. It needs about 15 GB."
-msgstr ""
+msgstr "O jogo é compilado no seu PC. Tudo fica nesta única pasta: os arquivos do disco, seus saves e as próximas atualizações. São necessários cerca de 15 GB."
 
 #: launcher/folder_page.cpp:195
+#, fuzzy
 msgid "Last time the game was in {0}, but it isn't there now. If that is on a drive or memory card, connect it and open this again."
-msgstr ""
+msgstr "Da última vez, o jogo estava em {0}, mas não está mais lá. Se essa pasta fica em um disco externo ou cartão de memória, conecte-o e abra isto de novo."
 
 #: launcher/folder_page.cpp:200 launcher/folder_page.cpp:204 launcher/installer.cpp:773 launcher/installer.cpp:785 launcher/installer.cpp:880 launcher/installer.cpp:892
 #, fuzzy
@@ -3057,28 +3299,34 @@ msgid "Browse..."
 msgstr "Procurar..."
 
 #: launcher/folder_page.cpp:216
+#, fuzzy
 msgid "The desktop's folder window didn't open: type the path here instead."
-msgstr ""
+msgstr "A janela de pastas do sistema não abriu: digite o caminho aqui."
 
 #: launcher/folder_page.cpp:220
+#, fuzzy
 msgid "The game is already in {0}."
-msgstr ""
+msgstr "O jogo já está em {0}."
 
 #: launcher/folder_page.cpp:220
+#, fuzzy
 msgid "The game goes into {0}"
-msgstr ""
+msgstr "O jogo vai para {0}"
 
 #: launcher/folder_page.cpp:230
+#, fuzzy
 msgid "{0} GB free there."
-msgstr ""
+msgstr "{0} GB livres lá."
 
 #: launcher/folder_page.cpp:234
+#, fuzzy
 msgid "Open it"
-msgstr ""
+msgstr "Abrir"
 
 #: launcher/folder_page.cpp:234
+#, fuzzy
 msgid "Use this folder"
-msgstr ""
+msgstr "Usar esta pasta"
 
 #: launcher/game_process.cpp:99
 #, fuzzy
@@ -3181,12 +3429,14 @@ msgid "%ld s"
 msgstr "%ld s"
 
 #: launcher/installer.cpp:218
+#, fuzzy
 msgid "Copying the game into program\\"
-msgstr ""
+msgstr "Copiando o jogo para program\\"
 
 #: launcher/installer.cpp:269
+#, fuzzy
 msgid "Removing the old build (not needed any more)"
-msgstr ""
+msgstr "Removendo a compilação antiga (não é mais necessária)"
 
 #: launcher/installer.cpp:316
 msgid "The port's files aren't next to this installer. Unpack the WHOLE .zip from the GitHub release page, then start Mind over Recomp.exe from the unpacked folder."
@@ -3228,8 +3478,9 @@ msgid "version {0}"
 msgstr "versão {0}"
 
 #: launcher/installer.cpp:655
+#, fuzzy
 msgid "This is an EXPERIMENTAL build: the newest changes, hardly tested. It goes next to a normal install, in its own folder with its own saves, and updates itself."
-msgstr ""
+msgstr "Esta é uma versão EXPERIMENTAL: as mudanças mais novas, quase sem testes. Ela fica ao lado de uma instalação normal, em pasta própria e com saves próprios, e se atualiza sozinha."
 
 #: launcher/installer.cpp:661
 #, fuzzy
@@ -3247,8 +3498,9 @@ msgid "Install the game"
 msgstr "Instalar o jogo"
 
 #: launcher/installer.cpp:689
+#, fuzzy
 msgid "A new install from your disc image. It takes a minute or two and needs about 8 GB of free space (the disc's files are most of it)."
-msgstr ""
+msgstr "Uma nova instalação a partir da imagem do seu disco. Leva um ou dois minutos e precisa de cerca de 8 GB livres (a maior parte são os arquivos do disco)."
 
 #: launcher/installer.cpp:691
 #, fuzzy
@@ -3261,8 +3513,9 @@ msgid "Update an installed game"
 msgstr "Atualizar um jogo instalado"
 
 #: launcher/installer.cpp:699
+#, fuzzy
 msgid "Brings an installed game to version {0}. Your saves and settings stay; the current version is kept and put back if the update fails."
-msgstr ""
+msgstr "Atualiza um jogo instalado para a versão {0}. Seus saves e configurações ficam; a versão atual é guardada e volta se a atualização falhar."
 
 #: launcher/installer.cpp:713
 #, fuzzy
@@ -3285,12 +3538,14 @@ msgid "Pick the folder the game is installed in."
 msgstr "Escolha a pasta onde o jogo está instalado."
 
 #: launcher/installer.cpp:741
+#, fuzzy
 msgid "That's the normal version of the game. An experimental build is installed next to it, never over it: go back and choose \"Install the game\"."
-msgstr ""
+msgstr "Essa é a versão normal do jogo. Uma versão experimental é instalada ao lado dela, nunca por cima: volte e escolha \"Instalar o jogo\"."
 
 #: launcher/installer.cpp:743
+#, fuzzy
 msgid "That's an experimental build: it updates itself (\"Mind over Recomp (Experimental)\" in the Start menu)."
-msgstr ""
+msgstr "Essa é uma versão experimental: ela se atualiza sozinha (\"Mind over Recomp (Experimental)\" no menu Iniciar)."
 
 #: launcher/installer.cpp:747
 #, fuzzy
@@ -3313,8 +3568,9 @@ msgid "1. Update to version {0}"
 msgstr "1. Atualizar para a versão {0}"
 
 #: launcher/installer.cpp:769
+#, fuzzy
 msgid "Your saves, settings and logs stay. The current version is kept in the game folder's \"previous\" folder: if the update fails it's put back by itself."
-msgstr ""
+msgstr "Seus saves, configurações e logs ficam. A versão atual é guardada na pasta \"previous\" do jogo: se a atualização falhar, ela volta sozinha."
 
 #: launcher/installer.cpp:797
 #, fuzzy
@@ -3337,8 +3593,9 @@ msgid "Disc image (.iso) of Crash: Mind over Mutant, Xbox 360 (its files aren't 
 msgstr "Imagem de disco (.iso) de Crash: Mind over Mutant, Xbox 360 (os arquivos dela não estão mais na pasta do jogo: serão extraídos de novo)"
 
 #: launcher/installer.cpp:824
+#, fuzzy
 msgid "Disc image (.iso), optional: the game's files are checked against it (only if something seems broken)"
-msgstr ""
+msgstr "Imagem de disco (.iso), opcional: os arquivos do jogo são conferidos com ela (só se algo parecer quebrado)"
 
 #: launcher/installer.cpp:844 launcher/installer.cpp:945
 #, fuzzy
@@ -3346,8 +3603,9 @@ msgid "Next"
 msgstr "Avançar"
 
 #: launcher/installer.cpp:847
+#, fuzzy
 msgid "The game is running: close it, then press Next."
-msgstr ""
+msgstr "O jogo está aberto: feche-o e clique em Avançar."
 
 #: launcher/installer.cpp:849 launcher/installer.cpp:948 launcher/setup.cpp:1632
 #, fuzzy
@@ -3355,8 +3613,9 @@ msgid "Pick your disc image (.iso) first."
 msgstr "Escolha antes a sua imagem de disco (.iso)."
 
 #: launcher/installer.cpp:851
+#, fuzzy
 msgid "That disc image isn't there: pick it again, or empty the field."
-msgstr ""
+msgstr "Essa imagem de disco não está lá: escolha de novo, ou deixe o campo vazio."
 
 #: launcher/installer.cpp:867
 #, fuzzy
@@ -3364,8 +3623,9 @@ msgid "1. Your disc and where the game goes"
 msgstr "1. Seu disco e onde o jogo vai ficar"
 
 #: launcher/installer.cpp:870
+#, fuzzy
 msgid "The game's files come from your own copy of the disc: none come with this program. The install takes a minute or two and needs about 8 GB of free space."
-msgstr ""
+msgstr "Os arquivos do jogo vêm da sua própria cópia do disco: nenhum vem com este programa. A instalação leva um ou dois minutos e precisa de cerca de 8 GB livres."
 
 #: launcher/installer.cpp:873
 #, fuzzy
@@ -3423,12 +3683,14 @@ msgid "That older version has no user folder: pick the folder the old \"Mind ove
 msgstr "Essa versão anterior não tem a pasta user: escolha a pasta onde fica o \"Mind over Recomp\" antigo, ou desmarque a cópia."
 
 #: launcher/installer.cpp:977
+#, fuzzy
 msgid "2. What the game needs"
-msgstr ""
+msgstr "2. O que o jogo precisa"
 
 #: launcher/installer.cpp:979
+#, fuzzy
 msgid "Two parts of Windows the game runs on: Microsoft's Visual C++ runtime and the Vulkan graphics library (it comes with your graphics driver). Most PCs have both; missing ones are installed with winget, Windows' own app installer."
-msgstr ""
+msgstr "Duas partes do Windows de que o jogo depende: o runtime do Visual C++ da Microsoft e a biblioteca gráfica Vulkan (vem com o driver da sua placa de vídeo). A maioria dos PCs tem as duas; as que faltam são instaladas pelo winget, o instalador de aplicativos do próprio Windows."
 
 #: launcher/installer.cpp:983
 #, fuzzy
@@ -3501,8 +3763,9 @@ msgid "Couldn't make {0}: {1}"
 msgstr "Não foi possível criar {0}: {1}"
 
 #: launcher/installer.cpp:1106
+#, fuzzy
 msgid "Keeping the current version, in case the update fails"
-msgstr ""
+msgstr "Guardando a versão atual, caso a atualização falhe"
 
 #: launcher/installer.cpp:1139
 #, fuzzy
@@ -3545,12 +3808,14 @@ msgid "Setting up stopped before the game was built."
 msgstr "A instalação parou antes de o jogo ser compilado."
 
 #: launcher/installer.cpp:1283
+#, fuzzy
 msgid "The update didn't finish, so version {0} was put back: the game plays as before."
-msgstr ""
+msgstr "A atualização não terminou, então a versão {0} voltou: o jogo funciona como antes."
 
 #: launcher/installer.cpp:1286
+#, fuzzy
 msgid "The update didn't finish and the earlier version couldn't be put back: "
-msgstr ""
+msgstr "A atualização não terminou e não foi possível voltar à versão anterior: "
 
 #: launcher/installer.cpp:1296
 #, fuzzy
@@ -3638,8 +3903,9 @@ msgid "Start it from the Start menu (\"Crash Mind over Mutant\")"
 msgstr "Abra o jogo pelo menu Iniciar (\"Crash Mind over Mutant\")"
 
 #: launcher/installer.cpp:1394
+#, fuzzy
 msgid "Updates and uninstalling: \"Mind over Recomp\" in the Start menu (it looks for new versions), or Windows' Installed apps."
-msgstr ""
+msgstr "Atualizações e desinstalação: \"Mind over Recomp\" no menu Iniciar (ele procura versões novas), ou em Aplicativos instalados do Windows."
 
 #: launcher/installer.cpp:1402 launcher/installer.cpp:1509 launcher/main.cpp:439 launcher/main.cpp:566 launcher/main.cpp:1110
 #, fuzzy
@@ -3707,8 +3973,9 @@ msgid "Couldn't start the uninstaller."
 msgstr "Não foi possível abrir o desinstalador."
 
 #: launcher/installer.cpp:1535
+#, fuzzy
 msgid "The manual way: download the .zip from GitHub, unpack it, start Mind over Recomp.exe from it and choose \"Update an installed game\". Saves and settings are kept."
-msgstr ""
+msgstr "O jeito manual: baixe o .zip no GitHub, descompacte, abra o Mind over Recomp.exe dele e escolha \"Atualizar um jogo instalado\". Os saves e as configurações são mantidos."
 
 #: launcher/installer.cpp:1537 launcher/installer.cpp:1624
 #, fuzzy
@@ -3716,44 +3983,54 @@ msgid "Open the releases page"
 msgstr "Abrir a página de versões"
 
 #: launcher/installer.cpp:1554
+#, fuzzy
 msgid "Downloading version {0}"
-msgstr ""
+msgstr "Baixando a versão {0}"
 
 #: launcher/installer.cpp:1579
+#, fuzzy
 msgid "Couldn't start the new version's installer."
-msgstr ""
+msgstr "Não foi possível abrir o instalador da nova versão."
 
 #: launcher/installer.cpp:1587
+#, fuzzy
 msgid "The update couldn't be downloaded. Nothing was changed."
-msgstr ""
+msgstr "Não foi possível baixar a atualização. Nada foi mudado."
 
 #: launcher/installer.cpp:1598
+#, fuzzy
 msgid "The update isn't finished: the game itself is still the earlier version."
-msgstr ""
+msgstr "A atualização não terminou: o jogo em si ainda está na versão anterior."
 
 #: launcher/installer.cpp:1601
+#, fuzzy
 msgid "It gets the rest from GitHub. Saves and settings stay."
-msgstr ""
+msgstr "O resto é baixado do GitHub. Os saves e as configurações ficam."
 
 #: launcher/installer.cpp:1603
+#, fuzzy
 msgid "Finish the update"
-msgstr ""
+msgstr "Terminar a atualização"
 
 #: launcher/installer.cpp:1607 launcher/installer.cpp:1646
+#, fuzzy
 msgid "(close the game first)"
-msgstr ""
+msgstr "(feche o jogo primeiro)"
 
 #: launcher/installer.cpp:1612 launcher/installer.cpp:1619
+#, fuzzy
 msgid "Looking for a new version..."
-msgstr ""
+msgstr "Procurando uma nova versão..."
 
 #: launcher/installer.cpp:1621
+#, fuzzy
 msgid "Couldn't look for a new version: %s"
-msgstr ""
+msgstr "Não foi possível procurar uma nova versão: %s"
 
 #: launcher/installer.cpp:1622 launcher/installer.cpp:1628
+#, fuzzy
 msgid "Look again"
-msgstr ""
+msgstr "Procurar de novo"
 
 #: launcher/installer.cpp:1626
 #, fuzzy
@@ -3766,44 +4043,54 @@ msgid "Version %s is out."
 msgstr "Saiu a versão %s."
 
 #: launcher/installer.cpp:1633
+#, fuzzy
 msgid "It has to be installed the manual way this once (it changes how updates work)."
-msgstr ""
+msgstr "Desta vez ela precisa ser instalada do jeito manual (ela muda como as atualizações funcionam)."
 
 #: launcher/installer.cpp:1639
+#, fuzzy
 msgid "Your saves, settings and the disc's files stay. The current version is kept: if the update fails it's put back by itself."
-msgstr ""
+msgstr "Seus saves, configurações e os arquivos do disco ficam. A versão atual é guardada: se a atualização falhar, ela volta sozinha."
 
 #: launcher/installer.cpp:1642
+#, fuzzy
 msgid "Update now"
-msgstr ""
+msgstr "Atualizar agora"
 
 #: launcher/installer.cpp:1650
+#, fuzzy
 msgid "Hide what's new"
-msgstr ""
+msgstr "Esconder as novidades"
 
 #: launcher/installer.cpp:1650
+#, fuzzy
 msgid "What's new"
-msgstr ""
+msgstr "Novidades"
 
 #: launcher/installer.cpp:1664
+#, fuzzy
 msgid "The version before this one ({0}) is kept."
-msgstr ""
+msgstr "A versão anterior a esta ({0}) está guardada."
 
 #: launcher/installer.cpp:1667
+#, fuzzy
 msgid "Go back to {0}"
-msgstr ""
+msgstr "Voltar para a {0}"
 
 #: launcher/installer.cpp:1670
+#, fuzzy
 msgid "Go back to version %s? Saves and settings stay. Updating again later is possible."
-msgstr ""
+msgstr "Voltar para a versão %s? Os saves e as configurações ficam. Você pode atualizar de novo depois."
 
 #: launcher/installer.cpp:1672
+#, fuzzy
 msgid "Yes, go back to {0}"
-msgstr ""
+msgstr "Sim, voltar para a {0}"
 
 #: launcher/installer.cpp:1685
+#, fuzzy
 msgid "No"
-msgstr ""
+msgstr "Não"
 
 #: launcher/installer.cpp:1709
 #, fuzzy
@@ -3811,8 +4098,9 @@ msgid "Uninstall Crash Mind over Mutant"
 msgstr "Desinstalar Crash Mind over Mutant"
 
 #: launcher/installer.cpp:1715
+#, fuzzy
 msgid "This removes the game, the disc's extracted files and the shortcuts. Your disc image (.iso) and the programs installed for the game (the Visual C++ runtime, or an older version's build tools) stay."
-msgstr ""
+msgstr "Isto remove o jogo, os arquivos extraídos do disco e os atalhos. A imagem do seu disco (.iso) e os programas instalados para o jogo (o runtime do Visual C++, ou as ferramentas de compilação de uma versão antiga) ficam."
 
 #: launcher/installer.cpp:1719
 #, fuzzy
@@ -4052,7 +4340,7 @@ msgstr "Continuar jogando"
 #: launcher/main.cpp:376
 #, fuzzy
 msgid "The game crashed after %s"
-msgstr "O jogo travou depois de %s"
+msgstr "O jogo parou de funcionar depois de %s"
 
 #: launcher/main.cpp:378
 #, fuzzy
@@ -4561,7 +4849,7 @@ msgstr "Experimental"
 #: launcher/settings_page.cpp:39
 #, fuzzy
 msgid "Above 60 fps is experimental. The game was made for 30: physics, animations, cutscenes and scripted moments may misbehave (60 is tested and fine). If something looks wrong, try 60 and report it."
-msgstr "Acima de 60 FPS é experimental. O jogo foi feito para 30: física, animações, cenas e momentos roteirizados podem se comportar mal (60 foi testado e funciona). Se algo parecer errado, tente 60 e relate."
+msgstr "Acima de 60 FPS é experimental. O jogo foi feito para 30: física, animações, cutscenes e momentos roteirizados podem se comportar mal (60 foi testado e funciona). Se algo parecer errado, tente 60 e relate."
 
 #: launcher/settings_page.cpp:46
 #, fuzzy
@@ -4586,7 +4874,7 @@ msgstr "Duas janelas: a imagem emulada e a nativa, as duas desenhadas ao vivo. F
 #: launcher/settings_page.cpp:59
 #, fuzzy
 msgid "The new co-op camera keeps every player in the picture. It needs more testing in fights, tight places and cutscenes. Turn it off for the original camera."
-msgstr "A nova câmera cooperativa mantém todos os jogadores na imagem. Ela ainda precisa de mais testes em lutas, lugares apertados e cenas. Desligue para a câmera original."
+msgstr "A nova câmera cooperativa mantém todos os jogadores na imagem. Ela ainda precisa de mais testes em lutas, lugares apertados e cutscenes. Desligue para a câmera original."
 
 #: launcher/settings_page.cpp:64 launcher/settings_page.cpp:72 launcher/settings_page.cpp:78 launcher/settings_page.cpp:84 launcher/settings_page.cpp:89 launcher/settings_page.cpp:95 launcher/settings_page.cpp:101
 #, fuzzy
@@ -4774,8 +5062,9 @@ msgid "   Farthest zoom-out"
 msgstr "   Afastamento máximo"
 
 #: launcher/settings_page.cpp:515
+#, fuzzy
 msgid "The most the co-op camera may ever back off to fit everyone. Each area's own camera design usually stops it sooner. Past it, a player who runs off leaves the screen."
-msgstr ""
+msgstr "O máximo que a câmera cooperativa pode se afastar para caber todo mundo. Normalmente a câmera de cada área para antes disso. Além desse limite, um jogador que se afasta sai da tela."
 
 #: launcher/settings_page.cpp:517
 #, fuzzy
@@ -4923,21 +5212,24 @@ msgid "not found: update your graphics card's driver"
 msgstr "não encontrado: atualize o driver da sua placa de vídeo"
 
 #: launcher/setup.cpp:827 launcher/setup.cpp:887 launcher/setup.cpp:1049 launcher/setup.cpp:1380
+#, fuzzy
 msgid "included in this release"
-msgstr ""
+msgstr "incluído nesta versão"
 
 #: launcher/setup.cpp:828
+#, fuzzy
 msgid "missing from the release folder: run the installer's Update (same version = repair), and check your antivirus"
-msgstr ""
+msgstr "faltando na pasta da versão: use Atualizar no instalador (mesma versão = reparo) e verifique o seu antivírus"
 
 #: launcher/setup.cpp:876 launcher/setup.cpp:909 launcher/setup.cpp:1093 launcher/setup.cpp:1103
 #, fuzzy
 msgid "too old: {0} ({1} or newer needed)"
-msgstr "velho demais: {0} (precisa de {1} ou mais novo)"
+msgstr "antigo demais: {0} (precisa de {1} ou mais novo)"
 
 #: launcher/setup.cpp:888
+#, fuzzy
 msgid "files missing from the release folder ({0}): run the installer's Update (same version = repair), and check your antivirus"
-msgstr ""
+msgstr "arquivos faltando na pasta da versão ({0}): use Atualizar no instalador (mesma versão = reparo) e verifique o seu antivírus"
 
 #: launcher/setup.cpp:929
 #, fuzzy
@@ -4950,12 +5242,14 @@ msgid "the Windows SDK is missing"
 msgstr "falta o Windows SDK"
 
 #: launcher/setup.cpp:1047
+#, fuzzy
 msgid "Build tools (included)"
-msgstr ""
+msgstr "Ferramentas de compilação (incluídas)"
 
 #: launcher/setup.cpp:1050
+#, fuzzy
 msgid "files are missing from the game's folder: {0}"
-msgstr ""
+msgstr "faltam arquivos na pasta do jogo: {0}"
 
 #: launcher/setup.cpp:1088
 #, fuzzy
@@ -4968,8 +5262,9 @@ msgid "not found (needs pkg-config too)"
 msgstr "não encontrado (também precisa de pkg-config)"
 
 #: launcher/setup.cpp:1170
+#, fuzzy
 msgid "Clearing the last configure"
-msgstr ""
+msgstr "Limpando a última configuração"
 
 #: launcher/setup.cpp:1187
 msgid "Checking file dates"
@@ -5071,16 +5366,19 @@ msgid "ready to extract {0}"
 msgstr "pronto para extrair {0}"
 
 #: launcher/setup.cpp:1447
+#, fuzzy
 msgid "not needed: the game comes ready-built"
-msgstr ""
+msgstr "não é necessário: o jogo já vem compilado"
 
 #: launcher/setup.cpp:1454
+#, fuzzy
 msgid "included in this release (built with our {0} patches)"
-msgstr ""
+msgstr "incluído nesta versão (compilado com os nossos {0} patches)"
 
 #: launcher/setup.cpp:1456
+#, fuzzy
 msgid "files of the included SDK are missing: run the installer's Update (same version = repair), and check your antivirus"
-msgstr ""
+msgstr "faltam arquivos do SDK incluído: use Atualizar no instalador (mesma versão = reparo) e verifique o seu antivírus"
 
 #: launcher/setup.cpp:1460
 #, fuzzy
@@ -5090,7 +5388,7 @@ msgstr "precisa antes das partes do código"
 #: launcher/setup.cpp:1467
 #, fuzzy
 msgid "the patches changed (an update): it will be reset and patched again, then rebuilt"
-msgstr "os patches mudaram (uma atualização): ele será redefinido, corrigido de novo e depois recompilado"
+msgstr "os patches mudaram (uma atualização): o SDK será restaurado, receberá os patches de novo e será recompilado"
 
 #: launcher/setup.cpp:1471
 #, fuzzy
@@ -5100,12 +5398,12 @@ msgstr "nossos {0} patches do SDK não estão nem todos aplicados nem todos ause
 #: launcher/setup.cpp:1477
 #, fuzzy
 msgid "patched, not built yet"
-msgstr "corrigido, ainda não compilado"
+msgstr "com os patches, ainda não compilado"
 
 #: launcher/setup.cpp:1477
 #, fuzzy
 msgid "not patched or built yet"
-msgstr "nem corrigido nem compilado"
+msgstr "sem os patches e ainda não compilado"
 
 #: launcher/setup.cpp:1482
 #, fuzzy
@@ -5123,16 +5421,19 @@ msgid "built and installed, {0} patches"
 msgstr "compilado e instalado, {0} patches"
 
 #: launcher/setup.cpp:1496
+#, fuzzy
 msgid "the ready-built game is missing from program: run the installer's Update (same version = repair), and check your antivirus"
-msgstr ""
+msgstr "o jogo compilado não está em program: use Atualizar no instalador (mesma versão = reparo) e verifique o seu antivírus"
 
 #: launcher/setup.cpp:1501
+#, fuzzy
 msgid "ready-built; its icon is made from your disc next"
-msgstr ""
+msgstr "já compilado; o ícone é criado a seguir, a partir do seu disco"
 
 #: launcher/setup.cpp:1504
+#, fuzzy
 msgid "ready-built: {0}"
-msgstr ""
+msgstr "já compilado: {0}"
 
 #: launcher/setup.cpp:1513 launcher/setup.cpp:1540
 #, fuzzy
@@ -5240,8 +5541,9 @@ msgid "Noting which patches the SDK was built with"
 msgstr "Anotando com quais patches o SDK foi compilado"
 
 #: launcher/setup.cpp:1773
+#, fuzzy
 msgid "Noting the icon step"
-msgstr ""
+msgstr "Registrando a etapa do ícone"
 
 #: launcher/setup.cpp:1795
 #, fuzzy
@@ -5351,7 +5653,7 @@ msgstr "Nada aqui pode ser instalado automaticamente."
 #: launcher/setup.cpp:2536
 #, fuzzy
 msgid "Setup builds the game from its source code, so it works from the project's folder (a git clone). This copy is an installed one."
-msgstr "A Instalação compila o jogo a partir do código-fonte, então funciona a partir da pasta do projeto (um clone do git). Esta cópia é uma cópia instalada."
+msgstr "A Instalação compila o jogo a partir do código-fonte, então funciona a partir da pasta do projeto (um clone do git). Esta é uma cópia instalada."
 
 #: launcher/setup.cpp:2560
 #, fuzzy
@@ -5519,12 +5821,14 @@ msgid "Copying the new version's files"
 msgstr "Copiando os arquivos da nova versão"
 
 #: launcher/update.cpp:609
+#, fuzzy
 msgid "Starting the new version's installer"
-msgstr ""
+msgstr "Abrindo o instalador da nova versão"
 
 #: launcher/update.cpp:680
+#, fuzzy
 msgid "Keeping the current game, in case the new one doesn't build"
-msgstr ""
+msgstr "Guardando o jogo atual, caso o novo não compile"
 
 #, fuzzy
 #~ msgid "Orange"
