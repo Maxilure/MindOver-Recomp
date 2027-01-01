@@ -29,6 +29,9 @@
 REXCVAR_DEFINE_BOOL(keyboard_mouse, true, "CrashMoM",
                     "Play with keyboard and mouse (keys in user/controls.toml in the game folder, F1 Tools -> Controls = "
                     "Controls menu); a controller keeps working too");
+REXCVAR_DEFINE_BOOL(toggle_walk, false, "CrashMoM",
+                    "The Walk key: press once to walk, again to run (off = walk while it is held)");
+REXCVAR_DECLARE(bool, toggle_block);  // gameplay/game_mods.cpp (controllers too)
 REXCVAR_DEFINE_BOOL(debug_kbm_trace, false, "CrashMoM",
                     "Debug: log every change of the controller state the keyboard / mouse "
                     "produce (buttons, triggers, sticks)");
@@ -151,6 +154,33 @@ void KeyboardMouseDriver::SetPointerRule(bool ui_window, bool in_play) {
   const bool changed_ui = ui_window_.exchange(ui_window) != ui_window;
   const bool changed_play = in_play_.exchange(in_play) != in_play;
   if (changed_ui || changed_play) ApplyPointerVisibility();
+}
+
+void KeyboardMouseDriver::SetMouseLook(bool on) {
+  if (mouse_look_.exchange(on) == on) return;
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    look_x_ = look_y_ = 0;  // nothing left over from before (a menu, a cutscene)
+  }
+  REXLOG_INFO("Mouse: {}", on ? "turns the camera (locked to the window)" : "a pointer again");
+  if (!app_context_) return;
+  app_context_->CallInUIThreadDeferred([this] {
+    for (rex::ui::Window* window : windows_) window->SetRelativeMouseMode(mouse_look_.load());
+  });
+}
+
+void KeyboardMouseDriver::TakeLook(float* dx, float* dy) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  *dx = look_x_, *dy = look_y_;
+  look_x_ = look_y_ = 0;
+}
+
+bool KeyboardMouseDriver::DebugLook(float dx, float dy) {
+  KeyboardMouseDriver* driver = Get();
+  if (!driver || !driver->mouse_look_.load()) return false;
+  std::lock_guard<std::mutex> lock(driver->mutex_);
+  driver->look_x_ += dx, driver->look_y_ += dy;
+  return true;
 }
 
 void KeyboardMouseDriver::ApplyPointerVisibility() {
@@ -439,7 +469,30 @@ bool KeyboardMouseDriver::DebugTap(std::string_view key_name, int64_t hold_ms) {
 // ---------------------------------------------------------------------------
 
 bool KeyboardMouseDriver::ActionHeld(Action action) const {
+  if (const Latch* l = LatchOf(action)) return l->on;
   return ActionPressOrder(action) != 0;
+}
+
+const KeyboardMouseDriver::Latch* KeyboardMouseDriver::LatchOf(Action action) const {
+  if (action == kWalk && REXCVAR_GET(toggle_walk)) return &walk_;
+  if (action == kBlock && REXCVAR_GET(toggle_block)) return &block_;
+  return nullptr;
+}
+
+// TOGGLE WALK / TOGGLE BLOCK (2027-01-01, Options -> Controls): a press turns the
+// action on, the next one off. Once per poll, from the presses' running number
+// (a key held down stays the same press). A menu ends a block (nobody wants to
+// come back from the pause menu still blocking); walking stays as it was.
+void KeyboardMouseDriver::UpdateLatches() {
+  const auto update = [&](Latch& l, Action action, bool toggles) {
+    const uint32_t order = ActionPressOrder(action);
+    if (!toggles) l.on = false;
+    else if (order && order != l.seen) l.on = !l.on;
+    if (order) l.seen = order;
+  };
+  update(walk_, kWalk, REXCVAR_GET(toggle_walk));
+  update(block_, kBlock, REXCVAR_GET(toggle_block));
+  if (MenuOnScreen()) block_.on = false;
 }
 
 uint32_t KeyboardMouseDriver::ActionPressOrder(Action action) const {
@@ -501,6 +554,7 @@ void KeyboardMouseDriver::BuildState(Clock::time_point now, X_INPUT_GAMEPAD& pad
     return;
   }
 
+  UpdateLatches();
   // Buttons and triggers. (X_INPUT_GAMEPAD is the guest's big-endian layout:
   // be<> fields convert on assignment, so the bits are gathered here first.)
   uint16_t buttons = 0;
@@ -827,6 +881,11 @@ bool KeyboardMouseDriver::DebugPointer(float x, float y) {
 void KeyboardMouseDriver::OnMouseMove(rex::ui::MouseEvent& e) {
   rex::ui::Window* window = e.target();
   if (!window) return;
+  if (mouse_look_.load()) {  // the free camera's (SetMouseLook)
+    std::lock_guard<std::mutex> lock(mutex_);
+    look_x_ += e.dx(), look_y_ += e.dy();
+    return;
+  }
   const float w = float(window->GetActualPhysicalWidth()), h = float(window->GetActualPhysicalHeight());
   if (w <= 0 || h <= 0) return;
   // The presenter fits the picture into the window, centred (letterbox
@@ -1012,6 +1071,16 @@ extern "C" REX_FUNC(sub_8221E200) {
     if (dropped && REXCVAR_GET(debug_kbm_trace)) {
       REXLOG_INFO("KBM: Spin: player {}'s controller is locked (a cutscene): no spin", player + 1);
     }
+    return;
+  }
+  if (!on_foot && REXCVAR_GET(simple_spinning)) {
+    // RIDING: the titans ask this in one place only, the SPIN DISMOUNT, every
+    // frame: "a circle AND Unjack pressed?" (sub_821C1498 and its three
+    // siblings). A circle handed out once was gone a frame before the Unjack
+    // press came, so LB + B never matched (2027-01-01, a playtest). While the
+    // spin button or key is held, and a moment after, the answer is yes.
+    if (keyboard) driver->TakeSpinCircle();
+    if (game_mods::TakeButtonSpin(player) | game_mods::SpinWanted(player)) ctx.r3.u64 = 1;
     return;
   }
   const char* from = nullptr;

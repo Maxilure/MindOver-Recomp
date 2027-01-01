@@ -32,7 +32,7 @@ layout(set = 0, binding = 9, std140) uniform LitParams {
   vec4 fog_fade_alpha;    // x fog start, y fog end, z fade, w alpha test reference
   vec4 texture_sizes;     // xy diffuse, zw normal map (texels; palettized filtering)
   uvec4 counts;           // x directional lights on (bits), y point lights, z shadow spheres, w flags
-  uvec4 more;             // x alpha test compare function (Xbox numbering)
+  uvec4 more;             // x alpha test compare function (Xbox numbering), yz see-through hole
 } lit;
 
 // counts.w (frame.h, kLit*).
@@ -50,5 +50,7 @@ const uint kLitNoNormalMap = 1024u;
 const uint kLitVertexColour = 2048u;  // reflect: use the vertex colour (the game's b10)
 const uint kLitNoColour = 4096u;      // the vertex has no colour: white
 const uint kLitCalm = 8192u;          // Reduce Screen Flashes: a glowing mesh at 30 % (findings/65)
+
+const uint kLitSeeThrough = 16384u;   // a prop in the free camera's way: more.y / .z = its hole (see_through.glsl)
 
 bool LitFlag(uint flag) { return (lit.counts.w & flag) != 0u; }

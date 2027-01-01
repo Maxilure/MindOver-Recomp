@@ -84,6 +84,34 @@ bool PromptShown() { return Fresh(g_shown_seen.load(std::memory_order_relaxed));
 
 bool WaitsForAnyButton() { return Fresh(g_hidden_seen.load(std::memory_order_relaxed)); }
 
+// Presses on this PC's devices so far, and the 3D cutscene's side of it: how
+// many there were at its last "show the prompt?", when that was asked, and how
+// many there were when the prompt came up.
+static std::atomic<uint32_t> g_presses{0};
+static uint32_t g_scene_heard = 0, g_scene_shown_at = 0;
+static Clock::time_point g_scene_asked{};
+
+void NotePress() { g_presses.fetch_add(1, std::memory_order_relaxed); }
+
+bool SceneShowsPrompt(bool game_says) {
+  const uint32_t presses = g_presses.load(std::memory_order_relaxed);
+  const auto now = Clock::now();
+  // Not asked for a while = a new scene, or the prompt was up until now:
+  // presses from before aren't meant for it.
+  if (now - g_scene_asked > kFresh) g_scene_heard = presses;
+  g_scene_asked = now;
+  const bool pressed = presses != g_scene_heard;
+  g_scene_heard = presses;
+  if (!pressed && !game_says) return false;
+  g_scene_shown_at = presses;
+  REXLOG_INFO("Cutscene skip: prompt shown ({})", pressed ? "a button" : "START");
+  return true;
+}
+
+bool SceneMaySkip(bool game_says) {
+  return game_says && g_presses.load(std::memory_order_relaxed) != g_scene_shown_at;
+}
+
 uint32_t TakeStoryMovieKey() {
   const uint32_t key = g_story_key;
   g_story_key = 0;

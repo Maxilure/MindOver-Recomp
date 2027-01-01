@@ -13,6 +13,7 @@
 // =============================================================================
 
 #include "recorder.h"
+#include "seen_scenery.h"
 #include "../debug/performance_report.h"
 #include "../players/split_screen.h"
 #include "../gameplay/reduce_motion.h"  // Reduce Motion keeps motion blur off
@@ -22,6 +23,7 @@
 #include "../ui/menu_frame_wide.h"
 #include "../ui/mirror.h"
 #include "../debug/guest_stack.h"
+#include "../world/far_objects.h"
 #include "spotter.h"
 
 #include <algorithm>
@@ -480,7 +482,7 @@ void ReadWaterParams(const uint8_t* base, uint32_t dev, const DrawCommand& d, Wa
   // GPU would fetch zeros (an invalid fetch constant), which switches the
   // reflection off in the shader's own arithmetic.
   const bool reflection =
-      !PixelBool(base, dev, shader::kWaterDisableReflectionBool) &&
+      far_objects::MirrorPicture() && !PixelBool(base, dev, shader::kWaterDisableReflectionBool) &&
       d.device_textures[shader::kWaterReflectMapSampler].present() &&
       d.device_textures[shader::kWaterReflectMaskSampler].present();
   p.flags[0] = (reflection ? kWaterReflection : 0) | (d.fog ? kWaterFog : 0);
@@ -1358,7 +1360,7 @@ void BeginImmediate(PPCContext& ctx, uint8_t* base, PPCFunc* original, bool inde
   // The main menu frame's bars on a wide picture (ui/menu_frame_wide.h).
   if (!indexed) menu_frame_wide::OnBeginPrims(base, xn_context);
   // Right-to-left menus: their letters turned back (ui/mirror.h).
-  if (!indexed) mirror::OnBeginPrims(base, xn_context, prim_type);
+  if (!indexed) mirror::OnBeginPrims(base, xn_context, prim_type, material);
   if (!g.recording) {
     return;
   }
@@ -1541,6 +1543,19 @@ void OnEndPrims(PPCContext& ctx, uint8_t* base, PPCFunc* original) {
         }
       }
     }
+    // A see-through prop's glow (the free camera, seen_scenery.h): its additive
+    // light would still cover the player. Dimmed corner by corner.
+    if ((d.material == Material::kParticle || additive_simple) && d.blend.dst == 1 && d.mesh == false &&
+        d.layout.colour != VertexLayout::kAbsent && seen_scenery::AnySeeThrough()) {
+      for (uint32_t v = 0; v < d.vertex_count; ++v) {
+        const uint32_t vertex = g.pending_vertices + v * d.layout.stride;
+        const float at[3] = {LoadFloat(base, vertex), LoadFloat(base, vertex + 4), LoadFloat(base, vertex + 8)};
+        const float share = seen_scenery::GlowShare(at);
+        if (share >= 1.0f) continue;
+        uint8_t* colour = GuestPtr(base, vertex + d.layout.colour);
+        for (int i = 0; i < 4; ++i) colour[i] = uint8_t(float(colour[i]) * share);
+      }
+    }
     if (d.material == Material::kParticle && REXCVAR_GET(debug_reflect_draw_log) && d.vertex_count) {
       // (the orb-blink hunt: each particle draw's size, fade, mean vertex alpha, first corner)
       double alpha = 0.0;
@@ -1581,6 +1596,13 @@ void OnEndPrims(PPCContext& ctx, uint8_t* base, PPCFunc* original) {
         ReportOnce("indexed geometry without readable indices");
         ok = false;
       }
+    }
+    // (Bending props, the big plants: see-through like the stiff ones, seen_scenery.h.)
+    if (ok && d.index_count && d.material == Material::kSimple && d.topology == Topology::kTriangleList && !d.blend.enable &&
+        d.depth_test && d.depth_write) {
+      seen_scenery::NoteSkinned(d, reinterpret_cast<const float*>(g.frame.vertex_data.data() + d.vertex_offset / 4),
+                                          d.layout.stride / 4, d.vertex_count, g.frame.indices.data() + d.first_index,
+                                          d.index_count, g.world);
     }
     if (ok) {
       if (!HoldLetters(d)) CommitDraw(d);
@@ -1745,6 +1767,16 @@ void OnPrimBufferDraw(PPCContext& ctx, uint8_t* base, PPCFunc* original) {
         }
         if (stride >= 12 && stride <= 255 && d.vertex_buffer.present() &&
             (d.index_count || d.vertex_count) && ok) {
+          // (The free camera's scenery and props: seen_scenery.h. Not the floating
+          // buttons: they stay readable.)
+          if (d.material != Material::kSimple || !prompt_icons::IsCoinMaterial(base, g.mesh_material)) {
+            seen_scenery::Note(d, g.world);
+            if (d.see_through && d.block != DrawCommand::kNoBlock && d.material != Material::kSimple) {
+              LitParams& lit = g.block.lit;  // (CommitDraw puts it into the frame)
+              lit.counts[3] |= kLitSeeThrough;
+              lit.more[1] = d.see_through, lit.more[2] = d.hole;
+            }
+          }
           if (d.material == Material::kSimple) CommitCoins(base, d);
           CommitDraw(d);
         } else if (ok) {
@@ -1910,7 +1942,8 @@ void MarkMirrorCopy(bool reuse) {
   g.mirror = reuse ? ResolveCommand::Mirror::kReuse : ResolveCommand::Mirror::kKeep;
 }
 
-void MarkView(bool compose, int view, int count, bool stacked, uint8_t three, bool three_top) {
+void MarkView(bool compose, int view, int count, bool stacked, uint8_t three, bool three_top,
+              bool swapped) {
   if (!g.recording) {
     return;
   }
@@ -1923,6 +1956,7 @@ void MarkView(bool compose, int view, int count, bool stacked, uint8_t three, bo
   v.stacked = stacked;
   v.three = three;
   v.three_top = three_top;
+  v.swapped = swapped;
   g.frame.commands.push_back({Command::Type::kView, uint32_t(g.frame.views.size())});
   g.frame.views.push_back(v);
 }

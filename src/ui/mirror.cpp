@@ -36,6 +36,7 @@
 #include <rex/system/xmemory.h>
 
 #include "../guest_memory.h"
+#include "../input/prompt_icons.h"
 #include "../language/arabic.h"
 #include "marquee.h"
 #include "../native/guest.h"
@@ -77,12 +78,21 @@ int g_menu_pages = 0, g_in_place = 0;
 bool g_letters = false;  // glyph quads are being written (game's main thread only)
 
 // The open immediate batch, when it's one we flip.
-enum class What : uint8_t { kNothing, kGlyphs, kSprite, kPanel };
+// (kLift: button pictures in an Arabic line that isn't flipped.)
+enum class What : uint8_t { kNothing, kGlyphs, kSprite, kPanel, kLift };
 struct Batch {
   What what = What::kNothing;
   uint32_t vertices = 0, stride = 0, count = 0, prim_type = 0;
   int uv = -1;
+  float lift = 0;  // button pictures in an Arabic line: how far up, in shares of their height
 } g_batch;
+// BUTTON PICTURES LEVEL WITH ARABIC LETTERS (2027-01-01, playtest: keys in a
+// description stood too low). They are centred on the Latin capitals; Arabic
+// letters stand higher in the same cell. Measured on the fonts' pages (rows from
+// the cell's top): capitals 15-48 / 23-73, alef 10-38 / 14-58, digits beside them
+// 16-38 / 22-58. So the pictures (64 rows) go up by:
+constexpr float kLiftSmall = 5.5f / 64.0f, kLiftLarge = 9.5f / 64.0f;
+float g_line_lift = 0;  // ... in the line fitted last (0 = no Arabic in it)
 
 // A picture with writing in it, drawn as one or more tiles: flipped as one
 // around its own middle (measured in its last draw, like ui/marquee.h).
@@ -173,6 +183,25 @@ uint32_t SidesExchanged(const uint8_t* base, uint32_t record) {
   const uint32_t made = scrooby::GuestCopy(copy, kRecordSize);
   return made ? made : record;
 }
+uint32_t g_text_from = 0;  // the string of the text being drawn, from its first character (TextScope)
+// The game hands over a long text line by line, each time the rest of it: had
+// the part before `at` Latin letters? (An English text's last line may be a year.)
+bool LatinBefore(const uint8_t* base, uint32_t at) {
+  if (!g_text_from || at <= g_text_from || at - g_text_from > 4096) return false;
+  bool latin = false;
+  for (uint32_t from = g_text_from; from < at; from += 2) {
+    const uint8_t* p = GuestPtr(base, from);
+    const char16_t c = char16_t(p[0] << 8 | p[1]);
+    if (!c) return false;  // (another string)
+    latin |= (c >= u'A' && c <= u'Z') || (c >= u'a' && c <= u'z');
+  }
+  return latin;
+}
+int g_as_typed = 0;  // drawing a text somebody typed (kTypedTexts), or on a page for typing
+std::u16string Typed(std::u16string text) {  // the game's own digits and signs, always 0-9
+  for (char16_t& c : text) c = arabic::OwnSign(c);
+  return text;
+}
 // The rest of the text from guest string `at`, with those codes, as a guest
 // copy; 0 = nothing in it to change (nearly always). The copy is only read while
 // the line is fitted, so ONE buffer does (a counter shows thousands of numbers).
@@ -190,15 +219,9 @@ uint32_t WithNumberCodes(const uint8_t* base, uint32_t at) {
     signs |= c >= u'!' && c <= u':';
     text += c;
   }
-  if (!signs) return 0;
-  std::u16string coded;
-  if (arabic::HasArabic(text)) {
-    if (!letters) return 0;
-    coded = arabic::Numbers(text);
-  } else {  // (a number on its own, or Latin text: arabic.h OwnSign)
-    coded = text;
-    for (char16_t& c : coded) c = arabic::OwnSign(c);
-  }
+  if (!signs || (!letters && !arabic::OwnDigits() && arabic::HasArabic(text))) return 0;
+  // (What was typed by a player stays as typed, wherever it is shown.)
+  const std::u16string coded = g_as_typed > 0 && !arabic::HasArabic(text) ? Typed(text) : arabic::OnScreen(text, LatinBefore(base, at));
   if (coded == text) return 0;
   static uint32_t buffer = 0;  // (the game's main thread only)
   if (!buffer) buffer = rex::system::kernel_memory()->SystemHeapAlloc(2 * (kMost + 1));
@@ -283,7 +306,7 @@ void FlipPad(uint8_t* gamepad) {
   }
 }
 
-void OnBeginPrims(uint8_t* base, uint32_t xn_context, uint32_t prim_type) {
+void OnBeginPrims(uint8_t* base, uint32_t xn_context, uint32_t prim_type, uint32_t material) {
   g_batch.what = What::kNothing;
   if (g_panel_drawing) {
     // (Its corners are its draws' extremes; the matrix: clip x = x c4.x + y c5.x + c7.x.)
@@ -301,8 +324,14 @@ void OnBeginPrims(uint8_t* base, uint32_t xn_context, uint32_t prim_type) {
     }
     return;
   }
-  if ((!g_letters && !g_sprite) || !FlipsNow()) return;
-  const What what = g_letters ? What::kGlyphs : What::kSprite;
+  const float lift =
+      g_letters && g_line_lift > 0 && material &&
+              prompt_icons::IsPicturePage(Load32(base, material + native::guest::shader::kSimpleTexture))
+          ? g_line_lift
+          : 0.0f;
+  const bool flips = (g_letters || g_sprite) && FlipsNow();
+  if (!flips && lift <= 0) return;
+  const What what = !flips ? What::kLift : g_letters ? What::kGlyphs : What::kSprite;
   const uint32_t stream = Load32(base, xn_context + native::guest::context::kPrimStream);
   if (!stream) return;
   const uint32_t vertices = Load32(base, stream + native::guest::stream::kPosition);
@@ -311,14 +340,36 @@ void OnBeginPrims(uint8_t* base, uint32_t xn_context, uint32_t prim_type) {
   const uint32_t uv = Load32(base, stream + native::guest::stream::kUv);
   if (!vertices || stride < 12 || stride > 252 || !count || count > 8192) return;
   if (what != What::kSprite && (uv <= vertices || uv - vertices >= stride)) return;
-  g_batch = {what, vertices, stride, count, prim_type, uv > vertices && uv - vertices < stride ? int(uv - vertices) : -1};
+  g_batch = {what, vertices, stride, count, prim_type, uv > vertices && uv - vertices < stride ? int(uv - vertices) : -1, lift};
+}
+
+// The batch's pictures up by `lift` of their height. Up = where the picture's
+// own top is (the font pages' v runs from the bottom: the larger v).
+static void Lift(uint8_t* base, const Batch& b) {
+  float lo = 1e30f, hi = -1e30f, v_lo = 0, v_hi = 0;
+  for (uint32_t i = 0; i < b.count; ++i) {
+    const uint32_t a = b.vertices + i * b.stride;
+    const float y = LoadF(base, a + 4);
+    if (!std::isfinite(y)) return;
+    const float v = b.uv >= 0 ? LoadF(base, a + uint32_t(b.uv) + 4) : 0;
+    if (y < lo) lo = y, v_lo = v;
+    if (y > hi) hi = y, v_hi = v;
+  }
+  if (!(hi > lo)) return;
+  const float by = (v_hi >= v_lo ? 1.0f : -1.0f) * b.lift * (hi - lo);
+  for (uint32_t i = 0; i < b.count; ++i) {
+    const uint32_t a = b.vertices + i * b.stride + 4;
+    StoreF(base, a, LoadF(base, a) + by);
+  }
 }
 
 void OnEndPrims(uint8_t* base) {
   const Batch b = g_batch;
   g_batch.what = What::kNothing;
+  if (b.what != What::kNothing && b.lift > 0) Lift(base, b);
   switch (b.what) {
     case What::kNothing:
+    case What::kLift:
       return;
     case What::kPanel:
       for (uint32_t v = 0; v < b.count; ++v) {
@@ -364,6 +415,7 @@ void OnEndPrims(uint8_t* base) {
 struct Page {
   std::string_view name;
   bool own_input;  // its left / right stay the player's left / right too
+  bool as_typed = false;  // its digits stay 0-9: what is typed there must look as it was typed
 };
 constexpr Page kPagesInPlace[] = {
     // The HUD (2026-12-25, playtest: it reads better in its usual places).
@@ -379,7 +431,7 @@ constexpr Page kPagesInPlace[] = {
     {"GameStart_ConceptArt", true}, {"GameStart_MovieSelection", true}, {"GameStart_EnemyInfo", true},
     {"GameStart_SkinSelection", true},
     // The keyboard for names: Latin letters, left to right.
-    {"GameStart_NameEntry", true}};
+    {"GameStart_NameEntry", true, true}};
 // Pictures that stay where they are, on pages that are flipped:
 constexpr std::string_view kInPlace[] = {
     // the gears and the hinge that hold a glass panel
@@ -391,10 +443,13 @@ constexpr std::string_view kInPlace[] = {
 // panel. Its two ends are the keys / shoulder buttons that turn it (Q and E,
 // LB and RB), and those have a left and a right of their own: Q is the left
 // key in every language. So "previous" stays on the left, "next" on the right.
+// (Names somebody typed: their digits stay as typed.)
+constexpr std::string_view kTypedTexts[] = {"Slot1_Name", "Slot2_Name", "Slot3_Name"};
 constexpr std::string_view kTextsInPlace[] = {
     // Options (options_page.cpp) and the online Players screen
     "OptTabPrev", "OptTab", "OptTabNext", "OptTabLB", "OptTabRB", "LobTab0", "LobTab1", "LobTabLB", "LobTabRB"};
 std::unordered_map<uint64_t, bool> g_texts_in_place;  // their keys (made at the first text drawn)
+std::unordered_map<uint64_t, bool> g_typed_texts;
 
 // The Players screen (2026-12-25, playtest): its four cards stand where the
 // players do on a shared screen, player 1 on the left. It borrows the Options'
@@ -434,9 +489,11 @@ PageScope::PageScope(PPCContext& ctx, uint8_t* base, uint32_t element) {
     follows_ = true;
     ++g_follows_panel;
   }
+  if (page->as_typed) as_typed_ = true, ++g_as_typed;
   if (page->own_input) g_own_input_page = Clock::now().time_since_epoch().count();
 }
 PageScope::~PageScope() {
+  if (as_typed_) --g_as_typed;
   if (follows_) --g_follows_panel;
   if (in_place_) --g_in_place;
   if (counted_) --g_menu_pages;
@@ -454,7 +511,10 @@ TextScope::TextScope(PPCContext& ctx, uint8_t* base, uint32_t text) {
   if (!text || !On()) return;
   if (g_texts_in_place.empty()) {
     for (const auto name : kTextsInPlace) g_texts_in_place[scrooby::KeyOf(ctx, base, name)] = true;
+    for (const auto name : kTypedTexts) g_typed_texts[scrooby::KeyOf(ctx, base, name)] = true;
   }
+  g_text_from = Load32(base, text + 156);  // (the string drawn: scrooby.cpp TEXT OWNERSHIP)
+  if (g_typed_texts.contains(scrooby::KeyAt(base, text))) typed_ = true, ++g_as_typed;
   if (!TextStaysInPlace(base, text)) return;
   // (As a picture that stays: it follows its panel while a menu slides in.)
   in_place_ = true;
@@ -462,6 +522,8 @@ TextScope::TextScope(PPCContext& ctx, uint8_t* base, uint32_t text) {
   ++g_in_place;
 }
 TextScope::~TextScope() {
+  g_text_from = 0;
+  if (typed_) --g_as_typed;
   if (!in_place_) return;
   g_sprite_in_place = false;
   --g_in_place;
@@ -527,6 +589,7 @@ extern "C" REX_FUNC(sub_823C4B38) {
   const uint32_t string = ctx.r4.u32;
   const bool shadows = (ctx.r8.u32 & 0xFF) != 0;
   g_line_arabic = false;
+  g_line_lift = 0;
   __imp__sub_823C4B38(ctx, base);
   const int count = int(ctx.r3.s32);
   if (count < 1 || count > kMaxLine) return;
@@ -540,6 +603,8 @@ extern "C" REX_FUNC(sub_823C4B38) {
     if (shadows) twins[size_t(i)] = Load32(base, kLineShadows + 4 * uint32_t(i));
     g_line_arabic |= IsArabicForm(line[size_t(i)]);
   }
+  g_line_lift = !g_line_arabic ? 0.0f
+                : prompt_icons::FontNameAt(font).find("Large") != std::string::npos ? kLiftLarge : kLiftSmall;
   const bool flipped = FlipsNow();
   if (flipped) {
     arabic::VisualOrder(line.data(), count, &order);

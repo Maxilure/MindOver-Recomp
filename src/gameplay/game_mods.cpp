@@ -36,6 +36,11 @@ REXCVAR_DEFINE_BOOL(friendly_fire, true, "CrashMoM",
 REXCVAR_DEFINE_BOOL(friendly_hits_break_combo, false, "CrashMoM",
                     "Co-op: a partner's hit ends your hit combo, as in the original game. false "
                     "(the default) = it doesn't");
+REXCVAR_DEFINE_BOOL(toggle_block, false, "CrashMoM",
+                    "Blocking: press once to block, again to stop (off = block while the button is held). Keyboard and "
+                    "controllers");
+REXCVAR_DEFINE_BOOL(swap_bumpers_triggers, false, "CrashMoM",
+                    "Controllers: LB and LT change places, and RB and RT, in play (menus keep theirs)");
 REXCVAR_DEFINE_BOOL(simple_spinning, false, "CrashMoM",
                     "Spin with one button: LB on a controller (no use in play otherwise), the Spin "
                     "key on the keyboard, each doing what a full circle of the left stick does; "
@@ -75,7 +80,6 @@ uint32_t CallGame(void (*function)(PPCContext&, uint8_t*), PPCContext& ctx, uint
 
 extern "C" REX_FUNC(__imp__sub_8226FCD8);  // player number of an actor (r3 = game object, r4 = actor)
 extern "C" REX_FUNC(__imp__sub_82132FF8);  // CDamageableBehaviour slot 5: a message
-extern "C" REX_FUNC(__imp__sub_82166198);  // CScoringBehaviour slot 5: a message
 
 namespace game_mods {
 namespace {
@@ -100,47 +104,38 @@ constexpr int kDamageBreakCombo = 1;  // 12 / 1: the scoring behaviour breaks th
 constexpr uint32_t kHitFrom = 20;     // the actor that hit
 constexpr uint32_t kHitScorer = 40;   // the actor that gets the combo point
 
-// A partner's hit that went through (friendly fire on) while combos are kept:
-// the hit one's next "you were hit" combo message is dropped. Kept 0.25 s (the
-// messages come right after the hit; a stale entry must not eat a real one).
-struct Pending {
-  uint32_t actor = 0;
-  int type = 0;  // the scoring message to drop: kMsgScore subtype 1
-  int subtype = 0;
-  Clock::time_point until{};
+// COMBOS KEPT (friendly_hits_break_combo = false), BY PLAYER. Until 2027-01-01
+// the "you were hit" message of the body that was hit was dropped; now the
+// break itself is refused for that PLAYER, whichever body or script it comes
+// through (sub_8225D948, players/more_players_frontend.cpp):
+//   hit: a partner's hit just landed (the break comes with it, or right after);
+//   dead: a partner's hit killed them, or the titan they ride: kept until they
+//   are back, so the combo and its mojo multiplier survive the respawn.
+struct Kept {
+  Clock::time_point hit{};
+  bool dead = false;
+  Clock::time_point died{};        // never waits longer than kWaitAtMost (they may have dropped out)
+  Clock::time_point dead_until{};  // at least this long (a titan's rider is never "dead" themself)
 };
-std::mutex g_mutex;  // guards g_pending and g_spin (game threads)
-Pending g_pending[8];
+Kept g_kept[4];
+constexpr auto kHitWindow = std::chrono::milliseconds(250);
+constexpr auto kBackFor = std::chrono::milliseconds(1500);
+constexpr auto kWaitAtMost = std::chrono::seconds(20);
+std::mutex g_mutex;
 
-void Expect(uint32_t actor, int subtype, Clock::time_point now) {
-  if (!actor) return;
-  Pending* slot = &g_pending[0];
-  for (Pending& p : g_pending) {
-    if (p.until < slot->until) slot = &p;  // the oldest (or an empty one)
-  }
-  *slot = {actor, kMsgScore, subtype, now + std::chrono::milliseconds(250)};
-}
-
-void KeepComboOnPartnerHit(uint32_t actor) {
+// Around the game's own handling of a partner's hit on player p's body.
+void NotePartnerHit(int p) {
   std::lock_guard lock(g_mutex);
-  // The victim gets a combo-break message. The original awards no combo
-  // point for hitting a partner (findings/40 s.3).
-  Expect(actor, 1, Clock::now());
+  g_kept[p].hit = Clock::now();
 }
-
-// Drops one expected message: true = drop it.
-bool TakeExpected(uint32_t actor, int type, int subtype, Clock::time_point now) {
-  for (Pending& p : g_pending) {
-    if (p.actor != actor || now > p.until) continue;
-    // "You were hit" may come as 31 / 1 or 12 / 1 (both break the combo).
-    const bool match = (type == kMsgScore && subtype == p.subtype) ||
-                       (type == kMsgDamage && subtype == kDamageBreakCombo && p.subtype == 1);
-    if (match) {
-      p = Pending{};
-      return true;
-    }
-  }
-  return false;
+void NoteIfKilled(int p, uint32_t victim) {
+  float hp = 1.0f, max_hp = 0.0f;
+  if (!cheats::ActorHealth(victim, hp, max_hp) || max_hp <= 0.0f || hp > 0.0f) return;
+  std::lock_guard lock(g_mutex);
+  if (!g_kept[p].dead) REXLOG_INFO("Gameplay: a partner took player {} out: their combo waits for them", p + 1);
+  if (!g_kept[p].dead) g_kept[p].died = Clock::now();
+  g_kept[p].dead = true;
+  g_kept[p].dead_until = Clock::now() + kBackFor;
 }
 
 // --- Simple spinning --------------------------------------------------------------
@@ -158,6 +153,7 @@ struct Spin {
   // Simple spinning's button (LB): held at the last poll, a circle waiting
   // for the fight tree's question (and when the next one comes while held).
   bool button_held = false;
+  Clock::time_point last_wanted{};  // the last poll with LB or the Spin key held (SpinWanted)
   Clock::time_point button_circle{};
   Clock::time_point next_button_circle{};
 };
@@ -241,6 +237,69 @@ bool Holding(int p) {
   return g_spin[p].holding;
 }
 
+bool SpinWanted(int p) {
+  if (p < 0 || p >= 4) return false;
+  std::lock_guard<std::mutex> lock(g_mutex);
+  return g_spin[p].last_wanted != Clock::time_point{} && Clock::now() - g_spin[p].last_wanted <= kCircleLife;
+}
+
+bool KeepsCombo(int p, bool* dead) {
+  *dead = false;
+  if (p < 0 || p >= 4 || REXCVAR_GET(friendly_hits_break_combo)) return false;
+  const auto now = Clock::now();
+  float hp = 0.0f, max_hp = 0.0f;
+  const bool alive = cheats::PlayerHealth(p, hp, max_hp) && hp > 0.0f;
+  std::lock_guard<std::mutex> lock(g_mutex);
+  Kept& k = g_kept[p];
+  if (k.dead) {
+    if (!alive) k.dead_until = now + kBackFor;  // and a moment after they are back
+    if (now > k.dead_until || now - k.died > kWaitAtMost) k.dead = false;
+  }
+  *dead = k.dead;
+  return k.dead || (k.hit != Clock::time_point{} && now - k.hit <= kHitWindow);
+}
+
+// BUMPERS AND TRIGGERS SWAPPED (2027-01-01, a playtest: inverted bumper /
+// trigger, like PS2): each shoulder's two buttons change places, for the game
+// and everything of the port's that reads the pad after this (simple spinning's
+// LB, toggle block's RT). In play only: menus turn pages with the bumpers,
+// whose pictures there stay (input/prompt_icons.cpp ShownButton).
+bool ShouldersSwapped() { return REXCVAR_GET(swap_bumpers_triggers); }
+void SwapShoulders(uint32_t user, uint8_t* gamepad) {
+  if (user >= 4 || !gamepad || !ShouldersSwapped()) return;
+  if (!more_players::InPlay() || more_players::Loading() || menu_input::MenuOnScreen()) return;
+  constexpr uint8_t kLB = 0x01, kRB = 0x02;  // high byte of the buttons
+  constexpr uint8_t kPressed = 30;           // (XInput's own threshold)
+  const uint8_t buttons = gamepad[0], lt = gamepad[2], rt = gamepad[3];
+  gamepad[0] = uint8_t((buttons & ~(kLB | kRB)) | (lt > kPressed ? kLB : 0) | (rt > kPressed ? kRB : 0));
+  gamepad[2] = (buttons & kLB) ? 0xFF : 0;
+  gamepad[3] = (buttons & kRB) ? 0xFF : 0;
+}
+
+// TOGGLE BLOCK on a controller (the keys: input/keyboard_mouse.cpp UpdateLatches).
+// Before the keys are merged into the state: a block held by them isn't a press
+// of this one. In play only; a menu, a lost character or a loading screen ends it.
+void ToggleBlock(uint32_t user, uint8_t* gamepad) {
+  if (user >= 4 || !gamepad) return;
+  static std::array<bool, 4> on{}, down{};
+  constexpr uint32_t kRightTrigger = 3;
+  constexpr uint8_t kPressed = 30;  // (XInput's own threshold)
+  const bool pressed = gamepad[kRightTrigger] > kPressed;
+  const bool fresh = pressed && !down[user];
+  down[user] = pressed;
+  // (Online this PC's devices arrive on socket 0, whoever its player is.)
+  const int p = net::Active() && user == 0 ? net::LocalSlot() : int(user);
+  const bool playing = REXCVAR_GET(toggle_block) && p >= 0 && p < 4 && more_players::InPlay() &&
+                       !more_players::Loading() && !menu_input::MenuOnScreen() &&
+                       (more_players::CharacterOfPlayer(p) != 0 || more_players::TitanOfPlayer(p) != 0);
+  if (!playing) {
+    on[user] = false;
+    return;
+  }
+  if (fresh) on[user] = !on[user];
+  gamepad[kRightTrigger] = on[user] ? 0xFF : 0;
+}
+
 void FilterPad(uint32_t user, uint8_t* gamepad, bool connected) {
   if (user >= 4 || !gamepad) return;
   const int p = int(user);
@@ -281,6 +340,7 @@ void FilterPad(uint32_t user, uint8_t* gamepad, bool connected) {
     s.next_button_circle = now + kCircleEvery;
   }
   s.button_held = button;
+  if (simple && playing && (button || key_held)) s.last_wanted = now;
   const bool was_holding = s.holding;
   // KEEP SPINNING needs simple spinning (the Options row is greyed without it).
   if (!simple || !REXCVAR_GET(keep_spinning) || !on_foot) {
@@ -395,10 +455,11 @@ extern "C" REX_FUNC(sub_82132FF8) {
       // Run the original once on the defender. Its own guard, damage, combo
       // and reaction rules are evaluated against the defender's real body.
       online_hit.emplace(false, -1, false, by);
-      if (keep_combo && subtype == kDamageHit) KeepComboOnPartnerHit(victim);
+      if (keep_combo) NotePartnerHit(hurt_online);
       float before = 0.0f, after = 0.0f, max_hp = 0.0f;
       const bool trace_hp = trace && cheats::PlayerHealth(local, before, max_hp);
       __imp__sub_82132FF8(ctx, base);
+      if (keep_combo) NoteIfKilled(hurt_online, victim);
       if (trace_hp && cheats::PlayerHealth(local, after, max_hp)) {
         REXLOG_INFO("OnlineTrace: partner contact P{} -> P{} subtype {} owner HP {:.1f} -> {:.1f}",
                     by + 1, hurt_online + 1, subtype, before, after);
@@ -459,36 +520,12 @@ extern "C" REX_FUNC(sub_82132FF8) {
     return;
   }
   // Friendly fire on, combos kept: the hit lands; its combo messages don't.
-  if (subtype == kDamageHit) KeepComboOnPartnerHit(victim);
+  NotePartnerHit(hurt);
   if (REXCVAR_GET(debug_coop_trace)) {
     REXLOG_INFO("Gameplay: player {} hit player {}: combos kept", hitter + 1, hurt + 1);
   }
   __imp__sub_82132FF8(ctx, base);
-}
-
-// A player's scoring behaviour gets a message (r4 = its actor): the combo
-// messages of a partner's hit (marked above) are dropped.
-extern "C" REX_FUNC(sub_82166198) {
-  using namespace game_mods;
-  const uint32_t actor = ctx.r4.u32, message = ctx.r5.u32;
-  if (message && !REXCVAR_GET(friendly_hits_break_combo)) {
-    const int type = int32_t(Read32(base, message + kMsgType));
-    const int subtype = int32_t(Read32(base, message + kMsgSubtype));
-    if (type == kMsgScore || type == kMsgDamage) {
-      bool drop;
-      {
-        std::lock_guard<std::mutex> lock(g_mutex);
-        drop = TakeExpected(actor, type, subtype, Clock::now());
-      }
-      if (drop) {
-        if (REXCVAR_GET(debug_coop_trace)) {
-          REXLOG_INFO("Gameplay: combo message {}/{} for {:08X} dropped (a partner's hit)", type, subtype, actor);
-        }
-        return;
-      }
-    }
-  }
-  __imp__sub_82166198(ctx, base);
+  NoteIfKilled(hurt, victim);
 }
 
 

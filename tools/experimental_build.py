@@ -49,10 +49,11 @@ LINUX = ["launcher/main.cpp", "launcher/folder_page.*", "launcher/platform_posix
          "tools/release/READ_ME_FIRST.txt", "tools/linux_kit.sh", "tools/make_appimage.sh", "tools/release/AppRun",
          "tools/download.cmake",
          "tools/release/appimage-*", ".github/workflows/linux-parts.yml"]
-NOBODY = ["docs/*", "*.md", ".github/ISSUE_TEMPLATE/*", ".gitignore", "tools/subtitle_editor/*",
+NOBODY = ["docs/*", "*.md", ".github/ISSUE_TEMPLATE/*", ".gitignore",
           "tools/ghidra/*", ".github/workflows/release.yml"]
 # Both launchers, but not the game: an update for both that keeps the game build.
-LAUNCHERS = ["launcher/*", "tools/make_release.sh", "tools/release/*", "tools/experimental_build.py", ".github/*"]
+LAUNCHERS = ["launcher/*", "tools/mod_kit/*", "tools/subtitle_editor/*", "tools/build_mod_kit.sh",
+             "tools/make_release.sh", "tools/release/*", "tools/experimental_build.py", ".github/*"]
 
 
 def git(*args: str) -> str:

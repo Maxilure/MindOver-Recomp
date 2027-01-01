@@ -1600,3 +1600,9 @@ camera run and for the mouse / mask aim inside a view (a third too narrow).
 Both convert it now (`FovOfLens`). Parity after the change: 0 differing frames
 of 1,929 on the Wumpa Island course, 12 of 1,819 on the desert climb (51
 before).
+
+## 34. Player 1's side (2027-01-01)
+
+`split_screen_player_one = 1` swaps the PLACES of views 0 and 1 in
+`ViewArea`, the one description of the layout, so picture, HUD, reticle,
+mouse and sound follow. The order the views are drawn in stays.

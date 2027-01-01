@@ -138,6 +138,14 @@ class KeyboardMouseDriver final : public rex::input::InputDriver,
   // auto-hidden as before. Aiming / the Wii cursor hide it as before
   // (HidePointerWhileAiming), unless a ui_window is open. Any thread.
   void SetPointerRule(bool ui_window, bool in_play);
+  // MOUSE LOOK (players/free_look.h, the free camera): while on, the pointer is
+  // locked to the window and its movement is gathered for TakeLook instead of
+  // moving the pointer, which stays where it was for the next menu. Game thread.
+  void SetMouseLook(bool on);
+  // The movement since the last call (pixels, x right, y down).
+  void TakeLook(float* dx, float* dy);
+  // Debug FIFO "look <dx> <dy>": as if the mouse moved (only in mouse look).
+  static bool DebugLook(float dx, float dy);
   // Is the Controls menu (F6) open? (The pointer must stay itself there.) Any thread.
   bool menu_open() const { return menu_open_.load(); }
   // "Is one of the game's menus on screen?" (the front end, or the pause /
@@ -315,6 +323,8 @@ class KeyboardMouseDriver final : public rex::input::InputDriver,
   float pointer_x_ = 0.5f, pointer_y_ = 0.5f;
   uint32_t pointer_moves_ = 0;
   bool pointer_seen_ = false;
+  float look_x_ = 0, look_y_ = 0;  // TakeLook
+  std::atomic<bool> mouse_look_{false};
   // Waiting left click (MenuMouseDown), time it was made; pulses.
   Clock::time_point menu_click_{};
   int list_wheel_ = 0;  // TakeListWheel
@@ -337,6 +347,14 @@ class KeyboardMouseDriver final : public rex::input::InputDriver,
 
   std::function<uint32_t()> paused_check_;
   std::function<bool()> menu_check_;
+  // Toggle Walk / Toggle Block: on until the next press (keyboard_mouse.cpp).
+  struct Latch {
+    bool on = false;
+    uint32_t seen = 0;  // the press it took last (pressed_at_)
+  };
+  Latch walk_, block_;
+  const Latch* LatchOf(Action action) const;  // null = the action is held, not toggled
+  void UpdateLatches();
   bool mouse_blocked_ = false;  // this poll: mouse buttons / wheel don't count
   std::atomic<bool> menu_open_{false};
   // HidePointerWhileAiming: hidden now, and until when (steady clock ticks).

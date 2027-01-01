@@ -65,4 +65,9 @@ void OnGameCameraRebuilt(uint32_t camera);
 // remote player's world movement direction into this PC's camera-relative left
 // stick so locomotion plays full run animations regardless of camera angle.
 bool GetForwardXZ(float& out_x, float& out_z);
+
+// Is there scenery on the straight line between two points (the game's own ray)?
+bool SceneryBetween(PPCContext& ctx, uint8_t* base, const float from[3], const float to[3]);
+// ... and how far from `from` it is (1e30 = nothing in the way).
+float SceneryHit(PPCContext& ctx, uint8_t* base, const float from[3], const float to[3]);
 }  // namespace coop_camera

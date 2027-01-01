@@ -3,6 +3,9 @@
 // =============================================================================
 #include "debug/guest_stack.h"
 #include "more_players.h"
+#include "../input/prompt_icons.h"
+#include "fight_walls.h"
+#include "../data/fight_tree.h"
 #include "../net/objective_sync.h"
 #include "../guest_memory.h"
 #include "../net/state_sync.h"
@@ -1092,6 +1095,14 @@ int HostPlayerOf(int p) {
 // who wasn't carrying it, and player 3 stayed on player 1's holder); anyone
 // else -> the NEAREST Crash on foot (co-op state 2) other than mine; the
 // original's answer when there is none.
+// FIGHT WALLS (players/fight_walls.h): may player `me` ride player p from here?
+bool WallsAllowRide(int me, int p) {
+  const uint32_t my_titan = TitanOfPlayer(me), their_titan = TitanOfPlayer(p);
+  float from[3], to[3];
+  if (!PositionOf(my_titan ? my_titan : CharacterOf(me), from) ||
+      !PositionOf(their_titan ? their_titan : CharacterOf(p), to)) return true;
+  return fight_walls::MayMaskAcross(from, to);
+}
 extern "C" REX_FUNC(sub_82235B10) {
   const uint32_t mine = ctx.r4.u32;
   float me[3];
@@ -1110,6 +1121,7 @@ extern "C" REX_FUNC(sub_82235B10) {
       const uint32_t other = CharacterOf(p);
       float at[3];
       if (!other || other == mine || Read32(kState + 4 * p) != 2 || !PositionOf(other, at)) continue;
+      if (!WallsAllowRide(PlayerOf(mine), p)) continue;  // (a partner in the same fight first)
       const float d = (at[0] - me[0]) * (at[0] - me[0]) + (at[1] - me[1]) * (at[1] - me[1]) +
                       (at[2] - me[2]) * (at[2] - me[2]);
       if (!best || d < best_distance) { best = other; best_distance = d; }
@@ -1737,7 +1749,7 @@ bool HasMaskHost(int me) {
   for (int p = 0; p < LocalPlayers(); ++p) {
     if (p == me || Read32(kState + 4 * p) != 2) continue;
     const uint32_t holder = HolderOf(CharacterOf(p));
-    if (!holder) continue;
+    if (!holder || !WallsAllowRide(me, p)) continue;
     const std::vector<uint32_t>* extras = ExtrasOf(holder);
     const int riders = (Read32(holder + kHolderRider) != 0) + (extras ? int(extras->size()) : 0);
     if (riders < 1 + kMaxExtraRiders) return true;
@@ -1814,6 +1826,21 @@ extern "C" REX_FUNC(sub_82235CB8) {
   }
   const int my_player = PlayerOf(me);
   may = may && my_player >= 0 && Read32(kState + 4 * my_player) == 2;
+  // IN A FIGHT, EVERY PARTNER OUTSIDE ITS WALLS: no, with the game's crossed-out
+  // button and its sound (this is only asked once the button was pressed).
+  if (may) {
+    bool partner = false, reachable = false;
+    for (int p = 0; p < n; ++p) {
+      if (p == my_player || Read32(kState + 4 * p) != 2) continue;
+      partner = true;
+      reachable |= WallsAllowRide(my_player, p);
+    }
+    if (partner && !reachable) {
+      prompt_icons::ShowNoMask(ctx, base, my_player);
+      ctx.r3.u64 = 0;
+      return;
+    }
+  }
   uint32_t host = 0;
   if (may) {
     host = CallGame(sub_82235B10, ctx, base, me_behaviour, me);
@@ -3254,6 +3281,68 @@ void SetPocketOpen(PPCContext& ctx, uint8_t* base, int p, bool open) {
 }
 }  // namespace
 
+// (test: what a scene does to a digger, without the scene)
+REXCVAR_DEFINE_INT32(debug_take_out_of_dig, 0, "CrashMoM", "Test: 1-4 = that player's dig ends the way a scene ends it")
+    .range(0, 4);
+// PUT BACK INTO THE DIG (2027-01-01, a playtest in split screen: player 2 was
+// digging when player 1 won a fight; the celebration took player 2 out of the
+// dig, and they walked about under the ground and attacked as if above it). A
+// scene plays its own animation on every player's body and lets it go standing
+// ("Ground"), wherever it is. A scene that MOVES everybody brings a digger up
+// first (BringUpDigger); one that doesn't leaves them under ground, where the
+// dig spot's way out only listens to a digger. So: whoever left the dig by
+// another way than its exit, a mask, a titan or a death, and is still in the
+// very same place once play goes on, goes back to "Digging" (829).
+void KeepDiggersDigging(PPCContext& ctx, uint8_t* base) {
+  using Clock = std::chrono::steady_clock;
+  constexpr int kNodeDigging = 829;
+  struct Dig { bool known = false; float at[3]{}; Clock::time_point out{}; };
+  static std::array<Dig, kMaxPlayers> digs;
+  for (int p = 0; p < kMaxPlayers; ++p) {
+    Dig& d = digs[p];
+    const uint32_t crash = CharacterOfPlayer(p);
+    float at[3];
+    if (Read32(kState + 4 * p) != 2 || TitanOfPlayer(p) || !DigSpotForThisPc(p) || !PositionOf(crash, at)) {
+      d = {};
+      continue;
+    }
+    if (Underground(p)) {
+      d.known = g_tree_node[p] == kNodeDigging;  // (all the way in: the way down moves the body)
+      std::memcpy(d.at, at, sizeof at);
+      d.out = {};
+      if (d.known && REXCVAR_GET(debug_take_out_of_dig) == p + 1) {
+        REXCVAR_SET(debug_take_out_of_dig, 0);
+        const uint32_t tree = g_tree_of[p], ground = Read32(Read32(Read32(tree + kTreeNodes)) + 4 * kNodeGround);
+        CallGame(sub_820C1578, ctx, base, tree, ground, 0);
+      }
+      continue;
+    }
+    if (!d.known) continue;
+    const float dx = at[0] - d.at[0], dy = at[1] - d.at[1], dz = at[2] - d.at[2];
+    if (g_tree_node[p] == kNodeDigExit || dx * dx + dz * dz > 9.0f || std::fabs(dy) > 1.0f) {
+      d = {};  // out the right way, or taken somewhere else
+      continue;
+    }
+    // Once play goes on, and for a moment (a step of a scene or of a death in between isn't the end).
+    if (!InPlay() || Loading() || fight_tree::CurrentFrontEnd().state != 489 ||
+        *Guest(kGameObject + kGameObjectAlive + uint32_t(p)) == 0) {
+      d.out = {};
+      continue;
+    }
+    if (d.out == Clock::time_point{}) d.out = Clock::now();
+    if (Clock::now() - d.out < std::chrono::milliseconds(250)) continue;
+    d = {};
+    const uint32_t tree = g_tree_of[p];
+    if (!guest_memory::Readable(tree, 0x50) || Read32(tree + 16) != crash) continue;
+    const uint32_t node = Read32(Read32(Read32(tree + kTreeNodes)) + 4 * kNodeDigging);
+    if (!guest_memory::Readable(node, 0x20) || (Read32(node + 28) & 0xFFFF) != uint32_t(kNodeDigging)) continue;
+    REXLOG_INFO("Co-op: player {} was taken out of a dig (now in state {}) and is still under ground: digging again",
+                p + 1, g_tree_node[p]);
+    CallGame(sub_820C1578, ctx, base, tree, node, 0);
+    g_pocket_news[p] = 0;
+  }
+}
+
 bool BringUpDigger(PPCContext& ctx, uint8_t* base, int p) {
   if (!Underground(p) || !DigSpotForThisPc(p)) return false;
   const uint32_t tree = g_tree_of[p], crash = CharacterOfPlayer(p);
@@ -3306,6 +3395,7 @@ void more_players::DigWhenSplitEnds(PPCContext& ctx, uint8_t* base) {
     const int8_t open = std::exchange(g_pocket_news[p], int8_t(-1));
     if (open >= 0 && InPlay() && !Loading()) SetPocketOpen(ctx, base, p, open != 0);
   }
+  if (DigAloneRules()) KeepDiggersDigging(ctx, base);
   // A mask that let go under ground: onto its host's dig spot (block above).
   for (int p = 0; p < kMaxPlayers; ++p) {
     const int host = g_snap_to_host[p];
@@ -3649,4 +3739,27 @@ extern "C" REX_FUNC(sub_8218E938) {
   g_viewer_actor = ctx.r4.u32;
   __imp__sub_8218E938(ctx, base);
   g_viewer_actor = 0;
+}
+
+// =============================================================================
+// ONLY THE DIGGER HEARS THE DIG MUSIC (2026-12-29, report: one player digs and
+// everybody's music changes). The music manager (CSoundMusicManager, vtable
+// slot 0 = its update sub_822D96A8) has one byte for "somebody is under
+// ground", +0x3D ("cue_digmusic" plays while it is set), written by whichever
+// Crash digs in or out: on every PC, for every player. Online it is answered for
+// the player this PC shows, during the manager's own update only.
+// =============================================================================
+extern "C" REX_FUNC(__imp__sub_822D96A8);
+extern "C" REX_FUNC(sub_822D96A8) {
+  const uint32_t manager = ctx.r3.u32;
+  if (!net::Active() || !more_players::InPlay() || !guest_memory::Readable(manager + 0x3D, 1)) {
+    __imp__sub_822D96A8(ctx, base);
+    return;
+  }
+  uint8_t* const digging = GuestPtr(base, manager + 0x3D);
+  const uint8_t said = *digging;
+  const uint8_t ours = said && more_players::Underground(more_players::OnlineViewPlayer()) ? said : 0;
+  *digging = ours;
+  __imp__sub_822D96A8(ctx, base);
+  if (*digging == ours) *digging = said;  // (else the game itself changed it: no level any more)
 }

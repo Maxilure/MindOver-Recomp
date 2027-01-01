@@ -21,6 +21,7 @@
 #include <atomic>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <mutex>
 #include <sstream>
 #include <unordered_map>
@@ -30,6 +31,7 @@
 #include <rex/logging.h>
 
 #include "../game_folder.h"
+#include "../mods/mods.h"
 #include "../ui/font_letters.h"
 #include "arabic.h"
 #include "language.h"
@@ -103,9 +105,8 @@ void AddQuoted(std::string_view line, std::string* out) {
 }
 
 // Reads one .po file into `cat` (adds to what's there). False = no file.
-bool ReadPo(const std::filesystem::path& path, Catalogue* cat) {
-  std::ifstream in(path, std::ios::binary);
-  if (!in) return false;
+// The reading itself; `arabic_text` = join its letters.
+void ReadPoLines(std::istream& in, bool arabic_text, Catalogue* cat) {
   std::string ctx, id, str, *field = nullptr;
   bool fuzzy = false;    // "#, fuzzy" = a machine draft nobody has checked
   bool seen_str = false; // this entry's msgstr came: the next msgctxt/msgid starts another
@@ -161,10 +162,55 @@ bool ReadPo(const std::filesystem::path& path, Catalogue* cat) {
   finish();
   // Arabic: every letter in the shape its neighbours give it (arabic.h). (The
   // {0} of a text are filled later: a joined letter never touches one.)
-  if (path.stem() == "ar") {
+  if (arabic_text) {
     for (auto& [k, v] : cat->strings) v = arabic::Shape(v);
   }
+}
+bool ReadPo(const std::filesystem::path& path, Catalogue* cat) {
+  std::ifstream in(path, std::ios::binary);
+  if (!in) return false;
+  ReadPoLines(in, path.stem() == "ar", cat);
   return true;
+}
+
+// "frontend" + 0x04 + "213" -> the game's own string 213 of the bank
+// "frontend"; false for a text of the port's (its msgid is the English text).
+bool GameKey(const std::u16string& k, texts::GameTextKey* key) {
+  const size_t sep = k.find(char16_t(4));
+  if (sep == std::u16string::npos || sep == 0 || sep + 1 == k.size() || k.size() - sep > 10) return false;
+  key->bank.clear();
+  key->key = 0;
+  for (size_t i = 0; i < sep; ++i) key->bank += char(k[i]);
+  for (size_t i = sep + 1; i < k.size(); ++i) {
+    if (k[i] < u'0' || k[i] > u'9') return false;
+    key->key = key->key * 10 + uint32_t(k[i] - u'0');
+  }
+  return key->key != 0;
+}
+
+// THE MODS' TEXTS (mods/mods.h): text/<code>.po of every mod in use, in load
+// order. One file holds both kinds: the game's strings (msgctxt = the bank,
+// msgid = the number, as in languages/game/) and the port's (msgid = the
+// English text, as in languages/). `game` says which kind is wanted. English
+// has a file too ("en"): there the game's own words are what a mod changes.
+void AddModTexts(const std::string& code, bool game,
+                 const std::function<void(const std::u16string&, std::u16string)>& add) {
+  const std::string file_code = code.empty() ? "en" : code;
+  for (const mods::File& f : mods::Find("text/" + file_code + ".po")) {
+    mods::Bytes bytes;
+    if (!mods::Read(f, &bytes)) continue;
+    std::istringstream in(std::string(bytes.begin(), bytes.end()));
+    Catalogue part;
+    ReadPoLines(in, code == "ar", &part);
+    size_t count = 0;
+    for (auto& [k, text] : part.strings) {
+      texts::GameTextKey key;
+      if (GameKey(k, &key) != game) continue;
+      add(k, std::move(text));
+      ++count;
+    }
+    if (count) REXLOG_INFO("Texts: {} of {} texts from mod {}", count, game ? "the game's" : "the port's", mods::Describe(f));
+  }
 }
 
 // The session's catalogue, loaded at the first tr().
@@ -178,6 +224,7 @@ Catalogue& Loaded() {
     cat.code = CodeOf(langs[size_t(running)].key);
     if (cat.code.empty()) {
       REXLOG_INFO("Texts: English (the port's own texts as written)");
+      AddModTexts("", false, [](const std::u16string& k, std::u16string text) { cat.strings[k] = std::move(text); });
       return;
     }
     // The player's own copy first (translators' tests), else the shipped one.
@@ -208,6 +255,7 @@ Catalogue& Loaded() {
         REXLOG_WARN("Texts: no {} file ({}): the port's texts stay English", code, shipped.string());
       }
     }
+    AddModTexts(cat.code, false, [](const std::u16string& k, std::u16string text) { cat.strings[k] = std::move(text); });
   });
   return cat;
 }
@@ -281,33 +329,35 @@ std::u16string trf(std::u16string_view text, std::initializer_list<std::u16strin
 
 namespace texts {
 
+// languages/game/<code>.po: a language the disc lacks, or a fan's fixes to one it has.
+static void ReadShippedGameTexts(const std::string& code,
+                                 std::unordered_map<GameTextKey, std::u16string, GameTextKeyHash>* out) {
+  const std::filesystem::path own = game_folder::UserFolder() / "languages" / "game" / (code + ".po");
+  const std::filesystem::path shipped =
+      rex::filesystem::GetExecutableFolder() / "languages" / "game" / (code + ".po");
+  std::error_code ec;
+  const std::filesystem::path& path = std::filesystem::is_regular_file(own, ec) ? own : shipped;
+  Catalogue cat;
+  if (!ReadPo(path, &cat)) return;  // most languages: the disc has them
+  for (const auto& [k, text] : cat.strings) {
+    GameTextKey key;
+    if (GameKey(k, &key)) out->emplace(std::move(key), text);
+  }
+  REXLOG_INFO("Texts: the game's own text in {}: {} of {} strings translated ({})", code, out->size(),
+                cat.total, path.string());
+}
+
 const std::unordered_map<GameTextKey, std::u16string, GameTextKeyHash>& GameTranslation() {
   static std::unordered_map<GameTextKey, std::u16string, GameTextKeyHash> out;
   static std::once_flag once;
   std::call_once(once, [] {
     const std::string& code = Loaded().code;
-    if (code.empty()) return;  // English: the disc's own
-    const std::filesystem::path own = game_folder::UserFolder() / "languages" / "game" / (code + ".po");
-    const std::filesystem::path shipped =
-        rex::filesystem::GetExecutableFolder() / "languages" / "game" / (code + ".po");
-    std::error_code ec;
-    const std::filesystem::path& path = std::filesystem::is_regular_file(own, ec) ? own : shipped;
-    Catalogue cat;
-    if (!ReadPo(path, &cat)) return;  // most languages: the disc has them
-    for (const auto& [k, text] : cat.strings) {
-      // Key = context ("frontend") + 0x04 + msgid ("213").
-      const size_t sep = k.find(char16_t(4));
-      if (sep == std::u16string::npos) continue;
+    // English: the disc's own. Most other languages too: the disc has them.
+    if (!code.empty()) ReadShippedGameTexts(code, &out);
+    AddModTexts(code, true, [](const std::u16string& k, std::u16string text) {
       GameTextKey key;
-      for (size_t i = 0; i < sep; ++i) key.bank += char(k[i]);
-      for (size_t i = sep + 1; i < k.size(); ++i) {
-        if (k[i] < u'0' || k[i] > u'9') { key.key = 0; break; }
-        key.key = key.key * 10 + uint32_t(k[i] - u'0');
-      }
-      if (!key.bank.empty() && key.key) out.emplace(std::move(key), text);
-    }
-    REXLOG_INFO("Texts: the game's own text in {}: {} of {} strings translated ({})", code, out.size(),
-                cat.total, path.string());
+      if (GameKey(k, &key)) out[std::move(key)] = std::move(text);
+    });
   });
   return out;
 }

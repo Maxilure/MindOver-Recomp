@@ -24,6 +24,7 @@
 //                     exe; the SDK's F4 menu saves here)
 //       controls.toml keyboard + mouse keys and which device is which player
 //       markers/      the player's own player 3/4 marker pictures (optional)
+//       mods/         the player's mods, folders or .zip files + mods.toml (mods/mods.h)
 //       photos/       F10 photos
 //       logs/         a log per session (session_log.h: header, event logs,
 //                     oldest deleted past --logs_budget_mb)

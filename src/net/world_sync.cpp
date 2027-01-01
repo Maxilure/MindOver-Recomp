@@ -335,7 +335,8 @@ void ApplyHitpointDelta(PPCContext& ctx, uint8_t* base, uint32_t dmg, float delt
   if (!dmg || !std::isfinite(delta) || std::fabs(delta) < 1e-4f) return;
   const PPCContext saved = ctx;
   ctx.r3.u64 = dmg;
-  ctx.f1.f64 = double(delta);
+  // (The host keeps the enemies' health: a guest's hit on a boss counts less too.)
+  ctx.f1.f64 = double(delta) * (delta < 0 && net::IsHost() ? cheats::BossShare(dmg) : 1.0);
   g_applying_net_hp = true;
   __imp__sub_821349E0(ctx, base);
   g_applying_net_hp = false;

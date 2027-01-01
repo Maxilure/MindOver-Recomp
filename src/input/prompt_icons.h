@@ -218,6 +218,11 @@ int64_t PadActivity(int p);
 // is shown: a slot not asked for is lent to another picture. Game main thread.
 std::u16string TextForPlayer(std::u16string text, int p);
 
+// NO MASK NOW (2027-01-01): player p pressed the mask button and may not: for
+// a moment their HUD corner shows that button crossed out, in their own look,
+// with the game's own "no" sound. Game main thread.
+void ShowNoMask(PPCContext& ctx, uint8_t* base, int p);
+
 // A PROMPT PICTURE FOR TEXT THE PORT DRAWS ITSELF (2026-11-16, the subtitles:
 // subtitles/subtitles.cpp, findings/63). The subtitles are drawn over the
 // finished picture with OUR copy of the game's font (ui/game_font.h), not

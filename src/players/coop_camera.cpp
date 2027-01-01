@@ -959,6 +959,12 @@ float SceneryRay(PPCContext& ctx, uint8_t* base, Vec from, Vec to) {
   return Read32(room + kResult + 12) && std::isfinite(hit) ? hit : 1e30f;
 }
 }  // namespace
+bool SceneryBetween(PPCContext& ctx, uint8_t* base, const float from[3], const float to[3]) {
+  return SceneryRay(ctx, base, Vec{from[0], from[1], from[2]}, Vec{to[0], to[1], to[2]}) < 1e29f;
+}
+float SceneryHit(PPCContext& ctx, uint8_t* base, const float from[3], const float to[3]) {
+  return SceneryRay(ctx, base, Vec{from[0], from[1], from[2]}, Vec{to[0], to[1], to[2]});
+}
 }  // namespace coop_camera
 
 // ACTIVE ZONES: every player keeps their part of the level running.

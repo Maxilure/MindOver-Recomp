@@ -48,6 +48,7 @@
 #include "../input/name_typing.h"
 #include "../overlay_banner.h"
 #include "../gameplay/game_mods.h"
+#include "../players/free_look.h"
 #include "../players/lost_controller.h"
 #include "../input/key_events.h"
 #include "../players/more_players.h"
@@ -1845,6 +1846,8 @@ extern "C" REX_FUNC(sub_824742F0) {
   // left is the game's right. Here, first of all, so the port's own menus and
   // the recording below get the same (the keys: keyboard_mouse.cpp).
   if (state && ctx.r3.u32 == 0) mirror::FlipPad(GuestPtr(base, state + 4));
+  if (state && ctx.r3.u32 == 0) game_mods::SwapShoulders(user, GuestPtr(base, state + 4));
+  if (state && ctx.r3.u32 == 0) game_mods::ToggleBlock(user, GuestPtr(base, state + 4));
   // The keyboard and mouse, straight into the game's state for the sockets
   // the keyboard answers on (input/keyboard_mouse.h MergeInto: no pretend
   // controller in the SDK's input system).
@@ -1899,6 +1902,10 @@ extern "C" REX_FUNC(sub_824742F0) {
   // Steam's callbacks once a frame, in an online session or not: friends'
   // "hosting" for Join Game, session requests, the console's self-test
   // (net/steam_api.h; nothing when Steam isn't running).
+  // The free camera takes the right stick and its click (players/free_look.h):
+  // after the recording (a replay steers it too), before the network (the
+  // other PCs get our camera, not the stick: a circle on it would spin there).
+  if (state) free_look::FilterPad(user, GuestPtr(base, state + 4), ctx.r3.u32 == 0);
   if (user == 0) {
     net::steam::Tick();
   }

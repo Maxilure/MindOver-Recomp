@@ -98,6 +98,7 @@ uint16_t FilterPad(uint32_t user, uint8_t* gamepad, uint8_t* base) {
   const bool trigger_pressed = trigger && !s.last_trigger;
   const bool key_pressed = key_down != 0 && key_down != s.seen_key_down;
   const bool pressed = new_buttons != 0 || trigger_pressed || key_pressed;
+  if (pressed) movie_skip::NotePress();  // (a 3D cutscene's Skip prompt: movie_skip.h)
   s.last_buttons = buttons;
   s.last_trigger = trigger;
   s.seen_key_down = key_down;

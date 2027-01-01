@@ -2083,7 +2083,7 @@ void LobPlace(PPCContext& ctx, uint8_t* base, uint32_t text, float x, float cent
 float LobRowTop(int k) {
   return g.lobby_in_game ? 314.0f - 54.0f * float(k) : float(options_page::kLobRowsTop - options_page::kLobRowStep * k);
 }
-float LobSettingTop(int i) { return 314.0f - 43.0f * float(i); }  // (in a level only)
+float LobSettingTop(int i) { return 314.0f - 37.5f * float(i); }  // (in a level only)
 float LobHeadCentre() { return g.lobby_in_game ? 333.0f : float(options_page::kLobHeadTop) - 18.0f; }
 float LobPromptCentre() { return g.lobby_in_game ? 68.0f : float(options_page::kLobPanelBottom) / 2.0f; }
 constexpr float kLobTabCentre = 364.0f;
@@ -2248,9 +2248,10 @@ struct RulesRow {
 };
 std::vector<RulesRow> RulesRows(uint8_t rules) {
   auto on = [&](int i) { return (rules >> i) & 1; };
-  static_assert(net::lobby::kRuleCount == 3);
+  static_assert(net::lobby::kRuleCount == 4);
   return {{tr(u"Friendly Fire"), on(0) ? tr(u"On") : tr(u"Off")},
           {tr(u"Partner Hits"), on(1) ? tr(u"End Combos") : tr(u"Keep Combos")},
+          {tr(u"Skip Conversations"), on(net::lobby::kRuleSkipTalks) ? tr(u"On") : tr(u"Off")},
           {tr(u"Allow Cheats"), on(net::lobby::kRuleCheats) ? tr(u"On") : tr(u"Off")}};
 }
 std::vector<RulesRow> SessionRows() {

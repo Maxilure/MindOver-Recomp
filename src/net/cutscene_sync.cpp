@@ -32,7 +32,7 @@ using Clock = std::chrono::steady_clock;
 enum Kind : uint8_t { kNothing = 0, kScene = 1, kMovie = 2 };
 
 // The four questions (cutscene_sync.h).
-constexpr uint32_t kSceneStartAsk = 0x82242E98, kSceneSkipAsk = 0x82242E1C;  // IsButtonPressed
+// (the 3D cutscene's two: cutscene_sync.h)
 constexpr uint32_t kMovieStartAsk = 0x82188028, kMovieSkipAsk = 0x82188040;  // sub_82274BE8
 constexpr uint32_t kButtonStart = 36, kButtonA = 1;                          // IsButtonPressed numbers
 constexpr uint32_t kEventStart = 36, kEventSkip = 12;                        // MOVIE map events

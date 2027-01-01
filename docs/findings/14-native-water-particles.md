@@ -472,3 +472,11 @@ The two pixel shaders: add `--dump_shaders=$S/shaders` and match the dumps
 to `game/shaders/particleshaderfp.out` / `waterspecularfp.out` (each dump's
 32-bit words, byte-swapped, appear in the file). Game content: keep it
 local.
+
+## 9. Water without reflections showed somebody else's picture
+
+The water's material always samples one texture, the context's copy of the picture
+(`sub_8242FED8`), which other effects and the other views of a split screen write too. With Water
+Reflections off nobody draws a mirror image into it, so whatever was left came out on the water: a
+picture that stands still on the screen while the camera moves, or player 2 in player 1's water. Such
+water is now drawn without a reflection (`far_objects::MirrorPicture`).

@@ -61,6 +61,7 @@
 #include "../gameplay/reduce_motion.h"  // Reduce Motion: the level-up screen's character
 #include "outfits.h"  // LevelUpScreenClosed
 #include "more_players.h"
+#include "../input/movie_skip.h"  // any button brings up a cutscene's Skip prompt
 #include "../net/cutscene_sync.h"
 #include "../net/session_sync.h"
 #include "../net/state_sync.h"
@@ -379,9 +380,16 @@ extern "C" REX_FUNC(sub_822652B0) {
   // The cutscene's two questions online = the skip VOTE (net/cutscene_sync.h):
   // the game's own answer (this PC's buttons: other PCs' are muted in
   // cutscenes) is this player's vote; the skip waits for everyone.
-  if (net::cutscene_sync::Asks(lr, button)) {
+  // And on one PC or several, ANY button brings the prompt up
+  // (input/movie_skip.h SceneShowsPrompt).
+  const bool scene_show = lr == net::cutscene_sync::kSceneStartAsk && button == 36;
+  const bool scene_skip = lr == net::cutscene_sync::kSceneSkipAsk && button == 1;
+  if (scene_show || scene_skip) {
     __imp__sub_822652B0(ctx, base);
-    ctx.r3.u64 = net::cutscene_sync::Answer(ctx, base, lr, button, (ctx.r3.u32 & 0xFF) != 0) ? 1 : 0;
+    bool yes = (ctx.r3.u32 & 0xFF) != 0;
+    yes = scene_show ? movie_skip::SceneShowsPrompt(yes) : movie_skip::SceneMaySkip(yes);
+    if (net::cutscene_sync::Asks(lr, button)) yes = net::cutscene_sync::Answer(ctx, base, lr, button, yes);
+    ctx.r3.u64 = yes ? 1 : 0;
     return;
   }
   if (more_players::InPlay()) KeepOwnerInGame(ctx, base, fe);

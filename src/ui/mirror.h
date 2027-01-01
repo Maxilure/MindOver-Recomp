@@ -62,7 +62,7 @@ void MirrorDraw(float mvp[16], uint8_t* cull);
 // From the renderer hooks (native/recorder.cpp), like ui/marquee.h: right
 // after BeginPrims set its stream up, and right before EndPrims closes it
 // (after every other hook that edits vertices).
-void OnBeginPrims(uint8_t* base, uint32_t xn_context, uint32_t prim_type);
+void OnBeginPrims(uint8_t* base, uint32_t xn_context, uint32_t prim_type, uint32_t material);
 void OnEndPrims(uint8_t* base);
 
 // Around the draw of a page or one of its layers (sub_82371270, hud_hide.cpp):
@@ -75,7 +75,7 @@ class PageScope {
   PageScope(const PageScope&) = delete;
 
  private:
-  bool counted_ = false, in_place_ = false, follows_ = false;
+  bool counted_ = false, in_place_ = false, follows_ = false, as_typed_ = false;
 };
 
 // Around a 3D MODEL drawn on a flipped page (ui/voodoo_card.cpp): it isn't
@@ -107,7 +107,7 @@ class TextScope {
   TextScope(const TextScope&) = delete;
 
  private:
-  bool in_place_ = false;
+  bool in_place_ = false, typed_ = false;
 };
 // Is this element one of them? (Its hit test takes the pointer as it is.)
 bool TextStaysInPlace(const uint8_t* base, uint32_t element);

@@ -506,3 +506,10 @@ game doesn't run that screen's one-item menu as it runs its lists, so section
 prompt (`ClickWord` in `net/online_menu.cpp`). Open: the game's own save
 messages are other states with the same page ("No save data present" is 156);
 there a click still has to go to the prompt.
+
+## 10. Any button brings up a 3D cutscene's Skip prompt
+
+The cartoons already took any button; the 3D cutscenes asked for START only. Their question ("show the
+prompt?", `0x82242E98`) is now answered from a count of this PC's own presses
+(`movie_skip::SceneShowsPrompt`), and the press that shows the prompt can't also skip. Online it
+comes up only for the player who pressed; an open vote shows it to everyone.

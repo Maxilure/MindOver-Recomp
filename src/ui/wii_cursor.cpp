@@ -8,6 +8,7 @@
 #include "../native/native_renderer.h"
 #include "../native/recorder.h"
 #include "../native/widescreen.h"
+#include "../players/free_look.h"
 #include "../players/split_screen.h"
 
 #include <algorithm>
@@ -260,6 +261,9 @@ bool PlayingNow(int p) {
 // cheats) want the pointer.
 bool ShouldShow() {
   const bool menu = !more_players::InPlay() || menu_input::MenuOnScreen();
+  // THE FREE CAMERA (2027-01-01): the mouse turns the view in play then, so
+  // there is no cursor and no mojo pull; menus have it as always.
+  if (!menu && free_look::MouseTurns()) return false;
   if ((!menu && mouse_reticle::Mode() != 2) || g_imgui_mouse.load() || g_imgui_window.load() ||
       (menu && mouse_menus::MouseBlocked())) {  // another player's menu: the mouse does nothing there
     return false;
@@ -309,6 +313,9 @@ void OnFrameEnd(void*) {
     const bool menu = !more_players::InPlay() || menu_input::MenuOnScreen();
     const bool hide = !menu || mouse_menus::MouseBlocked();
     driver->SetPointerRule(g_imgui_window.load(), hide);
+    // ... and locked to the window while it turns the free camera (let go in
+    // every menu and for our own windows).
+    driver->SetMouseLook(!menu && !g_imgui_window.load() && !driver->menu_open() && free_look::MouseTurns());
   }
   // The cursor stands in for the system pointer: hidden while it shows (it
   // comes back ~0.2 s after the last frame that asked, keyboard_mouse.h).

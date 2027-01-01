@@ -200,8 +200,8 @@ constexpr ActionInfo kActions[kActionCount] = {
     {"dpad_right", "D-pad right", "", "D-pad", Group::kMenus, Output::kButton,
      X_INPUT_GAMEPAD_DPAD_RIGHT, 0, 0, "Right", kBoth},
 
-    {"right_stick_up", "Right stick up", "The camera follows Crash by itself; this is for the "
-     "few things that use the right stick.", "Right stick", Group::kOther, Output::kRightStick,
+    {"right_stick_up", "Right stick up", "Turns the free camera (the mouse does too), and for the "
+     "few things in the game that use the right stick.", "Right stick", Group::kOther, Output::kRightStick,
      0, 0, 1, "Numpad8", kPlay},
     {"right_stick_down", "Right stick down", "", "Right stick", Group::kOther,
      Output::kRightStick, 0, 0, -1, "Numpad2", kPlay},
@@ -213,8 +213,9 @@ constexpr ActionInfo kActions[kActionCount] = {
      Output::kButton, X_INPUT_GAMEPAD_LEFT_SHOULDER, 0, 0, "", kPlay},
     {"left_stick_click", "Left stick click", "No use in the game found so far.", "L3",
      Group::kOther, Output::kButton, X_INPUT_GAMEPAD_LEFT_THUMB, 0, 0, "", kPlay},
-    {"right_stick_click", "Right stick click", "No use in the game found so far.", "R3",
-     Group::kOther, Output::kButton, X_INPUT_GAMEPAD_RIGHT_THUMB, 0, 0, "", kPlay},
+    {"right_stick_click", "Free camera", "Switches between the original camera and the free one, which the mouse "
+     "(or the right stick) turns.", "R3",
+     Group::kOther, Output::kButton, X_INPUT_GAMEPAD_RIGHT_THUMB, 0, 0, "C", kPlay},
 };
 
 // "LMB, J" -> slots. Unknown names logged, extra keys ignored.
@@ -633,6 +634,19 @@ Bindings LoadBindings(const std::filesystem::path& path) {
       }
     }
   }
+  // Version 3 files (before 2027-01-01): the right stick's click did nothing
+  // and had no key. It switches the free camera now: C, where C is free.
+  if (version < 4) {
+    auto& slots = b.keys[kRightStickClick];
+    bool free = slots[0] == kNoInput && slots[1] == kNoInput;
+    for (int a = 0; a < kActionCount && free; ++a) {
+      free = !(ContextsOverlap(kActions[a].context, Context::kPlay) && b.Has(Action(a), V(VK::kC)));
+    }
+    if (free) {
+      slots[0] = V(VK::kC);
+      REXLOG_INFO("Controls: the free camera is on C");
+    }
+  }
   REXLOG_INFO("Controls: loaded {} ({} settings)", path.string(), lines);
   // What differs from the defaults, so a play log says which keys were used.
   const Bindings defaults = Bindings::Defaults();
@@ -665,7 +679,7 @@ bool SaveBindings(const Bindings& b, const std::filesystem::path& path) {
          "# The comment after each line is the Xbox 360 control the game sees.\n"
          "# Actions marked [menus] work while a menu is on screen, [play] in play; a key\n"
          "# may have one of each (Escape: Pause in play, Menu: back in menus).\n\n"
-         "controls_version = 3\n";
+         "controls_version = 4\n";
   char number[32];
   std::snprintf(number, sizeof(number), "%.2f", b.settings.spin_turns_per_second);
   out << "spin_turns_per_second = " << number << "   # Spin held: spins per second\n";

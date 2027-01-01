@@ -36,6 +36,7 @@
 #include "../data/pure3d.h"
 #include "../guest_memory.h"
 #include "../pddi/intercept.h"
+#include "../gameplay/game_mods.h"
 #include "../net/state_sync.h"
 #include "../players/marker_names.h"
 #include "../players/more_players.h"
@@ -94,6 +95,7 @@ extern "C" REX_FUNC(__imp__sub_823C5DA0);
 REXCVAR_DECLARE(bool, simple_spinning);  // gameplay/game_mods.cpp
 REXCVAR_DECLARE(bool, keep_spinning);
 
+extern "C" REX_FUNC(sub_82370EE8);  // a menu element: move by (dx, dy) canvas units
 namespace prompt_icons {
 namespace {
 
@@ -978,6 +980,7 @@ struct PlayerSlot {
   std::string key;  // Look::Name() + the glyph: what the slot holds
   Look look;
   char16_t glyph = 0;
+  bool crossed = false;  // with the game's "no" ring over it (NO MASK NOW)
   uint64_t asked = 0;
 };
 std::array<PlayerSlot, kPlayerSlots> g_player_slot;
@@ -1022,6 +1025,23 @@ std::string DescribeKeys(const Prompt& p, const kbm::Bindings& b) {
   return {};
 }
 
+// BUMPERS AND TRIGGERS SWAPPED (game_mods.h SwapShoulders): the button to show
+// for a button the GAME means. Menus keep their bumpers, so do their glyphs.
+int ShownButton(int button) {
+  if (!game_mods::ShouldersSwapped()) return button;
+  switch (button) {
+    case kPadLB: return kPadLT;
+    case kPadLT: return kPadLB;
+    case kPadRB: return kPadRT;
+    case kPadRT: return kPadRB;
+    default: return button;
+  }
+}
+int ShownButtonOf(const Prompt& p) {
+  const int button = PadButtonOf(p.source);
+  return p.character == kMenuLB || p.character == kMenuRB ? button : ShownButton(button);
+}
+
 // What a page should show for the device in use: "" = the game's own
 // picture; keys: "L key 32" / "D key 32" (the set's letter first); a
 // controller set: "P <set> <button>".
@@ -1030,13 +1050,14 @@ std::string Describe(const Prompt& p, const kbm::Bindings& b, bool keyboard, boo
     const PlayerSlot& slot = g_player_slot[size_t(p.character - kFirstPlayerSlot)];
     for (size_t k = 0; slot.glyph && k < kDiscPrompts + 6; ++k) {  // the disc's glyphs + the menu ones
       if (kBasePrompts[k].character != slot.glyph) continue;
+      const std::string no = slot.crossed ? "N " : "";
       const std::string d = Describe(kBasePrompts[k], b, slot.look.keys, slot.look.dark, slot.look.pad_style);
-      if (!d.empty()) return d;
+      if (!d.empty()) return no + d;
       // "" = the game's own picture, which for a slot (a copy of the A page)
       // would be the A: the game's 360 picture of THIS button instead (the
       // playtest's "A Back / A Select" for a player with a 360-style pad).
       const int button = PadButtonOf(kBasePrompts[k].source);
-      return button < 0 ? std::string() : "O " + std::to_string(button);
+      return button < 0 ? std::string() : no + "O " + std::to_string(button);
     }
     return {};
   }
@@ -1064,8 +1085,11 @@ std::string Describe(const Prompt& p, const kbm::Bindings& b, bool keyboard, boo
     if (keys.empty()) return keys;
     return std::string(&p == &kWorldB ? "C " : "") + (dark ? "D " : "L ") + keys;
   }
-  const int button = PadButtonOf(p.source);
-  if (pad_style == kOriginalStyle || button < 0) return {};
+  const int button = ShownButtonOf(p);
+  if (button < 0) return {};
+  if (pad_style == kOriginalStyle) {  // the page's own picture, unless another button is meant now
+    return button == PadButtonOf(p.source) ? std::string() : "O " + std::to_string(button);
+  }
   return "P " + std::to_string(pad_style) + " " + std::to_string(button);
 }
 
@@ -1093,6 +1117,37 @@ void Fit(Picture& page, const Picture& pic, const Box& box) {
 // under its mutex: Draw runs inside OnFrameEnd).
 const std::vector<DiscFont>& DiscFonts();
 
+// The game's crossed-out B (the co-op corner's "nopack360"), read once, its
+// empty border cut off.
+const Picture& NoPackPicture() {
+  static const Picture picture = [] {
+    constexpr const char* kPackage = "package\\7a8185b0.p3d";
+    constexpr std::string_view kName = "HUD_360_nopack_icon.tga";
+    Picture out;
+    pure3d::Bytes d;
+    std::string error;
+    pure3d::Chunk root;
+    std::vector<pure3d::Chunk> top;
+    if (data_patcher::ReadArchiveFile(kPackage, &d, &error) && pure3d::Parse(d, &root, &top)) {
+      for (const pure3d::Chunk& c : top) {
+        DiscPage dp;
+        if (c.id != 0x19005 || pure3d::NameOf(d, c) != kName || !DecodeTga(d, c, dp)) continue;
+        out.width = dp.width, out.height = dp.height;
+        out.rgba.resize(size_t(dp.width) * dp.height * 4);
+        for (size_t i = 0; i < size_t(dp.width) * dp.height; ++i) {
+          const uint8_t* bgra = &dp.palette[4 * size_t(std::min<uint32_t>(dp.indices[i], dp.colours - 1))];
+          out.rgba[4 * i] = bgra[2], out.rgba[4 * i + 1] = bgra[1], out.rgba[4 * i + 2] = bgra[0], out.rgba[4 * i + 3] = bgra[3];
+        }
+        out = Trim(out, kTrimAll);
+        break;
+      }
+    }
+    if (out.empty()) REXLOG_WARN("Prompt pictures: no {} in {} ({})", kName, kPackage, error);
+    return out;
+  }();
+  return picture;
+}
+
 // Draws what Describe() described, at the page's size.
 Picture Draw(const std::string& described, uint32_t width, uint32_t height, Box ink) {
   Picture page;
@@ -1114,6 +1169,36 @@ Picture Draw(const std::string& described, uint32_t width, uint32_t height, Box 
                     &drawn.rgba[4 * (size_t(y) * width + uint32_t(from))], 4);
       }
     }
+    return page;
+  }
+  if (described[0] == 'N') {
+    // NO MASK NOW: the button crossed out. The 360's B = the game's own
+    // picture as it is; any other button or key gets that picture's look: dark,
+    // in its red, inside its ring and slash (the pixels of its one ring colour).
+    const Picture& no = NoPackPicture();
+    const std::string button = described.substr(2);
+    if (no.empty()) return Draw(button, width, height, ink);
+    if (button == "O " + std::to_string(kPadB)) {
+      Fit(page, no, ink);
+      return page;
+    }
+    Picture disc = no, ring = no;
+    for (size_t i = 0; i < no.rgba.size(); i += 4) {
+      const bool is_ring = no.rgba[i] == 0xD3 && no.rgba[i + 1] == 0 && no.rgba[i + 3] == 0xFF;
+      std::memset(&disc.rgba[i], 0, 3);
+      if (!is_ring) std::memset(&ring.rgba[i], 0, 4);
+    }
+    Fit(page, disc, ink);
+    const int in = ink.w / 7, down = ink.h / 7;
+    Picture inner = Draw(button, width, height, Box{ink.x + in, ink.y + down, ink.w - 2 * in, ink.h - 2 * down});
+    for (size_t i = 0; i < inner.rgba.size(); i += 4) {
+      // The brightest of its colours: a dark button's blue or green letter counts too.
+      const int light = std::max({inner.rgba[i], inner.rgba[i + 1], inner.rgba[i + 2]});
+      inner.rgba[i] = uint8_t(30 + light * 7 / 8);
+      inner.rgba[i + 1] = inner.rgba[i + 2] = 0;
+    }
+    Over(page, inner, 0, 0);
+    Fit(page, ring, ink);
     return page;
   }
   if (described[0] == 'C') {
@@ -2227,9 +2312,9 @@ char16_t LendSlot(const std::string& what, SlotSize size) {
 // texts using slots are rewritten every frame (FrontEndFrame / HudFrame), so
 // a slot taken over by another picture is noticed at once.
 namespace {
-char16_t PlayerGlyph(const Look& look, char16_t glyph) {
+char16_t PlayerGlyph(const Look& look, char16_t glyph, bool crossed = false) {
   std::lock_guard<std::mutex> lock(g.mutex);
-  const std::string key = look.Name() + ":" + std::to_string(uint32_t(glyph));
+  const std::string key = look.Name() + ":" + std::to_string(uint32_t(glyph)) + (crossed ? ":no" : "");
   size_t slot = 0;
   for (size_t i = 0; i < kPlayerSlots; ++i) {
     if (g_player_slot[i].key == key) {
@@ -2243,6 +2328,7 @@ char16_t PlayerGlyph(const Look& look, char16_t glyph) {
     ps.key = key;
     ps.look = look;
     ps.glyph = glyph;
+    ps.crossed = crossed;
     ++g_slot_revision;  // drawn at the next frame end
   }
   ps.asked = ++g_slot_clock;
@@ -2270,7 +2356,10 @@ char16_t BaseGlyph(char16_t c) {
 // slots), or the game's own glyphs for a player whose look those have now
 // (SharedPlayer) / no slots in the font.
 std::u16string InGlyphs(std::u16string text) {  // back in the game's own characters
-  for (char16_t& c : text) c = BaseGlyph(c);
+  for (char16_t& c : text) {
+    const size_t slot = size_t(c) - kFirstPlayerSlot;  // (a crossed-out one stays: NO MASK NOW)
+    if (slot >= kPlayerSlots || !g_player_slot[slot].crossed) c = BaseGlyph(c);
+  }
   return text;
 }
 std::u16string ForPlayer(std::u16string text, int p) {
@@ -2331,7 +2420,7 @@ std::string PictureKeyOf(const Prompt* prompt, int p) {
   if (driver) {
     d = Describe(*prompt, driver->bindings(), look.keys, look.dark, look.pad_style);
   } else if (!look.keys && look.pad_style != kOriginalStyle && PadButtonOf(prompt->source) >= 0) {
-    d = "P " + std::to_string(look.pad_style) + " " + std::to_string(PadButtonOf(prompt->source));
+    d = "P " + std::to_string(look.pad_style) + " " + std::to_string(ShownButtonOf(*prompt));
   }
   return d.empty() ? "disc" : d;
 }
@@ -2408,7 +2497,7 @@ char16_t ButtonGlyph(std::string_view pad, SlotSize size) {
       {"Left stick circles", kPadLeftStick},    {"Right stick", kPadRightStick},
   };
   const auto it = kNames.find(pad);
-  return it == kNames.end() ? 0 : LendSlot("B " + std::to_string(it->second), size);
+  return it == kNames.end() ? 0 : LendSlot("B " + std::to_string(ShownButton(it->second)), size);
 }
 
 char16_t ButtonGlyphInStyle(char16_t face, int style, SlotSize size) {
@@ -3051,6 +3140,54 @@ void GiveBackToGame(PPCContext& ctx, uint8_t* base, uint32_t text) {
 }
 
 }  // namespace
+
+// NO MASK NOW (the .h). In the co-op corner (sub_82269480, r3 = the display:
+// +20 its Button text, +24 the game's crossed-out picture, +144 its player),
+// right after the game's own look at it, which hides both every frame. Also
+// when the game itself shows its picture (sub-state 2: a mask that can't get
+// out here): in the player's own look.
+REXCVAR_DEFINE_INT32(debug_show_no_mask, 0, "CrashMoM", "Test: 1-4 = that player's crossed-out mask button, all the time")
+    .range(0, 4);
+namespace {
+std::array<std::chrono::steady_clock::time_point, 4> g_no_mask_until{};
+constexpr int32_t kNoMaskLift = 44;  // canvas units
+std::array<uint32_t, 4> g_lifted{};
+void NoMaskCorner(PPCContext& ctx, uint8_t* base, uint32_t display) {
+  const uint32_t p = display ? Load32(base, display + 144) : 4;
+  if (p < 4 && g_lifted[p]) {
+    // (the text back at its own size and place for the game's "Join Game" and countdown)
+    if (g_lifted[p] == Load32(base, display + 20)) scrooby::SetScale(ctx, base, g_lifted[p], 1.0f);
+    g_lifted[p] = 0;
+  }
+  if (p >= 4 || !g_player_slots.load(std::memory_order_relaxed)) return;
+  const uint32_t button = Load32(base, display + 20), picture = Load32(base, display + 24);
+  if (!button || !picture) return;
+  const bool games = (*GuestPtr(base, picture + 110) & 0x80) != 0;
+  if (!games && std::chrono::steady_clock::now() > g_no_mask_until[p] && REXCVAR_GET(debug_show_no_mask) != int(p) + 1) return;
+  const uint32_t text = scrooby::GuestUtf16(std::u16string(1, PlayerGlyph(LookOf(p), u'\u00B2', true)));
+  if (!text) return;
+  scrooby::SetVisible(base, picture, false);
+  uint8_t* drawn = GuestPtr(base, button + 156);  // the drawn string, borrowed (marker_names.cpp AfterCorner)
+  drawn[0] = uint8_t(text >> 24), drawn[1] = uint8_t(text >> 16), drawn[2] = uint8_t(text >> 8), drawn[3] = uint8_t(text);
+  scrooby::SetVisible(base, button, true);
+  scrooby::SetAlpha(ctx, base, button, 255);
+  // The game's own picture is 64 units wide, this text's character about 27.
+  scrooby::SetScale(ctx, base, button, 1.5f);
+  // Players 3-4's corner is at the bottom, where this text's line is their
+  // health bar's: lifted above it for this draw (put back the next frame).
+  if (p >= 2) scrooby::Call(sub_82370EE8, ctx, base, button, 0, uint32_t(kNoMaskLift));
+  g_lifted[p] = button;
+}
+}  // namespace
+void ShowNoMask(PPCContext& ctx, uint8_t* base, int p) {
+  if (p < 0 || p > 3) return;
+  const auto now = std::chrono::steady_clock::now();
+  if (now > g_no_mask_until[p]) {  // (one sound per showing)
+    scrooby::PlayCue(ctx, base, "backpackNONONO");
+    REXLOG_INFO("Prompt pictures: player {} can't turn into a mask here (a fight's walls)", p + 1);
+  }
+  g_no_mask_until[p] = now + std::chrono::milliseconds(1500);
+}
 
 // While the HUD is up it comes last in the frame and sets the texts again, so
 // the look after its update is the one that counts: the front end's own look
@@ -3895,6 +4032,7 @@ extern "C" REX_FUNC(sub_82269480) {
       }
     }
   }
+  prompt_icons::NoMaskCorner(ctx, base, display);
   marker_names::AfterCorner(ctx, base, display);  // (online: "<name> / Waiting to join back")
 }
 

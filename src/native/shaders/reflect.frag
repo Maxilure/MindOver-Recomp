@@ -35,6 +35,7 @@
 #include "lit_params.glsl"
 #include "lighting.glsl"
 #include "palette.glsl"
+#include "see_through.glsl"
 
 layout(set = 0, binding = 0) uniform sampler2D u_texture;     // point sampler if palettized
 layout(set = 0, binding = 1) uniform sampler2D u_reflection;  // the sphere map
@@ -45,10 +46,12 @@ layout(location = 1) in vec3 in_normal;
 layout(location = 2) in vec3 in_view;
 layout(location = 3) in vec4 in_colour;
 layout(location = 4) in float in_fog_depth;
+layout(location = 5) in vec4 in_clip;
 
 layout(location = 0) out vec4 out_colour;
 
 void main() {
+  if (LitFlag(kLitSeeThrough) && LeftOut(ShareInHole(lit.more.y, lit.more.z, in_clip))) discard;
   vec3 n = in_normal;
 
   // 1. Directional lights.

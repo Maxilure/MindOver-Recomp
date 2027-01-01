@@ -219,8 +219,8 @@ constexpr int kLobPanelTop = 389, kLobPanelBottom = 104;
 constexpr int kLobHeadTop = 380;                         // the panel's heading (box top)
 constexpr int kLobRowsTop = 346, kLobRowH = 50, kLobRowStep = 58;   // player rows
 constexpr int kLobRowInset = 10;                         // a row's glass inside its panel
-constexpr int kLobRuleRows = 5;
-constexpr int kLobRuleTop = 346, kLobRuleH = 40, kLobRuleStep = 46; // setting rows (as made; options_menu.cpp places them)
+constexpr int kLobRuleRows = 6;
+constexpr int kLobRuleTop = 346, kLobRuleH = 34, kLobRuleStep = 38; // setting rows (as made; options_menu.cpp places them)
 constexpr int kLobGameY = 420, kLobLineY = 448;          // the top lines' boxes (bottom)
 
 }  // namespace options_page

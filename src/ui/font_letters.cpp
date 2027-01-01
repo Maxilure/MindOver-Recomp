@@ -628,7 +628,7 @@ std::vector<ArabicGlyph> ArabicGlyphs(bool large, int height) {
     // (ui/mirror.h): what comes first there is the letter's RIGHT side.
     // (Numbers and signs replace the game's own records, FitNumber: theirs start on
     // the left, and mirror.cpp exchanges the sides where it must.)
-    g.made.bearings = code < 0x80 ? std::pair{float(left), float(right)} : std::pair{float(right), float(left)};
+    g.made.bearings = code < 0x80 || arabic::IsEastern(char16_t(code)) ? std::pair{float(left), float(right)} : std::pair{float(right), float(left)};
     g.made.join_left = std::strchr(joins, 'l') != nullptr;
     g.made.join_right = std::strchr(joins, 'r') != nullptr;
     out.push_back(std::move(g));

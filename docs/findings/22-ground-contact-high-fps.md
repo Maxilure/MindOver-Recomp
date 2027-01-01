@@ -582,3 +582,30 @@ time^2. At 30 fps nothing changes.
 **After:** 2.2 to 2.4 units in the first 0.45 s at exact 60, 600, 700 and 1,000
 fps, and 1.9 to 2.5 per press uncapped. Standing still on uneven ground he
 doesn't creep.
+
+## 16. The edge of a climbing wall
+
+**Seen:** pushing sideways at the edge of a climbing wall, Crash flips back and forth and
+sinks, worse at high frame rates.
+
+**Why.** The climbing state's decision (`sub_8219E228`) lets go the moment the wall sensor
+(`sub_821165A8`) misses. Letting go pushes him 0.3 x the wall offset away (`sub_821164A8`),
+then the air state (`sub_8219E488`) grabs again at the next touch. Measured at an exact frame
+rate on one wall: about 7 rounds a second at 30 fps, 14 at 180.
+
+**Fix** (`src/world/wall_climb.*`, `climb_edge_hold`): he stays at the last spot that had a wall,
+and the stick's part that leads off it is left out; up, down, back, jumping and letting go work as
+before. He is first moved as far as a 30 fps frame would have gone, so a gap that the original steps
+over is stepped over at any rate. A wall is only noticed by moving into it, so while he is held his
+body is given that speed.
+
+| Direction changes in 8 s at the edge | 30 fps | 60 fps | 180 fps |
+|---|---|---|---|
+| pushing sideways, before | 21 | 42 | 36 |
+| pushing sideways, now | 1 | 1 | 0 |
+| pushing up and sideways, before | 19 | 59 | 81 |
+| pushing up and sideways, now | 1 | 1 | 0 |
+
+**A climb that never ends** (reported after getting off a titan and grabbing a wall in the air)
+could not be reproduced. `climb_runaway_guard` stops a rise that goes on for 0.3 s with the stick
+at rest and logs what carried him ("Wall climb: rising without the stick"). Not seen working.

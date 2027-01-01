@@ -3156,3 +3156,61 @@ player's body beside him, is pushed away from it at 2 units/s. He lands a few
 frames later. (Start of step against start of step: within a step the body does
 drop, 0.76 units, before the collision puts it back.) Online each PC does this
 for its own player only.
+
+## 77. Nobody leaves a fight as a mask; the crossed-out button (2027-01-01)
+
+**The report (split screen).** One player can stay out of a fight, or leave
+it: B turns them into a mask on a partner anywhere, walls or not.
+
+**The walls.** `sub_8222FEF0(name, path, closed)` builds each one from a path
+of the level (manager game +120, `sub_822FA4C0` by name; points at +44 .. +48,
+24 bytes each). N. Gin's doorway raises two open ones, at x -217 and -184:
+gates, not a ring. The fight is then on the side of its OTHER gates; with one
+gate, where the player who set it off stands once play goes on (the walls
+rise while that player is still on the way in, before the scene).
+
+**The rule** (`players/fight_walls.*`). Inside -> a partner outside: refused.
+Outside -> a partner inside: allowed, that is how to join. A partner in the
+same fight is picked before a nearer one outside. The original has no
+teleport into a fight, so none was added.
+
+**The refusal is the game's own.** The co-op corner page holds a picture
+"nopack360" (`HUD_360_nopack_icon.tga`), shown in the sub-state
+`DISPLAYING_NO_EXIT_ERROR`, and FE_SFX has the cue `backpackNONONO`. The
+picture is a 360 B only, so the corner's Button text shows it instead, as one
+more player slot: the 360 B is the game's picture as it is, any other button
+or key is drawn dark and red inside that picture's ring and slash (its pixels
+of exactly D30000).
+
+Checked in that fight: player 1 inside is refused with picture and sound;
+player 2 outside joins as a mask, gets out inside, and then player 1 can ride
+them. `fight_walls_hold_masks=false` = the old way.
+
+## 78. A door that sends everybody straight back (2027-01-01)
+
+Since any player can use a door (section 69), a partner who ARRIVES inside a
+door's trigger sets it off at once. Reproduced on Wumpa Island: player 1
+through the door at (-291, -15.5, 93), player 2 put into a trigger at the
+moment of arrival: two moves with the rule off, one with it. The rule
+(`world/door_arrivals.*`, two or more players): whoever is inside a door's
+volume on arrival doesn't count until they have stepped out once; stepping
+out and in again works. Not seen at the two places of the report.
+
+## 79. Partners dying at an area's edge (2027-01-01, not reproduced)
+
+A report: a partner's titan sometimes dies going from one area to the next.
+The one known cause is the original's rule of findings/70 section 9 (a body
+other than the camera's player steps into an area not loaded yet = death).
+Split screen and online already held such a player back; now every player is,
+with one picture and during a loading fade too. Six far walks on the old and
+the new build: no death on either, so this is a safeguard, not a proven fix.
+
+## 80. A celebration that ends a partner's dig (2027-01-01)
+
+A scene plays its animation on every player's body and lets it go standing. A
+digger whom it doesn't move is then standing UNDER the ground, where the dig
+spot's way out only listens to a digger. Whoever leaves the digging states by
+another way than the exit, a mask, a titan or a death, and is still on the
+same spot once play goes on, goes back to "Digging" (829) after 0.25 s, and
+digs out as usual. Checked with a forced "Ground" state
+(`debug_take_out_of_dig`), not with a real victory.

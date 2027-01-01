@@ -446,3 +446,14 @@ caller). The console `goto` now also hands the moved body to the game's
 zone manager (`sub_822E6C90`), so a long jump no longer leaves Crash frozen
 in the zone he left.
 
+## 7. Buried mojo picked up through the floor
+
+A pickup is taken by whoever's collector touches it (`CCollectableBehaviour` slot 5,
+`sub_82131088`, message 9 kind 4). Nothing asks whether the ground is in between, so an orb just
+under the grass is taken by a titan standing on it.
+
+**Fix** (`src/game_bugs/buried_pickups.cpp`, `fix_buried_pickups`): a pickup below the player's feet
+with scenery straight above it, up to his chest, is not for him unless he is digging. Tested: an orb
+0.44 units under the grass is refused, orbs on the grass and orbs found while digging are collected as
+before. The area's list of things drawn for diggers (zone `+0x7C`) is no test for "buried": mojo on the
+grass is in it too.

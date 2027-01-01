@@ -79,6 +79,7 @@
 
 #include "cpu_features.h"  // decomp::CpuHasFma (the CPUID check)
 #include "skinning.h"
+#include "../mods/model_bones.h"  // a mod's character keeps its own proportions
 
 extern "C" REX_FUNC(__imp__sub_823ED688);  // the recompiled original (fallback + answer key)
 
@@ -247,6 +248,8 @@ SKIN_INLINE Io ReadIo(uint8_t* base, uint32_t record, uint32_t matrices_object, 
   const uint32_t weights_address = Load32(rec + kWeights);
   io.weights = weights_address ? GuestPtr(base, weights_address) : nullptr;
   io.pos_in = GuestPtr(base, Load32(rec + kPositionsIn));
+  // (Null for every mesh of the game's own: nothing changes.)
+  if (const uint8_t* own = model_bones::MatricesFor(io.count, io.pos_in, io.matrices)) io.matrices = own;
   io.pos_out = GuestPtr(base, Load32(rec + kPositionsOut));
   if (io.flags & kHasNormals) {
     io.nrm_in = GuestPtr(base, Load32(rec + kNormalsIn));
@@ -580,7 +583,15 @@ void Skin(PPCContext& ctx, uint8_t* base) {
   // The original leaves the FPU in "no flush to zero" mode (its loop sets it);
   // so do we, so code after this sees the same state.
   ctx.fpscr.disableFlushMode();
-  ours(base, ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r6.u32);
+  const uint32_t record = ctx.r3.u32, matrices = ctx.r4.u32;
+  ours(base, record, matrices, ctx.r5.u32, ctx.r6.u32);
+  // A mod's character: only the face that fits is shown (mods/model_bones.h).
+  const uint8_t* rec = GuestPtr(base, record);
+  if (const uint32_t count = Load32(rec + kCount)) {
+    model_bones::HideFaces(count, GuestPtr(base, Load32(rec + kPositionsIn)),
+                           GuestPtr(base, Load32(GuestPtr(base, matrices + kArray))),
+                           GuestPtr(base, Load32(rec + kPositionsOut)));
+  }
 }
 }  // namespace
 

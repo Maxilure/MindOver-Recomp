@@ -39,6 +39,7 @@ constexpr uint32_t kCameraFov = 16, kCameraPosition = 216;
 
 constexpr float kCut = 2.0f;  // units: a camera that moved further in one frame has jumped
 
+bool g_has_mirror = true;  // the view being drawn has a mirror image of its own (MirrorPicture)
 bool g_reflection = false;  // inside the mirror image's pass (game main thread)
 
 float F(uint8_t* base, uint32_t address) {
@@ -128,6 +129,8 @@ bool Active() { return REXCVAR_GET(far_object_pixels) > 0 || REXCVAR_GET(debug_f
 
 bool TooSmall(uint8_t* base, uint32_t box) { return Test(base, box, REXCVAR_GET(far_object_pixels), 0); }
 
+bool MirrorPicture() { return g_has_mirror; }
+
 void CountInReflection(uint8_t* base, uint32_t box) {
   if (g_reflection && REXCVAR_GET(debug_far_objects)) Test(base, box, 0, 1);
 }
@@ -182,5 +185,7 @@ extern "C" REX_FUNC(sub_822B2638) {
       if (have) native::recorder::MarkMirrorCopy(/*reuse=*/false);
     }
   }
+  // (One view with everything on stays the original's business.)
+  g_has_mirror = (ctx.r3.u32 & 0xFF) != 0 || (level > 0 && !split_screen::On());
   if (REXCVAR_GET(debug_far_objects)) LogCensus();
 }

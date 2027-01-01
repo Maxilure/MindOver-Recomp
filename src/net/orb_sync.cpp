@@ -611,9 +611,19 @@ extern "C" REX_FUNC(sub_82131838) {
   __imp__sub_82131838(ctx, base);
 }
 
-// The amount: given on the collector's own PC only.
+// The amount: given on the collector's own PC only. But for THE GLOVES (kind
+// 0x0C, "damage multiplier", Collectables:c_quadDamage; 2026-12-29, report: a
+// guest took them and hit no harder): they change what the player's blows DO,
+// and the host counts a guest's blows by its own copy of that player
+// (hit_sync.h). That copy had no gloves: 1 health per punch where the host's
+// own player with gloves took 4. The copy gets them on every PC now, so the
+// others also see them on.
 extern "C" REX_FUNC(sub_82131190) {
-  if (!net::orb_sync::g_flying.empty() && net::orb_sync::g_flying.count(ctx.r3.u32)) return;
+  constexpr uint32_t kGloves = 0x0C;
+  if (!net::orb_sync::g_flying.empty() && net::orb_sync::g_flying.count(ctx.r3.u32) &&
+      net::orb_sync::KindWord(ctx.r3.u32) >> 24 != kGloves) {
+    return;
+  }
   __imp__sub_82131190(ctx, base);
 }
 
@@ -632,7 +642,22 @@ extern "C" REX_FUNC(sub_821991B0) {
   // At a partner's copy: gone. (State 5 = the flight to the collector's corner
   // of the screen; that is for the collector's own picture.)
   if (flying && state == 5) ctx.r5.u64 = state = 0;
-  if (On() && state == 4 && old_state != 4 && !flying) {
+  // The same for an orb this PC gave to a partner's copy without their word
+  // (2026-12-29, report: some mojo others collected still flew to a guest's
+  // corner): a script's reward hands its orbs straight to a player on every PC.
+  // What it gives is given as at the end of that flight (sub_82199480), only
+  // the flight across this PC's screen is left out. NOT when our own player
+  // collected it as a mask for the Crash carrying it: that one is ours to see.
+  const int collector = Ok(behaviour, 0x28) ? PlayerOfBody(Read32(behaviour + kBehaviourCollector)) : -1;
+  const bool partners = On() && collector >= 0 && collector != net::LocalSlot() &&
+                        more_players::OnlineViewPlayer() != collector;
+  if (!flying && state == 5 && partners) {
+    Call(__imp__sub_82131190, ctx, base, behaviour, actor, 0);
+    ctx.r5.u64 = state = 0;
+  }
+  // (Not for a partner's: their own PC says so. Said by us too, their PC took it
+  // for "somebody else took this" and gave them nothing.)
+  if (On() && state == 4 && old_state != 4 && !flying && !partners) {
     Taken t;
     const int who = Ok(behaviour, 0x28) ? PlayerOfBody(Read32(behaviour + kBehaviourCollector)) : -1;
     t.slot = uint8_t(who >= 0 ? who : std::max(0, net::LocalSlot()));

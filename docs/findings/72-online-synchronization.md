@@ -1766,3 +1766,119 @@ Two copies in Crash's house, one of them stopped dead:
 
 Also checked: both at the chest at once, each with their own page; the outfit
 shows on the other PC half a second later.
+
+## 31. A stuck level, two tilts, gloves without power and a loud pause (2026-12-31)
+
+A long session, a Windows host and a Linux guest with a round trip of about
+0.3 s. Two copies on one PC with the same delay (`debug_net_lag_ms`) reproduced
+most of what it showed.
+
+### 31.1 The first Ratcicle fight never began
+
+**Seen:** two Ratcicles in the cutscene, one of them left standing there
+afterwards, nobody to fight, the level stuck. Two rules of the port, each right
+for what it was made for, met a script they didn't know.
+
+The scene is told by two scripts at once. One shows a calm Ratcicle from afar and
+takes him away again 0.15 s into the scene; the other, after the scene, is the
+fight:
+
+| script `6A611C14..` | script `6742B409..` |
+|---|---|
+| `CActionSpawnEnemy` (group `50000EA6`) | `CRequirementTriggerVolume` |
+| flag, `CRequirementWait` 0.15 | `CActionSpawnEnemy` |
+| `CActionClearSpawnGroup` `50000EA6` | "nobody of the group is left" |
+| | `CActionTeleportActor`, victory scene |
+
+* **The second Ratcicle:** "an area in use is not cleared" (findings/70 s.26)
+  refused the clean-up, because players stood there. Its exception for cutscenes
+  (section 24) looked for the cutscene in the same script; here it is in another.
+  Now a script's clean-up always happens when the script spawned into that group
+  itself, or spawns enemies, or plays a scene or a movie. What stays protected
+  are the areas' housekeeping scripts (volumes, clears, props, villagers).
+* **No fight:** a teleport inside a level counts as a "door", and a door is
+  refused while a partner is in a menu (section 29). The teleport at the END of the
+  fight made its trigger a door, a cutscene counts as "in a menu", and the
+  partner's PC was still 0.3 s inside it: "shut until everybody has stepped out",
+  and the volume is the whole arena. Now a way out counts only when no enemy is
+  spawned or waited for between the trigger and it (of 31 scripts with a way out
+  on Wumpa Island, this one alone changes), and in the last moments of a scene a
+  door only waits, without the card and without being shut.
+
+Checked at 0.3 s: the guest walks in; the host stands at the save totem's
+question meanwhile; the guest's PC is killed during the scene. One Ratcicle each
+time, the fight runs, and after the jack the script goes on to the victory scene.
+
+**And then the guest's game crashed**, every time, once the fight could be won
+(delay or not). The script fades the picture in the very moment the titan is
+jacked, and a fade is drawn like the loading screen:
+
+* the host's PC took it for a load and announced the jack only 4 s later, inside
+  the victory scene;
+* the guest's window "leave the copies alone during a scene" was over after 5 s,
+  the scene takes 8: player 1's copy was put on the titan while the scene held both;
+* a copy gets on without going through the jack's own states, so the titan stayed
+  "stunned". That state ends after some 9 s with the titan's DEATH, and the death
+  calls an enemy's script function (`SpawnStuff`) on its rider, who has none.
+
+Now a script's fade is no load (`session_sync::OnlyAFade`: the front end never
+leaves 489): the jack is said and made at once. The window lasts as long as the scene
+is on the screen. A copy that has just got on takes the owner's titan state at once,
+scene or not, and an owner's newest titan state is never "too old". A titan the
+scene did remove is made anew. Checked with the host and with the guest as the
+rider: health 70 of 70 on both PCs, the copy 0.00 to 0.06 units from its owner while it
+walks and attacks.
+
+### 31.2 Balancing platforms: the host's tilt
+
+Everybody's weight counts on every PC and adds up (0.067 and 0.056 rad after 2.4 s
+for one player each, 0.156 for both). But each PC worked out the tilt alone, from
+copies that walk where their owners were a moment ago, and the big stone platform
+hardly springs back, so every difference stayed. Two players walking about on it
+for 22 s, the difference between the two PCs:
+
+| | mean | worst |
+|---|---|---|
+| no delay | 0.002 rad | 0.004 rad |
+| 0.3 s, before | 0.079 rad | 0.210 rad (12 degrees) |
+| 0.3 s, now | 0.002 rad | 0.019 rad |
+
+`net/platform_sync`: the host sends the angles and speeds of moving platforms 20
+times a second; a guest still works them out itself and is eased toward them.
+
+### 31.3 The red gloves (4x damage)
+
+A guest with the gloves hit for 1 on the host, a host with them for 4. The gloves
+are a second state of Crash's fight tree (`HLDamageMultiplier`, 18 s), started by
+the pickup's amount; the host counts a guest's blows by its own copy of that
+player, and that copy was given nothing. Copies get this one kind (0x0C) now: 4 per
+punch on both PCs, and everybody sees the gloves.
+
+### 31.4 One player's business on another's PC
+
+* **Dig music:** one byte in the music manager (+0x3D) says "somebody digs". It is
+  answered for the player this PC shows, during the manager's update.
+* **A partner's mojo flying to this PC's corner:** orbs a script hands straight to
+  a player (a reward) never went through the pickup messages, so they made the
+  whole flight on every PC. That last part is for the collector's own screen.
+* **Pause:** offline a pause fades everything to silence. Online nothing was done
+  (holding the sounds let them all out at once on closing, and scripts wait for
+  spoken lines). `net/pause_quiet` turns each playing sound's own volume down
+  instead (voice +0x58), but for the menu's: silence within a second, nothing
+  piles up, scripts go on.
+* **Hits on a paused player:** punch, heavy, spin, jump attack, dash and a ridden
+  titan's blows, in both directions at 0.3 s: none does anything. Not reproduced.
+
+### 31.5 Session Settings: Skip Conversations
+
+A skip ends the conversation on every PC, so it is a rule of the session now
+(`net/lobby.h`, a fourth one; protocol 18). The Gameplay row is greyed out in a session.
+
+### 31.6 Not reproduced
+
+* **No names over the heads for the host until the first cutscene.** The log says
+  both were drawn. A stale picture on the graphics card fits; the texture is sent
+  twice more now, and the log says when a name is missing.
+* **Coco without her "!".** The mark is one message, sent once, to an actor
+  spawned moments before. It is sent twice more now (`net/villager_marks`).
+

@@ -95,6 +95,18 @@ constexpr int kSkipView = 300;
 // Moved at its draw to the corner margin the HUD keeps, where the online
 // loading screen's count stands too (net/loading_sync.cpp).
 constexpr int kSkipCorner = 14;
+// The collectable counter ("1/6" + its icon, InGame_CollectableCounter): kTopRight, and
+// moved along when 4:3 <-> 16:9 changed since the level's HUD was built.
+constexpr int kCollectables = 15;
+// A BOSS'S HEALTH BAR (2027-01-01, playtest: it ignored the HUD size and lay over
+// the subtitles and the message card). Drawn by CBossFightBehaviour itself
+// (sub_821296F8, its global 0x8259AEF4; how visible: +88, 0..255), at the bottom:
+// canvas x 80-548, y 44-104 = 720p rows 564-654. It shrinks toward the bottom
+// edge's middle; the card, and the subtitles over that, stand above it.
+constexpr int kBottomCentre = 18;
+void NoteBossBar(float visible);  // 0..1, each frame it is drawn
+// The 720p row it reaches up to (0 = no boss bar on screen), and how far in it has faded.
+float BossBarTop720(float* visible = nullptr);
 // ... except while players 3-4's HUD is up during a conversation: player 4's
 // portrait has that corner, "Skip" stays beside it (row 612 of 720 and down).
 bool SkipBesideHud();

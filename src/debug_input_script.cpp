@@ -249,6 +249,14 @@ bool ScriptedInputDriver::HandleLine(const std::string& line) {
     REXLOG_WARN("debug_input_fifo: ignoring \"{}\" (mouse <x 0-1> <y 0-1>)", line);
     return false;
   }
+  // "look <dx> <dy>": the mouse moved that many pixels while it turns the free
+  // camera (players/free_look.h).
+  if (view.substr(0, 5) == "look ") {
+    float x = 0, y = 0;
+    if (std::sscanf(line.c_str() + 5, "%f %f", &x, &y) == 2 && kbm::KeyboardMouseDriver::DebugLook(x, y)) return true;
+    REXLOG_WARN("debug_input_fifo: ignoring \"{}\" (look <dx> <dy>, only while the mouse turns the camera)", line);
+    return false;
+  }
   // "dummy <N> follow <P>" / "dummy <N> copy <P>" / "dummy <N> idle": dummy
   // controller N (2-4) follows / copies player P (1-4) (players/dummy_players.h).
   if (view.substr(0, 6) == "dummy ") {

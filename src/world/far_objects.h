@@ -39,4 +39,15 @@ bool TooSmall(uint8_t* base, uint32_t box);
 // (frustum_test.cpp calls it after every test that said "in view").
 void CountInReflection(uint8_t* base, uint32_t box);
 
+// Does the view being drawn have a mirror image of its own? (2027-01-01, from a
+// playtest: with reflections off the water looked for a picture to mirror, and
+// in split screen player 1's water showed where player 2 was.) The water's
+// material always reads ONE texture, the context's copy of the picture
+// (sub_8242FED8), which other effects and the other players' views write too.
+// Where no mirror image was drawn for this view, whatever was left in it came
+// out on the water, standing still on the screen while the camera moved. So
+// such water is drawn without a reflection (native/recorder.cpp ReadWaterParams).
+// One view with reflections on: always true, as the original.
+bool MirrorPicture();
+
 }  // namespace far_objects

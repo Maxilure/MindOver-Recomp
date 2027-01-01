@@ -35,6 +35,7 @@
 #include "lit_params.glsl"
 #include "lighting.glsl"
 #include "palette.glsl"
+#include "see_through.glsl"
 
 // For palettized textures this sampler is a point (nearest) one.
 layout(set = 0, binding = 0) uniform sampler2D u_texture;
@@ -45,13 +46,15 @@ layout(location = 1) in vec2 in_uv;
 layout(location = 2) in float in_fog_depth;
 layout(location = 3) in vec3 in_world_position;  // only with kFlagLights
 
+layout(location = 4) in vec4 in_clip;  // only with kFlagSeeThrough
+
 layout(location = 0) out vec4 out_colour;
 
 // Smooth cut-outs (smooth_cutouts): set when the pipeline has alpha-to-coverage
 // on (native_renderer.cpp). The "alpha > reference" test then becomes a soft
 // edge one pixel wide whose alpha the GPU turns into MSAA coverage.
 layout(constant_id = 0) const bool kAlphaToCoverage = false;
-// The draw's flags (bits 0-10) and alpha test function (11-13), known when the
+// The draw's flags (bits 0-10 and 14) and alpha test function (11-13), known when the
 // pipeline is made (bit 15 set; native_renderer.cpp GetPipeline): the driver
 // then compiles only what this draw needs. What that saves above all is the
 // `discard`: a shader that might throw a pixel away can't let the GPU finish
@@ -59,8 +62,9 @@ layout(constant_id = 0) const bool kAlphaToCoverage = false;
 layout(constant_id = 2) const uint kKnownFlags = 0u;
 
 void main() {
-  uint flags = kKnownFlags != 0u ? (kKnownFlags & 0x7FFu) : params.flags.x;
+  uint flags = kKnownFlags != 0u ? (kKnownFlags & 0x47FFu) : params.flags.x;
   uint alpha_func = kKnownFlags != 0u ? ((kKnownFlags >> 11) & 7u) : params.flags.y;
+  if ((flags & kFlagSeeThrough) != 0u && LeftOut(ShareInHole(params.flags.z, params.flags.w, in_clip))) discard;
   vec4 colour = in_colour;
   if ((flags & kFlagTextured) != 0u) {
     colour *= (flags & kFlagPalettized) != 0u

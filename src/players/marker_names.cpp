@@ -147,6 +147,8 @@ struct Slot {
   bool flipped = false;       // rows from the bottom
   std::u16string shown;       // the name in it now
   float used = 0;             // how many of its columns that takes (0 = nothing drawn)
+  std::chrono::steady_clock::time_point drawn{};  // when, and how often it was sent again (Ready)
+  int touches = 0;
 };
 std::array<Slot, 4> g_slots;
 uint32_t g_guest = 0;  // guest memory of ours: 4 keys, 4 names, then a quad's corners + uvs
@@ -353,13 +355,32 @@ const std::u16string& NameOf(int player) {
 
 // Player `player`'s name texture ready to draw? (marker = its marker)
 Slot* Ready(uint8_t* base, uint32_t marker, int player) {
+  using Clock = std::chrono::steady_clock;
   if (!REXCVAR_GET(online_marker_names) || !net::Active()) return nullptr;
   const uint32_t texture = Read32(base, marker + 16);
   Slot& slot = g_slots[size_t(player)];
   if (!texture || slot.texture != texture || !slot.address) return nullptr;
   const std::u16string& name = NameOf(player);
+  static std::array<bool, 4> nameless{};
+  if (name.empty() != nameless[size_t(player)]) {
+    nameless[size_t(player)] = name.empty();
+    REXLOG_INFO("Marker names: player {}: {}", player + 1, name.empty() ? "no name known: the number" : "the name again");
+  }
   if (name.empty()) return nullptr;
-  if (name != slot.shown) ShowName(base, slot, player, name);
+  if (name != slot.shown) ShowName(base, slot, player, name), slot.drawn = Clock::now(), slot.touches = 0;
+  // SHOWN FOR SURE (2026-12-29, report: a host saw no names until after the
+  // first cutscene, though the log says both were drawn; not reproduced). What
+  // fits: the graphics card kept the empty picture until the texture had been
+  // out of use for a while. So one pixel changes twice more, 1 and 5 s later:
+  // its colour, at opacity 0, which nobody sees, but the texture is sent again.
+  if (slot.touches < 2 && Clock::now() - slot.drawn > std::chrono::seconds(slot.touches ? 5 : 1)) {
+    ++slot.touches;
+    if (auto* memory = rex::system::kernel_memory()) {
+      memory->TriggerPhysicalMemoryCallbacks(rex::thread::global_critical_region::AcquireDirect(), slot.address, 4, true,
+                                             false);
+    }
+    *GuestPtr(base, slot.address ^ slot.byte_xor) = Index(slot.touches, 0);
+  }
   return slot.used > 0 ? &slot : nullptr;
 }
 

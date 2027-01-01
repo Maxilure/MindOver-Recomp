@@ -221,6 +221,7 @@ struct Requests {
   int hud_test = 0;  // debug FIFO only: HUD parts shown on demand (hud_scale::ShowTestParts)
   bool respawn = false;
   // Kill every enemy within this many units of player 1 (0 = none asked).
+  float hurt_boss = 0.0f;     // console `cheat hurtboss <amount>` (test of BossShare)
   bool list_enemies = false;  // console `cheat enemies`: log every enemy (ListEnemies)
   float kill_enemies = 0.0f;  // debug FIFO only: respawn every player, as a Crash <-> Coco outfit pick does
   bool free_jack[kPlayers] = {};
@@ -346,6 +347,13 @@ uint32_t DamageableOf(uint32_t actor) {
 // The same for an actor whose damageable never ran an Update (a titan that
 // came out of the save straight into the pocket): behaviours lie in their
 // actor's own memory and point back at it (+0x1C), so it is looked for there.
+// The boss fight there is (0x8259AEF4, a CBossFightBehaviour) and its actor, as the
+// game hands it over when it sets the behaviour up (slot 2, sub_82129518 below).
+// (Guessed from their places in memory first: a crate next to him passed for him.)
+uint32_t g_boss_fight = 0, g_boss_actor = 0;
+bool IsBoss(uint32_t actor) {
+  return actor && actor == g_boss_actor && Readable(0x8259AEF4, 4) && Read32(0x8259AEF4) == g_boss_fight;
+}
 uint32_t FindDamageableOf(uint32_t actor) {
   if (!actor) return 0;
   if (const uint32_t known = DamageableOf(actor)) return known;
@@ -766,6 +774,16 @@ void Tick(PPCContext& ctx, uint8_t* base) {
 
   if (requests.kill_enemies > 0.0f && in_level) KillEnemies(ctx, base, requests.kill_enemies);
   if (requests.list_enemies && in_level) ListEnemies();
+  if (requests.hurt_boss > 0.0f && in_level) {
+    for (const auto& [actor, dmg] : g_damageable_of) {
+      if (!IsBoss(actor) || !DamageableOf(actor)) continue;
+      const uint32_t hp = Read32(dmg + kDmgHitpoints);
+      const float before = ReadFloat(hp);
+      CallGame(sub_821349E0, ctx, base, dmg, 0, 0, 0, -double(requests.hurt_boss));
+      REXLOG_INFO("Cheats: the boss hit for {:.1f}: {:.1f} -> {:.1f} (test)", requests.hurt_boss, before, ReadFloat(hp));
+      break;
+    }
+  }
 
   for (auto it = g_killed.begin(); it != g_killed.end();) {
     it = --it->second <= 0 ? g_killed.erase(it) : std::next(it);
@@ -1031,6 +1049,10 @@ bool DebugCommand(std::string_view command) {
   } else if (verb == "refill" && player_ok) RequestRefillHealth(player);
   else if (verb == "freejack" && player_ok) RequestFreeJack(player);
   else if (verb == "kill" && player_ok) RequestKill(player);
+  else if (verb == "hurtboss" && count > 1) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    g_requests.hurt_boss = std::strtof(std::string(words[1]).c_str(), nullptr);
+  }
   else if (verb == "enemies") {
     std::lock_guard<std::mutex> lock(g_mutex);
     g_requests.list_enemies = true;
@@ -1320,6 +1342,44 @@ extern "C" REX_FUNC(sub_82132F88) {
   }
 }
 
+// MORE PLAYERS, TOUGHER BOSSES (2027-01-01, a player's idea; Options -> Gameplay
+// "Boss Health", off by default: the original doesn't). Four players take a boss
+// down in no time. Not a bigger number in the boss's health but less taken by each
+// hit, which is the same fight and leaves the bar, the stages (they go by the share
+// left) and the game's own healing alone: 2 players 1.5 x the health, 3 = 2 x, 4 =
+// 2.5 x. Counted when a boss with full health is hit for the first time and kept:
+// somebody leaving changes nothing; everybody dead = a new fight, counted again.
+// Who counts: everyone in the game, masks too (they shoot). Online the host's PC
+// keeps the enemies' health, so its setting is the one that counts.
+// The boss: the one CBossFightBehaviour there is (0x8259AEF4; it draws the bar;
+// its actor: IsBoss).
+REXCVAR_DEFINE_BOOL(boss_health_by_players, false, "CrashMoM",
+                    "Bosses last longer the more players are in when the fight starts (2: 1.5 x, 3: 2 x, 4: 2.5 x)");
+namespace cheats {
+double BossShare(uint32_t damageable) {
+  if (!REXCVAR_GET(boss_health_by_players) || !Readable(damageable + 0x1C, 4) || !IsBoss(Read32(damageable + 0x1C))) return 1.0;
+  static uint32_t counted_for = 0;
+  static int players = 1;
+  const uint32_t hp = Read32(damageable + kDmgHitpoints), max = Read32(damageable + kDmgMaxHitpoints);
+  const bool full = Readable(hp, 4) && Readable(max, 4) && ReadFloat(hp) >= ReadFloat(max) - 0.01f;
+  if (full || counted_for != damageable) {
+    players = 0;
+    for (int p = 0; p < kPlayers; ++p) players += CoOpState(p) != kStateNotJoined;
+    players = std::max(players, 1);
+    counted_for = damageable;
+    REXLOG_INFO("Boss health: {} player(s) in, {:.1f} x the health", players, 1.0 + 0.5 * (players - 1));
+  }
+  return 1.0 / (1.0 + 0.5 * (players - 1));
+}
+}  // namespace cheats
+
+extern "C" REX_FUNC(__imp__sub_82129518);
+extern "C" REX_FUNC(sub_82129518) {
+  cheats::g_boss_fight = ctx.r3.u32;
+  cheats::g_boss_actor = ctx.r4.u32;
+  __imp__sub_82129518(ctx, base);
+}
+
 // CDamageableBehaviour: change hitpoints (r3 = this, f1 = change, negative =
 // damage). God mode: a player's character loses nothing.
 extern "C" REX_FUNC(sub_821349E0) {
@@ -1364,6 +1424,7 @@ extern "C" REX_FUNC(sub_821349E0) {
   if (net::Active() && net::world_sync::InterceptHitpointsChange(base, ctx.r3.u32, float(ctx.f1.f64))) {
     return;
   }
+  if (ctx.f1.f64 < 0.0 && !g_player_damageables.count(ctx.r3.u32)) ctx.f1.f64 *= BossShare(ctx.r3.u32);
   // One-hit kills: an enemy's damage becomes more than any health.
   if (g_one_hit.load() && ctx.f1.f64 < 0.0 && !g_player_damageables.count(ctx.r3.u32)) {
     ctx.f1.f64 = -1.0e6;

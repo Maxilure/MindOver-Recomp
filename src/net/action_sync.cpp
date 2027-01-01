@@ -204,6 +204,7 @@ int PlayerOfTree(uint32_t tree, uint8_t& body) {
 bool IsSlave(uint32_t tree) { return Read32(tree + kTreeMode) == kModeSlave; }
 
 std::array<bool, kPlayers> g_was_driven_trace{};  // trace: driven since the last "not driven" line
+std::array<std::chrono::steady_clock::time_point, kPlayers> g_mounted_until{};  // A TITAN JUST MOUNTED (main thread)
 bool Free(int p) { return std::chrono::steady_clock::now() < g_free_until[p]; }
 
 bool Driving(int p, uint8_t body) {
@@ -642,6 +643,12 @@ void Forget(int slot) {
   g_was_driven_trace[slot] = false;
 }
 
+void TitanMounted(int player) {
+  if (player >= 0 && player < kPlayers) {
+    g_mounted_until[size_t(player)] = std::chrono::steady_clock::now() + std::chrono::seconds(4);
+  }
+}
+
 void ForgetEnemies(uint32_t epoch) {
   std::lock_guard lock(g_mutex);
   g_enemy_epoch = epoch;
@@ -789,6 +796,27 @@ extern "C" REX_FUNC(sub_820C1170) {
       ForceState(ctx, base, tree, w, "P" + std::to_string(p + 1) + " (leaving the mask)");
     }
   }
+  // A TITAN JUST MOUNTED leaves its stun at once (2026-12-31, a guest crash
+  // each time the first Ratcicle was jacked). A copy gets on by a titan step, not
+  // through the jack's own states, and the stunned state (1632) it was in has an
+  // end of its own: some 9 s later the titan DIES, under its rider, and the death
+  // calls an enemy's script function (SpawnStuff) on Crash, who has none. As a
+  // rule the owner's next titan state comes at once; during a scene no states are
+  // taken. So the newest one the owner sent is put on it here, scene or not,
+  // once per mount; the copy goes on from there by itself until the scene is over.
+  if (!drive && p >= 0 && body == 1 && p != net::LocalSlot() && net::Active() && !IsSlave(tree) &&
+      now < g_mounted_until[size_t(p)] && Read32(tree + kTreeMode) == 2 && Read32(tree + 0x98)) {
+    Wanted w;
+    {
+      std::lock_guard lock(g_mutex);
+      const auto& pending = g_player_states[p][1].pending;
+      if (!pending.empty() && now - pending.back().received < std::chrono::seconds(6)) w = pending.back();
+    }
+    if (w.valid) {
+      g_mounted_until[size_t(p)] = {};
+      ForceState(ctx, base, tree, w, "P" + std::to_string(p + 1) + " titan (just mounted)");
+    }
+  }
   if (!drive && p >= 0 && p != net::LocalSlot()) KeepLatestPending(p, body);
   if (drive && p >= 0) {
     const auto batch = TakePlayerStates(p, body);
@@ -797,7 +825,15 @@ extern "C" REX_FUNC(sub_820C1170) {
                   p + 1, body, batch.size(), batch.front().seq, batch.back().seq);
     }
     for (const Wanted& w : batch) {
-      if (now - w.received > kTooOld) {
+      // THE NEWEST ONE OF A TITAN IS NEVER TOO OLD (2026-12-31): nothing came
+      // after it, so the titan is still in it over there. A titan jacked while a
+      // scene played here is mounted after the scene, seconds later; its state
+      // (835, standing with its rider) was skipped, and the copy stayed in the
+      // middle of being jacked: it couldn't be moved to its owner's spot, and
+      // the game crashed when that state's own time was up (sub_820C13C8, an
+      // exit that leads nowhere).
+      const bool still_in_it = body == 1 && &w == &batch.back();
+      if (now - w.received > kTooOld && !still_in_it) {
         if (Trace()) REXLOG_INFO("OnlineTrace: P{} old state {} (#{}) skipped", p + 1, w.node, w.seq);
         continue;
       }

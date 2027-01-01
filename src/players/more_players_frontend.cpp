@@ -45,6 +45,7 @@
 #include "../achievements/achievements_screen.h"
 #include "../ui/wii_cursor.h"
 #include "../gameplay/talk_skip.h"
+#include "../gameplay/game_mods.h"
 #include "../options/global_options.h"
 #include "../net/leave_session.h"
 
@@ -331,6 +332,7 @@ static int PlayerOfActor(PPCContext& ctx, uint8_t* base, uint32_t actor) {
 
 // Combo meter: the script helpers (r4 = actor) -> the meter's function.
 extern "C" REX_FUNC(__imp__sub_8225D948);
+extern "C" REX_FUNC(sub_8225D948);
 extern "C" REX_FUNC(__imp__sub_8225D840);
 extern "C" REX_FUNC(__imp__sub_821661E8);
 extern "C" REX_FUNC(__imp__sub_82166240);
@@ -338,7 +340,7 @@ extern "C" REX_FUNC(sub_821661E8) {
   const int p = PlayerOfActor(ctx, base, ctx.r4.u32);
   if (p < 2) { __imp__sub_821661E8(ctx, base); return; }
   const uint32_t fe = Read32(Read32(0x8259B190) + 52);
-  if (const uint32_t meter = ObjectOf(kCombo, fe, p)) CallGame(__imp__sub_8225D948, ctx, base, meter);
+  if (const uint32_t meter = ObjectOf(kCombo, fe, p)) CallGame(sub_8225D948, ctx, base, meter);
 }
 // ONLINE COMBOS: the meter's own hit / break run only for THIS PC's player
 // (and our replay of another PC's count, SetComboFromOwner); another
@@ -354,7 +356,25 @@ extern "C" REX_FUNC(sub_8225D840) {
   __imp__sub_8225D840(ctx, base);
 }
 extern "C" REX_FUNC(sub_8225D948) {
-  if (ComboIsOthers(ctx.r3.u32)) return;
+  const uint32_t meter = ctx.r3.u32;
+  if (ComboIsOthers(meter)) return;
+  // A PARTNER'S HIT KEEPS THE COMBO (gameplay/game_mods.h KeepsCombo). The
+  // meter's own timeout (sub_8225CD68, lr 0x8225CDE8) still ends it, but not
+  // while its player is out: then it gets another second, until they're back.
+  const int p = meter ? int(int32_t(Read32(meter + 3148))) : -1;
+  const bool timeout = uint32_t(ctx.lr) == 0x8225CDE8;
+  bool dead = false;
+  if (!more_players_frontend::g_combo_from_owner && game_mods::KeepsCombo(p, &dead) && (dead || !timeout)) {
+    if (timeout) Write32(meter + 3140, 0x3F800000);  // 1.0 s
+    if (REXCVAR_GET(debug_coop_trace) && !timeout) {
+      REXLOG_INFO("Gameplay: player {}'s combo kept at {} hits (a partner's hit{})", p + 1, Read32(meter + 3132),
+                  dead ? " took them out" : "");
+    }
+    return;
+  }
+  if (REXCVAR_GET(debug_coop_trace) && meter && int32_t(Read32(meter + 3132)) > 0) {
+    REXLOG_INFO("Gameplay: player {}'s combo of {} hits ends (lr {:08X})", p + 1, Read32(meter + 3132), uint32_t(ctx.lr));
+  }
   __imp__sub_8225D948(ctx, base);
 }
 extern "C" REX_FUNC(sub_82166240) {

@@ -294,6 +294,9 @@ constexpr uint32_t kFlagFxAdd = 128;  // fx grid: add the colour, else multiply 
 constexpr uint32_t kFlagLights = 256;
 // Debug (F11, spotter.h): this draw is painted magenta (motion trails).
 constexpr uint32_t kFlagHighlight = 512;
+// A prop in the free camera's way (simple_params.glsl kFlagSeeThrough). Bit 14:
+// the one still free in PipelineKey::known.
+constexpr uint32_t kFlagSeeThrough = 16384;
 // Reduce Screen Flashes (the `reduce_screen_flashes` setting, findings/65):
 // the fx grid's screen-wide glow / tint (fxgrid.frag), the attack ribbons
 // (motion trails) and any glowing (additive / subtractive) simple mesh, e.g.
@@ -1276,7 +1279,7 @@ uint32_t SimpleFlagsOf(const native::DrawCommand& d) {
                    REXCVAR_GET(reduce_screen_flashes)
                ? kFlagCalmFx
                : 0) |
-          (d.block != native::DrawCommand::kNoBlock ? kFlagLights : 0) |
+          (d.block != native::DrawCommand::kNoBlock ? kFlagLights : 0) | (d.see_through ? kFlagSeeThrough : 0) |
           (d.material == native::Material::kMotionTrail &&
                    native::spotter::Highlighting() ==
                        native::spotter::Highlight::kMotionTrails
@@ -3104,6 +3107,7 @@ void NativeRenderer::RecordPasses(VkCommandBuffer cmd) {
       if (v.compose) {
         split_screen::Layout layout;
         layout.stacked = v.stacked, layout.three = v.three, layout.three_top = v.three_top;
+        layout.swapped = v.swapped;
         render_targets_->ComposeViews(v.surface, v.count, layout, cmd);
       } else {
         render_targets_->SaveView(v.surface, v.view, cmd);
@@ -3328,6 +3332,8 @@ void NativeRenderer::RecordPasses(VkCommandBuffer cmd) {
       params.alpha_ref_fog_colour[3] = d.fog_colour[2];
       params.flags[0] = SimpleFlagsOf(d);
       params.flags[1] = d.alpha_func;
+      params.flags[2] = d.see_through;
+      params.flags[3] = d.hole;
       dfn.vkCmdPushConstants(cmd, draw_layout_,
                              VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                              sizeof(params), &params);

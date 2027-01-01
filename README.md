@@ -267,6 +267,7 @@ user/                      YOUR files: saves, settings, controls, photos, logs
 | 🧠 [How the port works](docs/02-how-the-port-works.md) | static recompilation, explained |
 | 🔧 [Building](docs/01-building.md) | every build step, the launcher, releases |
 | 🩺 [Troubleshooting](docs/06-troubleshooting.md) | common problems on Linux and Windows |
+| 🎨 [Mods](docs/07-modding.md) | using mods, and making them with the Mod Kit: textures, subtitles, text |
 | ✨ [Enhancements](docs/05-enhancements.md) | what only this port adds |
 | 🗺️ [Roadmap](docs/03-roadmap.md) | where the project is going |
 | 🎨 [Native renderer](docs/04-native-renderer.md) | the port's own Vulkan renderer |

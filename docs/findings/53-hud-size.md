@@ -122,3 +122,9 @@ announcement (front end `+72`: seconds at `+16`, text at `+12`).
 * A collected mojo still flies to the point in front of the camera where the
   original-size portrait is (findings/26 s.40): at small sizes it ends a
   little short of the corner.
+
+## The boss's health bar
+
+`CBossFightBehaviour` draws it itself (`sub_821296F8`, its global `0x8259AEF4`, visible 0..255 at
+`+88`), at the bottom: canvas x 80-548, y 44-104. It now shrinks with HUD Size toward the bottom
+edge's middle. While it is up, the message card stands above it, and subtitles above both.

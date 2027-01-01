@@ -3,6 +3,7 @@
 // =============================================================================
 #include "hud_hide.h"
 
+#include <cstring>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -84,7 +85,7 @@ int WhereOfPage(uint32_t page) {
   for (size_t i = 0; i < kPageCount; ++i) {
     if (g_pages[i].load(std::memory_order_relaxed) != page) continue;
     if (i >= 2 && i <= 5) return int(i) - 2;          // InGame_CoOp_Player1-4
-    if (i == 6) return hud_scale::kTopRight;          // InGame_CollectableCounter
+    if (i == 6) return hud_scale::kCollectables;      // InGame_CollectableCounter
     if (i == 1) return hud_scale::kAnnouncement;      // InGame_Announcement
     return hud_scale::kNone;
   }
@@ -232,4 +233,16 @@ extern "C" REX_FUNC(sub_822685F0) {
   for (uint32_t field : {36u, 48u, 84u}) hud_scale::NoteText(Read32(d + field), player);
   hud_scale::Scope scale(ctx, base, player);
   __imp__sub_822685F0(ctx, base);
+}
+
+// A boss's health bar (hud_scale.h kBottomCentre): r3 = the CBossFightBehaviour.
+extern "C" REX_FUNC(__imp__sub_821296F8);
+extern "C" REX_FUNC(sub_821296F8) {
+  if (cheats::HudHidden()) return;
+  const uint32_t bits = Read32(ctx.r3.u32 + 88);
+  float visible;
+  std::memcpy(&visible, &bits, 4);
+  hud_scale::NoteBossBar(visible / 255.0f);
+  hud_scale::Scope scale(ctx, base, hud_scale::kBottomCentre);
+  __imp__sub_821296F8(ctx, base);
 }

@@ -162,6 +162,9 @@ void RequestUnlockAll(UnlockKind kind);
 // Switches (any thread).
 void SetGodMode(bool on);
 bool GodMode();
+// How much of a hit this damageable takes: 1, less for a boss with several
+// players in (the setting boss_health_by_players, cheats.cpp).
+double BossShare(uint32_t damageable);
 // NO AI: enemies (and enemy titans) stop thinking: the AI manager's per-frame
 // update (CAIManager slot 10, sub_820B8688) is skipped, as the game itself
 // skips it while frozen. Not a progress cheat (beating idle enemies counts).

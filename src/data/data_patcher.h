@@ -59,6 +59,15 @@ using Patch = std::function<bool(const Bytes& original, Bytes* patched)>;
 // before Install().
 void Register(std::string label, uint32_t category, std::string name, Patch patch);
 
+// ONE more patch, for the player's mods (mods/texture_mods.h): runs on EVERY
+// .p3d file the game loads, whatever its category, after all the others, so a
+// mod can't undo what the port's menus need. Gets the game's own path of the
+// file and the file as it is on the DISC too (`original` = what the port's
+// patches made of it). Before Install().
+using LastPatch = std::function<bool(const std::string& game_path, const Bytes& disc, const Bytes& original,
+                                     Bytes* patched)>;
+void SetLastPatch(std::string label, LastPatch patch);
+
 // This file will be wanted: make it on a thread of its own from the start of
 // the session, so the game doesn't stop for its patches when it asks for it
 // (for patches that take long). `game_path` = the path the game builds for it

@@ -49,6 +49,9 @@ const uint kFlagHighlight = 512u;
 // Reduce Screen Flashes is on (findings/65): the fx grid's screen-wide glow
 // / tint (fxgrid.frag) or a motion trail (simple.frag) kept at a fraction.
 const uint kFlagCalmFx = 1024u;
+// A prop that hides the free camera's player (seen_scenery.h): a hole about
+// them, flags.z / .w = DrawCommand see_through / hole (see_through.glsl).
+const uint kFlagSeeThrough = 16384u;
 
 // The GPU's alpha test (the game's materials set it in their state cache):
 // true = keep the pixel. Compare function and reference from `params`.

@@ -28,6 +28,7 @@ layout(location = 1) out vec3 out_normal;
 layout(location = 2) out vec3 out_view;
 layout(location = 3) out vec4 out_colour;
 layout(location = 4) out float out_fog_depth;  // clip-space depth before the divide
+layout(location = 5) out vec4 out_clip;        // (see_through.glsl)
 
 void main() {
   vec4 position = lit.mvp * vec4(in_position, 1.0);
@@ -40,4 +41,5 @@ void main() {
   // Missing vertex colour = white, what the GPU hands the game's shader.
   out_colour = LitFlag(kLitNoColour) ? vec4(1.0) : in_colour;
   out_fog_depth = position.z;
+  out_clip = position;
 }

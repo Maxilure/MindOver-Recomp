@@ -56,6 +56,8 @@ void FrontEndFrame(PPCContext& ctx, uint8_t* base);
 // A conversation's line is being waited for right now (of another objective
 // than `but_not`).
 bool Talking(uint32_t but_not = 0);
+// Does this trigger volume's script (r3 = the requirement) take everybody to another place?
+bool VolumeIsADoor(uint8_t* base, uint32_t requirement);
 
 // ONLINE PLAY plugs in here (a build without it never calls SetSession):
 // partners' conversations play on this PC too.

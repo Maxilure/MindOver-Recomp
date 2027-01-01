@@ -55,6 +55,7 @@
 #include "../net/state_sync.h"
 #include "more_players.h"
 #include "split_screen.h"
+#include "../world/door_arrivals.h"
 
 extern "C" REX_FUNC(__imp__sub_8229E3C8);  // DO_TeleportPlayer: move the bodies to the two spots
 extern "C" REX_FUNC(__imp__sub_8229DE30);  // DO_TeleportPlayer: the action's update
@@ -296,6 +297,7 @@ extern "C" REX_FUNC(sub_8229E3C8) {
   // original starts from ITS focus player, who is another one on each PC: both
   // players stood in the first spot. By player number instead: the first
   // player on foot on the first spot, the next on the second, more between.
+  door_arrivals::Arrived();
   if (net::Active() && first && Scratch()) {
     PlaceEverybody(ctx, base, action, first, second);
     return;

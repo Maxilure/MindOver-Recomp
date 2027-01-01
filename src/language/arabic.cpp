@@ -11,10 +11,14 @@
 #include <set>
 #include <string>
 
+#include <rex/cvar.h>
 #include <rex/filesystem.h>
 #include <rex/logging.h>
 
 #include "language.h"
+
+REXCVAR_DEFINE_BOOL(arabic_digits, false, "CrashMoM",
+                    "In Arabic: numbers in Eastern Arabic numerals (U+0660-0669) instead of 0123456789");
 
 namespace arabic {
 namespace {
@@ -109,7 +113,7 @@ char16_t WithMarks(char16_t shape, int set) {
 
 // What a character is for the reading direction.
 enum class Dir : uint8_t { kNeutral, kLeft, kRight };  // kLeft = reads left to right (Latin, digits)
-bool IsDigit(char16_t c) { return c >= u'0' && c <= u'9'; }
+bool IsDigit(char16_t c) { return (c >= u'0' && c <= u'9') || IsEastern(c); }
 // A code of kGameSign / kNumberX -> the plain character it stands for.
 char16_t Plain(char16_t c) {
   if (c == kNumberX) return u'x';
@@ -172,6 +176,33 @@ char16_t OwnSign(char16_t c) {
   return c;
 }
 
+bool OwnDigits() { return Running() && REXCVAR_GET(arabic_digits); }
+
+std::u16string OnScreen(const std::u16string& text, bool latin_before) {
+  if (!Running()) return text;
+  std::u16string out = Numbers(text);
+  const bool alone = !HasArabic(text);
+  bool eastern = OwnDigits();
+  if (eastern && alone) {
+    // AN ENGLISH TEXT HAS ENGLISH DIGITS, all of them (playtest, 2027-01-01: the
+    // copyright screen at the start, in English, with Arabic numbers). One Latin
+    // letter anywhere makes it one; the x of "10x" is a sign of the number.
+    eastern = !latin_before;
+    for (size_t i = 0; i < out.size() && eastern; ++i) eastern = !IsLatin(Plain(out[i])) || out[i] == kNumberX;
+  }
+  for (size_t i = 0; i < out.size(); ++i) {
+    char16_t& c = out[i];
+    if (alone && c == kNumberX) c = u'x';
+    if (eastern && c >= u'0' && c <= u'9') {
+      if (i > 0 && out[i - 1] == u'{') continue;  // "{0}": a place to fill in
+      c = char16_t((alone ? kTallDigit : kFirstEastern) + (c - u'0'));
+    } else if (alone) {
+      c = OwnSign(c);
+    }
+  }
+  return out;
+}
+
 std::u16string Numbers(const std::u16string& text) {
   if (!Running()) return text;
   std::u16string out = text;
@@ -185,10 +216,11 @@ std::u16string Numbers(const std::u16string& text) {
     size_t end = i;
     while (end < text.size() && text[end] != u' ' && text[end] != u'\n') ++end;
     // Its characters: a number with an x behind it, or a lone x between two numbers?
-    size_t letters = 0, digits = 0, arabic = 0;
+    size_t letters = 0, digits = 0, arabic = 0, dots = 0;
     for (size_t k = i; k < end; ++k) {
       letters += IsLatin(text[k]);
       digits += IsDigit(text[k]);
+      dots += text[k] == u'.' && k + 1 < end && IsDigit(text[k + 1]);
       arabic += DirOf(text[k]) == Dir::kRight;
     }
     const bool lone = end - i == 1 && text[i] == u'x' && i >= 2 && IsDigit(text[i - 2]) && end + 1 < text.size() &&
@@ -199,7 +231,7 @@ std::u16string Numbers(const std::u16string& text) {
       if (text[k] == u'x' && IsDigit(text[k - 1])) x = k;
     if (x != std::u16string::npos) {
       out[x] = kNumberX;
-    } else if (!arabic && (letters || (latin_before && digits && text[i] != u'('))) {
+    } else if (!arabic && (letters || dots >= 3 || (latin_before && digits && text[i] != u'('))) {
       for (size_t k = i; k < end; ++k) {
         if (IsDigit(text[k]) && k > i && text[k - 1] == u'{') continue;  // "{0}": a place to fill in
         for (size_t s = 0; s + 1 < std::size(kNumberSigns); ++s)

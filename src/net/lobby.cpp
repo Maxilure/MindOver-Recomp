@@ -66,7 +66,7 @@ Clock::time_point g_last_sent{};
 // 2026-12-18; user: "it's online, of course they can": always on online now,
 // more_players.cpp.)
 constexpr const char* kRuleFlags[kRuleCount] = {"friendly_fire", "friendly_hits_break_combo",
-                                                "online_allow_cheats"};
+                                                "skip_conversations", "online_allow_cheats"};
 // THE DOOR.
 bool g_started = false;                // HOST: Start was pressed; GUEST: the host said so
 int g_host_access = kAnyone;           // GUEST: the host's
@@ -93,7 +93,7 @@ uint64_t GetId(const uint8_t* d) {
 
 uint8_t g_host_rules = 0;          // GUEST: the host's bits
 bool g_rules_known = false;        // GUEST: a lobby state came
-std::array<int, kRuleCount> g_own_rules{-1, -1, -1};  // GUEST: its own values, while the host's apply
+std::array<int, kRuleCount> g_own_rules{-1, -1, -1, -1};  // GUEST: its own values, while the host's apply
 bool Own(int i) { return rex::cvar::Query<bool>(kRuleFlags[i]); }
 uint8_t OwnBits() {
   uint8_t bits = 0;

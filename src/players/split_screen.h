@@ -35,6 +35,7 @@ struct Layout {
   bool stacked = false;    // 2 views: top / bottom (split_screen_layout 1), else side by side
   int three = 0;           // 3 views, the lone one (split_screen_three_view): kThreeWide / kThreeBlurred / kThreeBlack
   bool three_top = false;  // 3 views: the lone view on the TOP row (split_screen_three_alone 1), else the bottom
+  bool swapped = false;    // views 0 and 1 change places (split_screen_player_one 1)
 };
 constexpr int kThreeWide = 0, kThreeBlurred = 1, kThreeBlack = 2;
 
@@ -63,6 +64,10 @@ enum class Shape { kSideHalf, kBand, kQuarter };
 // (ui/hud_scale.cpp), so they always agree.
 inline bool ViewArea(int count, int v, const Layout& l, float& x0, float& y0, float& x1, float& y1) {
   if (count < 2 || count > 4 || v < 0 || v >= count) return false;
+  // PLAYER 1'S SIDE (2027-01-01, a playtest: decide if player 1 or 2 is on
+  // top or bottom, left or right): only the PLACES change, so everything
+  // that asks here (picture, HUD, reticle, mouse, sounds) follows by itself.
+  if (l.swapped && v < 2) v ^= 1;
   if (count == 2 && l.stacked) {
     x0 = 0.0f, x1 = 1.0f, y0 = 0.5f * float(v), y1 = y0 + 0.5f;
     return true;

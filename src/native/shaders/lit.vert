@@ -28,6 +28,7 @@ layout(location = 1) out vec3 out_normal;
 layout(location = 2) out vec3 out_view;
 layout(location = 3) out vec3 out_world_position;
 layout(location = 4) out float out_fog_depth;  // clip-space depth before the divide
+layout(location = 5) out vec4 out_clip;        // (see_through.glsl)
 
 void main() {
   vec4 position = lit.mvp * vec4(in_position, 1.0);
@@ -38,4 +39,5 @@ void main() {
   out_view = normalize(world_position - lit.eye.xyz);
   out_world_position = world_position;
   out_fog_depth = position.z;
+  out_clip = position;
 }

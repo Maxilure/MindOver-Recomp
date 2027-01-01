@@ -50,6 +50,9 @@ constexpr uint8_t kMsgSkipVote = 39;
 constexpr size_t kVoteSize = 4;
 void OnReceive(const uint8_t* data, size_t size);
 
+// The 3D cutscene's two questions (return addresses in sub_82242D50).
+constexpr uint32_t kSceneStartAsk = 0x82242E98, kSceneSkipAsk = 0x82242E1C;
+
 // Is this question (return address + button / event) one of the four skip
 // questions above, asked in a session?
 bool Asks(uint32_t lr, uint32_t button);

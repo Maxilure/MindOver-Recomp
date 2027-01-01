@@ -225,3 +225,35 @@ again in the repeat or in any original-rules run).
 * Players 3-4: the same lookups, not measured.
 * Spinning on a real controller (all stick tests used the debug input's
   eight-direction steps).
+
+## Toggles, and bosses by number of players
+
+- **Toggle Walk** / **Toggle Block** (Controls): press once, press again to stop. Keys in
+  `keyboard_mouse.cpp UpdateLatches`, controllers in `game_mods::ToggleBlock`. A menu ends a block.
+- **Boss Health** (Gameplay, off by default): with 2 / 3 / 4 players in when the fight starts, a boss
+  takes 1.5 / 2 / 2.5 times the damage before he falls. Counted at the first hit on a full bar: a player
+  leaving changes nothing, a new fight counts again. Online the host's setting decides.
+
+## Combos kept by player, and through a partner's kill (2027-01-01)
+
+With Keep Combos, a partner's hit on a RIDDEN TITAN still ended the combo:
+12 hits and the x5 multiplier gone at the first punch. The old way dropped one
+"you were hit" message for the body that was hit. Now the break itself
+(`sub_8225D948`) is refused for that PLAYER, whichever body or message it
+comes through. Killed by a partner, the combo waits for the respawn (at most
+20 s; its own timeout waits too). Measured: 12 hits / x5 kept through five
+hits on the titan; 39 hits / x11 still there after a partner's kill and the
+respawn. An enemy's hit breaks it as always.
+
+## LB + B: the Spin Dismount with Simple Spinning (2027-01-01)
+
+The titans ask every frame "a circle AND Unjack pressed?" (`sub_821C1498`,
+`sub_821C7940`, `sub_821DE7D8`, `sub_821FB998`). LB's circle was handed out
+once, a frame before the Unjack press. While riding, the answer is now yes for
+as long as LB (or the Spin key) is held, and 0.4 s after.
+
+## Bumpers and triggers swapped (2027-01-01)
+
+`swap_bumpers_triggers`: LB <-> LT and RB <-> RT, in play only, before
+everything of the port's that reads the pad. The game's prompts show the
+button to press; menus keep LB / RB.

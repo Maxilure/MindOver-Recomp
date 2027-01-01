@@ -106,6 +106,16 @@ float AnnouncementFix() {
   return d / (480.0f * widescreen::CurrentAspect());
 }
 
+// THE COLLECTABLE COUNTER, the same way (2026-12-26, playtest: a level started in 4:3,
+// then 16:9 = "1/6" and its wrench 107 units in from the right corner): its set-up
+// sub_8225C0B0 puts the numbers at x = (W - 640) x 0.5 + 480 and the icon 70
+// further, once. After a switch it moves by +0.5 x the width's change.
+float g_collectables_width = 0.0f;
+float CollectablesFix() {
+  if (g_collectables_width <= 0.0f) return 0.0f;
+  return 0.5f * (widescreen::GameCanvasWidth() - g_collectables_width) / (480.0f * widescreen::CurrentAspect());
+}
+
 uint32_t Read32(uint8_t* base, uint32_t a) {
   const uint8_t* p = rex::system::kernel_memory()->TranslateVirtual<uint8_t*>(a);
   (void)base;
@@ -196,7 +206,34 @@ void NoteBottomCornerText(float width) {
   g_text_lift.store(lift, std::memory_order_relaxed);
 }
 
+namespace {
+std::atomic<float> g_boss_visible{0};
+std::atomic<int64_t> g_boss_seen{0};
+constexpr float kBossTop = 104.0f * 1.5f;  // its top, 720p rows above the bottom edge
+}  // namespace
+void NoteBossBar(float visible) {
+  g_boss_visible.store(std::clamp(visible, 0.0f, 1.0f), std::memory_order_relaxed);
+  g_boss_seen.store(std::chrono::steady_clock::now().time_since_epoch().count(), std::memory_order_relaxed);
+}
+float BossBarTop720(float* visible) {
+  using Steady = std::chrono::steady_clock;
+  const int64_t age = Steady::now().time_since_epoch().count() - g_boss_seen.load(std::memory_order_relaxed);
+  const float v = age < std::chrono::duration_cast<Steady::duration>(std::chrono::milliseconds(250)).count()
+                      ? g_boss_visible.load(std::memory_order_relaxed) : 0.0f;
+  if (visible) *visible = v;
+  return v > 0.0f ? 720.0f - kBossTop * Scale() : 0.0f;
+}
+namespace {
+// The card's bottom (row 688) to just over the boss's bar.
+float BossLiftPx() {
+  float visible = 0;
+  const float top = BossBarTop720(&visible);
+  return top > 0 ? std::max(0.0f, 688.0f + 6.0f - top) * visible : 0.0f;
+}
+}  // namespace
+
 float MessageBarLiftPx() {
+  if (const float boss = BossLiftPx(); boss > 0) return boss;
   if (split_screen::ViewCount() >= 2) return 0;
   if (widescreen::Original43() && more_players::FourPlayerLayout()) return kMessageBarLiftPx;
   return kMessageBarLiftPx * g_text_lift.load(std::memory_order_relaxed);
@@ -204,6 +241,15 @@ float MessageBarLiftPx() {
 
 bool CornerMove(int where, float* s_out, float* sx_out, float* dx_out, float* dy_out) {
   if (where == kNone) return false;
+  if (where == kCollectables) {  // the top right corner's move, after its own
+    const float fix = CollectablesFix();
+    if (!CornerMove(kTopRight, s_out, sx_out, dx_out, dy_out)) {
+      if (fix == 0.0f) return false;
+      *s_out = 1.0f, *sx_out = 1.0f, *dx_out = 0.0f, *dy_out = 0.0f;
+    }
+    *dx_out += *sx_out * fix;
+    return true;
+  }
   if (where == kSkipCorner) {
     if (SkipBesideHud()) return false;
     // Canvas units (the 16:9 screen 853.3 wide, 480 high): from its text's
@@ -220,6 +266,13 @@ bool CornerMove(int where, float* s_out, float* sx_out, float* dx_out, float* dy
     *s_out = 1.0f, *sx_out = 1.0f;
     *dx_out = (kMiddle + half - kMargin - kTextEnd) / canvas * 2.0f * ViewHalfWidth();
     *dy_out = -down / 480.0f * 2.0f * ViewHalfHeight();
+    return true;
+  }
+  if (where == kBottomCentre) {
+    const float s = Scale();
+    if (s >= 0.999f) return false;
+    *s_out = s, *sx_out = s, *dx_out = 0.0f;
+    *dy_out = -ViewHalfHeight() * (1.0f - s);
     return true;
   }
   // The stretched kind: x times the picture's width over the game's 16:9
@@ -248,11 +301,11 @@ bool CornerMove(int where, float* s_out, float* sx_out, float* dx_out, float* dy
       const float hh = ViewHalfHeight();
       const float anchor_y = hh - kCardBottomPx / 720.0f * 2.0f * hh;  // output space, y up
       *s_out = kSplitCardSize, *sx_out = kSplitCardSize, *dx_out = 0.0f;
-      *dy_out = anchor_y * (1.0f - kSplitCardSize);
+      *dy_out = anchor_y * (1.0f - kSplitCardSize) + BossLiftPx() / 720.0f * 2.0f * hh;
       return true;
     }
     const float lift = MessageBarLiftPx();
-    if (lift <= 0 || split_screen::Active()) return false;
+    if (lift <= 0 || (split_screen::Active() && BossLiftPx() <= 0)) return false;
     *s_out = 1.0f, *sx_out = 1.0f, *dx_out = 0.0f;
     *dy_out = lift / 720.0f * 2.0f * ViewHalfHeight();
     return true;
@@ -494,6 +547,13 @@ void ShowTestParts(PPCContext& ctx, uint8_t* base, int what) {
 }
 
 }  // namespace hud_scale
+
+// The collectable counter's set-up: the same (g_collectables_width).
+extern "C" REX_FUNC(__imp__sub_8225C0B0);
+extern "C" REX_FUNC(sub_8225C0B0) {
+  __imp__sub_8225C0B0(ctx, base);
+  hud_scale::g_collectables_width = widescreen::GameCanvasWidth();
+}
 
 // The announcement's set-up (r3 = its object; see g_announcement_width): the
 // canvas width it placed the text for.

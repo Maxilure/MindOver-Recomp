@@ -72,6 +72,20 @@ std::vector<Page> Pages(std::u16string_view text, const Measure& measure, float 
   std::vector<Page> pages;
   if (!n) return pages;
 
+  // THE WRITER'S OWN BREAK (Enter in the subtitle editor), one of them: those are the
+  // two rows, whatever would be more even (until 2026-12-26 it was only a hint, and a
+  // text that fitted one row lost it). Too wide = a page each: the caller tries smaller
+  // letters first (subtitles.cpp Fitted). Several breaks = hints, as before.
+  size_t breaks = 0, second = 0;
+  for (size_t i = 0; i + 1 < n; ++i)
+    if (words[i].stop == Stop::kWriter) ++breaks, second = i + 1;
+  if (breaks == 1) {
+    std::u16string a = Join(words, 0, second), b = Join(words, second, n);
+    if (measure(a) + indent <= max_width && measure(b) <= max_width) return {Page{{std::move(a), std::move(b)}, 0}};
+    const float from = float(a.size() + 1) / float(a.size() + 1 + b.size());
+    return {Page{{std::move(a)}, 0}, Page{{std::move(b)}, from}};
+  }
+
   // The width of words from..to as one row, or -1 if they don't fit one. (A
   // single word too long for a row stands alone all the same.)
   const auto row = [&](size_t from, size_t to) {

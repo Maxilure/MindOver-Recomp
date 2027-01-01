@@ -35,6 +35,7 @@ layout(location = 1) out vec2 out_uv;
 // shader passes Out.position.z for this).
 layout(location = 2) out float out_fog_depth;
 layout(location = 3) out vec3 out_world_position;  // only with kFlagLights
+layout(location = 4) out vec4 out_clip;  // (see_through.glsl: where on the picture, how far)
 
 void main() {
   vec4 position = params.mvp * vec4(in_position, 1.0);
@@ -45,6 +46,7 @@ void main() {
   out_colour = vec4(colour.rgb * params.tint_fade.rgb, colour.a);
   out_uv = (params.flags.x & kFlagNoUv) != 0u ? vec2(0.0) : in_uv;
   out_fog_depth = position.z;
+  out_clip = position;
   out_world_position = (params.flags.x & kFlagLights) != 0u
                            ? (lit.world * vec4(in_position, 1.0)).xyz
                            : vec3(0.0);

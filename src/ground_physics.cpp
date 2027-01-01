@@ -187,6 +187,7 @@
 #include <rex/ppc/func.h>
 #include <rex/system/kernel_state.h>
 #include <rex/system/xmemory.h>
+#include "world/wall_climb.h"
 #include "cheats/spawn.h"  // NotePathFollower (the test course's moving platform)
 #include "fixed_step.h"  // logic_rate
 #include "guest_memory.h"
@@ -1088,7 +1089,10 @@ extern "C" REX_FUNC(__imp__sub_821160C8);
 extern "C" REX_FUNC(sub_821160C8) {
   const double saved = ground_physics::g_climb_frame_time;
   ground_physics::g_climb_frame_time = ctx.f1.f64;
+  const uint32_t climb = ctx.r3.u32;
+  wall_climb::BeforeUpdate(ctx, base, climb, ctx.f1.f64);  // (world/wall_climb.h: edges, a climb without end)
   __imp__sub_821160C8(ctx, base);
+  wall_climb::AfterUpdate(ctx, base, climb);
   ground_physics::g_climb_frame_time = saved;
 }
 

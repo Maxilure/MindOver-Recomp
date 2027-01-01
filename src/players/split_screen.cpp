@@ -46,8 +46,10 @@
 #include "../input_record.h"
 #include "../debug/guest_stack.h"
 #include "../native/recorder.h"
+#include "../native/seen_scenery.h"
 #include "../native/widescreen.h"
 #include "coop_camera.h"
+#include "free_look.h"
 #include "more_players.h"
 #include "../system/game_memory.h"
 #include "../system/guest_pool.h"
@@ -103,6 +105,9 @@ REXCVAR_DEFINE_DOUBLE(split_screen_wider_view, 1.5, "CrashMoM",
 // quarters either way. Options -> Gameplay "Two Players View".
 REXCVAR_DEFINE_INT32(split_screen_layout, 0, "CrashMoM",
                      "Split screen with two players: 0 = side by side, 1 = top and bottom")
+    .range(0, 1);
+REXCVAR_DEFINE_INT32(split_screen_player_one, 0, "CrashMoM",
+                     "Split screen: player 1's view: 0 = left / top, 1 = right / bottom (player 2 gets the other)")
     .range(0, 1);
 // THREE PLAYERS (2026-12-09, a player's request: "three players: how does
 // the third screen look?"): players 1-2 share one row (two quarters), player
@@ -979,6 +984,9 @@ uint32_t CutsceneZone(PPCContext& ctx, uint8_t* base, uint32_t point) {
               pick < 0 ? std::string("the focus player's") : fmt::format("player {}'s", found[pick].player + 1));
   return g_cutscene_zone;
 }
+// For THE FREE CAMERA'S PLACE (below):
+bool g_shot_since_run = false;     // a cutscene's shot was drawn since the volume camera last ran
+uint64_t g_volume_run_frame = 0;   // the draw (g_render_frame) the volume camera last ran before
 }  // namespace
 }  // namespace split_screen
 
@@ -1009,6 +1017,12 @@ extern "C" REX_FUNC(sub_822B37D0) {
     }
   }
   g_view_count = 0;  // until this frame's views are drawn
+  // A cutscene's shot on screen (the volume camera didn't make this picture):
+  // the free camera starts anew after it (TakeFreeCut).
+  if (InCinematic() && g_render_frame > g_volume_run_frame + 1) {
+    g_shot_since_run = true;
+    for (int p = 0; p < 4; ++p) seen_scenery::Stop(p);  // (no holes in a cutscene's picture)
+  }
   // Mojo flights noted for THIS draw stay until it's done; the counter moves
   // on at every exit (flights noted next belong to the next draw).
   struct NextDraw {
@@ -1091,6 +1105,7 @@ extern "C" REX_FUNC(sub_822B37D0) {
   g_layout.stacked = count == 2 && REXCVAR_GET(split_screen_layout) == 1;
   g_layout.three = std::clamp(int(REXCVAR_GET(split_screen_three_view)), 0, 2);
   g_layout.three_top = REXCVAR_GET(split_screen_three_alone) == 1;
+  g_layout.swapped = REXCVAR_GET(split_screen_player_one) == 1;
   for (int v = 0; v < 4; ++v) g_view_player[v] = v < count ? players[v] : -1;
   for (int v = 0; v < count; ++v) {
     // This view's camera: the player's own (the volume camera run for them
@@ -1230,7 +1245,7 @@ extern "C" REX_FUNC(sub_822B37D0) {
     g_view_zone = 0;
     g_extra_view = false;
     native::recorder::MarkView(v == count - 1, v, count, g_layout.stacked, uint8_t(g_layout.three),
-                               g_layout.three_top);
+                               g_layout.three_top, g_layout.swapped);
   }
   // The game's own camera back (rebuilt on its next use).
   for (int i = 0; i < 9; ++i) WriteFloat(camera + kPosition + 4 * i, saved[i]);
@@ -1242,6 +1257,9 @@ extern "C" REX_FUNC(sub_822B37D0) {
 
 namespace split_screen {
 void NoteFacing(PPCContext& ctx, uint8_t* base, bool on, int p, const float* forward);  // (below)
+namespace {
+void RefreshRoots(PPCContext& ctx, uint8_t* base);  // (below)
+}
 }
 
 // The volume camera's Update (r3 = the behaviour, f1 = the time step): in
@@ -2164,9 +2182,112 @@ bool RunSharedCamera(PPCContext& ctx, uint8_t* base, uint32_t self) {
 }  // namespace
 }  // namespace split_screen
 
+// =============================================================================
+// THE FREE CAMERA'S PLACE (2027-01-01, players/free_look.h, findings/78). The
+// original camera runs as always; then free_look::Drive turns its view into
+// the one to show. Same way in as the shared co-op camera above: the view is
+// written over the live object's final matrix (+0x1C) and lens, and taken out
+// again before the next run, so the original's own smoothing never sees it.
+// =============================================================================
+namespace split_screen {
+namespace {
+uint32_t g_free_self = 0;      // the volume camera the free view is written into (0 = none)
+uint8_t g_free_pure[64], g_free_shown[64];
+uint32_t g_free_lens = 0, g_free_lens_shown = 0;  // the settings' +4 word before / as written (0 = not written)
+uint32_t g_free_last_self = 0;     // the volume camera of the last run: another one = another level
+
+void TakeOutFreeView() {
+  if (!g_free_self) return;
+  if (std::memcmp(Guest(g_free_self + kMatrix), g_free_shown, 64) == 0) std::memcpy(Guest(g_free_self + kMatrix), g_free_pure, 64);
+  if (g_free_lens && g_settings && Read32(g_settings + 4) == g_free_lens_shown) Write32(g_settings + 4, g_free_lens);
+  g_free_self = 0, g_free_lens = 0;
+}
+// The picture was cut since the last volume camera run (asked once per frame):
+// a new level's camera, or a cutscene's / scripted shot in between.
+bool TakeFreeCut(uint32_t self) {
+  const bool cut = g_shot_since_run || self != g_free_last_self;
+  if (self != g_free_last_self) seen_scenery::Forget();
+  g_shot_since_run = false, g_free_last_self = self, g_volume_run_frame = g_render_frame;
+  return cut;
+}
+// Player p's view through free_look, around player `body`: themself, or online
+// the one carrying them while they are a mask (the camera stays theirs: their
+// stick, their mouse, their settings). `view` = position, direction, up (in and
+// out), `lens` = the camera settings' +4 word (in and out).
+bool FreeView(PPCContext& ctx, uint8_t* base, uint32_t self, int p, int body, bool cut, bool own_picture, float dt, float view[9],
+              uint32_t& lens) {
+  Vec at;
+  if (!BodyOf(body, at)) return false;
+  free_look::Subject s;
+  for (int i = 0; i < 3; ++i) s.target[i] = ReadFloat(self + 0xE4 + 4 * uint32_t(i));
+  s.feet[0] = at.x, s.feet[1] = at.y, s.feet[2] = at.z;
+  s.titan = more_players::TitanOfPlayer(body) != 0;
+  s.underground = more_players::Underground(body);
+  // A room whose camera never moves: its volume's nearest and farthest distance
+  // are the same AND close (the house: 6). The same alone isn't enough: one
+  // outdoor volume in ten has a fixed distance, all of 12 and more (counted in
+  // four levels, 2027-01-01). (`self` holds this player's own run here.)
+  float zoom_min = 0, zoom_max = 0;
+  s.pinned = coop_camera::VolumeZoomRange(self, zoom_min, zoom_max) && zoom_max - zoom_min < 0.01f && zoom_max < 9.0f;
+  s.cut = cut, s.own_picture = own_picture;
+  free_look::View v;
+  std::memcpy(v.eye, view, 12), std::memcpy(v.forward, view + 3, 12), std::memcpy(v.up, view + 6, 12);
+  v.fov = FovOfLens(lens, 0);  // (for a 16:9 picture)
+  if (v.fov < 0.2f || v.fov > 2.6f) v.fov = 1.113f;
+  if (!free_look::Drive(ctx, base, p, s, dt, v)) return false;
+  std::memcpy(view, v.eye, 12), std::memcpy(view + 3, v.forward, 12), std::memcpy(view + 6, v.up, 12);
+  const float four_three = 2.0f * std::atan(std::tan(0.5f * v.fov) * 0.75f);  // FovOfLens the other way round
+  std::memcpy(&lens, &four_three, 4);
+  return true;
+}
+// `view` into the live object's matrix (its own kept for TakeOutFreeView).
+void ShowFreeView(uint32_t self, const float view[9], uint32_t lens, bool write_lens) {
+  const float* f = view + 3;
+  const float* u = view + 6;
+  std::memcpy(g_free_pure, Guest(self + kMatrix), 64);
+  float right[3];
+  for (int i = 0; i < 3; ++i) {
+    const int j = (i + 1) % 3, k = (i + 2) % 3;
+    right[i] = u[j] * f[k] - u[k] * f[j];
+  }
+  // Right- or left-handed as the game's own matrix is: right . (up x forward).
+  float m[9];
+  for (int i = 0; i < 9; ++i) m[i] = ReadFloat(self + kMatrix + 16 * uint32_t(i / 3) + 4 * uint32_t(i % 3));
+  const float hand = (m[4] * m[8] - m[5] * m[7]) * m[0] + (m[5] * m[6] - m[3] * m[8]) * m[1] + (m[3] * m[7] - m[4] * m[6]) * m[2];
+  for (int i = 0; i < 3; ++i) {
+    const uint32_t at = self + kMatrix + 4 * uint32_t(i);
+    WriteFloat(at, hand < 0 ? -right[i] : right[i]);
+    WriteFloat(at + 16, u[i]);
+    WriteFloat(at + 32, f[i]);
+    WriteFloat(at + 48, view[i]);
+  }
+  std::memcpy(g_free_shown, Guest(self + kMatrix), 64);
+  g_free_self = self;
+  if (write_lens && g_settings) {
+    g_free_lens = Read32(g_settings + 4), g_free_lens_shown = lens;
+    Write32(g_settings + 4, lens);
+  }
+}
+// ONE PICTURE (alone, online, and the glide into the shared co-op picture):
+// whatever the live object shows now, through player p's free camera.
+void FreeViewOnLive(PPCContext& ctx, uint8_t* base, uint32_t self, int p, int body, bool cut, bool own_picture, float dt) {
+  if (p < 0 || p > 3 || body < 0 || body > 3) return;
+  if (!g_settings) g_settings = CameraSettings(ctx, base);
+  CameraOf live;
+  ViewFromMatrix(self, live);
+  uint32_t lens = g_settings ? Read32(g_settings + 4) : 0;
+  if (!FreeView(ctx, base, self, p, body, cut, own_picture, dt, live.view, lens)) return;
+  ShowFreeView(self, live.view, lens, true);
+}
+}  // namespace
+}  // namespace split_screen
+
 extern "C" REX_FUNC(sub_82106C38) {
   using namespace split_screen;
   const uint32_t self = ctx.r3.u32;
+  const float step = float(ctx.f1.f64);
+  TakeOutFreeView();  // the original goes on from its own view
+  const bool free_cut = Read32(self) == kVolumeVtable && TakeFreeCut(self);
   int players[4];
   Vec at[4];
   const int count = Read32(self) == kVolumeVtable ? ViewPlayers(players, at) : 0;
@@ -2176,7 +2297,15 @@ extern "C" REX_FUNC(sub_82106C38) {
     for (CameraOf& c : g_cameras) c.valid = false;
   }
   // THE SHARED CO-OP CAMERA (above): split screen off, 2+ players in one picture.
-  if (count < 2 && Read32(self) == kVolumeVtable && RunSharedCamera(ctx, base, self)) return;
+  if (count < 2 && Read32(self) == kVolumeVtable && RunSharedCamera(ctx, base, self)) {
+    // A partner just joined a player with the free camera: it glides into the
+    // shared picture (and the others' are off already).
+    for (int p = 0; p < 4; ++p) {
+      if (free_look::Steering(p) || p == g_shared_live) FreeViewOnLive(ctx, base, self, p, p, free_cut, false, step);
+      if (g_free_self) break;
+    }
+    return;
+  }
   if (count < 2) {
     for (CameraOf& c : g_cameras) c.valid = false;  // start again from the shared camera
     NoteFacing(ctx, base, false, -1, nullptr);
@@ -2193,6 +2322,13 @@ extern "C" REX_FUNC(sub_82106C38) {
       // frame by frame (scratch tool parity.py).
       const int32_t focus = int32_t(Read32(kGameObject + kGameFocus));
       TraceCamera(self, focus >= 0 && focus < 4 ? focus : 0, "solo");
+    }
+    if (Read32(self) == kVolumeVtable && more_players::InPlay()) {  // THE FREE CAMERA'S PLACE (above)
+      const int32_t focus = int32_t(Read32(kGameObject + kGameFocus));
+      const int body = net::Active() ? more_players::OnlineViewPlayer() : focus;
+      const int p = net::Active() ? net::LocalSlot() : focus;
+      FreeViewOnLive(ctx, base, self, p, body, free_cut, p >= 0 && p < 4 && free_look::Why(p) != free_look::Blocked::kSharedPicture, step);
+      if (!net::Active() && free_look::Steering(p)) RefreshRoots(ctx, base);  // (whose stick: CrashMomSplitHeldFacing)
     }
     return;
   }
@@ -2252,6 +2388,16 @@ extern "C" REX_FUNC(sub_82106C38) {
       cut = true;
     }
     RunPlayerCamera(ctx, base, saved, self, p, players, count, cut);
+    // THE FREE CAMERA'S PLACE (above): what this player's view shows; the saved
+    // state stays the original's. A mask is shown its carrier's view.
+    if (CameraSourceOf(p) == p) {
+      uint32_t lens = c.lens_valid ? c.lens[0] : 0;
+      if (FreeView(ctx, base, self, p, p, free_cut || cut, true, step, c.view, lens)) {
+        if (c.lens_valid) c.lens[0] = lens;
+        NoteFacing(ctx, base, true, p, c.view + 3);
+        if (v == count) ShowFreeView(self, c.view, lens, false);  // the live object = the first view's player
+      }
+    }
   }
   // A MASK'S OWN CAMERA FOLLOWS ITS HOST'S (2026-12-16, a replay of a real
   // two-player session: player 2 jumped out of the mask and their view flew
@@ -2268,6 +2414,7 @@ extern "C" REX_FUNC(sub_82106C38) {
     if (host != p && host >= 0 && host < 4 && g_cameras[host].valid) {
       g_cameras[p] = g_cameras[host];
       g_masked_by[p] = host;
+      free_look::FollowHost(p, host);
     } else {
       g_masked_by[p] = -1;
     }
@@ -2744,11 +2891,16 @@ void NoUnloadWithoutLoad(uint8_t* base, uint32_t manager, uint32_t around) {
 // True = jump to 0x8217D46C: put back, no death (see the block above).
 bool CrashMomSplitFarStep(PPCRegister& r23, PPCRegister& r3) {
   using namespace split_screen;
-  if (!KeepsEveryPlayersZone() || r23.u32 == r3.u32 || !IsPlayerBody(r23.u32)) return false;
+  // ONE SHARED PICTURE TOO, and while a loading fade is up (2027-01-01, a
+  // playtest: sometimes player 1's or 2's titan dies going from one place to
+  // another): the original kills ANY body but the camera's own player that
+  // gets a step into an area still on its way in. A player is held back until
+  // it is there, always; only with one player is there nobody else to hold.
+  if (r23.u32 == r3.u32 || !IsPlayerBody(r23.u32)) return false;
   static int told = 0;
   if (told < 10) {
     ++told;
-    REXLOG_INFO("Split screen: player body {:08X} stepped into a zone not loaded yet: held back, not killed",
+    REXLOG_INFO("Co-op: player body {:08X} stepped into a zone not loaded yet: held back, not killed",
                 r23.u32);
   }
   return true;
@@ -2912,11 +3064,68 @@ void CrashMomSplitStickFacing(PPCRegister& r1, PPCRegister& r28) {
 // 0x8227192C (manifest): the camera's direction copied for the hold logic.
 void CrashMomSplitHeldFacing(PPCRegister& r1, PPCRegister& r31) {
   using namespace split_screen;
-  const float* f = FacingOf(PlayerOfController(r31.u32));
+  const int player = PlayerOfController(r31.u32);
+  // THE FREE CAMERA TURNS FAST (2027-01-01): this step compares the camera's
+  // forward with the one of the frame before (+464..+472) and, turned more
+  // than 20 degrees (cosine 0.9397 at 0x82271DF0), takes it for a CUT: the
+  // stick keeps its old meaning until it moves. A flick of the mouse does that
+  // in one frame, and Crash then ran on the old way, past where the player now
+  // looks. Turned by the player it is no cut: the old forward is handed in.
+  if (free_look::OwnsStick(player)) {
+    std::memcpy(Guest(r1.u32 + 88), Guest(r31.u32 + 464), 12);
+    return;
+  }
+  const float* f = FacingOf(player);
   if (!f) return;
   WriteFloat(r1.u32 + 88, f[0]);
   WriteFloat(r1.u32 + 92, f[1]);
   WriteFloat(r1.u32 + 96, f[2]);
+}
+
+// A FREE CAMERA IS NEVER "HELD" (2027-01-01, playtest: moves Crash towards
+// where the normal camera is looking). sub_822718E8 (r3 = the controller) also
+// holds the stick's old meaning after every TELEPORT (a door, an area's start,
+// a respawn: message 39 kind 2 to the actor at +504 answers "just moved", bit
+// 0x20): he then walks the way the door faces, and the camera's forward of that
+// moment (+464) counts until the stick moves by a tenth. A key held down never
+// does: with the camera turned meanwhile, W kept leading the old way, for as
+// long as it was pressed. Right for a camera nobody turns (he leaves the door
+// straight), so it stays until the player turns theirs: then the "just moved"
+// mark is taken off (kind 1, the game's own way to do it) and the hold let go.
+// The remembered forward is kept fresh too: hooked above, it would stay the one
+// from when the free camera came on, and a hold or a switch back would use it.
+extern "C" REX_FUNC(sub_820B7ED8);  // r3 = a message, r4 = 1: "the teleport has been dealt with"
+extern "C" REX_FUNC(sub_820B0B70);  // r3 = an actor, r4 = a message: send it
+extern "C" REX_FUNC(sub_820B7F50);  // the message's destructor
+extern "C" REX_FUNC(__imp__sub_822718E8);
+extern "C" REX_FUNC(sub_822718E8) {
+  using namespace split_screen;
+  const uint32_t controller = ctx.r3.u32;
+  const int player = PlayerOfController(controller);
+  if (!free_look::OwnsStick(player)) {
+    __imp__sub_822718E8(ctx, base);
+    return;
+  }
+  if (free_look::EndsWalkingOn(player) && (*Guest(controller + kControllerHeld) & 0x80)) {
+    if (const uint32_t actor = Read32(controller + 504); actor >= 0x40000000) {
+      PPCContext call = ctx;
+      call.r1.u64 = ctx.r1.u32 - 512;  // (a frame of its own; the message needs 92 bytes)
+      const uint32_t message = call.r1.u32 + 256;
+      call.r3.u64 = message, call.r4.u64 = 1;
+      sub_820B7ED8(call, base);
+      call.r3.u64 = actor, call.r4.u64 = message;
+      sub_820B0B70(call, base);
+      call.r3.u64 = message;
+      sub_820B7F50(call, base);
+    }
+    *Guest(controller + kControllerHeld) &= 0x7F;
+  }
+  __imp__sub_822718E8(ctx, base);
+  if (*Guest(controller + kControllerHeld) & 0x80) return;
+  float eye[3], forward[3];
+  const float* own = FacingOf(player);
+  if (!own && GameCamera(eye, forward)) own = forward;
+  for (uint32_t i = 0; own && i < 3; ++i) WriteFloat(controller + 464 + 4 * i, own[i]);
 }
 
 // 0x8221DE00 (manifest): the camera direction for the stick's sector.
@@ -4424,6 +4633,50 @@ bool CutsceneFollows(uint32_t event) {
   }
   return false;
 }
+// =============================================================================
+// A STORY SCRIPT'S CLEAN-UP ALWAYS HAPPENS (2026-12-29, report: two Ratcicles
+// in the first Ratcicle's cutscene, one left standing there afterwards, no
+// fight, the level stuck).
+// The rule above looked for a cutscene in the SAME script. This one is told in
+// two scripts at once:
+//   A  .., CActionSpawnEnemy (the calm Ratcicle you see from afar, group G),
+//      CActionSetNamedFlag, CRequirementCheckNamedFlag, CRequirementWait 0.15,
+//      CActionClearSpawnGroup G        <- he goes as the scene begins
+//   B  .., CRequirementPlayCinematic   (the scene, with its own Ratcicle)
+// A holds no cutscene, so with two players its clean-up was refused.
+// What the rule is FOR are the areas' housekeeping scripts: "a player is in
+// this area: clear the other areas' villagers and props". Everything else that
+// clears a group is telling the story. A script is one of those when it
+//   * spawned into that very group earlier itself (what it brought it takes away), or
+//   * spawns enemies, or plays a scene or a movie, anywhere: a fight's or a
+//     quest's own set-up.
+// Read from every script of Wumpa Island that clears groups (about 50): what
+// stays "housekeeping" are those of trigger volumes, clears, props, villagers
+// and restarts only.
+// =============================================================================
+bool StoryCleanUp(uint32_t objective, uint32_t event, uint32_t group) {
+  constexpr uint32_t kSpawnEnemy = 0x82040300, kPlayCinematic = 0x8204103C, kPlayMovie = 0x8203FBE4;
+  if (objective < 0x40000000 || !guest_memory::Readable(objective + 0x10, 4)) return false;
+  // The group's spawn actions (kGroupTable), to know our own among them.
+  std::vector<uint32_t> spawns;
+  for (uint32_t g = kGroupTable; g < kGroupTableEnd; g += kGroupSize) {
+    if (Read32(g + kGroupName) != group) continue;
+    const uint32_t end = Read32(g + kGroupEnd);
+    for (uint32_t a = g; a < end && a < g + kGroupEnd; a += 4) spawns.push_back(Read32(a));
+  }
+  bool before = true, holds_event = false, story = false;
+  int n = 0;
+  for (uint32_t e = Read32(objective + 0x10); e >= 0x40000000 && n < 256; ++n) {
+    if (!guest_memory::Readable(e, 8)) break;
+    const uint32_t vt = Read32(e);
+    if (e == event) before = false, holds_event = true;
+    if (vt == kSpawnEnemy || vt == kPlayCinematic || vt == kPlayMovie) story = true;
+    if (before && std::find(spawns.begin(), spawns.end(), e) != spawns.end()) story = true;
+    e = Read32(e + 4);
+  }
+  // (`event` not in it = the running script isn't the one that asks: unknown.)
+  return holds_event && story;
+}
 // "Clear all groups" (below) doesn't hand its event on: noted here.
 uint32_t g_clear_all_event = 0;
 }  // namespace split_screen
@@ -4440,7 +4693,8 @@ extern "C" REX_FUNC(sub_82293FF0) {
   using namespace split_screen;
   const uint32_t ev = ctx.r3.u32;
   const uint32_t name = ev >= 0x40000000 ? Read32(ev + 8) : 0;
-  if (REXCVAR_GET(coop_keep_used_spawn_groups) && name && PlayersInGame() >= 2 && !CutsceneFollows(ev)) {
+  if (REXCVAR_GET(coop_keep_used_spawn_groups) && name && PlayersInGame() >= 2 && !CutsceneFollows(ev) &&
+      !StoryCleanUp(g_running_objective, ev, name)) {
     if (const uint32_t actor = GroupActorInUse(name, ZonesInUse())) {
       static int told = 0;
       if (told < 40 || REXCVAR_GET(debug_objective_trace)) {

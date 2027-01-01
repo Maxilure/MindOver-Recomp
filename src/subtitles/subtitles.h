@@ -52,6 +52,8 @@
 // language's own times come from `timing/<voice>.tsv` (the same two places;
 // `<key> <piece number> <start> <end>`, used for a key only when they cover
 // exactly its pieces: findings/63 s.24; made with tools/subtitle_editor).
+// MODS (mods/mods.h) add their own subtitles/<name> files of the same kinds
+// over these, in load order and line by line: only the changed keys.
 // Developer options (never in the Options screen):
 // --subtitles_placeholders shows a voice line without text as its speaker
 // folder and file name; --debug_subtitle_clock shows the playing movie's

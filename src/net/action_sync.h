@@ -93,6 +93,9 @@ void OnReceive(const uint8_t* data, size_t size);
 // press: the game's pocket / take-out runs through the copy's decision on the
 // replayed press, state_sync kMsgPocket). Not driven meanwhile.
 void AllowOwnDecisions(int p, int ms);
+// Player p's copy got on a titan by a titan step: the owner's titan state is put
+// on it at once (action_sync.cpp, A TITAN JUST MOUNTED).
+void TitanMounted(int player);
 // Let an ENEMY copy (actor) make its own decisions for `ms`: OUR player is
 // jacking it (B on foot at the game's jack target). Being jacked is the titan's
 // own decision; a copy driven by the host's states made none, so the jack

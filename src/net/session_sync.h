@@ -131,6 +131,7 @@ int CurrentLevelId(uint8_t* base);
 // post-cutscene grace window (~2.5 s) where cross-area coordinates or kill
 // planes must never kill or snap remote puppets.
 bool InTransitionOrCutsceneGrace();
+bool OnlyAFade();  // a script's fade, no load, no scene (game main thread, every frame)
 
 // True if `actor` belongs to a remote online player (so local void/pit damage
 // on this PC is suppressed unless confirmed by the owner).

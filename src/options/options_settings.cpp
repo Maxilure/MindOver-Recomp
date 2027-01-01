@@ -39,15 +39,19 @@
 #include "../ui/window_mode.h"
 #include "../native/render_targets.h"
 #include "../native/widescreen.h"
+#include "../language/arabic.h"
 #include "../language/language.h"
 #include "../language/texts.h"
 #include "global_options.h"
+#include "../players/free_look.h"
+#include "../players/split_screen.h"
 #include "options_menu.h"
 #include "../system/command_ring.h"
 #include "../net/lobby.h"  // Session Settings: who can join, how many
 #include "../net/state_sync.h"
 
 REXCVAR_DECLARE(int32_t, fps_cap);
+REXCVAR_DECLARE(bool, arabic_digits);  // language/arabic.cpp
 REXCVAR_DECLARE(bool, native_only);
 REXCVAR_DECLARE(bool, coop_camera);
 
@@ -1033,6 +1037,7 @@ constexpr KeyRowInfo kKeyRows[] = {
     {kbm::kBlock, trn(u"Hold to block attacks.")},
     {kbm::kTitanSpecial, trn(u"Your titan's special attack.")},
     {kbm::kPocket, trn(u"Store your titan, and bring it back later.")},
+    {kbm::kRightStickClick, trn(u"Switch between the original camera and the free one. Needs Camera Mode: Free Camera."), trn(u"click {0}.")},
     {kbm::kMap, trn(u"Open the map. In the pause menu: drop out (someone else stays in).")},
 };
 
@@ -1222,8 +1227,39 @@ Row BackgroundInputRow() {
   return r;
 }
 
+// Press once instead of holding (2027-01-01).
+Row ToggleWalkRow() {
+  Row r = OnOffRow(tr(u"Toggle Walk"), "toggle_walk", tr(u"On"), tr(u"Off"), u"", u"");
+  r.describe = [](Env&, int i) {
+    return std::u16string(i == 0 ? tr(u"Press the Walk key once to walk, again to run.") : tr(u"Hold the Walk key to walk."));
+  };
+  r.unavailable = NoKeyboard;
+  return r;
+}
+Row ToggleBlockRow() {
+  Row r = OnOffRow(tr(u"Toggle Block"), "toggle_block", tr(u"On"), tr(u"Off"), u"", u"");
+  r.describe = [](Env& e, int i) {
+    const std::u16string button = OnKeys(e) ? std::u16string() : Pad("RT");
+    if (button.empty()) {
+      return std::u16string(i == 0 ? tr(u"Press the Block key once to block, again to stop.") : tr(u"Hold the Block key to block."));
+    }
+    // TR: {0} = the RT button's picture.
+    return i == 0 ? trf(tr(u"Press {0} once to block, again to stop."), {button})
+                  // TR: {0} = the RT button's picture.
+                  : trf(tr(u"Hold {0} to block."), {button});
+  };
+  return r;
+}
+
+// BUMPERS AND TRIGGERS SWAPPED (2027-01-01, gameplay/game_mods.cpp).
+Row SwapShouldersRow() {
+  return OnOffRow(tr(u"Bumpers and Triggers"), "swap_bumpers_triggers", tr(u"Swapped"), tr(u"Original"),
+                  tr(u"Each bumper does what its trigger did, and the other way around. Menus keep theirs."), u"");
+}
+
 std::vector<Row> ControlsRows() {
-  std::vector<Row> rows{InvertAxisRow(), VibrationRow(), BackgroundInputRow(),
+  std::vector<Row> rows{InvertAxisRow(), VibrationRow(), BackgroundInputRow(), ToggleWalkRow(), ToggleBlockRow(),
+                        SwapShouldersRow(),
                         Heading(tr(u"Mouse")), MouseAimingRow(), CursorFadeRow(),
                         Heading(tr(u"Button Pictures")), ControllerIconsRow(), KeyboardIconsRow()};
   // The keys start under a heading of their own.
@@ -1235,6 +1271,8 @@ std::vector<Row> ControlsRows() {
     r.key_action = k.action;
     r.describe = [k](Env& e, int) -> std::u16string {
       // On keys: what the move does only (the key is the row's value).
+      if (k.action == kbm::kWalk && rex::cvar::Query<bool>("toggle_walk")) return std::u16string(tr(u"Press to walk, again to run."));
+      if (k.action == kbm::kBlock && rex::cvar::Query<bool>("toggle_block")) return std::u16string(tr(u"Press to block, again to stop."));
       if (OnKeys(e)) return std::u16string(tr(k.text));
       // The controller's button as a picture in the Controller Icons style
       // (Pad: a card-sized picture), its way around it ("[stick] up.").
@@ -1246,7 +1284,8 @@ std::vector<Row> ControlsRows() {
                                                         // TR: {0} = the left stick's picture.
                                                         : trf(tr(u"circle {0}"), {Pad("Left stick")});
       } else {
-        const std::u16string pad = Pad(kbm::Info(k.action).pad);
+        // (The stick's click has no picture of its own: the stick's, "click" before it.)
+        const std::u16string pad = Pad(k.action == kbm::kRightStickClick ? "Right stick" : kbm::Info(k.action).pad);
         way = k.way ? trf(tr(k.way), {pad}) : pad;
       }
       // TR: {0} = what the move does (a sentence above), {1} = how a controller does it, with its picture.
@@ -1304,6 +1343,31 @@ Row PartnerHitsRow() {
   return OnOffRow(tr(u"Partner Hits"), "friendly_hits_break_combo", tr(u"End Combos"), tr(u"Keep Combos"),
                   tr(u"A partner's hit ends your combo."),
                   std::u16string());
+}
+
+// Bosses and the number of players (cheats/cheats.cpp BossShare; 2027-01-01).
+Row BossHealthRow() {
+  Row r = OnOffRow(tr(u"Boss Health"), "boss_health_by_players", tr(u"By Players"), tr(u"Original"),
+                   tr(u"The more players are in when a boss fight starts, the more the boss can take."),
+                   std::u16string(), /*off_first=*/true);
+  r.unavailable = [](Env&) {
+    return net::Active() && !net::IsHost() ? std::u16string(tr(u"The host decides this online.")) : std::u16string();
+  };
+  return r;
+}
+
+// Conversations with villagers (gameplay/talk_skip.h): Gameplay's row, and a
+// rule of the online session since 2026-12-29 (a skip ends the conversation on
+// every PC, so one player's choice would be everybody's).
+Row SkipTalksRow() {
+  Row row = OnOffRow(tr(u"Skip Conversations"), "skip_conversations", tr(u"On"), tr(u"Off"), u"", u"");
+  row.describe = [](Env& e, int i) -> std::u16string {
+    if (i == 1) return tr(u"Characters you talk to always finish what they say.");
+    const std::u16string key = Key(kbm::kJump);
+    // TR: {0} = the jump button's or key's picture.
+    return trf(tr(u"{0} skips what a character you talk to is saying."), {OnKeys(e) && !key.empty() ? key : Pad("A")});
+  };
+  return row;
 }
 
 // SESSION SETTINGS (options_settings.h HostTabs).
@@ -1366,7 +1430,124 @@ std::vector<Row> HostRows() {
                         tr(u"Every player can use the cheat menu. Using it turns achievements off for everyone."),
                         // TR: Online Session Settings, Allow Cheats = Off.
                         tr(u"Nobody can use the cheat menu in this session."), /*off_first=*/true);
-  return {access, players, Heading(tr(u"Rules")), FriendlyFireRow(), partner_hits, cheats};
+  return {access, players, Heading(tr(u"Rules")), FriendlyFireRow(), partner_hits, SkipTalksRow(), cheats};
+}
+
+// THE CAMERA (players/free_look.h, 2027-01-01): the original one or the free
+// one, for the player whose menu this is (each has their own, like Invert
+// Axis). Greyed while everybody shares one picture: the co-op camera has it.
+// The rows under it are greyed until the free camera is on.
+std::u16string SharedPicture(Env& e) {
+  const free_look::Blocked why = free_look::Why(e.player);
+  // TR: Options, the Camera rows greyed in Crash's house (its camera never moves in the original).
+  if (why == free_look::Blocked::kPinnedRoom) return std::u16string(tr(u"This room has a fixed camera. Outside, the camera is yours again."));
+  if (why != free_look::Blocked::kSharedPicture) return std::u16string();
+  // TR: Options, the Camera rows greyed: two or more players share one picture.
+  return std::u16string(tr(u"Everyone shares one picture, so the Co-op Camera is used. With Split Screen, each player can pick."));
+}
+std::u16string NeedsFreeCamera(Env& e) {
+  const std::u16string shared = SharedPicture(e);
+  if (!shared.empty()) return shared;
+  return free_look::Chosen(e.player) ? std::u16string() : std::u16string(tr(u"Turn on the Free Camera first."));
+}
+Row FreeCameraRow(std::u16string label, free_look::Setting setting, std::vector<std::u16string> values, bool on_off) {
+  Row r;
+  r.label = std::move(label);
+  const int last = int(values.size()) - 1;
+  r.values = [values](Env&) { return values; };
+  r.get = [setting, on_off, last](Env& e) {
+    const char* flag = free_look::FlagName(setting, e.player);
+    if (!flag) return 0;
+    return on_off ? int(rex::cvar::Query<bool>(flag)) : std::clamp(int(rex::cvar::Query<int32_t>(flag)), 0, last);
+  };
+  r.set = [setting, on_off](Env& e, int i) {
+    const char* flag = free_look::FlagName(setting, e.player);
+    if (flag) SetFlag(flag, on_off ? std::string(i ? "true" : "false") : std::to_string(i));
+  };
+  r.describe = [](Env&, int) { return std::u16string(); };
+  r.unavailable = NeedsFreeCamera;
+  return r;
+}
+std::vector<Row> CameraRows() {
+  using free_look::Setting;
+  // TR: Options, Camera: who steers it. Original = it follows by itself; Free Camera = the player turns it.
+  Row camera = FreeCameraRow(tr(u"Camera Mode"), Setting::kOn, {tr(u"Original"), tr(u"Free Camera")}, true);
+  camera.unavailable = SharedPicture;
+  camera.describe = [](Env& e, int i) -> std::u16string {
+    const std::u16string key = Key(kbm::kRightStickClick);
+    if (OnKeys(e)) {
+      if (!i) return std::u16string(tr(u"The camera follows by itself."));
+      if (key.empty()) return std::u16string(tr(u"Turn the camera with the mouse."));
+      // TR: {0} = the Free Camera key's picture.
+      return trf(tr(u"Turn the camera with the mouse. {0} switches while you play."), {key});
+    }
+    // TR: {0} = the right stick's picture.
+    return i ? trf(tr(u"Turn the camera with {0}. Click {0} to switch while you play."), {Pad("Right stick")})
+             : std::u16string(tr(u"The camera follows by itself."));
+  };
+  // SENSITIVITY: the mouse and the controller each have their own (1-10, the flags' numbers).
+  auto sensitivity = [](std::u16string label, Setting setting) {
+    std::vector<std::u16string> numbers;
+    for (int i = 1; i <= 10; ++i) numbers.push_back(Utf16(std::to_string(i)));
+    Row r = FreeCameraRow(std::move(label), setting, numbers, false);
+    r.get = [setting](Env& e) {
+      const char* flag = free_look::FlagName(setting, e.player);
+      return flag ? std::clamp(int(rex::cvar::Query<int32_t>(flag)), 1, 10) - 1 : 4;
+    };
+    r.set = [setting](Env& e, int i) {
+      if (const char* flag = free_look::FlagName(setting, e.player)) SetFlag(flag, std::to_string(i + 1));
+    };
+    r.describe = [](Env&, int i) { return i == 4 ? std::u16string(tr(u"The normal speed.")) : std::u16string(); };
+    return r;
+  };
+  Row mouse_speed = sensitivity(tr(u"Mouse Sensitivity"), Setting::kMouseSpeed);
+  Row stick_speed = sensitivity(tr(u"Controller Sensitivity"), Setting::kStickSpeed);
+  Row smoothing = FreeCameraRow(tr(u"Camera Smoothing"), Setting::kSmoothing,
+                                {tr(u"Off"), tr(u"Low"), tr(u"Normal"), tr(u"High")}, false);
+  smoothing.describe = [](Env&, int i) -> std::u16string {
+    return i ? std::u16string(tr(u"The camera turns softly, and small moves like landings don't shake it."))
+             : std::u16string(tr(u"The camera answers at once and follows every move."));
+  };
+  Row distance = FreeCameraRow(tr(u"Camera Distance"), Setting::kDistance, {tr(u"Near"), tr(u"Normal"), tr(u"Far")}, false);
+  // THE LENS (free_look.cpp THE LENS): the free camera's only. Split screen's
+  // wider view (Two Players Lens) comes on top of it.
+  static constexpr int kFovs[] = {64, 70, 75, 80, 85, 90, 100, 110};
+  Row fov;
+  fov.label = tr(u"Field of View");
+  fov.values = [](Env&) {
+    std::vector<std::u16string> out;
+    // TR: Options, Field of View: the original game's value. {0} = the number.
+    for (const int f : kFovs) out.push_back(f == 64 ? trf(tr(u"{0} (original)"), {Utf16(std::to_string(f))}) : Utf16(std::to_string(f)));
+    return out;
+  };
+  fov.get = [](Env& e) {
+    const char* flag = free_look::FlagName(Setting::kFov, e.player);
+    const int now = flag ? int(rex::cvar::Query<int32_t>(flag)) : 80;
+    int best = 0;
+    for (int i = 1; i < int(std::size(kFovs)); ++i) {
+      if (std::abs(kFovs[i] - now) < std::abs(kFovs[best] - now)) best = i;
+    }
+    return best;
+  };
+  fov.set = [](Env& e, int i) {
+    if (const char* flag = free_look::FlagName(Setting::kFov, e.player)) SetFlag(flag, std::to_string(kFovs[i]));
+  };
+  fov.describe = [](Env&, int) {
+    return std::u16string(tr(u"Higher shows more of the world and gives it more depth. Lower is flatter, like a zoom."));
+  };
+  fov.unavailable = NeedsFreeCamera;
+  Row invert = FreeCameraRow(tr(u"Invert Up and Down"), Setting::kInvert, {tr(u"Off"), tr(u"On")}, true);
+  Row follow = FreeCameraRow(tr(u"Turn While Running"), Setting::kFollow, {tr(u"Off"), tr(u"On")}, true);
+  follow.describe = [](Env&, int i) -> std::u16string {
+    return i ? std::u16string(tr(u"The camera slowly turns the way you run when you leave the stick alone."))
+             : std::u16string(tr(u"The camera only turns when you turn it."));
+  };
+  follow.unavailable = [](Env& e) -> std::u16string {
+    const std::u16string why = NeedsFreeCamera(e);
+    if (!why.empty()) return why;
+    return OnKeys(e) ? std::u16string(tr(u"For controllers: the mouse always has the camera to itself.")) : std::u16string();
+  };
+  return {camera, mouse_speed, stick_speed, smoothing, distance, fov, invert, follow};
 }
 
 std::vector<Row> GameplayRows() {
@@ -1473,6 +1654,18 @@ std::vector<Row> GameplayRows() {
   // half's lens is widened by this factor (players/split_screen.cpp
   // split_screen_wider_view: tan of half the field of view times it).
   // Quarters keep the game's lens (they show the whole picture, smaller).
+  // PLAYER 1'S SIDE (2027-01-01): named by what the layout makes of it.
+  Row split_side;
+  split_side.label = tr(u"Player 1's View");
+  split_side.values = [](Env&) {
+    const bool stacked = rex::cvar::Query<int32_t>("split_screen_layout") == 1;
+    return stacked ? std::vector<std::u16string>{tr(u"Top"), tr(u"Bottom")}
+                   : std::vector<std::u16string>{tr(u"Left"), tr(u"Right")};
+  };
+  split_side.get = [](Env&) { return std::clamp(int(rex::cvar::Query<int32_t>("split_screen_player_one")), 0, 1); };
+  split_side.set = [](Env&, int i) { SetFlag("split_screen_player_one", std::to_string(i)); };
+  split_side.describe = [](Env&, int) -> std::u16string { return tr(u"Player 2 gets the other one."); };
+  split_side.unavailable = split_layout.unavailable;
   Row split_lens;
   split_lens.label = tr(u"Two Players Lens");
   static constexpr double kLenses[] = {1.0, 1.25, 1.5, 1.75};
@@ -1529,31 +1722,34 @@ std::vector<Row> GameplayRows() {
                              tr(u"The camera pulls back to keep everyone on screen."),
                              std::u16string());
   coop_camera.unavailable = [](Env&) {
-    return net::Active() ? std::u16string(tr(u"Not Available in Online Mode")) : std::u16string();
+    if (net::Active()) return std::u16string(tr(u"Not Available in Online Mode"));
+    // (Split screen gives everybody their own camera: nothing to share.)
+    return split_screen::Wanted() ? std::u16string(tr(u"With Split Screen, every player has their own camera.")) : std::u16string();
   };
   // Co-op first (the camera rows were a tab of their own until 2026-10-24:
   // both only matter with partners), then spinning.
   // (2026-12-15) Spinning first: it matters to every player, alone too.
   // CONVERSATIONS WITH VILLAGERS can be skipped (gameplay/talk_skip.h).
-  Row skip_talks = OnOffRow(tr(u"Skip Conversations"), "skip_conversations", tr(u"On"), tr(u"Off"), u"", u"");
-  skip_talks.describe = [](Env& e, int i) -> std::u16string {
-    if (i == 1) return tr(u"Characters you talk to always finish what they say.");
-    const std::u16string key = Key(kbm::kJump);
-    // TR: {0} = the jump button's or key's picture.
-    return trf(tr(u"{0} skips what a character you talk to is saying."), {OnKeys(e) && !key.empty() ? key : Pad("A")});
-  };
-  return {skip_talks, simple_spinning,
-          keep_spinning,
+  Row skip_talks = SkipTalksRow();
+  skip_talks.unavailable = [](Env&) { return SessionRuleReason(); };
+  std::vector<Row> rows{skip_talks, simple_spinning, keep_spinning, Heading(tr(u"Camera"))};
+  for (Row& r : CameraRows()) rows.push_back(std::move(r));
+  for (Row& r : std::vector<Row>{
           Heading(tr(u"Co-op")),
           coop_camera,
           friendly_fire,
           partner_hits,
+          BossHealthRow(),
           Heading(tr(u"Split Screen")),
           split_screen,
           split_layout,
+          split_side,
           split_lens,
           split_three,
-          split_three_row};
+          split_three_row}) {
+    rows.push_back(std::move(r));
+  }
+  return rows;
 }
 
 // ---------------------------------------------------------------------------
@@ -1630,6 +1826,28 @@ Row TextLanguageRow() {
     return text;
   };
   AddRestart(r);
+  return r;
+}
+
+// Arabic only: which digits numbers are written in (language/arabic.h). At
+// once, no restart. The two values are the digits themselves, each in its own
+// kind whatever is chosen (codes no setting changes: arabic.h).
+Row NumeralsRow() {
+  Row r;
+  r.label = tr(u"Numerals");
+  r.values = [](Env&) {
+    std::u16string western, eastern;
+    for (int d = 1; d <= 3; ++d) {
+      western += char16_t(arabic::kGameSign + d);
+      eastern += char16_t(arabic::kTallDigit + d);
+    }
+    return std::vector<std::u16string>{western, eastern};
+  };
+  r.get = [](Env&) { return REXCVAR_GET(arabic_digits) ? 1 : 0; };
+  r.set = [](Env&, int i) { SetFlag("arabic_digits", i == 1 ? "true" : "false"); };
+  r.describe = [](Env&, int i) {
+    return std::u16string(i == 1 ? tr(u"Eastern Arabic numerals.") : tr(u"Western Arabic numerals."));
+  };
   return r;
 }
 
@@ -2017,6 +2235,7 @@ std::vector<Tab> Build() {
   tabs.push_back({tr(u"Controls"), ControlsRows()});
   tabs.push_back({tr(u"Gameplay"), GameplayRows()});
   tabs.push_back({tr(u"Language"), {TextLanguageRow(), VoiceLanguageRow()}});
+  if (arabic::Running()) tabs.back().rows.push_back(NumeralsRow());
   // The subtitles' rows under their heading (cyan, like Display's "HUD"),
   // with a sample line on screen while one of them has the cursor.
   tabs.push_back({tr(u"Accessibility"),

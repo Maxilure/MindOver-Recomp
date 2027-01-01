@@ -61,6 +61,9 @@ set(CRASHMOM_SOURCES
     src/debug/sound_stop_trace.cpp  # --debug_sound_stop_trace: who starts / stops each sound
     src/debug/performance_report.cpp  # how fast, what held it back, where: the log + <log name>-performance.txt
     src/world/far_objects.cpp    # objects too small to see aren't drawn (picture + the water's mirror image)
+    src/world/wall_climb.cpp     # climbing walls at every frame rate
+    src/world/door_arrivals.cpp  # a door doesn't send you back the moment you arrive
+    src/players/fight_walls.cpp  # nobody leaves a fight by turning into a mask
     src/world/load_slices.cpp    # the next area loads in slices that fit the frame rate
     src/precise_sleep.cpp        # sleeping until a moment, exactly (Windows' own sleep is coarse)
     src/debug/pc_load.cpp        # how busy this PC is; whose code the main thread is in (both systems)
@@ -69,7 +72,7 @@ set(CRASHMOM_SOURCES
     src/debug/ghost_watch.cpp  # who shows a not-joined player's hidden Crash (players 3-4 on shoulders)
     src/debug/damage_trace.cpp  # --debug_damage_trace: why a hit broke (or did not break) an object
     src/subtitles/voice_trace.cpp  # --debug_subtitle_trace: when each voice line really plays (findings/63)
-    src/subtitles/layout.cpp     # a spoken line cut into pages of two rows
+    src/subtitles/layout.cpp     # a spoken line laid out in rows (and pages)
     src/subtitles/subtitles.cpp  # --subtitles: the spoken lines as text over the picture (findings/63)
     src/audio/sound_out.cpp      # the game's mixed 5.1 sound played by our own SDL output (findings/54)
     src/audio/xma_native.cpp     # the game's XMA sounds unpacked by our own decoder, no emulated chip (findings/54)
@@ -138,11 +141,13 @@ set(CRASHMOM_SOURCES
     src/game_bugs/breakable_protection.cpp  # bugs of the original game: "super Crash" (titan-only objects open after their area wakes up)
     src/game_bugs/state_prop_bounds.cpp  # bugs of the original game: a frozen pool left invisible (stale bounds, findings/70 s.16)
     src/game_bugs/glass_depth_pass.cpp  # bugs of the original game: glass helmets drawn clean on every character (findings/61 s.5)
+    src/game_bugs/buried_pickups.cpp  # bugs of the original game: buried mojo picked up through the floor
     src/game_bugs/mojo_glow.cpp  # bugs of the original game: buried mojo orbs blinked pale (shared material set-up skipped, findings/61 s.4)
     src/cheats/cheats.cpp        # F5 cheats for testing: level ups, mojo, god mode, speed, freeze, HUD
     src/cheats/spawn.cpp         # the cheat menu's Spawn section: titans (knocked out or not), enemies, pickups
     src/cheats/free_camera.cpp   # the cheat menu's free camera (fly the view with keys + mouse)
     src/cheats/cheat_menu.cpp    # F5: the Cheats menu
+    src/players/free_look.cpp    # the free camera: a player turns their own view (right stick / mouse)
     src/players/coop_camera.cpp  # the co-op camera: frames every player (camera rework)
     src/players/split_screen.cpp  # split screen (prototype): the world drawn once per player
     src/players/menu_input.cpp  # which player's controller a menu listens to (findings/26)
@@ -167,6 +172,9 @@ set(CRASHMOM_SOURCES
     src/net/progress_sync.cpp    # online: collected items, story flags, missions = everybody's
     src/net/objective_sync.cpp   # level scripts: the host's decide, the guests' follow
     src/net/wave_sync.cpp        # native objective enemy spawn outcomes
+    src/net/platform_sync.cpp    # balancing platforms: one tilt, the host's
+    src/net/villager_marks.cpp   # the "!" over a villager: sent until it is there
+    src/net/pause_quiet.cpp      # online: this PC's pause is silent while its world goes on
     src/net/hit_sync.cpp         # one player's punch on another: on every screen, once
     src/net/trigger_sync.cpp     # which story spots a guest's player stands in
     src/net/orb_sync.cpp         # mojo and health: one roll per drop, a pickup names its orb
@@ -183,7 +191,15 @@ set(CRASHMOM_SOURCES
     src/players/more_players_tutorials.cpp  # Pause -> Tutorials shows players 3-4's own titan (findings/26 s.72)
     src/players/pause_drop_out.cpp  # Back in the pause menu drops that player out (no Drop Out item)
     src/players/lost_controller.cpp  # a player's controller is gone: pause + message anyone answers (findings/26)
+    src/data/rcf_archive.cpp     # reads the disc's .rcf archives (the Mod Kit too)
     src/data/data_patcher.cpp    # changed copies of game data files, built from the player's disc at run time
+    src/mods/mods.cpp            # the player's mods (user/mods): the list, their files, folder or .zip
+    src/mods/zip_reader.cpp      # reads files out of a .zip, into memory
+    src/mods/game_pictures.cpp   # the game's textures: reading one, putting another in (the Mod Kit too)
+    src/mods/game_models.cpp     # the game's 3D models: reading one, putting a .glb in (the Mod Kit too)
+    src/mods/model_bones.cpp     # a mod's character keeps its own proportions in the game's animations
+    src/mods/model_mods.cpp      # a mod's models in place of the game's, by name
+    src/mods/texture_mods.cpp    # a mod's pictures in place of the game's textures, by name
     src/ui/scrooby.cpp           # helpers to drive the game's own menu library (find / set texts, menus)
     src/ui/game_font.cpp         # the game's own font read from the disc data, for text we draw ourselves
     src/ui/wii_cursor.cpp        # the Wii-style gameplay cursor (a bubble on the mouse pointer, crosshair mode)
@@ -216,6 +232,7 @@ set(CRASHMOM_SOURCES
     src/native/frame_plan.cpp       # the whole frame looked at first: only the copies and draws that show (findings/73)
     src/native/gpu_frame_listing.cpp # console `gpu frame`: one frame command by command (time, cover, readers)
     src/native/write_watch.cpp      # page write tracking: textures re-hashed only when written
+    src/native/seen_scenery.cpp     # rays against the meshes that are drawn (the free camera: scenery without collision)
     src/native/buffer_cache.cpp     # the game's vertex/index buffers -> Vulkan buffers (uploaded once)
     src/native/widescreen.cpp       # widescreen: a picture as wide as the window (more to see at the sides)
     src/native/render_targets.cpp   # the game's render targets (surfaces) + resolves -> Vulkan images
@@ -425,6 +442,7 @@ set(CRASHMOM_SHADER_INCLUDES
     src/native/shaders/dof_params.glsl
     src/native/shaders/lighting.glsl
     src/native/shaders/palette.glsl
+    src/native/shaders/see_through.glsl
     src/native/shaders/movie_sides.glsl
 )
 set(_shader_headers)

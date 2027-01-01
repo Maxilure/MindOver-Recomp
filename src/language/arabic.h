@@ -33,8 +33,17 @@ namespace arabic {
 // The game runs in Arabic (text_language = "ar"; fixed for the session).
 bool Running();
 
-// NUMBERS stay 0123456789 (a choice of the Arabic-Indic digits, U+0660-0669,
-// existed for a day and was removed, 2026-12-25).
+// THE DIGITS NUMBERS ARE SHOWN IN (Options -> Language -> Numerals, the setting
+// arabic_digits): 0123456789 ("Western Arabic numerals") or U+0660-0669
+// ("Eastern Arabic numerals"). Takes effect at once: digits are changed as a
+// line is laid out (OnScreen), so every number the game makes up follows.
+// (A first version existed for a day, 2026-12-25; back on 2027-01-01.)
+bool OwnDigits();
+constexpr char16_t kFirstEastern = 0x0660;  // in an Arabic line
+constexpr char16_t kTallDigit = 0xF7F0;     // a number on its own: as tall as the game's digits
+constexpr bool IsEastern(char16_t c) {
+  return (c >= kFirstEastern && c < kFirstEastern + 10) || (c >= kTallDigit && c < kTallDigit + 10);
+}
 
 // A letter with vowel marks (harakat) is one character of ours, one picture
 // (arabic.cpp MarkSet; the pictures: tools/make_arabic_font.py).
@@ -59,6 +68,13 @@ std::u16string Numbers(const std::u16string& text);
 // and everything while the game isn't in Arabic, stays as it is.
 bool HasArabic(std::u16string_view text);
 char16_t OwnSign(char16_t c);
+// A whole text as it goes to the screen: its digits and signs under the codes
+// above, in the digits chosen. Those that belong to something in Latin letters
+// stay 0-9 whatever is chosen: "X24Q5", "Xbox 360", an address (192.168.1.2),
+// and every number in a text that is English. `latin_before`: this is the rest
+// of a longer text, and what came before it had Latin letters.
+// (Only while the game runs in Arabic; doing it twice changes nothing.)
+std::u16string OnScreen(const std::u16string& text, bool latin_before = false);
 
 // Letters -> presentation forms, with their vowel marks where there is a
 // picture for the pair (else without); everything else (Latin, digits, {0}, button pictures) stays as it is.

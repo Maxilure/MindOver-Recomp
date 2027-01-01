@@ -2,6 +2,7 @@
 // input/mouse_reticle.cpp -- see mouse_reticle.h (findings/47)
 // =============================================================================
 #include "mouse_reticle.h"
+#include "../players/free_look.h"
 #include "../players/split_screen.h"
 #include <algorithm>
 
@@ -253,6 +254,7 @@ extern "C" REX_FUNC(sub_82255160) {
   const float dx = x1 - x0;
   const float dy = y1 - y0;
   const bool on = (*GuestPtr(base, reticle + 48) & 0x80) != 0;
+  free_look::NoteReticle(reticle_player, on && mouse_reticle::Mode() != 0);  // the mouse aims: it can't turn the camera too
   bool moved = dx * dx + dy * dy > 0.25f * 0.25f;
   // Online: another PC's player "aims" while their own PC runs their aim (it
   // sends its aim line then, net/aim_sync.h): their crosshair here showed only

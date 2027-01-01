@@ -70,6 +70,9 @@
 #include "progress_sync.h"
 #include "loading_sync.h"
 #include "hit_sync.h"
+#include "pause_quiet.h"
+#include "platform_sync.h"
+#include "villager_marks.h"
 #include "orb_sync.h"
 #include "trigger_sync.h"
 #include "action_sync.h"
@@ -502,6 +505,16 @@ void TickSceneGrace() {
   if (on) {
     g_scene.seen = true;
     g_scene.last_on = now;
+    // NEVER OVER WHILE IT PLAYS (2026-12-31, a guest crash each time the first
+    // Ratcicle was jacked with a round trip of 0.3 s): the 4-5 s "at most" ran
+    // out in the middle of the 8 s victory scene. What had waited was done then:
+    // player 1's copy got on the titan while the scene held both of them, and
+    // the game crashed when the scene gave them back (a state change with an
+    // empty state, sub_820C1BB8; or in its scripts). Held on from frame to
+    // frame; 0.25 s after the scene the window closes as before.
+    const int64_t hold = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                             (now + std::chrono::milliseconds(500)).time_since_epoch()).count();
+    if (g_ss.scene_until_ns.load() < hold) g_ss.scene_until_ns = hold;
     return;
   }
   if (!g_ss.scene_until_ns.load()) return;
@@ -1562,6 +1575,7 @@ void BeginStart(uint16_t start) {
 
 void TickFrame(PPCContext& ctx, uint8_t* base) {
   EnsureFrontEndHooksRegistered();
+  net::pause_quiet::Tick(base);  // this PC's pause is silent, its world goes on
   if (!net::Active()) {
     net::talk_sync::Tick(ctx, base);  // (the session ended: back to the offline rules)
     net::loading_sync::Offline(ctx, base);
@@ -1573,6 +1587,8 @@ void TickFrame(PPCContext& ctx, uint8_t* base) {
   net::world_sync::TickGone(ctx, base);      // enemies removed on the host go here too
   net::orb_sync::Tick(ctx, base);            // mojo: the host's roll, partners' pickups
   net::hit_sync::Tick(ctx, base);            // punches between players only another PC saw
+  net::villager_marks::Tick(ctx, base);      // the "!" over villagers
+  net::platform_sync::Tick(ctx);             // tilting platforms: the host's tilt
   net::progress_sync::Tick(ctx, base);       // items, story flags, missions: everybody's
   net::trigger_sync::Tick();                 // which story spots our player stands in
   net::objective_sync::Tick(ctx, base);      // level scripts: the host's decide
@@ -1602,6 +1618,11 @@ void TickFrame(PPCContext& ctx, uint8_t* base) {
     if (!menu_open) {
       g_ss.local_menu_paused = false;
     }
+    // The pause menu (it has an owner: "Player 2 Paused") and what opens from it;
+    // not the outfit chest or a save totem, which have sounds of their own.
+    const uint32_t pause_menu = ReadU32(base, uber + kUberFrontEnd);
+    pause_quiet::SetPaused(menu_open && pause_menu &&
+                           int32_t(ReadU32(base, pause_menu + kFeOwner)) >= 0);
     // While a local menu/totem is open or on the exact frame it closes, clear
     // sequence progress & happened bits on all non-menu CInputMaps (GENERAL,
     // PLAYER, ENEMY, PROJECTILE, CAMERA) of our local player's root controller
@@ -2089,6 +2110,21 @@ int CurrentLevelId(uint8_t* base) {
   return int(int8_t(*GuestPtr(base, uber + kUberLoadedLevel)));
 }
 
+// A level's script can fade the picture out and in while play goes on (before a
+// scene, around a teleport). It is drawn like the loading screen, so
+// more_players::Loading() says yes, but nothing is loaded: the front end stays in
+// "game running" (489) all the time. True = we are in such a fade (or its grace)
+// and no scene plays.
+bool OnlyAFade() {
+  static Clock::time_point last_other{};  // when the front end was last anywhere else
+  const auto now = Clock::now();
+  const int32_t state = fight_tree::CurrentFrontEnd().state;
+  const bool menu = IsLocalMenuOpenCached();  // (a menu on this PC loads nothing either)
+  if (state != 489 && !menu) last_other = now;
+  return more_players::InPlay() && now - last_other > std::chrono::milliseconds(2600) &&
+         !net::cutscene_sync::InCutsceneOrMovie() && g_ss.scene_until_ns.load(std::memory_order_relaxed) == 0;
+}
+
 bool InTransitionOrCutsceneGrace() {
   if (more_players::Loading()) return true;
   const int64_t until = std::max(g_ss.grace_until_ns.load(std::memory_order_relaxed),
@@ -2292,6 +2328,15 @@ bool EventHolds(uint8_t* base, uint32_t e, uint32_t req, int depth = 0) {
 // conversation that is no different from an exit, and it wasn't refused: they
 // found themselves somewhere else afterwards. Same rule now. NOT a dig spot
 // (the same step + CActionForceEnterBackpack: it moves its digger only).
+// A FIGHT IS NO DOOR (2026-12-29, report: the first Ratcicle fight never began,
+// the level stuck). Its script: "trigger volume -> CActionSpawnEnemy -> .. the
+// enemy is gone -> CActionTeleportActor -> victory scene". The teleport at its
+// END made its trigger a "door" here, and a partner whose PC was still in the
+// cutscene before it (0.3 s behind) counted as "in a menu": shut until everybody
+// had left the volume, which is the whole arena. A way out counts only when
+// nothing is to be DONE between the trigger and it: no enemy spawned or waited
+// for on the way. Of Wumpa Island's 31 scripts with a way out, this one alone
+// changes.
 enum LeadsOut : uint8_t { kNowhere = 0, kExit = 1, kDoor = 2 };
 constexpr uint32_t kTeleportVt = 0x820405C0u, kDigSpotVt = 0x8203F8E8u;
 
@@ -2307,13 +2352,15 @@ LeadsOut RequirementLeadsToExit(uint8_t* base, uint32_t req) {
       for (uint32_t at = begin; at < end && !exit; at += 4) {
         const uint32_t objective = ReadU32(base, at);
         if (!objective || !guest_memory::Readable(objective + 0x10, 8)) continue;
-        bool has_req = false, changes_level = false, moves = false, dig = false;
+        bool has_req = false, changes_level = false, moves = false, dig = false, fight = false;
         uint32_t e = ReadU32(base, objective + 0x10);
         for (int n = 0; e && n < 64 && guest_memory::Readable(e, 8); ++n, e = ReadU32(base, e + 4)) {
           if (EventHolds(base, e, req)) has_req = true;
           const uint32_t vt = ReadU32(base, e);
-          if (vt == kBeginChangeLevelVt || vt == kChangeLevelVt) changes_level = true;
-          if (vt == kTeleportVt) moves = true;
+          // (CActionSpawnEnemy, CRequirementNumActorsInGroup, CRequirementNumEnemiesAlive)
+          if (has_req && (vt == 0x82040300u || vt == 0x82040F60u || vt == 0x82040F8Cu)) fight = true;
+          if (has_req && !fight && (vt == kBeginChangeLevelVt || vt == kChangeLevelVt)) changes_level = true;
+          if (has_req && !fight && vt == kTeleportVt) moves = true;
           if (vt == kDigSpotVt) dig = true;
         }
         if (has_req) exit = changes_level ? kExit : moves && !dig ? kDoor : kNowhere;
@@ -2339,6 +2386,22 @@ void NoteTriggerEmpty(uint32_t req) {
   if (g_exit_shut.erase(req)) REXLOG_INFO("Online: exit {:08X} open again (volume empty)", req);
 }
 
+// A CUTSCENE'S LAST MOMENTS (2026-12-29). "In a menu" is said during a cutscene
+// too (nobody plays then), and the partners' PCs come out of it a few tenths
+// of a second later than this one. A way out whose trigger asks just then must
+// wait for them, but that is nobody's menu: no card, and not "shut until
+// everybody has stepped out" either.
+bool SceneEnding(uint8_t* base) {
+  static Clock::time_point last{};
+  const int32_t state = fight_tree::CurrentFrontEnd().state;
+  if ((state >= 517 && state <= 729) || state == 492) {  // 3D scenes / movies
+    last = Clock::now();
+    return true;
+  }
+  return last != Clock::time_point{} && Clock::now() - last < std::chrono::seconds(3) && !IsLocalMenuOpen(base) &&
+         net::AnyPlayerInMenu(base);
+}
+
 bool RefuseExitTrigger(PPCContext& ctx, uint8_t* base, uint32_t req) {
   if (!net::Active() || g_ss.applying_transition) return false;
   // A SHUT exit stays shut in EVERY frame: the frame a menu closes (chest:
@@ -2355,6 +2418,7 @@ bool RefuseExitTrigger(PPCContext& ctx, uint8_t* base, uint32_t req) {
   if (leads == kNowhere) return false;
   // A door that catches somebody who FALLS (a pit's rescue) always works.
   if (leads == kDoor && !g_exit_shut.count(req) && OwnPlayerFalls(base)) return false;
+  if (!g_exit_shut.count(req) && SceneEnding(base)) return true;
   if (g_exit_shut.insert(req).second) {
     REXLOG_INFO("Online: exit {:08X} shut until its volume is empty", req);
   }

@@ -59,4 +59,21 @@ uint32_t TakeStoryMovieKey();
 // quarter second. (The page's own visible flags stay set all level long:
 // not a sign.) Any thread.
 bool PromptShown();
+
+// THE 3D CUTSCENES TOO (2027-01-01, playtest: sometimes only Escape or Home
+// brings the prompt up). They have a prompt of their own, shown by START
+// only (the two questions: net/cutscene_sync.h). No pretended START here: one
+// that came a frame after the scene's end would open the pause menu. Every
+// press this PC's own devices make is counted instead (NotePress, from the
+// filter in title_any_button.cpp, before the network's players are put in),
+// and the questions are answered from the count:
+//   * "show the prompt?" (asked only while it is hidden and the scene can be
+//     skipped): yes at a press made since it was asked last;
+//   * "skip?": the game's own answer, but only from a LATER press than the one
+//     that brought the prompt up (an A stays "new" for several frames).
+// Online a partner's press is never counted here, so the prompt comes up on
+// the screen of the player who pressed; an open vote shows it to everyone.
+void NotePress();                        // input polls, any thread
+bool SceneShowsPrompt(bool game_says);   // main thread
+bool SceneMaySkip(bool game_says);       // main thread
 }  // namespace movie_skip

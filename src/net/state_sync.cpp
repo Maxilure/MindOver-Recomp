@@ -61,6 +61,7 @@
 #include "loading_sync.h"
 #include "hit_sync.h"
 #include "orb_sync.h"
+#include "platform_sync.h"
 #include "trigger_sync.h"
 #include "action_sync.h"
 #include "copy_facing.h"
@@ -189,7 +190,7 @@ constexpr uint8_t kFlagHasHealth = 1u << 7;
 // (findings/72 s.14). Version 5 introduced defender-authoritative partner hits.
 // Version 11 adds who can join, the player limit and "started" to the lobby
 // state, and the friends-of-friends question (lobby.h, findings/72 s.22).
-constexpr uint16_t kProtocolVersion = 17;  // 17: kMsgTalkSkip names the line; 16: items, story flags and missions are everybody's (progress_sync), warps take everybody (kMsgWarp), scripts' additions with the numbers, stick directions in world space; 15: a left titan's number, the pocketed one's health (titan_sync); 14: one roll per drop, a pickup names its orb (orb_sync); 13: one loading screen (kMsgLoading); 12: level scripts follow the host, enemies removed, spawn rounds; 10: kMsgTalkSkip, only the talker is held; 9: kMsgMask state byte carries "dying"
+constexpr uint16_t kProtocolVersion = 18;  // 18: the host's tilt of the balancing platforms (platform_sync), a fourth session rule; 17: kMsgTalkSkip names the line; 16: items, story flags and missions are everybody's (progress_sync), warps take everybody (kMsgWarp), scripts' additions with the numbers, stick directions in world space; 15: a left titan's number, the pocketed one's health (titan_sync); 14: one roll per drop, a pickup names its orb (orb_sync); 13: one loading screen (kMsgLoading); 12: level scripts follow the host, enemies removed, spawn rounds; 10: kMsgTalkSkip, only the talker is held; 9: kMsgMask state byte carries "dying"
 constexpr uint32_t kCodeStart = 0x820B0000, kCodeEnd = 0x824D0000;
 // kRefuseKicked: the host removed this player (net/lobby.h Kick); sent to a
 // guest who is IN the session too, and to its later Hellos (by client id).
@@ -1105,6 +1106,9 @@ void HandlePacketLocked(const PeerEvent& ev, Clock::time_point now) {
       if (g_net.is_host && HostFindSlotByPeerLocked(ev.peer) != int(ev.size > 3 ? ev.data[3] : 255)) break;
       hit_sync::OnReceive(ev.data, ev.size, g_net.is_host);
       break;
+    case platform_sync::kMsgPlatforms:  // the balancing platforms' tilt (platform_sync.h)
+      platform_sync::OnReceive(ev.data, ev.size, g_net.is_host);
+      break;
     case orb_sync::kMsgDrop:      // what broke or died drops, and who took what (orb_sync.h)
     case orb_sync::kMsgOrbTaken:
       if (msg_type == orb_sync::kMsgOrbTaken && g_net.is_host && HostFindSlotByPeerLocked(ev.peer) < 0) break;
@@ -1638,6 +1642,7 @@ bool StartHost(uint16_t port) {
     trigger_sync::Reset();
     progress_sync::Reset();
     hit_sync::Reset();
+    platform_sync::Reset();
     action_sync::Reset();
     enemy_input::Reset();
     session_sync::Reset();
@@ -1693,6 +1698,7 @@ bool StartJoin(std::string_view address, uint16_t port) {
     trigger_sync::Reset();
     progress_sync::Reset();
     hit_sync::Reset();
+    platform_sync::Reset();
     action_sync::Reset();
     enemy_input::Reset();
     session_sync::Reset();
@@ -1722,6 +1728,7 @@ void Leave() {
     trigger_sync::Reset();
     progress_sync::Reset();
     hit_sync::Reset();
+    platform_sync::Reset();
     action_sync::Reset();
     aim_sync::Reset();
     mask_sync::Reset();
@@ -2748,6 +2755,7 @@ std::string DebugStatus(uint8_t* base) {
   out += loading_sync::DebugStatus();
   out += orb_sync::DebugStatus();
   out += "  " + hit_sync::DebugStatus() + "\n";
+  out += "  " + platform_sync::DebugStatus() + "\n";
   out += enemy_input::DebugStatus();
   out += session_sync::DebugStatus() + "\n";
   return out;

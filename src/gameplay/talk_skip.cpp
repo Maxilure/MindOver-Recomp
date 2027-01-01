@@ -728,6 +728,11 @@ void VolumeWaits(PPCContext& ctx, uint8_t* base, uint32_t requirement) {
 trigger_volume_hooks::Register g_volume_waits(&trigger_volume_hooks::AfterCheckAnswer, &VolumeWaits);
 }  // namespace
 
+// Does this trigger volume's script take everybody to another place?
+bool VolumeIsADoor(uint8_t* base, uint32_t requirement) {
+  return LeadsTo(base, [&](uint32_t step, uint32_t) { return Holds(base, step, requirement); }) == kExit;
+}
+
 // A usable thing (its interactable) that must wait for the talk to end.
 bool ThingWaits(PPCContext& ctx, uint8_t* base, uint32_t interactable) {
   if (TalkerToWaitFor() < 0) return false;

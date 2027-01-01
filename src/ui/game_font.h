@@ -80,6 +80,9 @@ class Font {
   // the font's size): where a button picture among the letters is centred
   // (the subtitles' prompt pictures, subtitles.cpp).
   float cap_middle() const { return cap_middle_; }
+  // The same for a line of Arabic: its letters stand higher in the cell
+  // (the middle between an alef's top and the line they stand on).
+  float arabic_middle() const { return cap_middle_ - cell_height_ * (5.5f / 59.0f); }
 
   // Width in pixels of a line at the font's own size.
   float Measure(std::u16string_view text) const;

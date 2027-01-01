@@ -60,6 +60,14 @@ namespace game_mods {
 // save_library.cpp): simple spinning takes LB here, and the stick's
 // circling is followed (keep spinning's "still circling").
 // `gamepad` = the guest X_INPUT_GAMEPAD (big-endian).
+void SwapShoulders(uint32_t user, uint8_t* gamepad);
+bool ShouldersSwapped();
+// Riding: is player p's spin button (LB, the Spin key) held, or was a moment ago?
+bool SpinWanted(int p);
+// Partner Hits = Keep Combos: must player p's combo not break now? *dead: a
+// partner took them out and they aren't back yet. Game thread.
+bool KeepsCombo(int p, bool* dead);
+void ToggleBlock(uint32_t user, uint8_t* gamepad);  // first of all, right after the device is read
 void FilterPad(uint32_t user, uint8_t* gamepad, bool connected);
 
 // The spin question (HasControlDone360, input/keyboard_mouse.cpp) answered

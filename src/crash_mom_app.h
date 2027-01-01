@@ -95,6 +95,7 @@
 #include "language/language.h"
 #include "options/global_options.h"
 #include "data/data_patcher.h"
+#include "mods/texture_mods.h"
 #include "options/options_menu.h"
 #include "options/options_settings.h"
 #include "saves/rename_screen.h"
@@ -355,6 +356,8 @@ class CrashMomApp : public rex::ReXApp {
     game_bugs::Register();
     // The invisible test course for frame-rate probes, when --test_course is on (world/test_course.h).
     test_course::Register();
+    // The player's mods (user/mods, mods/mods.h): their textures, after all of the above.
+    texture_mods::Register();
     data_patcher::Install();
     // The frame-rate counter (fps_overlay.h): its frame listener.
     fps_overlay::Install();

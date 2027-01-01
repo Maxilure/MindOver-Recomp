@@ -361,3 +361,10 @@ Main menu frame: main menu at 21:9 and 32:9, Options and the quit question
 inside the frame at 32:9, a live change 21:9 -> 16:9 (the original layout
 back) and the flag turned off at 32:9 (the original 16:9 frame back), 11 of
 11 pieces found, 0 errors.
+
+## The collectable counter after a switch from 4:3
+
+The counter ("1/6" and its icon) is placed once, when the level's HUD is built
+(`sub_8225C0B0`: x = (canvas width - 640) x 0.5 + 480, the icon 70 further). A level started
+in 4:3 and switched to 16:9 kept it 107 units in from the corner. It now moves by half the
+width's change, like the announcement (`hud_scale.cpp CollectablesFix`). Checked both ways.

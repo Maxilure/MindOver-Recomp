@@ -37,9 +37,11 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -67,6 +69,7 @@
 #include "native/recorder.h"
 #include "native/render_targets.h"
 #include "input/prompt_icons.h"
+#include "mods/mods.h"
 #include "language/arabic.h"
 #include "native/widescreen.h"
 #include "subtitles/button_tags.h"
@@ -168,6 +171,9 @@ struct Texts {
   std::unordered_map<std::string, std::vector<Cue>> movie_cues;  // movie name (lower case) -> its lines
   // speakers.tsv: a speaker's English name -> the colour of its name.
   std::unordered_map<std::u16string, ImU32> colours;
+  // The same file's third column: the name to show instead (a mod with another
+  // character in the original's place).
+  std::unordered_map<std::u16string, std::u16string> shown_names;
 };
 std::shared_ptr<const Texts> g_data = std::make_shared<Texts>();  // under g_mutex
 
@@ -312,12 +318,8 @@ std::u16string TextOf(std::string text) {
 // where <key> = a sound ID (a sound holding several lines) or a movie's file
 // name (Crash_02_51), the times are seconds from the start of that sound /
 // movie ("mm:ss.cc" or "ss.cc"), <speaker> may be empty. # starts a comment.
-bool ReadTexts(const std::string& code, Texts& out) {
-  // The player's own file wins whole (not line by line): it is usually the
-  // shipped one copied and edited.
-  const std::filesystem::path path = FileFor(code + ".tsv");
-  std::ifstream in(path, std::ios::binary);
-  if (!in) return false;
+// `where` = the file's name for the log.
+void ReadTextLines(std::istream& in, const std::string& where, Texts& out) {
   std::string line;
   size_t whole = 0, cues = 0, skipped = 0;
   // A key's timed lines in THIS file replace those an earlier file gave it
@@ -361,8 +363,33 @@ bool ReadTexts(const std::string& code, Texts& out) {
     }
   }
   REXLOG_INFO("Subtitles: {} whole line(s), {} timed line(s) from {}{}", whole, cues,
-              path.string(), skipped ? fmt::format(" ({} line(s) not understood)", skipped) : "");
-  return true;
+              where, skipped ? fmt::format(" ({} line(s) not understood)", skipped) : "");
+}
+
+// THE MODS' FILES (mods/mods.h): subtitles/<name> of every mod in use, in
+// load order, over what was read before: line by line (key by key), so a mod
+// holds only what it changes and several add up. `read` gets each one.
+void ForEachMod(const std::string& name, const std::function<void(std::istream&, const std::string&)>& read) {
+  for (const mods::File& f : mods::Find("subtitles/" + name)) {
+    mods::Bytes bytes;
+    if (!mods::Read(f, &bytes)) continue;
+    std::istringstream in(std::string(bytes.begin(), bytes.end()));
+    read(in, "mod " + mods::Describe(f));
+  }
+}
+
+bool ReadTexts(const std::string& code, Texts& out) {
+  // The player's own file wins whole (not line by line): it is usually the
+  // shipped one copied and edited.
+  const std::filesystem::path path = FileFor(code + ".tsv");
+  std::ifstream in(path, std::ios::binary);
+  bool any = bool(in);
+  if (in) ReadTextLines(in, path.string(), out);
+  ForEachMod(code + ".tsv", [&](std::istream& mod, const std::string& where) {
+    ReadTextLines(mod, where, out);
+    any = true;
+  });
+  return any;
 }
 
 // THE VOICE LANGUAGE'S OWN TIMES (findings/63 s.24): the text files' times
@@ -383,12 +410,7 @@ std::string VoiceKey() {
   return running >= 0 && running < int(voices.size()) ? voices[size_t(running)].key : std::string();
 }
 
-void ApplyVoiceTimes(Texts& out) {
-  const std::string voice = VoiceKey();
-  if (voice.empty()) return;
-  const std::filesystem::path path = FileFor(std::filesystem::path("timing") / (voice + ".tsv"));
-  std::ifstream in(path, std::ios::binary);
-  if (!in) return;
+void ApplyTimes(std::istream& in, const std::string& voice, const std::string& where, Texts& out) {
   // key (a sound ID's 16 hex digits in lower case, or a movie's key) ->
   // piece number - 1 -> (start, end); (-1, -1) = not given.
   std::unordered_map<std::string, std::vector<std::pair<double, double>>> times;
@@ -437,9 +459,19 @@ void ApplyVoiceTimes(Texts& out) {
   for (auto& [id, cues] : out.sound_cues) apply(fmt::format("{:016x}", id), cues);
   for (auto& [key, cues] : out.movie_cues) apply(key, cues);
   REXLOG_INFO("Subtitles: {} voices' own times for {} sound(s) / movie(s) from {}{}{}", voice, used,
-              path.string(),
+              where,
               not_matching ? fmt::format("; {} kept the text's times (pieces differ)", not_matching) : "",
               skipped ? fmt::format("; {} line(s) not understood", skipped) : "");
+}
+
+void ApplyVoiceTimes(Texts& out) {
+  const std::string voice = VoiceKey();
+  if (voice.empty()) return;
+  const std::filesystem::path path = FileFor(std::filesystem::path("timing") / (voice + ".tsv"));
+  if (std::ifstream in(path, std::ios::binary); in) ApplyTimes(in, voice, path.string(), out);
+  ForEachMod("timing/" + voice + ".tsv", [&](std::istream& in, const std::string& where) {
+    ApplyTimes(in, voice, where, out);
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -549,14 +581,11 @@ std::string TextCode() {
 // THE COLOURS FILE (findings/63 s.26): subtitles/speakers.tsv (the
 // player's own <user>/subtitles/speakers.tsv wins whole, as for the texts),
 // one line per character:
-//   <speaker's English name, as in en.tsv>  TAB  #RRGGBB
+//   <speaker's English name, as in en.tsv>  TAB  #RRGGBB  [TAB  <name to show>]
 // A name not in it keeps the yellow; so does every name with
 // subtitles_speaker_colours off. One list for every language: a cue's
 // colour is looked up by its English name (Cue::speaker_key).
-void ReadColours(Texts& out) {
-  const std::filesystem::path path = FileFor("speakers.tsv");
-  std::ifstream in(path, std::ios::binary);
-  if (!in) return;
+void ReadColourLines(std::istream& in, const std::string& where, Texts& out) {
   std::string line;
   size_t skipped = 0;
   while (std::getline(in, line)) {
@@ -564,7 +593,11 @@ void ReadColours(Texts& out) {
     if (line.empty() || line[0] == '#') continue;
     const size_t tab = line.find('\t');
     if (tab == std::string::npos) { ++skipped; continue; }
-    std::string hex = line.substr(tab + 1);
+    std::string hex = line.substr(tab + 1), shown;
+    if (const size_t next = hex.find('\t'); next != std::string::npos) {
+      shown = hex.substr(next + 1);
+      hex.resize(next);
+    }
     if (!hex.empty() && hex[0] == '#') hex.erase(0, 1);
     uint32_t rgb = 0;
     bool ok = hex.size() == 6;
@@ -579,9 +612,16 @@ void ReadColours(Texts& out) {
     if (!ok) { ++skipped; continue; }
     out.colours[Utf16(line.substr(0, tab))] =
         IM_COL32((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF, 0xFF);
+    if (!shown.empty()) out.shown_names[Utf16(line.substr(0, tab))] = Utf16(shown);
   }
-  REXLOG_INFO("Subtitles: {} speaker colour(s) from {}{}", out.colours.size(), path.string(),
+  REXLOG_INFO("Subtitles: {} speaker colour(s) from {}{}", out.colours.size(), where,
               skipped ? fmt::format(" ({} line(s) not understood)", skipped) : "");
+}
+void ReadColours(Texts& out) {
+  const std::filesystem::path path = FileFor("speakers.tsv");
+  if (std::ifstream in(path, std::ios::binary); in) ReadColourLines(in, path.string(), out);
+  ForEachMod("speakers.tsv",
+             [&](std::istream& in, const std::string& where) { ReadColourLines(in, where, out); });
 }
 
 // The English speakers of every key's cues, in order, taken right after
@@ -649,6 +689,12 @@ ImU32 ColourOf(const Texts& data, const std::u16string& speaker_key, std::string
   return it == data.colours.end() ? 0 : it->second;
 }
 
+// The name to show for a speaker: speakers.tsv's own one, or as written.
+const std::u16string& ShownName(const Texts& data, const std::u16string& speaker_key, const std::u16string& speaker) {
+  const auto it = data.shown_names.find(speaker_key);
+  return it == data.shown_names.end() ? speaker : it->second;
+}
+
 // Reads every file into a new set and publishes it. `english` / `own` say
 // which text files were there.
 void Load(bool* english, bool* own) {
@@ -683,6 +729,8 @@ std::vector<std::filesystem::path> WatchedFiles() {
   for (const auto& name : names) {
     files.push_back(game_folder::UserFolder() / "subtitles" / name);
     files.push_back(ShippedFolder() / name);
+    // The mods that are folders (one being worked on).
+    for (auto& path : mods::PathsToWatch("subtitles/" + name.generic_string())) files.push_back(std::move(path));
   }
   return files;
 }
@@ -756,7 +804,7 @@ void OnVoiceStart(uint64_t id, const std::string& name, double seconds) {
       line.id = id;
       line.text = c.text;
       if (speakers) {
-        line.speaker = c.speaker;
+        line.speaker = ShownName(*data, c.speaker_key, c.speaker);
         line.speaker_colour = ColourOf(*data, c.speaker_key, k.folder);
       }
       line.start = After(now, c.start);
@@ -772,6 +820,7 @@ void OnVoiceStart(uint64_t id, const std::string& name, double seconds) {
       if (speakers) {
         line.speaker = SpeakerOf(k);  // the official English names: their own colour keys
         line.speaker_colour = ColourOf(*data, line.speaker, k.folder);
+        line.speaker = ShownName(*data, line.speaker, line.speaker);
       }
     } else if (REXCVAR_GET(subtitles_placeholders)) {
       // Test text: no words of the game, only where the line comes from.
@@ -853,8 +902,8 @@ void OnMovieEnd() {
 namespace {
 
 constexpr float kCapHeights[3] = {15.0f, 20.0f, 27.0f};  // a capital's height at 720p
-constexpr float kWidthShare = 0.74f;    // the widest row, of the game's 16:9 screen
-constexpr int kMaxLetters = 42;         // and its most letters (layout.h)
+constexpr float kSmallest720 = 12.0f;   // a capital, in a line shrunk to fit (Fitted)
+constexpr float kWidthShare = 0.84f;    // the widest row, of the game's screen (its most letters: layout.h)
 constexpr ImU32 kTextColour = IM_COL32(0xFF, 0xFF, 0xFF, 0xFF);
 constexpr ImU32 kSpeakerColour = IM_COL32(0xFF, 0xD9, 0x40, 0xFF);  // the menus' selected yellow
 constexpr ImU32 kOutlineColour = IM_COL32(0, 0, 0, 220);
@@ -1131,10 +1180,13 @@ class Presenter {
     if (!menu) Step(shown, dt);
     if (entries_.empty()) return;
     if (!menu) MoveBase(dt);
+    const float full = scale_;
     for (const Entry& e : entries_) {
       if (e.waits) continue;
+      scale_ = full * e.shrink;
       DrawBlock(e.rows, base_, Eased(e.alpha) * Eased(menu_alpha_));
     }
+    scale_ = full;
   }
 
  private:
@@ -1143,6 +1195,7 @@ class Presenter {
     uint64_t uid = 0;
     size_t page = 0;
     std::vector<Row> rows;
+    float shrink = 1;      // its letters' size (Fitted)
     bool named = false;    // its first page carries the speaker's name
     bool leaving = false;  // fading out
     bool replaced = false;  // ... to make room for the next: fast
@@ -1209,17 +1262,24 @@ class Presenter {
           line.age = g_movie_time - c.start;
           line.spoken = c.end - c.start;
           if (REXCVAR_GET(subtitles_speakers)) {
-            line.speaker = c.speaker;
+            line.speaker = ShownName(*g_data, c.speaker_key, c.speaker);
             line.speaker_colour = ColourOf(*g_data, c.speaker_key);
           }
           shown.push_back(std::move(line));
         }
       }
     }
+    // (Arabic subtitles in the digits chosen; English ones under Arabic menus
+    // keep theirs.)
+    const auto digits = [](Line& l) {
+      if (arabic::HasArabic(l.text)) l.text = arabic::OnScreen(l.text);
+    };
+    for (Line& l : shown) digits(l);
     std::erase_if(g_lines, [&](const Line& l) { return l.end <= now; });
     for (const Line& l : g_lines) {
       if (l.start > now) continue;
       shown.push_back(l);
+      digits(shown.back());
       shown.back().age = std::chrono::duration<double>(now - l.start).count();
     }
     return shown;
@@ -1245,7 +1305,8 @@ class Presenter {
     if (line) {
       const bool named = was ? was->named : NameNow(*line);
       quiet_ = 0;
-      const std::vector<layout::Page> pages = PagesOf(*line, named);
+      const Fit& fit = Fitted(*line, named);
+      const std::vector<layout::Page>& pages = fit.pages;
       // The page being spoken: each has its letters' share of the voice's time.
       size_t page = 0;
       const double at = line->spoken > 0 ? line->age / line->spoken : 1.0;
@@ -1253,6 +1314,7 @@ class Presenter {
       if (!pages.empty()) {
         std::vector<Row> rows = RowsOf(*line, pages[page], named && page == 0);
         if (was && was->page == page) {
+          was->shrink = fit.shrink;
           was->rows = std::move(rows);  // (the size, the device or the text file may have changed)
         } else {
           if (was) was->leaving = was->replaced = true;
@@ -1260,6 +1322,7 @@ class Presenter {
           e.uid = line->uid;
           e.page = page;
           e.named = named;
+          e.shrink = fit.shrink;
           e.rows = std::move(rows);
           entries_.push_back(std::move(e));
         }
@@ -1297,6 +1360,8 @@ class Presenter {
       case achievements::BarLook::kWideBar: row = std::min(row, kWideBarTop720 - kBarGap720 - hud_scale::MessageBarLiftPx()); break;
       case achievements::BarLook::kNone: break;
     }
+    // (A boss's health bar stands there: above it, or above the card that does.)
+    if (const float boss = hud_scale::BossBarTop720(); boss > 0) row = std::min(row, boss - kBarGap720);
     const bool nothing_yet = std::none_of(entries_.begin(), entries_.end(),
                                           [&](const Entry& e) { return e.alpha > dt / kFadeIn + 0.001f; });
     if (nothing_yet) base_row_ = row;
@@ -1330,6 +1395,7 @@ class Presenter {
         line.speaker = u"Aku Aku";
         std::lock_guard<std::mutex> lock(g_mutex);
         line.speaker_colour = ColourOf(*g_data, line.speaker);
+        line.speaker = ShownName(*g_data, line.speaker, line.speaker);
       }
       line.text = tr(u"This is how the subtitles look.");
       SetScale(kCapHeights[std::clamp(int(REXCVAR_GET(subtitles_size)), 0, 2)]);
@@ -1349,6 +1415,7 @@ class Presenter {
       line.text = std::move(warning);
     }
     if (texts.empty()) return true;
+    for (Line& l : texts) l.text = arabic::OnScreen(l.text);  // (the digits chosen: arabic.h)
     std::vector<Row> rows;
     for (float cap = kBiggest; cap >= kSmallest; cap -= 0.5f) {
       SetScale(cap);
@@ -1395,9 +1462,33 @@ class Presenter {
     const bool own = REXCVAR_GET(subtitles_speaker_colours) && l.speaker_colour != 0;
     return {l.speaker + u": ", own ? l.speaker_colour : kSpeakerColour};
   }
-  std::vector<layout::Page> PagesOf(const Line& l, bool named) {
-    return layout::Pages(l.text, [&](std::u16string_view t) { return Width(t); }, pic_.w * kWidthShare, kMaxLetters,
-                         named ? Width(NameOf(l).text) : 0.0f);
+  // THE LINE IN TWO ROWS (layout.h: whole, never a third row): at the chosen size, or in
+  // letters just small enough (the biggest ones, above all in 4:3; more than two full
+  // rows of letters). Under kSmallest720 it is cut into pages at the chosen size after all.
+  // Kept: worked out again only when something it depends on changes.
+  struct Fit {
+    std::vector<layout::Page> pages;
+    float shrink = 1;
+    std::u16string text;
+    float indent = -1, widest = 0, whole = 0;
+  };
+  const Fit& Fitted(const Line& l, bool named) {
+    const float indent = named ? Width(NameOf(l).text) : 0.0f, widest = pic_.w * kWidthShare, whole = Width(l.text);
+    Fit& f = fit_;
+    if (f.text == l.text && f.indent == indent && f.widest == widest && f.whole == whole) return f;
+    f.text = l.text, f.indent = indent, f.widest = widest, f.whole = whole;
+    const auto measure = [&](std::u16string_view t) { return Width(t); };
+    f.shrink = 1;
+    f.pages = layout::Pages(l.text, measure, widest, layout::kLettersARow, indent);
+    const float cap = scale_ * font_.cap_height() / unit_;  // the letters' height now, 720p rows
+    const int letters = std::max(layout::kLettersARow, int(l.text.size()) / 2 + 12);
+    for (float s = 1.0f; f.pages.size() > 1 && s * cap >= std::min(kSmallest720, cap); s -= 0.04f) {
+      std::vector<layout::Page> one = layout::Pages(l.text, measure, widest / s, letters, indent);
+      if (one.size() != 1) continue;
+      f.pages = std::move(one);
+      f.shrink = s;
+    }
+    return f;
   }
   std::vector<Row> RowsOf(const Line& l, const layout::Page& page, bool name) const {
     std::vector<Row> rows;
@@ -1449,7 +1540,7 @@ class Presenter {
           if (Picture* pic = PictureOf(c)) {
             if (layer == 1) {
               const float w = pic->width * scale_, h = pic->height * scale_;
-              const float x0 = canvas_->Snap(pen), y0 = canvas_->Snap(y + font_.cap_middle() * scale_ - h * 0.5f);
+              const float x0 = canvas_->Snap(pen), y0 = canvas_->Snap(y + (own_signs ? font_.cap_middle() : font_.arabic_middle()) * scale_ - h * 0.5f);
               canvas_->Button(*pic, Quad{x0, y0, x0 + w, y0 + h, 0, 0, 1, 1}, Faded(kTextColour, alpha));
             }
             pen += pic->advance * scale_;
@@ -1569,6 +1660,7 @@ class Presenter {
   bool was_in_level_ = false;  // UpdatePause: a level was played at the last frame
   float menu_alpha_ = 1.0f;    // 0 = hidden under a menu
   float base_row_ = kBottom720, base_ = 0;  // MoveBase: 720p row, canvas units
+  Fit fit_;                      // Fitted
   std::vector<Entry> entries_;   // the line on screen, and the one just leaving its place
   std::u16string last_speaker_;
   float quiet_ = 0;  // seconds without a line on screen

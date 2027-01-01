@@ -455,6 +455,14 @@ bool StartStep(PPCContext& ctx, uint8_t* base, int p, Remote& r) {
     case kMount: {
       if (titan) { why = "riding here"; break; }
       uint32_t copy = r.step.target ? net::world_sync::ActorOfNetId(r.step.target) : 0;
+      // One the end of a scene removed here (see Tick): an actor without health
+      // of its own is an empty shell. A new one is made.
+      float hp = 0.0f, max_hp = 0.0f;
+      if (copy && (!cheats::ActorHealth(copy, hp, max_hp) || max_hp <= 0.0f)) {
+        why = session_sync::SpawnTitanFor(base, p, r.step.target) ? "our copy of that titan is gone (one is being made)"
+                                                                  : "our copy of that titan is gone";
+        break;
+      }
       // No number, or one we don't know: a free titan of that kind standing
       // right by them is the one they got on, never a reason to make another.
       if (!copy) copy = session_sync::FreeTitanBy(ctx, base, p, r.step.target);
@@ -495,6 +503,7 @@ void Follow(PPCContext& ctx, uint8_t* base, int p, Remote& r) {
     if (StepDone(r, titan)) {
       r.active = false;
       r.last_step_at = now;
+      if (r.step.kind == kMount) action_sync::TitanMounted(p);
       if (r.step.kind == kGetOff && r.step.seq) NoteLeft(base, p, r.step.seq, r.titan_before, r.step.target);
       // What they put in the pocket keeps the health it had on their PC. (The
       // host only: it says it to everybody.)
@@ -556,17 +565,28 @@ void Follow(PPCContext& ctx, uint8_t* base, int p, Remote& r) {
 bool On() { return net::Active(); }
 
 void Tick(PPCContext& ctx, uint8_t* base) {
-  if (!On() || !more_players::InPlay() || more_players::Loading()) return;
+  // A JACK THAT STARTS A SCENE (2026-12-31, the first Ratcicle fight: a guest
+  // crash each time). The fight's script sees the titan jacked and fades the
+  // picture out in the same moment, for the victory scene. A fade counted as a
+  // load here, so the jack was said only after it, 4 s later, in the middle of
+  // the scene. On the other PC nobody rode the titan then, and the scene's end
+  // removes titans without a rider: mounted afterwards, player 1's copy sat on
+  // an actor that was gone. During such a fade our player's steps are said, and
+  // a partner's MOUNT is made; everything else waits as before.
+  const bool fade = session_sync::OnlyAFade();
+  if (!On() || !more_players::InPlay() || (more_players::Loading() && !fade)) return;
   const int local = net::LocalSlot();
   if (local >= 0 && local < kPlayers && Read32(kCoOpState + 4 * uint32_t(local)) == 2) OwnerTick(base, local);
   if (!net::IsHost()) MatchLeft(base);
-  if (session_sync::InTransitionOrCutsceneGrace()) return;
-  TickPocketHealth();
+  const bool grace = session_sync::InTransitionOrCutsceneGrace();
+  if (grace && !fade) return;
+  if (!grace) TickPocketHealth();
   for (int p = 0; p < kPlayers; ++p) {
     if (p == local || Read32(kCoOpState + 4 * uint32_t(p)) != 2) continue;
     std::lock_guard lock(g_mutex);
     Remote& r = g_remote[p];
     if (!r.valid) continue;
+    if (grace && !(r.active ? r.step.kind == kMount : !r.steps.empty() && r.steps.front().kind == kMount)) continue;
     Follow(ctx, base, p, r);
     KeepJackedLook(ctx, base, p);
   }
@@ -740,6 +760,14 @@ void NoteHighLevelState(uint32_t behaviour, uint32_t name, bool plays) {
   if (!net::Active() || !guest_memory::Readable(behaviour + 0x1C, 4)) return;
   const uint32_t tree = Read32(behaviour + 0x1C);
   if (!guest_memory::Readable(tree + 0x10, 4)) return;
+  if (Trace()) {
+    const uint32_t of = Read32(tree + 0x10);
+    for (int p = 0; p < kPlayers; ++p) {
+      if (more_players::CharacterOfPlayer(p) != of) continue;
+      REXLOG_INFO("OnlineTrace: P{} high-level state {:08X}{:08X} {}", p + 1, name && guest_memory::Readable(name, 8) ? Read32(name) : 0,
+                  name && guest_memory::Readable(name, 8) ? Read32(name + 4) : 0, plays ? "plays" : "stops");
+    }
+  }
   if (name) {
     if (!guest_memory::Readable(name, 8)) return;
     const uint64_t key = uint64_t(Read32(name)) << 32 | Read32(name + 4);

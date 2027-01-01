@@ -29,6 +29,8 @@
 #include <rex/ppc/func.h>
 #include <rex/runtime.h>
 
+#include "rcf_archive.h"
+
 extern "C" REX_FUNC(__imp__sub_822E3828);  // file path: (category, name, out[512])
 
 namespace data_patcher {
@@ -41,85 +43,6 @@ constexpr char kDeviceMount[] = "\\Device\\Harddisk0\\Partition1\\crashmom";
 // The archive every patched file so far comes from.
 constexpr char kArchive[] = "default.rcf";
 
-uint32_t Be32(const uint8_t* p) {
-  return uint32_t(p[0]) << 24 | uint32_t(p[1]) << 16 | uint32_t(p[2]) << 8 | p[3];
-}
-uint32_t Le32(const uint8_t* p) {
-  return uint32_t(p[3]) << 24 | uint32_t(p[2]) << 16 | uint32_t(p[1]) << 8 | p[0];
-}
-
-// Reads one file out of an RCF 2.1 archive ("ATG CORE CEMENT LIBRARY",
-// big-endian; format in audio_trace.cpp): the directory (hash, offset, size;
-// sorted by hash) gives each offset its size, the names table lists the
-// files in data order.
-// `visit(name, offset, size)` for every file, in data order; it returns true
-// to stop. (ReadFromArchive below and ReadArchiveFiles use it.)
-bool WalkArchive(std::ifstream& in, const std::filesystem::path& archive, std::string* error,
-                 const std::function<bool(std::string_view, uint32_t, uint32_t)>& visit) {
-  uint8_t header[0x3C];
-  if (!in.read(reinterpret_cast<char*>(header), sizeof(header)) ||
-      std::memcmp(header, "ATG CORE CEMENT LIBRARY", 23) != 0) {
-    *error = archive.string() + " isn't a readable RCF archive";
-    return false;
-  }
-  const uint32_t directory_offset = Be32(header + 0x24);
-  const uint32_t names_offset = Be32(header + 0x2C);
-  const uint32_t names_size = Be32(header + 0x30);
-  const uint32_t count = Be32(header + 0x38);
-  Bytes directory(size_t(count) * 12);
-  in.seekg(directory_offset);
-  if (!in.read(reinterpret_cast<char*>(directory.data()), directory.size())) {
-    *error = "can't read the archive's directory";
-    return false;
-  }
-  std::vector<std::pair<uint32_t, uint32_t>> files(count);  // (offset, size)
-  for (uint32_t i = 0; i < count; ++i) {
-    files[i] = {Be32(&directory[size_t(i) * 12 + 4]), Be32(&directory[size_t(i) * 12 + 8])};
-  }
-  std::sort(files.begin(), files.end());
-  Bytes names(names_size);
-  in.seekg(names_offset);
-  if (!in.read(reinterpret_cast<char*>(names.data()), names.size())) {
-    *error = "can't read the archive's names";
-    return false;
-  }
-  size_t p = 8;
-  for (uint32_t i = 0; i < count && p + 16 <= names.size(); ++i) {
-    p += 12;
-    const uint32_t length = Le32(&names[p]);
-    p += 4;
-    if (length == 0 || p + length > names.size()) {
-      break;
-    }
-    const std::string_view name(reinterpret_cast<const char*>(&names[p]), length - 1);
-    p += length + 3;
-    if (visit(name, files[i].first, files[i].second)) return true;
-  }
-  return true;
-}
-
-bool ReadFromArchive(const std::filesystem::path& archive, std::string_view wanted, Bytes* out,
-                     std::string* error) {
-  std::ifstream in(archive, std::ios::binary);
-  bool found = false, failed = false;
-  if (!WalkArchive(in, archive, error, [&](std::string_view name, uint32_t offset, uint32_t size) {
-        if (name != wanted) return false;
-        found = true;
-        out->resize(size);
-        in.seekg(offset);
-        if (!in.read(reinterpret_cast<char*>(out->data()), out->size())) {
-          *error = "can't read " + std::string(wanted);
-          failed = true;
-        }
-        return true;
-      })) {
-    return false;
-  }
-  if (failed) return false;
-  if (!found) *error = std::string(wanted) + " isn't in " + archive.filename().string();
-  return found;
-}
-
 struct Registered {
   std::string label;
   uint32_t category;
@@ -128,6 +51,8 @@ struct Registered {
 };
 
 std::vector<Registered> g_patches;  // registered before Install, read-only after
+std::string g_last_label;  // the mods' patch (SetLastPatch), likewise
+LastPatch g_last_patch;
 std::atomic<bool> g_installed{false};
 std::filesystem::path g_folder;  // <cache root>/patched_data (game_folder.h)
 std::mutex g_mutex;
@@ -137,6 +62,7 @@ std::map<std::pair<uint32_t, std::string>, std::string> g_redirects;
 // "crashmom/<file>" -> the game's own path of that file.
 std::map<std::string, std::string, std::less<>> g_originals;
 
+// A patch of the port's own for this file? (The mods' one isn't counted.)
 bool AnyPatchFor(uint32_t category, const std::string& name) {
   return std::any_of(g_patches.begin(), g_patches.end(), [&](const Registered& r) {
     return r.category == category && (r.name.empty() || r.name == name);
@@ -161,10 +87,12 @@ Made Make(uint32_t category, const std::string& name, const std::string& game_pa
   Bytes data;
   std::string error;
   if (!ReadArchiveFile(archive_name, &data, &error)) {
-    REXLOG_WARN("Data patch: {}: {}", game_path, error);
+    // (The mods' patch looks at every file; one that lives elsewhere is no news.)
+    if (AnyPatchFor(category, name)) REXLOG_WARN("Data patch: {}: {}", game_path, error);
     return made;
   }
   made.original_size = data.size();
+  const Bytes disc = g_last_patch ? data : Bytes();  // (the mods' patch wants it as it was)
   for (const Registered& r : g_patches) {
     if (r.category != category || (!r.name.empty() && r.name != name)) continue;
     Bytes patched;
@@ -173,8 +101,21 @@ Made Make(uint32_t category, const std::string& name, const std::string& game_pa
       made.labels += (made.labels.empty() ? "" : ", ") + r.label;
     }
   }
+  if (g_last_patch) {
+    Bytes patched;
+    if (g_last_patch(game_path, disc, data, &patched)) {
+      data = std::move(patched);
+      made.labels += (made.labels.empty() ? "" : ", ") + g_last_label;
+    }
+  }
   if (made.labels.empty()) return made;  // no patch wanted this one: the game's own file
   made.file_name = std::filesystem::path(game_path).filename().string();
+  // Every level has its own levels/L<n>/Skybox.p3d: those keep their folders
+  // in the name ("levels_L1_Skybox.p3d"), or one level would get another's.
+  if (game_path.starts_with("levels/")) {
+    made.file_name = game_path;
+    std::replace(made.file_name.begin(), made.file_name.end(), '/', '_');
+  }
   made.size = data.size();
   const std::filesystem::path file = g_folder / made.file_name;
   std::ofstream out(file, std::ios::binary | std::ios::trunc);
@@ -244,6 +185,11 @@ void Register(std::string label, uint32_t category, std::string name, Patch patc
   g_patches.push_back({std::move(label), category, std::move(name), std::move(patch)});
 }
 
+void SetLastPatch(std::string label, LastPatch patch) {
+  g_last_label = std::move(label);
+  g_last_patch = std::move(patch);
+}
+
 void MakeAhead(uint32_t category, std::string name, std::string game_path) {
   auto a = std::make_unique<Ahead>();
   a->category = category;
@@ -260,7 +206,7 @@ std::string OriginalPath(std::string_view path) {
 
 bool ReadArchiveFile(std::string_view name, Bytes* out, std::string* error) {
   auto* runtime = rex::Runtime::instance();
-  return ReadFromArchive(std::filesystem::path(runtime->game_data_root()) / kArchive, name, out,
+  return rcf_archive::ReadFile(std::filesystem::path(runtime->game_data_root()) / kArchive, name, out,
                          error);
 }
 
@@ -271,7 +217,7 @@ int ReadArchiveFiles(const std::function<bool(std::string_view)>& wanted,
   std::ifstream in(archive, std::ios::binary);
   std::vector<std::tuple<std::string, uint32_t, uint32_t>> chosen;  // (name, offset, size)
   std::string error;
-  if (!WalkArchive(in, archive, &error, [&](std::string_view name, uint32_t offset, uint32_t size) {
+  if (!rcf_archive::Walk(in, archive, &error, [&](std::string_view name, uint32_t offset, uint32_t size) {
         if (wanted(name)) chosen.emplace_back(std::string(name), offset, size);
         return false;
       })) {
@@ -335,7 +281,7 @@ void Install() {
   RegisterFileReplacements();
   auto* runtime = rex::Runtime::instance();
   auto* vfs = runtime ? runtime->file_system() : nullptr;
-  if (!vfs || runtime->cache_root().empty() || g_patches.empty()) {
+  if (!vfs || runtime->cache_root().empty() || (g_patches.empty() && !g_last_patch)) {
     return;
   }
   // A folder of its own inside the cache folder (<game folder>/cache,
@@ -395,10 +341,10 @@ extern "C" REX_FUNC(sub_822E3828) {
                   reinterpret_cast<const char*>(GuestPtr(base, out)));
     }
   }
-  if (!AnyPatchFor(category, name_text)) {
+  const std::string game_path(reinterpret_cast<const char*>(GuestPtr(base, out)));
+  if (!AnyPatchFor(category, name_text) && !(g_last_patch && game_path.ends_with(".p3d"))) {
     return;
   }
-  const std::string game_path(reinterpret_cast<const char*>(GuestPtr(base, out)));
   const std::string redirect = RedirectFor(category, name_text, game_path);
   if (!redirect.empty() && redirect.size() < 512) {
     std::memcpy(GuestPtr(base, out), redirect.c_str(), redirect.size() + 1);

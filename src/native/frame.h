@@ -286,6 +286,7 @@ constexpr uint32_t kLitNoTangents = 512;      // ... no tangent / binormal
 constexpr uint32_t kLitNoNormalMap = 1024;    // character without a normal map: flat
 constexpr uint32_t kLitVertexColour = 2048;   // reflect: use the vertex colour (PS bool b10)
 constexpr uint32_t kLitNoColour = 4096;       // ... the vertex has no colour (white)
+constexpr uint32_t kLitSeeThrough = 16384;    // a prop in the free camera's way: more[1] / [2] = DrawCommand::see_through / hole
 constexpr uint32_t kLitCalm = 8192;           // Reduce Screen Flashes: a glowing mesh at 30 % (findings/65)
 
 // The shadow material's parameters (Material::kShadow, shaders/shadow.*),
@@ -547,6 +548,12 @@ struct DrawCommand {
   //   colour = vertex colour (x texture, if textured)
   //   alpha *= fade; for additive/subtractive blending also rgb *= fade
   bool textured = false;  // pixel shader c20.x > 0
+  // A prop that hides the free camera's player: a soft round hole about them
+  // (seen_scenery.h, shaders/see_through.glsl). see_through: 0 = solid, else the
+  // share of pixels left in its middle (10 bits) and its radius (12 bits, 0..8
+  // picture half-heights). hole: the player's place on the picture (x, y: 11
+  // bits each, -2..2) and distance (10 bits, 0..51 units).
+  uint32_t see_through = 0, hole = 0;
   float fade = 1;         // pixel shader c2.x: global fade x material alpha
   bool fade_rgb = false;  // blend mode 2 or 3 (pixel shader bools b80/b81)
   // Fx grid only: add the vertex colour to the texture (PS bool b10), else
@@ -674,6 +681,7 @@ struct ViewCommand {
   bool stacked = false;  // compose, 2 views: top / bottom (split_screen_layout 1), else side by side
   uint8_t three = 0;      // compose, 3 views: the lone view wide / blurred sides / black sides (split_screen::Layout)
   bool three_top = false; // compose, 3 views: the lone view on the top row
+  bool swapped = false;   // compose: views 0 and 1 change places
 };
 
 struct Command {

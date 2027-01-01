@@ -109,10 +109,12 @@ bool AllReady();
 // Settings tab): settings of the port the HOST decides for everyone. Its values go out in the lobby state; a
 // guest's game uses them for the session (set at run time, never saved) and
 // gets its own back when the session ends.
-//   0 friendly_fire, 1 friendly_hits_break_combo, 2 online_allow_cheats
+//   0 friendly_fire, 1 friendly_hits_break_combo, 2 skip_conversations,
+//   3 online_allow_cheats
 // (any player starting the story is no rule: always on online, 2026-12-18)
-constexpr int kRuleCount = 3;
-constexpr int kRuleCheats = 2;  // the last: the host's own business (session info), never applied to guests
+constexpr int kRuleCount = 4;
+constexpr int kRuleSkipTalks = 2;  // one decides for everybody: a skipped conversation ends on every PC (talk_sync.h)
+constexpr int kRuleCheats = 3;  // the last: the host's own business (session info), never applied to guests
 bool RuleValue(int i);  // host: its setting; guest: the host's
 
 // WHO CAN JOIN (see the header comment). The first three are the setting

@@ -61,7 +61,8 @@ bool Recording();
 // (compose = false: save its picture), or the last of `count` views did
 // (compose = true: put them all on the bound colour surface). Main thread.
 // stacked: 2 views top / bottom; three / three_top: 3 views' lone view (split_screen::Layout)
-void MarkView(bool compose, int view, int count, bool stacked = false, uint8_t three = 0, bool three_top = false);
+void MarkView(bool compose, int view, int count, bool stacked = false, uint8_t three = 0, bool three_top = false,
+              bool swapped = false);
 
 // The next colour copy (up to the next draw) is the water's mirror image: how
 // it is made this frame (frame.h, ResolveCommand::Mirror; world/far_objects.cpp).

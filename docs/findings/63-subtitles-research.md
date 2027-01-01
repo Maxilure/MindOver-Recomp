@@ -1436,3 +1436,33 @@ A speaker's name is shown with the first line after somebody else, and again aft
 seconds. Those 20 seconds counted from the last time the NAME was shown, so anybody
 talking for longer was named again between two lines. They now count only the time with no
 line on screen (`Presenter::NameNow`). Test: console `subtitle 2 [Aku Aku] text`.
+
+## 31. One piece in the editor is one subtitle in play
+
+A piece too long for two rows of 42 letters was cut into pages (section 29), each with its
+letters' share of the time. For lines timed by ear that undid the work: 34 pieces, 32 of
+them checked, came apart, some with the last words on a page of their own ("... to pop
+out."). Such a piece now stays whole, always in two rows: the rows are longer
+(below), and one that still doesn't fit gets smaller letters (`subtitles.cpp Fitted`). The game's files and times were right all along.
+
+The editor copies a line's file name: a click on the name, or the right-click menu.
+
+It also warns about a piece of more than two rows, worked out by the
+game's own `layout.cpp`: under the piece's words, as a yellow count in the list, and as a
+filter. A hint only: the game shows such a piece whole.
+
+**Longer rows.** 42 letters a row is the guidelines' number for texts written to be read;
+these lines weren't. English pieces needing a third row: 26 at 42 letters, 7 at 48, 1 at 60,
+none at 64. So a row takes up to 64 letters (`layout.h kLettersARow`) and 84 % of the
+picture's width (was 74 %). With the biggest letters in 4:3 a long piece is drawn a little smaller to fit.
+
+**The writer's own break.** One line break in a piece (Enter in the editor) is where its
+second row begins. It used to be a hint, lost whenever the text fitted one row.
+
+## 32. The editor: jumping in a cartoon
+
+The cartoons have one key frame, the first, so every jump decoded all frames before it: 2.5 to 5.7 s in
+the middle, with the window frozen. Decoding now runs beside the window, and a second pass keeps every
+60th picture to go on from (`movie_archive.h MovieVideo`, `ffmpeg/bink.c`). The worst of 60 random jumps
+took 0.12 s, every picture the same as before. The speakers list also offers everybody in
+`speakers.tsv`, lines or not.

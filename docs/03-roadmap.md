@@ -71,9 +71,9 @@ scripts, gdb, the debug console (memory, write watches, input replays).
 
 ## Phase 2: PC-quality input ✅
 
-No mouse look: the game's camera is fixed. It follows Crash on its own and
-the player can't turn it (not with a stick either), so the mouse is only
-useful for its buttons, the wheel, the menus and aiming.
+The game's camera is fixed: it follows Crash on its own and can't be turned.
+The port adds a free camera as an option (right stick or mouse,
+[findings/78](findings/78-free-camera.md)).
 
 * ✅ **Keyboard and mouse as a real input**, not a pretend controller: the
   keys go into the game's own controller state, menus and play give keys
@@ -137,6 +137,9 @@ route and got high resolutions, ultrawide, high frame rates and mods.
 
 ## Phase 5: mods 📋
 
+0. ✅ **Textures, subtitles and text**: mods in `user/mods/`, as folders or `.zip` files
+   ([guide](07-modding.md), [findings/76](findings/76-mods.md)). Made with the Mod Kit
+   (`tools/mod_kit`). Next: a Mods screen in the game.
 1. 🟡 **File replacement**: a `mods/` folder that overrides files inside the
    `.rcf` archives. The groundwork exists: the port already changes game
    files at run time (its own menus, fonts and pictures are built from the
