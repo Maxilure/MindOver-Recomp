@@ -42,24 +42,24 @@
 # ----------------------------------------------------------------------------
 # Crash_02_51  -  "Worst Contact"  (19 lines)
 # ----------------------------------------------------------------------------
-Crash_02_51	00:06.35	00:08.05	Coco	Oh, stupid thing, work!
-Crash_02_51	00:10.35	00:12.08	Crunch	Wow, we should clean this place up, childrens!
-Crash_02_51	00:12.11	00:13.47	Crunch	It's been like a metric year!
-Crash_02_51	00:13.50	00:15.23	Coco	Who's gonna make us, you?
-Crash_02_51	00:15.26	00:16.46	Coco	I don't think so.
-Crash_02_51	00:17.40	00:19.71	Crunch	Okay, guess I'll just say some catchphrases.
-Crash_02_51	00:19.74	00:20.94	Crunch	Drink lemonade, vitamin C!
-Crash_02_51	00:22.82	00:24.29	Coco	Hot!
+Crash_02_51	00:06.35	00:08.98	Coco	Oh, stupid thing, work!
+Crash_02_51	00:10.35	00:13.35	Crunch	Wow, we should clean this place up, childrens. It's been like a metric year!
+Crash_02_51	00:13.50	00:15.95	Coco	Who's gonna make us, you? I don't think so.
+Crash_02_51	00:16.15	00:17.24	Crash	(snickers)
+Crash_02_51	00:17.40	00:21.13	Crunch	Okay, guess I'll just say some catchphrases. Drink lemonade, vitamin C.
+Crash_02_51	00:21.86	00:23.87	Coco	Ow! Ah! Hot hot hot!
 Crash_02_51	00:24.32	00:25.52	Crunch	I gotcha!
-Crash_02_51	00:32.00	00:37.47	Coco	If I get this Doominator eye working, we'll have the best entertainment system of all time.
-Crash_02_51	00:37.50	00:40.67	Coco	It'll play games, watch movies, and dispense butter.
+Crash_02_51	00:25.63	00:27.63	Coco	(screams)
+Crash_02_51	00:30.37	00:31.84	Crunch	Heheheheh!
+Crash_02_51	00:32.64	00:37.47	Coco	If I get this Doominator eye working, we'll have the best entertainment system of all time!
+Crash_02_51	00:37.50	00:40.67	Coco	It'll play games, watch movies, and dispense butter!
 Crash_02_51	00:40.70	00:43.47	Coco	It'll be the mother of all TiVos!
-Crash_02_51	00:43.50	00:44.85	Crash	Ah-hoo!
-Crash_02_51	00:44.88	00:46.22	Crunch	That does sound good!
-Crash_02_51	00:47.62	00:49.95	Crunch	Butter? And where'd I get this? Short-term memory loss.
-Crash_02_51	00:49.98	00:50.87	Crunch	Confused!
-Crash_02_51	00:50.90	00:52.65	Crunch	And where'd I get this?
-Crash_02_51	00:52.68	00:55.01	Coco	Crash, to get this thing working, I'll need a bunch of parts.
+Crash_02_51	00:43.50	00:44.85	Crash	Wahoo!
+Crash_02_51	00:45.03	00:46.22	Crunch	That does sound good!
+Crash_02_51	00:46.64	00:47.24	Crunch	Butter?
+Crash_02_51	00:47.62	00:50.55	Crunch	And where'd I get this? Short-term memory loss. Confused!
+Crash_02_51	00:50.90	00:51.97	Crunch	And where'd I get this?
+Crash_02_51	00:51.98	00:55.01	Coco	Crash, to get this thing working I'll need a bunch of parts.
 Crash_02_51	00:55.04	00:57.70	Coco	Here's a list. First up is the capacitron by my house.
 
 # ----------------------------------------------------------------------------
@@ -564,7 +564,7 @@ ad11bab077d0c756	00:01.74	00:05.37	Aku Aku	Oh, they don't seem too happy to see 
 0269ce2c98924857	00:00.00	00:03.88	Aku Aku	It looks like the bridge is out, Crash. We'll have to find another way back.
 5579873384e32109	00:00.00	00:02.81	Aku Aku	These rollers seem free from evil control, Crash.
 5579873384e32109	00:03.26	00:05.45	Aku Aku	See if they know a way back to Wumpa.
-17881a3972226b00	00:00.00	00:04.90	Aku Aku	The rollers fixed a bridge, Crash. That old lady wanted to do you a favor. *Laughs*
+17881a3972226b00	00:00.00	00:04.90	Aku Aku	The rollers fixed a bridge, Crash. That old lady wanted to do you a favor.
 ef840687a2cb241f	00:00.00	00:01.48	Aku Aku	This is the place, Crash.
 ef840687a2cb241f	00:01.48	00:04.35	Aku Aku	We need to find a way inside with punching!
 0572c75015e8641e	00:00.00	00:03.95	Aku Aku	Nina needs samples from some serious mutants for her project, Crash.
@@ -640,7 +640,7 @@ f7089738dfef479b	00:00.00	00:01.41	Aku Aku	Take them out, Crash!
 1f0cab0abf28869c	00:00.00	00:01.27	Aku Aku	Let's do this!
 2fac94d483154895	00:00.00	00:02.21	Aku Aku	Those hairy nerves are getting away!
 2fac94d483154895	00:02.21	00:04.83	Aku Aku	After them, Crash, we need more punching!
-4fbdb4295a7e839e	00:00.00	00:04.06	Aku Aku	I think there's somebody inside here, Crash. Go check it out.
+4fbdb4295a7e839e	00:00.07	00:04.06	Aku Aku	I think there's somebody inside here, Crash. Go check it out.
 39cef360e761439f	00:00.00	00:02.54	Aku Aku	Crash, we need to go to the Temple Coliseum.
 39cef360e761439f	00:02.54	00:05.05	Aku Aku	You have to pass through it to reach the desert.
 61d30712b6b88a80	00:00.00	00:03.34	Aku Aku	I don't like the sounds of that, Crash. Stay sharp!
@@ -656,7 +656,8 @@ aeb34b132f7f4b91	00:02.68	00:05.13	Aku Aku	We'd better get to the bottom of it, 
 # ----------------------------------------------------------------------------
 # In game: Aku Aku: tutorial hints  (176 sounds)
 # ----------------------------------------------------------------------------
-4e30fab72634f6cc	00:00.00	00:06.56	Aku Aku	Crash, these stones are reminders scattered around the island with hints and tips about how to use your abilities.
+4e30fab72634f6cc	00:00.00	00:03.97	Aku Aku	Crash, these stones are reminders scattered around the island with.
+4e30fab72634f6cc	00:03.97	00:06.56	Aku Aku	hints and tips about how to use your abilities.
 4bb63d5360fca92d	00:00.00	00:04.07	Aku Aku	To do your classic spin attack, quickly {Rotate} the {LS}.
 4bb63d5360fca92d	00:04.07	00:08.23	Aku Aku	Spinning is a great attack and also a way to quickly collect mojo.
 47bcc314dd1ca929	00:00.00	00:02.49	Aku Aku	Come on, Crash, jump with the {A} button,
@@ -700,7 +701,7 @@ eb5be237fb9d0de1	00:04.22	00:07.60	Aku Aku	Hit something bouncy with the spin dr
 ed589f25253016b3	00:00.00	00:03.78	Aku Aku	Crash, this is a spot where the spin drill move would be useful.
 ed589f25253016b3	00:03.78	00:05.51	Aku Aku	Try doing it here to advance.
 e6e467cd004e3630	00:00.00	00:03.05	Aku Aku	Crash! You've unlocked a spin upgrade.
-e6e467cd004e3630	00:03.05	00:05.54	Aku Aku	Now you can spend longer before getting dizzy.
+e6e467cd004e3630	00:03.05	00:05.54	Aku Aku	Now you can spin longer before getting dizzy.
 e76267c75f6417b9	00:00.00	00:05.38	Aku Aku	Crash! Somehow my brother's magic is tied to these mutants and being used to trap us here.
 e76267c75f6417b9	00:05.38	00:07.86	Aku Aku	Defeat all of them to lower the barrier.
 e8e124ec42423736	00:00.00	00:03.56	Aku Aku	Crash. This item indicates a mojo challenge for you.
@@ -983,10 +984,12 @@ ce3e1000048c9591	00:00.00	00:03.05	Architect's assistant	The architect is wonder
 ce3e1000048c9592	00:00.00	00:03.91	Architect's assistant	The architect is wondering why you brought that creature into our fragile home.
 ce3e1000048c9593	00:00.00	00:03.20	Architect's assistant	The architect wishes you'd hurry up and get on with your quest already.
 ce3e1000048c9594	00:00.00	00:05.10	Architect's assistant	Again, I better not translate that one, but let me tell you it's dirty!
-7eb5f77bbcd888ce	00:00.00	00:04.05	Architect's assistant	The architect is worried about the horrors you brought upon the world by helping Nina.
+7eb5f77bbcd888ce	00:00.00	00:01.93	Architect's assistant	The architect is worried about the horrors,
+7eb5f77bbcd888ce	00:01.93	00:04.05	Architect's assistant	you brought upon the world by helping Nina.
 7eb5f77bbcd888cd	00:00.00	00:02.22	Architect's assistant	The architect was unimpressed with evil school.
 7eb5f77bbcd888cd	00:02.22	00:05.20	Architect's assistant	Forty percent of students become good in later life.
-7eb5f77bbcd888cc	00:00.00	00:04.40	Architect's assistant	The architect wants to know if they still serve tuna noodle casserole at the school cafeteria.
+7eb5f77bbcd888cc	00:00.00	00:01.25	Architect's assistant	The architect wants to know if.
+7eb5f77bbcd888cc	00:01.25	00:04.40	Architect's assistant	 they still serve tuna noodle casserole at the school cafeteria.
 7eb5f77bbcd888cb	00:00.00	00:03.56	Architect's assistant	Does evil school still smell like sawdust and walrus hide?
 7eb5f77bbcd888cb	00:03.56	00:05.26	Architect's assistant	I always wondered about that.
 e56a7b417e7c2a5f	00:00.00	00:04.00	Architect's assistant	The architect is pleased that you brought back such an imposing specimen.
@@ -996,9 +999,11 @@ e56a7b417e7c2a5a	00:00.00	00:03.98	Architect's assistant	I can't believe you con
 e56a7b417e7c2a5a	00:03.98	00:06.12	Architect's assistant	Oh and the architect said something too.
 aceba198d298f9fc	00:00.00	00:04.21	Architect's assistant	The architect says that he's received disturbing reports about the ice prisons.
 aceba198d298f9fc	00:04.21	00:06.91	Architect's assistant	Something about inferior design.
-aceba198d298f9ff	00:00.00	00:05.37	Architect's assistant	The architect wonders if you had a chance to visit the prisons to see if there's anything unusual going on.
+aceba198d298f9ff	00:00.00	00:03.06	Architect's assistant	The architect wonders if you had a chance to visit the prisons.
+aceba198d298f9ff	00:03.06	00:05.37	Architect's assistant	to see if there's anything unusual going on.
 aceba198d298f9fe	00:00.00	00:03.68	Architect's assistant	You must have a lot of time on your hands if you keep coming back here.
-aceba198d298f9f9	00:00.00	00:06.88	Architect's assistant	The architect says that recently the worst thing possible has been reported from the ice prisons near here. Heat!
+aceba198d298f9f9	00:00.00	00:04.55	Architect's assistant	The architect says that recently the worst thing possible has been reported.
+aceba198d298f9f9	00:04.55	00:06.88	Architect's assistant	from the ice prisons near here. Heat!
 989c060bd8957b4d	00:00.00	00:05.38	Architect's assistant	So, how's all that collecting jumping stuff going anyway?
 989c060bd8957b4e	00:00.00	00:04.01	Architect's assistant	Remember power crystals? I miss those.
 989c060bd8957b4f	00:00.00	00:03.82	Architect's assistant	You look well, Crash. You must do Pilates or something.
@@ -1064,7 +1069,8 @@ e6c8100e8f92a1de	00:12.17	00:13.29	Conjoined Sludge	It's okay.
 # In game: Coco  (7 sounds)
 # ----------------------------------------------------------------------------
 a68ed7cf91f2951d	00:00.00	00:04.41	Coco	Thanks, Crash! I'll just insert that where the sun also rises.
-a68ed7cf91f2951d	00:04.41	00:11.42	Coco	Oh no! That capacitrons McGuffin needs to be calibrated! Go get me some more gizmos, boy!
+a68ed7cf91f2951d	00:04.41	00:09.46	Coco	Oh no! That capacitrons McGuffin needs to be calibrated!
+a68ed7cf91f2951d	00:09.46	00:11.42	Coco	Go get me some more gizmos, boy!
 90099380a09cc6c4	00:00.00	00:03.02	Coco	Sorry Crash, I need all the parts before we can watch TV.
 90099380a09cc6c7	00:00.00	00:03.52	Coco	Crash? What are you doing back here? Hurry up! Mush!
 90099380a09cc6c6	00:00.00	00:03.00	Coco	Oh! Hurry up, Crash! We're missing wrestling!
@@ -1134,12 +1140,13 @@ d420d8c719435880	00:00.00	00:01.68	RhinoRoller Elder	Hey there, good looking.
 d420d8c719435880	00:01.68	00:06.18	RhinoRoller Elder	You look like the kind of bandicoot that appreciates sandpaper.
 d420d8c719435880	00:06.18	00:10.43	RhinoRoller Elder	Been kind of lonely since all hunky rollers packed off and left.
 d420d8c719435880	00:10.43	00:12.70	RhinoRoller Elder	*Wheezing with Coughs*
-d420d8c719435883	00:00.00	00:05.45	RhinoRoller Elder	For some reason, those rollers weren't interested in an attractive lady like myself.
+d420d8c719435883	00:00.00	00:02.47	RhinoRoller Elder	For some reason, those rollers weren't interested.
+d420d8c719435883	00:02.47	00:05.45	RhinoRoller Elder	in an attractive lady like myself.
 d420d8c719435883	00:05.45	00:07.80	RhinoRoller Elder	It was those darned NV things.
 d420d8c719435882	00:00.00	00:03.85	RhinoRoller Elder	Yeah! Things are looking pretty worrying around here.
 d420d8c719435882	00:03.85	00:06.67	RhinoRoller Elder	Well, with all those spiky fellers hanging around.
-d420d8c719435885	00:00.00	00:06.24	RhinoRoller Elder	I can hear those spikes now! hanging around outside, Alll scratchy-scratching and...
-d420d8c719435885	00:06.24	00:09.53	RhinoRoller Elder	not in a good way.
+d420d8c719435885	00:00.00	00:04.22	RhinoRoller Elder	I can hear those spikes now! hanging around outside.
+d420d8c719435885	00:04.22	00:09.53	RhinoRoller Elder	All scratchy-scratching and... not in a good way.
 a029cf2bedee8293	00:00.00	00:02.55	RhinoRoller Elder	You took care of all those spiky boys!
 a029cf2bedee8293	00:02.55	00:07.30	RhinoRoller Elder	Now all I gotta do is get out of this hole and I'll properly thank ya!
 a029cf2bedee8293	00:07.30	00:08.50	RhinoRoller Elder	*Coughing*
@@ -1150,7 +1157,8 @@ a029cf2bedee8291	00:00.00	00:04.20	RhinoRoller Elder	Mmm, you're looking good no
 a029cf2bedee8296	00:00.00	00:02.88	RhinoRoller Elder	I sure wish I could dim the lights in here.
 a029cf2bedee8296	00:02.88	00:06.08	RhinoRoller Elder	Set the mood. Rrr~ Rawr~ Heh heh...
 19084cd0e205ab8e	00:00.00	00:05.32	RhinoRoller Elder	Oh, darnation! Those silly spikes are working with those feather fellers now!
-19084cd0e205ab8d	00:00.00	00:05.03	RhinoRoller Elder	See if you can clear those boys out. I think they're hanging out near the junkyard.
+19084cd0e205ab8d	00:00.00	00:02.19	RhinoRoller Elder	See if you can clear those boys out.
+19084cd0e205ab8d	00:02.19	00:05.03	RhinoRoller Elder	I think they're hanging out near the junkyard.
 19084cd0e205ab8d	00:05.03	00:08.74	RhinoRoller Elder	Filthy place there- *Cough*
 19084cd0e205ab8c	00:00.00	00:07.40	RhinoRoller Elder	Oh, I think you've taken a shine to me. Nice to see some attention-  *Cough*
 19084cd0e205ab8b	00:00.00	00:04.66	RhinoRoller Elder	Okay, sooner or later you'll notice I can't move. Go on, boy!
@@ -1162,9 +1170,11 @@ a029cf2bedee8296	00:02.88	00:06.08	RhinoRoller Elder	Set the mood. Rrr~ Rawr~ He
 52e2f468ca46fd63	00:00.00	00:02.61	RhinoRoller Elder	Get moving, would you cutie guys?
 52e2f468ca46fd63	00:02.61	00:05.56	RhinoRoller Elder	If you don't hurry up, you'll never find them in time.
 d02b07b6642c929c	00:00.00	00:01.95	RhinoRoller Elder	You did it, big boy!
-d02b07b6642c929c	00:01.95	00:08.45	RhinoRoller Elder	I knew you could, what were those strong legs and cheery thighs? I'll be in my bunk.
+d02b07b6642c929c	00:01.95	00:07.44	RhinoRoller Elder	I knew you could, what were those strong legs and cheery thighs?
+d02b07b6642c929c	00:07.44	00:08.45	RhinoRoller Elder	I'll be in my bunk.
 d02b07b6642c929f	00:00.00	00:02.34	RhinoRoller Elder	Honestly, I'm thrilled with you, Crash!
-d02b07b6642c929f	00:02.34	00:08.04	RhinoRoller Elder	No other mutated bandcoot except maybe your sister or Crunch could do what you do.
+d02b07b6642c929f	00:02.34	00:06.00	RhinoRoller Elder	No other mutated bandcoot except maybe your sister or...
+d02b07b6642c929f	00:06.00	00:08.04	RhinoRoller Elder	...Crunch could do what you do.
 fb005b46ff4a77c0	00:00.00	00:03.74	RhinoRoller Elder	Couldn't stay away, could you, Crash? Oh, I knew it.
 fb005b46ff4a77c0	00:03.74	00:07.81	RhinoRoller Elder	I mean, I'm packing some serious good looks after all. Ha ha! *Cough*
 fb005b46ff4a77c3	00:00.00	00:04.82	RhinoRoller Elder	I got me a new hip installed, really flexible.
@@ -1223,18 +1233,22 @@ b226d00fe6402385	00:00.00	00:08.32	Melvin	You know, I'm not sure what food we ea
 4622238e33d22459	00:00.00	00:03.81	Nina	Ah, victory! Feels so good!
 4622238e33d22459	00:03.81	00:05.70	Nina	SO GOOD!!
 4622238e33d2245b	00:00.00	00:05.60	Nina	Sure thing there, shingle! Uncle Cortex made up with his old lab partner, N. Brio.
-4622238e33d2245d	00:00.00	00:04.78	Nina	Uncie Cortex talks a big game, but N. Brio's the guy that actually built everything.
+4622238e33d2245d	00:00.00	00:02.28	Nina	Uncie Cortex talks a big game...
+4622238e33d2245d	00:02.28	00:04.78	Nina	but N. Brio's the guy that actually built everything.
 4622238e33d2245d	00:04.78	00:10.80	Nina	And luckily for you, my science project thingy tells me exactly where he is.
 4622238e33d2245d	00:10.80	00:16.47	Nina	Now run along to the other side of the island. I've got new evil plans to start.
 
 # ----------------------------------------------------------------------------
 # In game: Elderly Ratcicle  (28 sounds)
 # ----------------------------------------------------------------------------
-4df1f766890a6980	00:00.00	00:06.30	Elderly Ratcicle	You wanna talk to me? Oh, wa-diddly, that's fantabulous. Nobody talks to me since Grenada.
+4df1f766890a6980	00:00.00	00:01.70	Elderly Ratcicle	You wanna talk to me?
+4df1f766890a6980	00:01.70	00:06.30	Elderly Ratcicle	Oh, wa-diddly, that's fantabulous. Nobody talks to me since Grenada.
 4df1f766890a6980	00:06.30	00:12.34	Elderly Ratcicle	There's a prison near here! Weird place, spooky place too. I stayed there a spell.
 4df1f766890a6980	00:12.34	00:16.40	Elderly Ratcicle	Nice view, but lousy ambience. I wouldn't go there.
-4df1f766890a6980	00:16.40	00:23.36	Elderly Ratcicle	Everybody but me that went there never came back! Those scary girls made sure of that.
-4df1f766890a6983	00:00.00	00:06.08	Elderly Ratcicle	You wanna talk to me? Oh, wa-diddly, that's fantabulous. Nobody talks to me since Grenada.
+4df1f766890a6980	00:16.40	00:20.69	Elderly Ratcicle	Everybody but me that went there never came back!
+4df1f766890a6980	00:20.69	00:23.36	Elderly Ratcicle	Those scary girls made sure of that.
+4df1f766890a6983	00:00.00	00:01.79	Elderly Ratcicle	You wanna talk to me?
+4df1f766890a6983	00:01.79	00:06.08	Elderly Ratcicle	Oh, wa-diddly, that's fantabulous. Nobody talks to me since Grenada.
 4df1f766890a6982	00:00.00	00:04.67	Elderly Ratcicle	Yep, that prison's a death trap for any creature foolish enough to enter it.
 4df1f766890a6982	00:04.67	00:08.16	Elderly Ratcicle	But if you do go there, don't tell nobody.
 4df1f766890a6982	00:08.16	00:11.71	Elderly Ratcicle	Being an only survivor is kind of my thing.
@@ -1295,8 +1309,8 @@ bb5a6e55be640127	00:04.48	00:07.15	Elderly Ratcicle	that big rat in prison is th
 80c47bdd238321bb	00:06.32	00:08.32	Ratcicle Hero's son	Needed lots of water.
 80c47bdd238321ba	00:00.00	00:03.48	Ratcicle Hero's son	I know, I'm impressive. But you should see my dad.
 80c47bdd238321ba	00:03.48	00:06.74	Ratcicle Hero's son	Now there's a Rat what can burn down an orphanage.
-80c47bdd238321bd	00:00.00	00:06.07	Ratcicle Hero's son	So, I know that most Rats you've met try to kill you, Crash, but we're the nice ones.
-80c47bdd238321bd	00:06.07	00:08.38	Ratcicle Hero's son	I'm not so sure why, myself.
+80c47bdd238321bd	00:00.00	00:03.92	Ratcicle Hero's son	So, I know that most Rats you've met try to kill you, Crash.
+80c47bdd238321bd	00:03.92	00:08.38	Ratcicle Hero's son	But we're the nice ones. I'm not so sure why, myself.
 80c47bdd238321bc	00:00.00	00:04.55	Ratcicle Hero's son	So... ever get lonely and start fires? I do!
 268fe7e40da74b10	00:00.00	00:02.37	Ratcicle Hero's son	What That is that thing!
 268fe7e40da74b10	00:02.37	00:05.84	Ratcicle Hero's son	Seriously, it's like someone put a turkey brain in a microwave, you know?
@@ -1315,7 +1329,8 @@ bb5a6e55be640127	00:04.48	00:07.15	Elderly Ratcicle	that big rat in prison is th
 4b491105e6ba8060	00:00.00	00:03.55	Ratcicle Hero's son	I could roll around like that, too, I just don't wanna. It's demeaning.
 4b491105e6ba8060	00:03.55	00:05.85	Ratcicle Hero's son	That's a big person word. You wouldn't get it.
 79b944605a9af9e2	00:00.00	00:04.32	Ratcicle Hero's son	You went to evil school? Oh, what's it like? Is it flammable?
-79b944605a9af9e1	00:00.00	00:05.86	Ratcicle Hero's son	So, are those girls had or not? It's important I find out for, uh, medical reasons.
+79b944605a9af9e1	00:00.00	00:02.43	Ratcicle Hero's son	So, are those girls had or not?
+79b944605a9af9e1	00:02.43	00:05.86	Ratcicle Hero's son	It's important I find out for, uh, medical reasons.
 79b944605a9af9e1	00:05.86	00:07.96	Ratcicle Hero's son	You see, I have dysfunction.
 79b944605a9af9e0	00:00.00	00:04.43	Ratcicle Hero's son	You'd never catch me in evil school. For one thing, it's a goil school.
 79b944605a9af9e0	00:04.43	00:06.98	Ratcicle Hero's son	For the more, I look terrible in makeup.
@@ -1323,11 +1338,14 @@ bb5a6e55be640127	00:04.48	00:07.15	Elderly Ratcicle	that big rat in prison is th
 79b944605a9af9e7	00:02.57	00:05.65	Ratcicle Hero's son	Where else can I learn about gas leaks and plausible deniability?
 b3eeb89fc08ef16f	00:00.00	00:02.91	Ratcicle Hero's son	I can't believe that daddy's home.
 b3eeb89fc08ef16f	00:02.91	00:07.07	Ratcicle Hero's son	I've forgotten all about his loving caresses and leather belt.
-b3eeb89fc08ef16c	00:00.00	00:07.46	Ratcicle Hero's son	You brought my daddy home! I'm pretty tough, but believe me, nobody's tougher than daddy. Child services?
+b3eeb89fc08ef16c	00:00.00	00:02.38	Ratcicle Hero's son	You brought my daddy home!
+b3eeb89fc08ef16c	00:02.38	00:07.46	Ratcicle Hero's son	I'm pretty tough, but believe me, nobody's tougher than daddy. Child services?
 b3eeb89fc08ef16c	00:07.46	00:09.52	Ratcicle Hero's son	Your days are numbered.
-b3eeb89fc08ef16d	00:00.00	00:04.45	Ratcicle Hero's son	Now that daddy's home, I won't have to stay around protecting the village no more.
+b3eeb89fc08ef16d	00:00.00	00:01.29	Ratcicle Hero's son	Now that daddy's home.
+b3eeb89fc08ef16d	00:01.29	00:04.45	Ratcicle Hero's son	I won't have to stay around protecting the village no more.
 b3eeb89fc08ef16d	00:04.45	00:08.76	Ratcicle Hero's son	I'll be free to start fires! Ew, for research purposes of course.
-b3eeb89fc08ef16a	00:00.00	00:04.52	Ratcicle Hero's son	I keep hearing about scary mutants attacking Wumpa Island right near your house.
+b3eeb89fc08ef16a	00:00.00	00:02.01	Ratcicle Hero's son	I keep hearing about scary mutants-
+b3eeb89fc08ef16a	00:02.01	00:04.52	Ratcicle Hero's son	Attacking Wumpa Island right near your house.
 b3eeb89fc08ef16a	00:04.52	00:06.09	Ratcicle Hero's son	Scarier than us, I mean.
 2385ab43f5a3fee4	00:00.00	00:02.44	Ratcicle Hero's son	Wow what the heck is that!
 2385ab43f5a3fee4	00:02.44	00:05.00	Ratcicle Hero's son	How can it have arms but no shoulders?
@@ -1338,13 +1356,13 @@ b3eeb89fc08ef16a	00:04.52	00:06.09	Ratcicle Hero's son	Scarier than us, I mean.
 2385ab43f5a3fee6	00:01.72	00:06.50	Ratcicle Hero's son	all these hand guys in Smelly's basement have had dead me make a knuckle sandwiches.
 2385ab43f5a3fee6	00:06.50	00:09.62	Ratcicle Hero's son	I know it looks like we haven't moved much, but really,
 2385ab43f5a3fee6	00:09.62	00:12.76	Ratcicle Hero's son	we've been very busy beating up things and whatnot.
-2385ab43f5a3fee1	00:00.56	00:04.31	Ratcicle Hero's son	I shouldn't do not those handy guys for a while. You know, uh, snore!
-2385ab43f5a3fee1	00:04.31	00:08.83	Ratcicle Hero's son	For a participant's face, I expected a lot more poo-poo and a lot less chatty-chat,
-2385ab43f5a3fee1	00:08.83	00:09.51	Ratcicle Hero's son	you know.
+2385ab43f5a3fee1	00:00.00	00:04.71	Ratcicle Hero's son	So i listened in on those handy guys for a while. You know, uh, snore!
+2385ab43f5a3fee1	00:04.71	00:09.50	Ratcicle Hero's son	For outsiders from space, I expected a lot more PEW-PEW! and a lot less chatty-chat, you know.
 a1d4748655538ca9	00:00.00	00:01.78	Ratcicle Hero's son	So crash uhh...
-a1d4748655538ca9	00:01.78	00:07.46	Ratcicle Hero's son	Don't suppose you happen to have any list of say... poorly guarded preschools lying around?
-a1d4748655538caa	00:00.27	00:03.29	Ratcicle Hero's son	You need a character reference for say a hypothetical court case.
-a1d4748655538caa	00:03.29	00:06.87	Ratcicle Hero's son	Can I count on your support? Or are you going to call a smoky bear on me?
+a1d4748655538ca9	00:01.78	00:04.60	Ratcicle Hero's son	Don't suppose you happen to have any list of say...
+a1d4748655538ca9	00:04.60	00:07.46	Ratcicle Hero's son	Poorly guarded preschools lying around?
+a1d4748655538caa	00:00.00	00:03.74	Ratcicle Hero's son	If I needed a character reference for, say, a hypothetical court case.
+a1d4748655538caa	00:03.74	00:06.87	Ratcicle Hero's son	Could I count on your support? Or are you gonna go all Smokey Bear on me?
 a1d4748655538cab	00:00.00	00:04.02	Ratcicle Hero's son	You know who get a bad rep? Dingoes. Think about it!
 a1d4748655538cab	00:04.02	00:07.07	Ratcicle Hero's son	They just wanna take children screaming into the night.
 a1d4748655538cac	00:00.00	00:05.00	Ratcicle Hero's son	You seem like a pretty wild guy, at least according to your marketing campaign.
@@ -1356,30 +1374,34 @@ a1d4748655538cad	00:00.00	00:04.41	Ratcicle Hero's son	So I'm gonna practice tha
 # ----------------------------------------------------------------------------
 f8848f0757cc6c59	00:00.00	00:03.78	Sludge salesman	Hey man, thanks for taking care of those bad dudes for us.
 f8848f0757cc6c59	00:03.78	00:08.76	Sludge salesman	I was sitting on a treasure of merchandise and couldn't move it.
-f8848f0757cc6c5a	00:00.00	00:07.43	Sludge salesman	This part of the Junkyard is a gourmet for smart squishies like me that know where to look.
+f8848f0757cc6c5a	00:00.00	00:05.33	Sludge salesman	This part of the Junkyard is a gourmet for smart squishies like me.
+f8848f0757cc6c5a	00:05.33	00:07.43	Sludge salesman	That know where to look.
 f8848f0757cc6c5b	00:00.00	00:05.16	Sludge salesman	That fool N. Brio and those bad sludgees have been building weird stuff over there.
-f8848f0757cc6c5b	00:05.16	00:11.75	Sludge salesman	This whole 'death ray' this, 'world-destroying' that. These people just need more chicken sandwiches.
+f8848f0757cc6c5b	00:05.16	00:09.06	Sludge salesman	This whole 'death ray' this, 'world-destroying' that.
+f8848f0757cc6c5b	00:09.06	00:11.75	Sludge salesman	These people just need more chicken sandwiches.
 f8848f0757cc6c5c	00:00.00	00:01.85	Sludge salesman	That's right, man.
 f8848f0757cc6c5c	00:01.85	00:06.33	Sludge salesman	I've been selling the best used chicken sandwiches on the market today.
 f8848f0757cc6c5c	00:06.33	00:08.67	Sludge salesman	I could hook you up.
 5b98950e181a5fd0	00:00.00	00:05.02	Sludge salesman	You beat N. Brio and freed your brother man? That is far out!
-5b98950e181a5fd0	00:05.02	00:06.89	Sludge salesman	There's this sleeping slide of heroism right there.
-5b98950e181a5fd0	00:06.89	00:12.39	Sludge salesman	And it allows me greater freedom to move merchandise to young guard inhabitants.
-5b98950e181a5fd3	00:00.00	00:03.66	Sludge salesman	Yeah, at once I move some of my units around this place,
-5b98950e181a5fd3	00:03.66	00:06.56	Sludge salesman	I'm gonna be one upright sludge, baby.
-5b98950e181a5fd2	00:00.00	00:04.04	Sludge salesman	I've heard there's an enormous thoroughly evil sludge out there.
-5b98950e181a5fd2	00:04.04	00:07.58	Sludge salesman	I'm going to sell him some partially what is to toilets.
-5b98950e181a5fd2	00:07.58	00:11.24	Sludge salesman	Surely nothing wrong can happen requiring rescue.
-4499fe7984b0c423	00:00.53	00:02.63	Sludge salesman	Oh, it takes for saving me, man.
-4499fe7984b0c423	00:02.63	00:08.40	Sludge salesman	I can't believe that incommodably huge an evil slash turned out to be dangerous.
+5b98950e181a5fd0	00:05.02	00:08.23	Sludge salesman	There's this slippin' slide of heroism right there.
+5b98950e181a5fd0	00:08.23	00:12.39	Sludge salesman	And it allows me greater freedom to move merchandise to junkyard inhabitants.
+5b98950e181a5fd3	00:00.00	00:03.33	Sludge salesman	Yeah, at once I move some of my units around this place,
+5b98950e181a5fd3	00:03.33	00:06.56	Sludge salesman	I'm gonna be one upright sludge, baby.
+5b98950e181a5fd2	00:00.00	00:04.18	Sludge salesman	I've heard there's an enormous thoroughly evil sludge out there.
+5b98950e181a5fd2	00:04.18	00:07.51	Sludge salesman	I'm going to sell him some partially what is to toilets.
+5b98950e181a5fd2	00:07.51	00:11.24	Sludge salesman	Surely nothing wrong can happen requiring rescue.
+4499fe7984b0c423	00:00.00	00:02.91	Sludge salesman	Woohoo! Thanks for saving me, man!
+4499fe7984b0c423	00:02.91	00:08.40	Sludge salesman	I can't believe that incredibly huge an evil slash turned out to be dangerous.
 4499fe7984b0c421	00:00.00	00:04.87	Sludge salesman	I'm turning over a new leave man, going this straight and narrow.
-4499fe7984b0c421	00:04.87	00:11.80	Sludge salesman	From now on is nothing but good old-fashioned time shares. Junkyard time shares.
-4499fe7984b0c426	00:00.00	00:04.42	Sludge salesman	Yeah, I knew that times you like they would appeal to you, classy, baby!
+4499fe7984b0c421	00:04.87	00:09.34	Sludge salesman	From now on is nothing but good old-fashioned time shares.
+4499fe7984b0c421	00:09.34	00:11.80	Sludge salesman	Junkyard time shares.
+4499fe7984b0c426	00:00.00	00:04.42	Sludge salesman	Yeah, I knew that times you like it  would appeal to you, Crashy baby!
 b9b31e2dd1f6f3a2	00:00.00	00:03.46	Sludge salesman	Yo, Crashy, good to see you again, eh.
 b9b31e2dd1f6f3a2	00:03.46	00:05.88	Sludge salesman	Thanks for all the rescue-izing you did earlier.
 b9b31e2dd1f6f3a2	00:05.88	00:08.04	Sludge salesman	*Baby talk* I love you.
 b9b31e2dd1f6f3a1	00:00.00	00:03.10	Sludge salesman	Things is cool here. Can't complain.
-b9b31e2dd1f6f3a1	00:03.10	00:12.91	Sludge salesman	Timeshare thing, ehh, isn't taking off quite like I hoped. Maybe it's the neighbors, you know, there's all this screaming next door.
+b9b31e2dd1f6f3a1	00:03.10	00:08.25	Sludge salesman	Time share thing, ehh, isn't taking off quite like I hoped.
+b9b31e2dd1f6f3a1	00:08.25	00:12.91	Sludge salesman	Maybe it's the neighbors, you know, there's all this screaming next door.
 
 # ----------------------------------------------------------------------------
 # In game: Uka Uka  (6 sounds)
@@ -1396,7 +1418,107 @@ b0206304e4348db9	00:00.00	00:04.74	Uka Uka	Do you two have head injuries or some
 3cd731c25796f74f	00:04.84	00:08.67	Cortex (Loudspeaker)	evil peas, evil pie, and pudding.
 3cd731c25796f74f	00:08.67	00:11.08	Cortex (Loudspeaker)	The pudding is not particularly evil...
 3cd731c25796f74f	00:11.08	00:13.44	Cortex (Loudspeaker)	That is All!
-1a6b679650f1d33e	00:00.00	00:02.06	Cortex (Loudspeaker)	Attention Students!
-1a6b679650f1d33e	00:02.06	00:09.38	Cortex (Loudspeaker)	A reminder to remove any unexploded doomsday weapons from your locker at the end of the school day.
+1a6b679650f1d33e	00:00.00	00:04.02	Cortex (Loudspeaker)	Attention Students! A reminder to remove-
+1a6b679650f1d33e	00:04.02	00:09.38	Cortex (Loudspeaker)	any unexploded doomsday weapons from your locker at the end of the school day.
 1a6b679650f1d33e	00:09.38	00:13.61	Cortex (Loudspeaker)	I'm getting tired of replacing janitors.
 d253273b41de62e1	00:00.00	00:01.72	Aku Aku	*Scream*
+cda7eb76e4c711bd	00:00.00	00:04.48	Cortex (Loudspeaker)	The worldwide distribution of NVs has been completed!
+cda7eb76e4c711bd	00:04.48	00:08.25	Cortex (Loudspeaker)	Activation will occur in two Earth hours!
+cda7eb76e4c711bd	00:08.25	00:11.08	Cortex (Loudspeaker)	I mean, unless some sort of hero stops by.
+cda7eb76e4c711bd	00:11.08	00:15.58	Cortex (Loudspeaker)	But what are the odds of that? Like a million to one or something?
+5bcdf770f0479a68	00:00.00	00:05.67	Cortex (Loudspeaker)	Everyone, listen up. I'm expecting a package, so if you see the delivery guy.
+5bcdf770f0479a68	00:05.67	00:08.74	Cortex (Loudspeaker)	Could you buzz him through, please?
+5bcdf770f0479a68	00:08.74	00:12.95	Cortex (Loudspeaker)	Come to think of it, how's he going to get to space?
+5bcdf770f0479a68	00:12.95	00:16.30	Cortex (Loudspeaker)	I've got to stop shopping online.
+22a55cb50791260f	00:00.00	00:03.58	Cortex (Loudspeaker)	Minions, how does my hair look today?
+22a55cb50791260f	00:03.58	00:07.76	Cortex (Loudspeaker)	You know, cause I'm kinda thinking about wearing it up for a little while.
+22a55cb50791260f	00:07.76	00:13.00	Cortex (Loudspeaker)	Maybe to a ponytail, though that might be a little too 'art teacher' if you know what I mean.
+22a55cb50791260f	00:13.00	00:16.17	Cortex (Loudspeaker)	Ting-a-ling-a-ling! Cortex out.
+e344100ade2d6d31	00:00.00	00:06.10	Cortex (Loudspeaker)	Dear students, the entire fourth-grade class has been disintegrated for tardiness.
+61cca4091aa3f339	00:00.00	00:03.42	Cortex (Loudspeaker)	Minions, secure the ice prisons!
+61cca4091aa3f339	00:03.42	00:07.24	Cortex (Loudspeaker)	I suspect heroes are running about in our under places.
+8e63a17fca844cb1	00:00.00	00:04.03	Cortex (Loudspeaker)	Security, there's been a disturbance in Sector Twelve!
+8e63a17fca844cb1	00:04.03	00:08.65	Cortex (Loudspeaker)	Dispatch additional evil things and get your stups on!
+bb5fc5e0a40f7d77	00:00.00	00:03.33	Cortex (Loudspeaker)	Be alert. Crash Bandicoot has been sighted.
+bb5fc5e0a40f7d77	00:03.33	00:08.49	Cortex (Loudspeaker)	If you find him, kill him until he dies. That is all.
+e7f6c33743edd6cf	00:00.00	00:05.61	Cortex (Loudspeaker)	Could you people keep it down, please?! I'm trying to take a nap!
+e7f6c33743edd6cf	00:05.61	00:08.60	Cortex (Loudspeaker)	Brother's got to get his Z's on.
+1a886a616c244b28	00:00.00	00:05.56	Cortex (Loudspeaker)	I'd like to remind you all that the white zone is for loading and unloading only.
+1a886a616c244b28	00:05.56	00:09.43	Cortex (Loudspeaker)	There is no parking in the white zone.
+b893090910d76113	00:00.00	00:04.47	Cortex (Loudspeaker)	Today's space lunch will consist of beef stroganoff.
+b893090910d76113	00:04.47	00:10.55	Cortex (Loudspeaker)	The beef isn't actually meat, but I've been assured that it will pass through you without incident.
+1ba3506081d9ae8c	00:00.00	00:05.08	Cortex (Loudspeaker)	Greetings, students. Bandicoots have been sighted in the area.
+1ba3506081d9ae8c	00:05.08	00:09.96	Cortex (Loudspeaker)	Feel free to shave and otherwise irritate any bandicoots you discover.
+8646af142305edb2	00:00.00	00:07.93	Cortex (Loudspeaker)	Attention, disgusting mutants. No, you can't has cheeseburger, so stop asking!
+8646af142305edb2	00:07.93	00:10.67	Cortex (Loudspeaker)	It's a stupid meme anyway.
+d2c4de1660dd3253	00:00.00	00:06.86	Cortex (Loudspeaker)	Pay attention, filthy students! Be on the alert for mutants moving around causing problems.
+d2c4de1660dd3253	00:06.86	00:11.31	Cortex (Loudspeaker)	You know, besides you guys. Cortex out.
+c78c3c23a7293cf2	00:00.00	00:04.46	Cortex (Loudspeaker)	Security, someone has taken my favorite picture of my mother!
+c78c3c23a7293cf2	00:04.46	00:11.90	Cortex (Loudspeaker)	Search the building and get it back! I want it returned to its place of honor on top of my urinal immediately!
+b0ae65fc03f0bae8	00:00.00	00:04.28	Cortex (Loudspeaker)	Will the student that wrote 'The Doominator is a stupid name' on the office door.
+b0ae65fc03f0bae8	00:04.28	00:08.27	Cortex (Loudspeaker)	Please report to detention for extermination.
+b0ae65fc03f0bae8	00:08.27	00:11.78	Cortex (Loudspeaker)	Also, the cafeteria is out of muffins.
+22885a01f870323d	00:00.00	00:05.33	Cortex (Loudspeaker)	Oh, students. The entire third-grade class has gone missing!
+22885a01f870323d	00:05.33	00:11.97	Cortex (Loudspeaker)	If any of you assassinated them, please remember to fill out the application form next time.
+5ce8dd7005fcfdcc	00:00.00	00:03.54	Cortex (Loudspeaker)	Listen up! Crash Bandicoot is here!
+5ce8dd7005fcfdcc	00:03.54	00:10.35	Cortex (Loudspeaker)	Stop what you're doing and destroy him! Anyone killed in combat will be fired immediately.
+5ce8dd7005fcfdcc	00:10.35	00:12.22	Cortex (Loudspeaker)	Cortex out.
+1c6caaaebad25d72	00:00.00	00:06.02	Cortex (Loudspeaker)	Attention! My sensors indicate a twelve percent drop in evil.
+1c6caaaebad25d72	00:06.02	00:12.42	Cortex (Loudspeaker)	Everyone, please try to be a little more wicked. We've got an image to maintain!
+c6c2e1d56e308e0c	00:00.00	00:05.16	Cortex (Loudspeaker)	Minions, I have detected a disturbance in the Force!
+c6c2e1d56e308e0c	00:05.16	00:08.63	Cortex (Loudspeaker)	This is surprising because I'm not actually a Jedi.
+c6c2e1d56e308e0c	00:08.63	00:13.62	Cortex (Loudspeaker)	It may be gas, but just in case, thought I should mention it.
+a895768d1a8a1df1	00:00.00	00:05.69	Cortex (Loudspeaker)	Listen up, students. Some of you have been worshiping Uka Uka. 
+a895768d1a8a1df1	00:05.69	00:13.46	Cortex (Loudspeaker)	If I hear anyone even saying his name, I'll have you put to death! Four times!
+5bb0f4a5d515227e	00:00.13	00:04.48	Cortex (Loudspeaker)	Attention, students. When imprisoning mutants,
+5bb0f4a5d515227e	00:04.48	00:10.11	Cortex (Loudspeaker)	be sure to contact Evil School so we can get an NV on them right away.
+5bb0f4a5d515227e	00:10.11	00:14.35	Cortex (Loudspeaker)	The last thing we want is someone releasing these things.
+e7d9c08434cce2fd	00:00.00	00:02.81	Cortex (Loudspeaker)	Students of Evil Public School,
+e7d9c08434cce2fd	00:02.81	00:08.98	Cortex (Loudspeaker)	please chain and gag all your homework assignments before dropping them off.
+e7d9c08434cce2fd	00:08.98	00:13.99	Cortex (Loudspeaker)	I have enough escaped mutants causing me problems, thank you very much!
+e7d9c08434cce2fd	00:13.99	00:15.89	Cortex (Loudspeaker)	Love you and mouth!
+92f951f92123c27d	00:00.00	00:05.31	Cortex (Loudspeaker)	Everyone, there's a teeny, tiny oxygen leak in Sector Four.
+92f951f92123c27d	00:05.31	00:12.56	Cortex (Loudspeaker)	You may notice a slight numbness or tingling sensation, and possibly some necrosis.
+7785cb401b3a468f	00:00.00	00:03.00	Cortex (Loudspeaker)	Minions of Evil Public School,
+7785cb401b3a468f	00:03.00	00:09.77	Cortex (Loudspeaker)	don't forget to submit your evil science projects today if you want to be considered for the grand prize.
+7785cb401b3a468f	00:09.77	00:14.83	Cortex (Loudspeaker)	This year's winners will receive an Explosive Space Modulator.
+c58af90b3d48b2be	00:00.00	00:06.43	Cortex (Loudspeaker)	Uh, everyone, I don't want to bum you all out, but one of my experiments has escaped.
+c58af90b3d48b2be	00:06.43	00:13.54	Cortex (Loudspeaker)	If you see something that looks a bit like a high school shop teacher, well... y'know, make peace.
+c58af90b3d48b2be	00:13.54	00:15.69	Cortex (Loudspeaker)	Cortex out.
+db271d9f36af0e32	00:00.00	00:06.99	Cortex (Loudspeaker)	Listen up, students! Crash Bandicoot may be in the area. If you see him,
+db271d9f36af0e32	00:06.99	00:13.22	Cortex (Loudspeaker)	feel free to stage an elaborate fight with only a few of you attacking at once to make it more exciting.
+db271d9f36af0e32	00:13.22	00:16.23	Cortex (Loudspeaker)	You know, 'cause this is real.
+04cf43125f7c73ba	00:00.00	00:04.70	Cortex (Loudspeaker)	Uh, excuse me. This is a little embarrassing, but...
+04cf43125f7c73ba	00:04.70	00:07.75	Cortex (Loudspeaker)	can someone out there break a fifty?
+04cf43125f7c73ba	00:07.75	00:10.86	Cortex (Loudspeaker)	I've gotta do laundry and I'm all out of change.
+04cf43125f7c73ba	00:10.86	00:14.85	Cortex (Loudspeaker)	You'd think a mad scientist wouldn't have to pay to do his laundry,
+04cf43125f7c73ba	00:14.85	00:17.13	Cortex (Loudspeaker)	but rules are rules!
+53b5080206e0fd71	00:00.00	00:06.38	Cortex (Loudspeaker)	Attention, minions. Someone has been eating sandwiches while going to the bathroom!
+53b5080206e0fd71	00:06.38	00:09.07	Cortex (Loudspeaker)	That's seriously gross
+53b5080206e0fd71	00:09.07	00:15.82	Cortex (Loudspeaker)	A reward of ten-thousand currency units has been issued for that sandwich micturator.
+53b5080206e0fd71	00:15.82	00:17.51	Cortex (Loudspeaker)	That is all.
+0d73779424808193	00:00.00	00:01.85	Cortex (Loudspeaker)	Attention, minions.
+0d73779424808193	00:01.85	00:08.16	Cortex (Loudspeaker)	A winner has been chosen in the 'How I Would Kill Crash Bandicoot' essay-writing contest.
+0d73779424808193	00:08.16	00:12.67	Cortex (Loudspeaker)	The winner was a minty-fresh submission by the gym teacher!
+0d73779424808193	00:12.67	00:17.55	Cortex (Loudspeaker)	Her eloquent plan is to squat thrust him to death.
+7de46f8b4d3411d3	00:00.00	00:05.48	Cortex (Loudspeaker)	Attention, minions! Someone has taped over my shows.
+7de46f8b4d3411d3	00:05.48	00:09.40	Cortex (Loudspeaker)	I'm really mad about that. Seriously!
+7de46f8b4d3411d3	00:09.40	00:14.95	Cortex (Loudspeaker)	I had a little label on the tape and everything, so I know this wasn't an accident.
+7de46f8b4d3411d3	00:14.95	00:17.63	Cortex (Loudspeaker)	That was really lame!
+b1c94bfb19a61e4c	00:00.00	00:05.91	Cortex (Loudspeaker)	Attention, students. Our evil exchange student has gone missing!
+b1c94bfb19a61e4c	00:05.91	00:10.79	Cortex (Loudspeaker)	If he's still alive, please return him to the dormitory.
+b1c94bfb19a61e4c	00:10.79	00:18.47	Cortex (Loudspeaker)	If he's been eaten, please return his remains or... uh... leavings... to the cloning chamber.
+b1c94bfb19a61e4c	00:18.47	00:20.14	Cortex (Loudspeaker)	Cortex out.
+edf16ceabc43f1b0	00:00.43	00:06.41	Cortex (Loudspeaker)	Students, be sure to rest up for the big game against Evil U.
+edf16ceabc43f1b0	00:06.41	00:11.92	Cortex (Loudspeaker)	I want the visiting team's water poisoned and food laxatived up!
+edf16ceabc43f1b0	00:11.92	00:14.55	Cortex (Loudspeaker)	Is that a word? 'Laxatived'?
+edf16ceabc43f1b0	00:14.55	00:17.81	Cortex (Loudspeaker)	You know, the past tense of 'laxative'.
+edf16ceabc43f1b0	00:17.81	00:21.09	Cortex (Loudspeaker)	Whatever. Just cheat a lot.
+9af53eacf748e37a	00:00.16	00:04.14	Cortex (Loudspeaker)	Attention, students working in the ice prisons.
+9af53eacf748e37a	00:04.14	00:09.88	Cortex (Loudspeaker)	Remember, our "you break it, you bought it" policy applies to mutants kept in storage.
+9af53eacf748e37a	00:09.88	00:16.43	Cortex (Loudspeaker)	Any mutants terminally abused before or after NV application must be replaced,
+9af53eacf748e37a	00:16.43	00:20.36	Cortex (Loudspeaker)	no matter how hysterical the violence may have been at the time.
+d23d9c0043578379	00:00.00	00:06.89	Cortex (Loudspeaker)	Attention, evil underlings. There will be a solar flare at approximately six o'clock this evening.
+d23d9c0043578379	00:06.89	00:10.69	Cortex (Loudspeaker)	Radiation levels will rise twelve-thousand percent.
+d23d9c0043578379	00:10.69	00:17.83	Cortex (Loudspeaker)	I'm safe in my chambers, of course. Lead walls. But you all should get some sunblock or something.
+d23d9c0043578379	00:17.83	00:21.48	Cortex (Loudspeaker)	Might I recommend SPF three-thousand?
