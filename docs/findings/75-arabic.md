@@ -240,7 +240,7 @@ The first draft translated word for word. What the second one does instead:
   five Spikes. Their earned lines follow the tone of the Xbox list, which is livelier
   than the text bank's.
 
-**Vowel marks (harakat)** only where a word would be read as another one: without its
+**Vowel marks (harakat)** (since 2027-01-01 used often, section 14; at first) only where a word would be read as another one: without its
 mark, "loading" starts with the word for "neighbour". A letter with its mark is one more
 picture, baked together, so the mark sits where the font puts it over that letter. Only
 the pairs the translations use are baked: run `tools/make_arabic_font.py` again after
@@ -287,13 +287,16 @@ Arabic breathes, not word by word. Names and terms are those of the game's texts
 
 **The wording** follows section 10. What it adds:
 
+- **Standard Arabic (fusha) throughout**, no dialect, in the menus too. A first version
+  leaned on Egyptian words; every line was written again.
 - **Jokes that only work in English got an Arabic one.** N. Brio's name "sounds like a
   fetus" (embryo): in Arabic it sounds like the word for "innocent". Crunch's made-up
   praise is two Arabic words melted into one. The old Ratcicle's "bottom... battle" is a
   slip between "broth" and "battle". Cortex's "laxatived" is a real point of Arabic
   grammar: the active and passive participle differ by one vowel mark.
-- **Ways of talking**: the two-headed Sludge speaks broken Arabic as it does English, the
-  salesman talks like a street seller, the loudspeaker signs off like a radio.
+- **Ways of talking**: the two-headed Sludge speaks in clipped sentences and calls itself
+  "Sludge"; its broken grammar copied into Arabic only looked like mistakes. The
+  loudspeaker signs off like a radio.
 - **References few would know** became ones they do (a holiday, a cartoon villain).
 - **Misheard English lines** were translated by what the voice most likely says.
 
@@ -307,3 +310,20 @@ size in 16:9 and 4:3 (the biggest letters in 4:3 shrink 17 pieces, English 156);
 villager's conversation and 25 hard lines looked at in play. Not checked by ear line by
 line. **When the English times change**, the Arabic file must get them too: it replaces the
 English file key by key, times included.
+
+## 14. Marks used often: a full font, and brackets the wrong way round
+
+With marks on every doubled letter, every "-an" ending and wherever a word could be read
+two ways, the letters needing a picture of their own went from 43 to 231. Two things broke:
+
+**Letters missing from the menus.** A font page could be made twice as tall once (256 x 512).
+That was full: 232 of 438 pictures of Titans_Small had no room, and such a letter is simply not
+drawn. Pages now double again, up to 256 x 1024 (`font_letters.cpp kTallestPage`); the game loads
+them, and making both fonts takes about a second. **After adding marks, look for "has no room
+for" in the log.**
+
+**Brackets facing the wrong way** ("100% )full("). In a right-to-left line "(" is drawn with
+the picture of ")". This was only done when both pictures were on the same font page, since the
+game has already counted the line's letters per page (`0x8257E6E0`, the shadows' at
+`0x8257F0E0`). Letters added to the font had moved the two apart. The counts are now moved
+along with the bracket (`mirror.cpp`).

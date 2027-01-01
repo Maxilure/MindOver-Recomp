@@ -951,18 +951,20 @@ bool PatchFont(pure3d::Node& font) {
   // findings/37 s.6). Its glyphs' v coordinates (rows from the bottom, as a
   // share of the height) are rewritten for the new height.
   // The Arabic set needs more than that: each time it's full again, the text
-  // page before is grown too (each page once: 256 x 512 is a size the game is
-  // known to load).
+  // page before is grown too. Once every page has been, they double again, up to
+  // kTallestPage rows (2027-01-01: vowel marks used often made 400 Arabic
+  // pictures, and with one doubling 232 letters of Titans_Small had no room and
+  // were simply missing from the menus).
+  constexpr int kTallestPage = 1024;
   int grown = 0;
-  std::vector<bool> grown_page(pages.size(), false);
   auto grow = [&]() {
+    // The lowest page; of several, the last one.
     size_t last = pages.size();
     for (size_t p = 0; p < pages.size(); ++p)
-      if (text[p] && !grown_page[p]) last = p;
+      if (text[p] && pages[p].h < kTallestPage && (last == pages.size() || pages[p].h <= pages[last].h)) last = p;
     if (last == pages.size()) return false;
     const int old_h = pages[last].h;
     if (!GrowPage(font.children[page_nodes[last]], old_h)) return false;
-    grown_page[last] = true;
     ++grown;
     open_pages();
     const float k = float(old_h) / float(pages[last].h);
@@ -1034,7 +1036,7 @@ bool PatchFont(pure3d::Node& font) {
                  uint32_t(job.letter->character), p, x, y, img.w, img.h);
   }
   REXLOG_INFO("Font letters: {} got {} of {} letters{}", name, made_count, letters.size(),
-              grown ? " (" + std::to_string(grown) + " page(s) grown)" : std::string());
+              grown ? " (" + std::to_string(grown) + " time(s) a page grown)" : std::string());
   return made_count > 0;
 }
 

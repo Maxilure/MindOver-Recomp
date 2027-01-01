@@ -61,6 +61,17 @@ using native::guest::Load32;
 
 // --- the line lists (see the top) -------------------------------------------
 constexpr uint32_t kLineGlyphs = 0x8257F1E0;   // glyph record pointers of the line being drawn
+// How many letters of that line are on each font page (u32 each; sub_823C4B38
+// adds 1 per letter, at the record's word +20 rotated left by 1, & 0xFC).
+constexpr uint32_t kLinePageCounts = 0x8257E6E0;
+// The same for the letters' shadows (the record's first word, rotated by 2).
+constexpr uint32_t kShadowPageCounts = 0x8257F0E0;
+constexpr uint32_t ShadowCountOf(uint32_t record_word) {
+  return kShadowPageCounts + (((record_word << 2) | (record_word >> 30)) & 0xFC);
+}
+constexpr uint32_t PageCountOf(uint32_t record_word) {
+  return kLinePageCounts + (((record_word << 1) | (record_word >> 31)) & 0xFC);
+}
 constexpr uint32_t kLineShadows = 0x8257E7E0;  // the same glyphs' records in the font's shadow table
 constexpr int kMaxLine = 512;                  // (longer than any line on a screen)
 // TextureFont fields: glyph records (40 bytes each), the shadow table, how
@@ -623,13 +634,29 @@ extern "C" REX_FUNC(sub_823C4B38) {
     const arabic::Placed& p = order[size_t(i)];
     uint32_t glyph = glyphs[size_t(p.from)], twin = twins[size_t(p.from)];
     if (p.as != line[size_t(p.from)]) {
-      // Another character's picture (a bracket turned round): its record, if
-      // it's on the same font page (the per-page counts are made already).
+      // Another character's picture (a bracket turned round): its record. The
+      // game has already counted the line's letters per font page, so the count
+      // moves along when the other bracket is on another page. (It used to be
+      // turned only on the SAME page: letters added to the font pushed ( and )
+      // apart, and every bracket in the menus faced the wrong way, 2027-01-01.)
       const int r = RecordOf(base, font, p.as);
       const uint32_t other = r >= 0 ? records + kRecordSize * uint32_t(r) : 0;
-      if (other && Load32(base, other + 20) == Load32(base, glyph + 20)) {
+      if (other) {
+        const uint32_t was = PageCountOf(Load32(base, glyph + 20)), now = PageCountOf(Load32(base, other + 20));
+        if (was != now) {
+          Store32(base, was, Load32(base, was) - 1);
+          Store32(base, now, Load32(base, now) + 1);
+        }
         glyph = other;
-        twin = shadow_records + kRecordSize * uint32_t(r);
+        if (shadows) {  // (the shadows' list has counts of its own: sub_823C3E28)
+          const uint32_t old = twin;
+          twin = shadow_records + kRecordSize * uint32_t(r);
+          const uint32_t from = ShadowCountOf(Load32(base, old)), to = ShadowCountOf(Load32(base, twin));
+          if (from != to) {
+            Store32(base, from, Load32(base, from) - 1);
+            Store32(base, to, Load32(base, to) + 1);
+          }
+        }
       }
     }
     if (IsArabicForm(p.as) != flipped) {  // (made for the other way: see SidesExchanged)
