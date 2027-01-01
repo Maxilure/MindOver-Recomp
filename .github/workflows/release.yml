@@ -102,8 +102,16 @@ jobs:
           name: windows-kit
           path: ${{ runner.temp }}/windows-kit
 
+      # (Without it the release has no Mod Kit; make_release.sh says so.)
+      - name: Fetch the Mod Kit
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-mod-kit
+          path: ${{ runner.temp }}/windows-mod-kit
+
       - name: Make the Windows release (same source, that installer, that kit)
-        run: tools/make_release.sh --system windows --launcher "${{ runner.temp }}/windows-launcher/mind_over_recomp.exe" --kit "${{ runner.temp }}/windows-kit"
+        run: tools/make_release.sh --system windows --launcher "${{ runner.temp }}/windows-launcher/mind_over_recomp.exe" --kit "${{ runner.temp }}/windows-kit" --modkit "${{ runner.temp }}/windows-mod-kit/mod_kit.exe"
 
       - name: Keep the files (the verify and draft jobs, test runs)
         uses: actions/upload-artifact@v4

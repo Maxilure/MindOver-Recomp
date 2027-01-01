@@ -35,7 +35,9 @@ What's in this folder
 ---------------------
 
   Mind over Recomp         the launcher: play, settings, setup, updates
-  user/                    YOUR files: saves, settings, controls, photos
+  user/                    YOUR files: saves, settings, controls, photos,
+                           and mods (user/mods; make your own with the Mod
+                           Kit button in the launcher)
   game/                    the game's files from your disc (made by Setup)
   program/                 the built game (made by Setup)
   source/                  the port's code and build files (you can ignore it)

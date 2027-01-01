@@ -1512,6 +1512,11 @@ void App::DrawManage() {
   ImGui::SameLine();
   if (ImGui::Button(trs("Open the game folder"))) OpenFolder(folders.root);
   ImGui::SameLine();
+  // Making mods (tools/mod_kit); its name is the same in every language.
+  if (const fs::path kit = folders.ModKit(); !kit.empty()) {
+    if (ImGui::Button("Mod Kit")) install::StartDetached(kit, kit.parent_path());
+    ImGui::SameLine();
+  }
   if (ImGui::Button(trs("Uninstall..."))) {
     if (install::RelaunchFromTemp({"--uninstall", "--game_folder=" + folders.root.string()})) {
       SDL_Event quit{};

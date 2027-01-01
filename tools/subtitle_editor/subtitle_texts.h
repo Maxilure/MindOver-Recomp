@@ -56,6 +56,11 @@ struct TextFile {
 std::vector<TextFile> ReadTextFiles(const std::filesystem::path& shipped_dir,
                                     const std::filesystem::path& user_dir);
 
+// A mod's file over what `file` holds, as the game does it: a sound or movie in
+// it has the mod's pieces instead. From then on `file` SAVES as the mod's file
+// (raw = its lines; only sounds changed after this are written into it).
+void OverlayTextFile(TextFile& file, const std::filesystem::path& mod_file);
+
 // Writes `file` (whole) to `target`: a copy of what is there goes to
 // `backup_dir` first (<code>-<date_time>.tsv), then a temporary file is
 // renamed over it. On success `file` remembers the new contents (edited
@@ -82,6 +87,8 @@ struct VoiceTiming {
 };
 VoiceTiming ReadVoiceTiming(const std::string& voice, const std::filesystem::path& shipped_dir,
                             const std::filesystem::path& user_dir);
+// The same for a voice's times.
+void OverlayVoiceTiming(VoiceTiming& timing, const std::filesystem::path& mod_file);
 bool SaveVoiceTiming(VoiceTiming& timing, const std::filesystem::path& target,
                      const std::filesystem::path& backup_dir, std::string* error);
 // A sound ID as the files write it.

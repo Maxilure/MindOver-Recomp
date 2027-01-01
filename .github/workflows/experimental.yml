@@ -210,7 +210,8 @@ jobs:
         run: |
           tools/make_release.sh --version "$VERSION" --game-build "$GAME_BUILD" --system windows \
             --notes "$RUNNER_TEMP/files/history.md" \
-            --launcher "$RUNNER_TEMP/windows-launcher/mind_over_recomp.exe" --kit "$RUNNER_TEMP/windows-kit"
+            --launcher "$RUNNER_TEMP/windows-launcher/mind_over_recomp.exe" --kit "$RUNNER_TEMP/windows-kit" \
+            --modkit "$RUNNER_TEMP/windows-mod-kit/mod_kit.exe"
       - name: Fetch the Linux parts
         if: needs.plan.outputs.linux == 'true'
         uses: actions/download-artifact@v4
@@ -227,7 +228,8 @@ jobs:
           chmod +x "$RUNNER_TEMP/linux-launcher/launcher"
           tools/make_release.sh --version "$VERSION" --game-build "$GAME_BUILD" \
             --notes "$RUNNER_TEMP/files/history.md" \
-            --launcher "$RUNNER_TEMP/linux-launcher/launcher" --kit "$RUNNER_TEMP/linux"
+            --launcher "$RUNNER_TEMP/linux-launcher/launcher" --kit "$RUNNER_TEMP/linux" \
+            --modkit "$RUNNER_TEMP/linux-mod-kit/modkit"
           tools/make_appimage.sh "out/release/$VERSION/MindOverRecomp-$VERSION-linux-x86_64.tar.gz"
       - name: The feed
         run: |

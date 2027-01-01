@@ -1,5 +1,5 @@
 // =============================================================================
-// tools/subtitle_editor/main.cpp -- the subtitle editor's window (step 1)
+// tools/subtitle_editor/subtitle_page.cpp -- the subtitle editor, a tab of the Mod Kit
 // =============================================================================
 //
 // WHAT IT IS FOR (notes: plans.md "SUBTITLE EDITOR"; findings/63)
@@ -32,22 +32,27 @@
 //   Ctrl+Shift+C / V copy / paste a whole line's subtitles, Ctrl+Z undo,
 //   Ctrl+Y or Ctrl+Shift+Z redo (both anywhere, text boxes too), Ctrl+S save.
 //
-// TEST OPTIONS: --mute (no sound device: the play head runs on the clock),
+// IN A MOD (subtitle_page.h): the files are read as the game reads them, the
+// mod's lines over the port's; checks, flags and notes are the port's business
+// and hidden.
+//
+// TEST OPTIONS (tools/mod_kit/main.cpp): --mute (no sound device: the play head runs on the clock),
 //   --select=<sound ID>, --play (play the selected line at start),
 //   --voices=<archive stem>, --filter=no_character (that filter on, its box
 //   open), --screenshot=<file.png> [--screenshot_after=s].
 // =============================================================================
 
+#include "subtitle_page.h"
+
 #include <SDL3/SDL.h>
 #include <imgui.h>
-#include <imgui_impl_sdl3.h>
-#include <imgui_impl_sdlrenderer3.h>
 #include <imgui_internal.h>  // ImGui::ClearActiveID: Ctrl+Z leaves a text box first
 #include <misc/cpp/imgui_stdlib.h>
 
 #include <algorithm>
 #include <atomic>
 #include <optional>
+#include <set>
 #include <cctype>
 #include <iterator>
 #include <map>
@@ -62,9 +67,11 @@
 #include <fstream>
 #include <string>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 #include "subtitles/button_tags.h"
+#include "subtitles/layout.h"  // the game's rows (src/)
 #include "button_pictures.h"
 #include "exchange.h"
 #include "icons.h"
@@ -73,42 +80,11 @@
 #include "voice_archive.h"
 
 namespace fs = std::filesystem;
-using namespace subtitle_editor;
 using Clock = std::chrono::steady_clock;
 
+namespace subtitle_editor {
+
 namespace {
-
-// -----------------------------------------------------------------------------
-// Finding the game folder and the system font
-// -----------------------------------------------------------------------------
-
-bool HasVoices(const fs::path& dir) { return !VoiceArchives(dir / "game").empty(); }
-
-fs::path FindGameFolder(const fs::path& start) {
-  std::error_code ec;
-  for (fs::path p = fs::absolute(start, ec); !p.empty(); p = p.parent_path()) {
-    if (HasVoices(p)) return p;
-    if (p == p.parent_path()) break;
-  }
-  return {};
-}
-
-fs::path SystemFont() {
-#ifdef _WIN32
-  const fs::path segoe = "C:\\Windows\\Fonts\\segoeui.ttf";
-  std::error_code ec;
-  return fs::is_regular_file(segoe, ec) ? segoe : fs::path();
-#else
-  std::string path;
-  if (FILE* pipe = popen("fc-match -f '%{file}' 'sans:style=Regular' 2>/dev/null", "r")) {
-    char buffer[512];
-    while (fgets(buffer, sizeof(buffer), pipe)) path += buffer;
-    pclose(pipe);
-  }
-  std::error_code ec;
-  return !path.empty() && fs::is_regular_file(path, ec) ? fs::path(path) : fs::path();
-#endif
-}
 
 std::string Hex(uint64_t id) {
   char buf[20];
@@ -352,6 +328,8 @@ void Splitter(const char* id, bool vertical, float* size, float min, float max) 
   else dl->AddLine(ImVec2(c.x - half, c.y), ImVec2(c.x + half, c.y), colour, 3.0f);
 }
 
+}  // namespace
+
 class Editor {
  public:
   Editor(fs::path root, bool mute, SDL_Renderer* renderer)
@@ -409,6 +387,19 @@ class Editor {
       checks_[t.code] = ReadCheckFile(t.code, shipped_dir_ / "checked", user_dir_ / "checked");
     }
     unused_ = ReadUnusedFile(shipped_dir_, user_dir_);
+    base_.clear();
+    if (InMod()) {
+      // The game reads the mod's lines over these. A language the port has no
+      // file for shows its English lines: so does this.
+      std::set<std::string> codes;
+      for (const TextFile& t : texts_) codes.insert(t.code);
+      for (const auto& e : fs::directory_iterator(mod_dir_, ec)) {
+        const std::string code = e.path().stem().string();
+        if (e.path().extension() == ".tsv" && code != "speakers" && codes.insert(code).second) AddLanguage(code);
+      }
+      base_ = texts_;
+      for (TextFile& t : texts_) OverlayTextFile(t, mod_dir_ / (t.code + ".tsv"));
+    }
     review_ = ReadReviewFile(shipped_dir_, user_dir_);
     note_key_.clear();  // the note box re-reads the selected line's note
     text_index_ = std::clamp(text_index_, 0, std::max(0, int(texts_.size()) - 1));
@@ -417,6 +408,55 @@ class Editor {
     box_undo_.reset();
     sel_piece_ = -1;
     CollectSpeakers();
+  }
+
+  // A mod's subtitles folder ("" = the port's own files).
+  void SetMod(const fs::path& mod_dir) {
+    mod_dir_ = mod_dir;
+    in_mod_only_ = unchecked_only_ = review_only_ = false;
+    text_index_ = 0;
+    ReloadTexts();
+    Refilter();
+  }
+  bool InMod() const { return !mod_dir_.empty(); }
+  // A text language the port has no file for: its English lines to start from.
+  void AddLanguage(const std::string& code) {
+    if (texts_.empty()) return;
+    TextFile t = texts_[0];
+    t.code = code;
+    t.raw.clear();
+    t.edited.clear();
+    t.edited_movies.clear();
+    texts_.push_back(std::move(t));
+  }
+  // Is the line another one in the mod than in the port?
+  bool ChangedInMod(const Clip& c) {
+    if (text_index_ >= int(base_.size())) return false;
+    const TextFile& b = base_[size_t(text_index_)];
+    const std::vector<Piece>* mine = PiecesOf(c);
+    static const std::vector<Piece> kNone;
+    if (!c.movie.empty()) {
+      const auto it = b.movies.find(MovieKeyIn(b, c.movie));
+      return (it == b.movies.end() ? kNone : it->second) != (mine ? *mine : kNone);
+    }
+    const auto it = b.sounds.find(c.id);
+    return (it == b.sounds.end() ? kNone : it->second) != (mine ? *mine : kNone);
+  }
+  // The port's own pieces again (undoable, like any change).
+  void UsePortsLine() {
+    const Clip* c = clip();
+    std::vector<Piece>* ps = Change();
+    if (!c || !ps) return;
+    const TextFile& b = base_[size_t(text_index_)];
+    if (!c->movie.empty()) {
+      const auto it = b.movies.find(MovieKeyIn(b, c->movie));
+      *ps = it == b.movies.end() ? std::vector<Piece>{} : it->second;
+    } else {
+      const auto it = b.sounds.find(c->id);
+      *ps = it == b.sounds.end() ? std::vector<Piece>{} : it->second;
+    }
+    sel_piece_ = -1;
+    Status("The port's own line again. Save (Ctrl+S) takes it out of the mod.");
   }
 
   void LoadVoices(int index, uint64_t keep_id) {
@@ -437,11 +477,18 @@ class Editor {
     });
   }
 
+  int VoiceIndex(const std::string& name) const {
+    for (size_t i = 0; i < archives_.size(); ++i) {
+      if (!name.empty() && Lower(archives_[i].stem().string()) == Lower(name)) return int(i);
+    }
+    return 0;
+  }
   void Select(uint64_t id) { select_id_ = id; }
   void SelectMovie(std::string movie) { select_movie_ = std::move(movie); }
   void PlayAtStart() { play_at_start_ = true; }
   // --music: a cartoon's music and effects on from the start.
   // (see --filter below)
+  void FilterTooLong() { too_long_only_ = show_filters_ = true; }
   void FilterNamesButton() { names_button_only_ = show_filters_ = true; }
   void FilterNoCharacter() { no_character_only_ = show_filters_ = true; }
   void SetMusic(bool on) {
@@ -463,18 +510,12 @@ class Editor {
     int n = 0;
     for (const TextFile& t : texts_) n += int(t.Edits());
     for (const auto& [voice, timing] : timings_) n += int(timing.edited.size());
+    if (InMod()) return n;
     for (const auto& [code, file] : checks_) n += file.edited ? 1 : 0;
     n += unused_.edited ? 1 : 0;
     n += review_.edited ? 1 : 0;
     return n;
   }
-  // The window's close button: quit, or ask first when something is unsaved.
-  void RequestQuit() {
-    if (Unsaved() == 0) quit_ = true;
-    else ask_quit_ = true;
-  }
-  bool ShouldQuit() const { return quit_; }
-
   void Draw() {
     // A finished load takes over (on this thread: the UI reads it).
     if (loaded_ && pending_) {
@@ -517,7 +558,7 @@ class Editor {
         // Hidden by the filters: show everything so it can be selected.
         in_scope_only_ = false;
         without_text_only_ = false;
-        no_character_only_ = names_button_only_ = false;
+        no_character_only_ = names_button_only_ = too_long_only_ = false;
         search_[0] = 0;
         Refilter();
         for (size_t i = 0; i < shown_.size(); ++i) {
@@ -534,12 +575,6 @@ class Editor {
   void DrawWindow() {
     TakePendingImport();
 
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(vp->WorkPos);
-    ImGui::SetNextWindowSize(vp->WorkSize);
-    ImGui::Begin("Subtitle editor", nullptr,
-                 ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
-                     ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoSavedSettings);
     HandleUndoKeys();  // before the widgets: a text box mustn't take Ctrl+Z first
     DrawTopBar();
     if (!archive_) {
@@ -553,7 +588,7 @@ class Editor {
       const float most = std::max(font * 18, avail - font * 46);  // the line's toolbar needs that much
       if (list_w_ <= 0) list_w_ = std::clamp(avail * 0.32f, font * 24, font * 36);
       float width = std::min(list_w_, most);
-      const float bottom = -(ImGui::GetTextLineHeight() + ImGui::GetStyle().ItemSpacing.y);
+      const float bottom = 0;  // (the kit keeps the status line's room)
       ImGui::BeginChild("list", ImVec2(width, bottom), ImGuiChildFlags_AlwaysUseWindowPadding);
       DrawList();
       ImGui::EndChild();
@@ -572,15 +607,18 @@ class Editor {
       DrawLine();
       ImGui::EndChild();
     }
-    DrawStatusBar();
     HandleKeys();
-    DrawQuitQuestion();
     DrawReloadQuestion();
-    ImGui::End();
     if (settle_ > 0) --settle_;
   }
 
-  bool busy() { return !loaded_ || player_.playing() || drag_piece_ >= 0 || settle_ > 0; }
+  void StopSound() { player_.Stop(); }
+  std::string FreshStatus(bool* bad) const {
+    *bad = status_bad_;
+    return Clock::now() - status_time_ < std::chrono::seconds(8) ? status_ : std::string();
+  }
+
+  bool busy() { return !loaded_ || player_.playing() || drag_piece_ >= 0 || settle_ > 0 || video_.waiting(); }
   bool ready() const { return archive_ != nullptr; }
 
  private:
@@ -636,6 +674,7 @@ class Editor {
     auto it = timings_.find(voice);
     if (it == timings_.end()) {
       it = timings_.emplace(voice, ReadVoiceTiming(voice, shipped_dir_ / "timing", user_dir_ / "timing")).first;
+      if (InMod()) OverlayVoiceTiming(it->second, mod_dir_ / "timing" / (voice + ".tsv"));
     }
     return it->second;
   }
@@ -998,10 +1037,12 @@ class Editor {
     return inside.empty() || *inside.begin() == ".." ? path.string() : inside.generic_string();
   }
 
+ public:
   // Saves every text language's file and every voice's times that
   // changed, into the chosen place (the repository's subtitles/ or the
   // player's user/subtitles/; the times under timing/).
-  void Save() {
+  bool Save() {
+    if (InMod()) return SaveToMod();
     const fs::path dir = save_to_source_ && !source_dir_.empty() ? source_dir_ : user_dir_;
     std::string done, error;
     for (TextFile& t : texts_) {
@@ -1010,7 +1051,7 @@ class Editor {
       const fs::path target = dir / (t.code + ".tsv");
       if (!SaveTextFile(t, target, backup_dir_, &error)) {
         Status("NOT saved: " + error, true);
-        return;
+        return false;
       }
       t.players_own = dir == user_dir_;
       done += (done.empty() ? "" : ", ") + std::to_string(n) + " line(s) to " + Short(target);
@@ -1021,7 +1062,7 @@ class Editor {
       const fs::path target = dir / "timing" / (voice + ".tsv");
       if (!SaveVoiceTiming(timing, target, backup_dir_, &error)) {
         Status("NOT saved: " + error, true);
-        return;
+        return false;
       }
       timing.players_own = dir == user_dir_;
       done += (done.empty() ? "" : ", ") + std::to_string(n) + " " + voice + " time(s) to " + Short(target);
@@ -1031,7 +1072,7 @@ class Editor {
       const fs::path target = dir / "checked" / (code + ".tsv");
       if (!SaveCheckFile(file, target, backup_dir_, &error)) {
         Status("NOT saved: " + error, true);
-        return;
+        return false;
       }
       done += (done.empty() ? "" : ", ") + std::string("the ") + code + " checks to " + Short(target);
     }
@@ -1039,7 +1080,7 @@ class Editor {
       const fs::path target = dir / "unused.tsv";
       if (!SaveUnusedFile(unused_, target, backup_dir_, &error)) {
         Status("NOT saved: " + error, true);
-        return;
+        return false;
       }
       done += (done.empty() ? "" : ", ") + std::string("the unused marks to ") + Short(target);
     }
@@ -1047,13 +1088,64 @@ class Editor {
       const fs::path target = dir / "review.tsv";
       if (!SaveReviewFile(review_, target, backup_dir_, &error)) {
         Status("NOT saved: " + error, true);
-        return;
+        return false;
       }
       done += (done.empty() ? "" : ", ") + std::string("the review flags and notes to ") + Short(target);
     }
     Status(done.empty() ? std::string("Nothing to save.") : "Saved " + done + ".");
+    return true;
   }
 
+
+  // Only what the mod changes, into the mod's own files.
+  bool SaveToMod() {
+    std::string done, error;
+    for (size_t i = 0; i < texts_.size(); ++i) {
+      TextFile& t = texts_[i];
+      if (!t.Edits()) continue;
+      // A line that is the port's again has nothing to say: its lines go.
+      TextFile out = t;
+      const TextFile& b = base_[i];
+      for (const uint64_t id : t.edited) {
+        const auto was = b.sounds.find(id);
+        const auto now = t.sounds.find(id);
+        if (was != b.sounds.end() && now != t.sounds.end() && was->second == now->second) out.sounds.erase(id);
+      }
+      for (const std::string& key : t.edited_movies) {
+        const auto was = b.movies.find(key);
+        const auto now = t.movies.find(key);
+        if (was != b.movies.end() && now != t.movies.end() && was->second == now->second) out.movies.erase(key);
+      }
+      const fs::path target = mod_dir_ / (t.code + ".tsv");
+      if (!SaveTextFile(out, target, backup_dir_, &error)) {
+        Status("NOT saved: " + error, true);
+        return false;
+      }
+      done += (done.empty() ? "" : ", ") + std::to_string(t.Edits()) + " line(s) to " + Short(target);
+      t.raw = out.raw;
+      t.edited.clear();
+      t.edited_movies.clear();
+      // Nothing left in it: no file, or the mod would seem to have subtitles.
+      if (std::none_of(t.raw.begin(), t.raw.end(), [](const std::string& l) { return !l.empty() && l[0] != '#'; })) {
+        std::error_code ec;
+        fs::remove(target, ec);
+      }
+    }
+    for (auto& [voice, timing] : timings_) {
+      if (timing.edited.empty()) continue;
+      const size_t n = timing.edited.size();
+      const fs::path target = mod_dir_ / "timing" / (voice + ".tsv");
+      if (!SaveVoiceTiming(timing, target, backup_dir_, &error)) {
+        Status("NOT saved: " + error, true);
+        return false;
+      }
+      done += (done.empty() ? "" : ", ") + std::to_string(n) + " " + voice + " time(s) to " + Short(target);
+    }
+    Status(done.empty() ? std::string("Nothing to save.") : "Saved " + done + ".");
+    return true;
+  }
+
+ private:
   void Status(std::string text, bool bad = false) {
     status_ = std::move(text);
     status_bad_ = bad;
@@ -1062,7 +1154,21 @@ class Editor {
 
   void CollectSpeakers() {
     speakers_.clear();
+    const auto add = [&](const std::string& name) {
+      if (!name.empty() && std::find(speakers_.begin(), speakers_.end(), name) == speakers_.end()) speakers_.push_back(name);
+    };
+    // Everybody with a colour of their own (speakers.tsv), also who has no line
+    // yet (Crash: playtest 2027-01-01), then who speaks in the cartoons.
+    std::ifstream colours(shipped_dir_ / "speakers.tsv");
+    for (std::string line; std::getline(colours, line);) {
+      const size_t tab = line.find('\t');
+      if (line.empty() || line[0] == '#' || line.starts_with("folder:") || tab == std::string::npos) continue;
+      add(line.substr(0, tab));
+    }
     for (const TextFile& t : texts_) {
+      for (const auto& [movie, pieces] : t.movies) {
+        for (const Piece& p : pieces) add(p.speaker);
+      }
       for (const auto& [id, pieces] : t.sounds) {
         for (const Piece& p : pieces) {
           if (!p.speaker.empty() &&
@@ -1143,6 +1249,21 @@ class Editor {
           Refilter();
         }
       }
+      if (InMod()) {
+        // The game's other text languages (src/language/language.cpp).
+        ImGui::SeparatorText("Add");
+        for (const char* code : {"fr", "fr-ca", "de", "it", "es", "nl", "da", "fi", "no", "sv", "ru", "pt-br", "ar"}) {
+          if (std::any_of(texts_.begin(), texts_.end(), [&](const TextFile& f) { return f.code == code; })) continue;
+          if (ImGui::Selectable(code)) {
+            AddLanguage(code);
+            base_.push_back(texts_.back());
+            text_index_ = int(texts_.size()) - 1;
+            sel_piece_ = -1;
+            Refilter();
+            break;
+          }
+        }
+      }
       ImGui::EndCombo();
     }
     if (ImGui::IsItemHovered()) {
@@ -1160,14 +1281,14 @@ class Editor {
       ImGui::SameLine();
       // Save: orange while something isn't saved. The small arrow = where to.
       const int unsaved = Unsaved();
-      const bool own = !save_to_source_ || source_dir_.empty();
+      const bool own = !InMod() && (!save_to_source_ || source_dir_.empty());
       const std::string save_label =
           (unsaved ? "Save (" + std::to_string(unsaved) + ")" : std::string("Saved")) +
           (own && !source_dir_.empty() ? " - my own file" : "");
       ImGui::BeginDisabled(unsaved == 0);
       if (IconButton("save", Icon::kSave, "Save every change (Ctrl+S)", save_label.c_str(), unsaved > 0)) Save();
       ImGui::EndDisabled();
-      if (!source_dir_.empty()) {
+      if (!source_dir_.empty() && !InMod()) {
         ImGui::SameLine(0, 2);
         if (ImGui::ArrowButtonEx("##target", ImGuiDir_Down,
                                  ImVec2(ImGui::GetFrameHeight(), ImGui::GetFrameHeight())) ||
@@ -1188,7 +1309,8 @@ class Editor {
       }
       Divider();
       // Who checks: the name on the button, changed in its popup.
-      if (IconButton("who", Icon::kCheck, "Who marks lines as checked on this PC",
+      if (InMod()) {
+      } else if (IconButton("who", Icon::kCheck, "Who marks lines as checked on this PC",
                      checker_.empty() ? "Your name?" : checker_.c_str(), checker_.empty()) ||
           Asked("who")) {
         ImGui::OpenPopup("who");
@@ -1248,7 +1370,8 @@ class Editor {
   // Searching and narrowing the list (the first row of the list's panel).
   void DrawSearchRow() {
     const int filters = int(in_scope_only_) + int(without_text_only_) + int(unchecked_only_) + int(hide_unused_) +
-                        int(review_only_) + int(no_character_only_) + int(names_button_only_);
+                        int(review_only_) + int(no_character_only_) + int(names_button_only_) +
+                        int(too_long_only_) + int(in_mod_only_);
     const std::string filter_label = filters ? "Filter (" + std::to_string(filters) + ")" : std::string("Filter");
     const float filter_w =
         ImGui::GetFrameHeight() + ImGui::CalcTextSize(filter_label.c_str()).x + ImGui::GetStyle().FramePadding.x;
@@ -1281,9 +1404,10 @@ class Editor {
     bool changed = false;
     changed |= ImGui::Checkbox("Only lines the game subtitles", &in_scope_only_);
     changed |= ImGui::Checkbox("Only lines without text", &without_text_only_);
-    changed |= ImGui::Checkbox("Only lines not checked", &unchecked_only_);
+    if (InMod()) changed |= ImGui::Checkbox("Only lines this mod changes", &in_mod_only_);
+    else changed |= ImGui::Checkbox("Only lines not checked", &unchecked_only_);
     changed |= ImGui::Checkbox("Hide lines marked unused", &hide_unused_);
-    changed |= ImGui::Checkbox("Only lines that need reviewing", &review_only_);
+    if (!InMod()) changed |= ImGui::Checkbox("Only lines that need reviewing", &review_only_);
     // How many are left, of this tab's lines (unused ones aren't work to do).
     int no_character = 0;
     if (List()) {
@@ -1306,6 +1430,17 @@ class Editor {
     if (ImGui::IsItemHovered()) {
       ImGui::SetTooltip("\"the Y button\", \"the right trigger\"... written as words. \"Show as pictures\" under the\n"
                         "piece's words puts the pictures in.");
+    }
+    int too_long = 0;
+    if (List()) {
+      for (const Clip& c : *List()) too_long += TooLong(c) && !UnusedMark(c);
+    }
+    changed |= ImGui::Checkbox(("Only lines with a long subtitle (" + std::to_string(too_long) + ")").c_str(),
+                               &too_long_only_);
+    if (ImGui::IsItemHovered()) {
+      ImGui::SetTooltip("A piece with more letters than two rows take (about %d).\n"
+                        "The game shows it in smaller letters; splitting it reads better.",
+                        2 * subtitles::layout::kLettersARow);
     }
     if (changed) Refilter();
     ImGui::EndPopup();
@@ -1334,6 +1469,8 @@ class Editor {
       row("Volume", "drag or wheel over it, double-click = 40 %");
       row("Previous / next line", "Up / Down");
       row("Mark as checked, go to the next unchecked", "Ctrl+Enter");
+      row("Choose where the second row begins", "Enter while typing (else the game picks the best place)");
+      row("Copy the file name", "Click the name over the waveform, or right-click the line in the list");
       row("Copy / paste a whole line's subtitles", "Ctrl+Shift+C / Ctrl+Shift+V, or right-click it in the list");
       row("Put a button's picture into the words", "Ctrl+B while typing, or the piece's controller symbol");
       row("Undo / redo", "Ctrl+Z / Ctrl+Y or Ctrl+Shift+Z");
@@ -1343,25 +1480,46 @@ class Editor {
     ImGui::EndPopup();
   }
 
-  // The bottom line: the last thing done (8 s), else the game folder. A
-  // message too long for the window ends in "..." (all of it on hover).
-  void DrawStatusBar() {
-    const bool fresh = !status_.empty() && Clock::now() - status_time_ < std::chrono::seconds(8);
-    const std::string line = fresh ? status_ : "Game folder: " + root_.string();
-    const ImU32 colour = !fresh        ? ImGui::GetColorU32(ImGuiCol_TextDisabled)
-                         : status_bad_ ? ImGui::GetColorU32(kBadColour)
-                                       : ImGui::GetColorU32(kGoodColour);
-    const float width = ImGui::GetContentRegionAvail().x;
-    const ImVec2 p = ImGui::GetCursorScreenPos();
-    const ImVec2 end(p.x + width, p.y + ImGui::GetTextLineHeight());
-    ImGui::Dummy(ImVec2(width, ImGui::GetTextLineHeight()));
-    ImGui::PushStyleColor(ImGuiCol_Text, colour);
-    ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(), p, end, end.x, line.c_str(), nullptr, nullptr);
-    ImGui::PopStyleColor();
-    if (ImGui::IsItemHovered() && ImGui::CalcTextSize(line.c_str()).x > width) ImGui::SetTooltip("%s", line.c_str());
+  // A line whose words name a button that isn't shown as its picture yet.
+  // TOO LONG (2026-12-26): the game shows a piece in two rows, never three, worked out by
+  // its own code (src/subtitles/layout.h): at most kLettersARow letters a row, a button's
+  // picture as two. More than that = smaller letters for that piece.
+  struct RowsInGame {
+    int letters = 0;
+    bool long_ = false;
+    bool too_long() const { return long_; }
+  };
+  const RowsInGame& RowsOf(const std::string& words) {
+    if (rows_in_game_.size() > 20000) rows_in_game_.clear();  // (every state of a text while typing)
+    const auto [it, made] = rows_in_game_.try_emplace(words);
+    if (!made) return it->second;
+    std::u16string text;
+    for (const RichRun& run : SplitTags(words)) {
+      if (run.is_tag) {
+        text += u"##";
+        continue;
+      }
+      const char* at = run.text.c_str();
+      const char* const end = at + run.text.size();
+      while (at < end) {
+        unsigned c = 0;
+        at += std::max(1, ImTextCharFromUtf8(&c, at, end));
+        text += c < 0x10000 ? char16_t(c) : u'?';
+      }
+    }
+    using subtitles::layout::kLettersARow;
+    const auto pages = subtitles::layout::Pages(
+        text, [](std::u16string_view s) { return float(s.size()); }, float(kLettersARow), kLettersARow, 0);
+    RowsInGame& r = it->second;
+    r.letters = int(text.size());
+    r.long_ = pages.size() > 1;
+    return r;
+  }
+  bool TooLong(const Clip& c) {
+    const auto* pieces = PiecesOf(c);
+    return pieces && std::any_of(pieces->begin(), pieces->end(), [&](const Piece& p) { return RowsOf(p.text).too_long(); });
   }
 
-  // A line whose words name a button that isn't shown as its picture yet.
   bool NamesButton(const Clip& c) {
     const auto* pieces = PiecesOf(c);
     return pieces && std::any_of(pieces->begin(), pieces->end(),
@@ -1388,12 +1546,14 @@ class Editor {
       if (in_scope_only_ && !InScope(c.family)) continue;
       const auto* pieces = PiecesOf(c);
       if (without_text_only_ && pieces && !pieces->empty()) continue;
+      if (in_mod_only_ && !ChangedInMod(c)) continue;
       if (unchecked_only_ && StateOf(c) == CheckState::kOk) continue;
       if (hide_unused_ && UnusedMark(c)) continue;
       const Review* review = ReviewOf(c);
       if (review_only_ && !(review && review->needs_review)) continue;
       if (no_character_only_ && !NoCharacter(c)) continue;
       if (names_button_only_ && !NamesButton(c)) continue;
+      if (too_long_only_ && !TooLong(c)) continue;
       if (!needle.empty()) {
         bool hit = Lower(c.name).find(needle) != std::string::npos || Hex(c.id).find(needle) == 0;
         if (pieces) {
@@ -1486,7 +1646,8 @@ class Editor {
         SelectRow(0, true);
       }
     }
-    DrawCheckCounter();
+    if (InMod()) ImGui::TextDisabled("%zu listed", shown_.size());
+    else DrawCheckCounter();
     // The columns: state (a symbol) | file | who | length | pieces. All but
     // the file are as wide as their contents need; the file name gets the
     // rest, and a name too long loses its MIDDLE (its end tells takes apart:
@@ -1539,7 +1700,12 @@ class Editor {
         const auto symbol = [&](Icon icon, const ImVec4& colour, float x) {
           DrawIcon(dl, icon, ImVec2(at.x + x, at.y), font, ImGui::GetColorU32(colour));
         };
-        if (unused) symbol(Icon::kHide, check == CheckState::kOk ? kGoodColour : kUnusedColour, 0);
+        if (InMod()) {
+          if (ChangedInMod(c)) {
+            dl->AddCircleFilled(ImVec2(at.x + font * 0.5f, at.y + font * 0.5f), font * 0.3f,
+                                ImGui::GetColorU32(ImGuiCol_CheckMark));
+          }
+        } else if (unused) symbol(Icon::kHide, check == CheckState::kOk ? kGoodColour : kUnusedColour, 0);
         else if (check == CheckState::kOk) symbol(Icon::kCheck, kGoodColour, 0);
         else if (check == CheckState::kChanged) symbol(Icon::kReload, kWarnColour, 0);
         else if (InScope(c.family)) {
@@ -1558,7 +1724,8 @@ class Editor {
         ImGui::Text("%.2f s", c.seconds());
         ImGui::TableNextColumn();
         const bool edited = t && IsEdited(*t, c);
-        if (has_text) ImGui::Text("%zu%s", pieces->size(), edited ? " *" : "");
+        if (has_text && TooLong(c)) ImGui::TextColored(kWarnColour, "%zu%s", pieces->size(), edited ? " *" : "");
+        else if (has_text) ImGui::Text("%zu%s", pieces->size(), edited ? " *" : "");
         else if (InScope(c.family)) ImGui::TextColored(kBadColour, "none%s", edited ? " *" : "");
       }
     }
@@ -1566,7 +1733,7 @@ class Editor {
     if (open_menu || Asked("row_menu")) ImGui::OpenPopup("row_menu");
     if (clip() && ImGui::BeginPopup("row_menu")) {
       ImGui::TextDisabled("%s", clip()->movie.empty() ? clip()->file.c_str() : clip()->movie.c_str());
-      if (StateOf(*clip()) != CheckState::kOk && ImGui::MenuItem("Mark as checked")) MarkChecked(true);
+      if (!InMod() && StateOf(*clip()) != CheckState::kOk && ImGui::MenuItem("Mark as checked")) MarkChecked(true);
       CopyPasteItems();
       ImGui::EndPopup();
     }
@@ -1583,6 +1750,7 @@ class Editor {
     } else if (InScope(c.family)) {
       tip += "\nNot checked yet";
     }
+    if (TooLong(c)) tip += "\nHas a long subtitle (smaller letters in the game)";
     if (review) {
       if (review->needs_review) tip += "\nNeeds reviewing";
       if (!review->note.empty()) tip += "\nNote: " + review->note;
@@ -1681,8 +1849,10 @@ class Editor {
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(name.c_str());
     ImGui::PopFont();
+    if (ImGui::IsItemClicked()) CopyFileName(c);
     if (ImGui::IsItemHovered()) {
-      ImGui::SetTooltip("%s\n%s%u Hz, %u stream(s)", c.name.c_str(),
+      ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+      ImGui::SetTooltip("Click to copy the file name\n%s\n%s%u Hz, %u stream(s)", c.name.c_str(),
                         c.movie.empty() ? ("sound ID " + Hex(c.id) + "\n").c_str() : "", c.rate, c.streams);
     }
     const Unused* unused = UnusedMark(c);
@@ -1696,6 +1866,17 @@ class Editor {
       show_note_ = !note_buf_.empty();
     }
     RightGroup("line_state", [&] {
+      if (InMod()) {
+        ImGui::BeginDisabled(!ChangedInMod(c));
+        if (IconButton("ports", Icon::kReload, "Back to the port's own line", "Use the original")) UsePortsLine();
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (IconButton("line_menu", Icon::kMenu, "More for this line") || Asked("line_menu")) {
+          ImGui::OpenPopup("line_menu");
+        }
+        DrawLineMenu(c);
+        return;
+      }
       DrawCheckButton(state, check);
       Divider();
       const bool needs = review && review->needs_review;
@@ -2121,7 +2302,7 @@ class Editor {
   // it was when checked (the fingerprint of the pieces as shown).
   CheckState StateOf(const Clip& c, const Check** found = nullptr) {
     CheckFile* file = Checks();
-    if (!file) return CheckState::kNone;
+    if (!file || InMod()) return CheckState::kNone;
     const auto it = file->checks.find({KeyFor(c), VoiceKey()});
     if (it == file->checks.end()) return CheckState::kNone;
     if (found) *found = &it->second;
@@ -2216,7 +2397,7 @@ class Editor {
   // isn't checked (unused ones and lines without text skipped; from the end
   // it goes on at the top).
   void CheckAndNext() {
-    if (!clip()) return;
+    if (!clip() || InMod()) return;
     if (StateOf(*clip()) != CheckState::kOk) {
       if (checker_.empty() || !PiecesOf(*clip()) || PiecesOf(*clip())->empty()) {
         Status(checker_.empty() ? "Type your name (top right) first: a check says who checked."
@@ -2283,8 +2464,16 @@ class Editor {
                " (Ctrl+Z undoes it).",
            cut > 0);
   }
-  // The two menu entries (the line's "..." and the list's right-click).
+  // The file name as the list shows it ("tutorial08_114_360"), a cartoon's its name.
+  void CopyFileName(const Clip& c) {
+    const std::string& name = c.movie.empty() ? c.file : c.movie;
+    ImGui::SetClipboardText(name.c_str());
+    Status("Copied " + name + ".");
+  }
+
+  // The menu entries of the line's "..." and the list's right-click.
   void CopyPasteItems() {
+    if (clip() && ImGui::MenuItem("Copy the file name")) CopyFileName(*clip());
     const auto* pieces = clip() ? PiecesOf(*clip()) : nullptr;
     if (ImGui::MenuItem("Copy all its subtitles", "Ctrl+Shift+C", false, pieces && !pieces->empty())) CopyPieces();
     const std::string label =
@@ -2323,6 +2512,7 @@ class Editor {
   // every language (one review.tsv). Not part of undo: a flag / note is kept
   // as typed until saved (Ctrl+S) or reloaded.
   const Review* ReviewOf(const Clip& c) const {
+    if (InMod()) return nullptr;
     const auto it = review_.reviews.find(KeyFor(c));
     return it == review_.reviews.end() ? nullptr : &it->second;
   }
@@ -2857,7 +3047,17 @@ class Editor {
         problems += "Overlaps the piece before.  ";
       }
       if (words.empty()) problems += "No text yet.";
-      if (!problems.empty()) ImGui::TextColored(kWarnColour, "%s", problems.c_str());
+      // (A hint, not a mistake: the game shows it whole. Wrapped: it is a sentence.)
+      if (const RowsInGame& r = RowsOf(words); r.too_long()) {
+        problems += "Long: " + std::to_string(r.letters) + " letters, more than two rows take (about " +
+                    std::to_string(2 * subtitles::layout::kLettersARow) +
+                    "). The game shows it in smaller letters. Consider splitting it at a pause.  ";
+      }
+      if (!problems.empty()) {
+        ImGui::PushStyleColor(ImGuiCol_Text, kWarnColour);
+        ImGui::TextWrapped("%s", problems.c_str());
+        ImGui::PopStyleColor();
+      }
       // Buttons.
       ImGui::TableNextColumn();
       if (IconButton("play_piece", Icon::kPlay, "Play this piece (Enter)")) act_play = i;
@@ -3126,26 +3326,9 @@ class Editor {
     }
   }
 
-  void DrawQuitQuestion() {
-    if (ask_quit_) {
-      ImGui::OpenPopup("Unsaved changes");
-      ask_quit_ = false;
-    }
-    if (!ImGui::BeginPopupModal("Unsaved changes", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
-    ImGui::Text("%d line(s) aren't saved.", Unsaved());
-    if (ImGui::Button("Save and quit")) {
-      Save();
-      if (Unsaved() == 0) quit_ = true;
-      ImGui::CloseCurrentPopup();
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("Quit without saving")) quit_ = true;
-    ImGui::SameLine();
-    if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
-    ImGui::EndPopup();
-  }
-
-  fs::path root_, user_dir_, backup_dir_, source_dir_, shipped_dir_;
+  fs::path root_, user_dir_, backup_dir_, source_dir_, shipped_dir_, mod_dir_;
+  std::vector<TextFile> base_;  // in a mod: the port's files, same order as texts_
+  bool in_mod_only_ = false;
   std::map<std::string, VoiceTiming> timings_;  // by voice key, read on first use
   std::map<std::string, CheckFile> checks_;     // by text language code
   std::string checker_;                         // who checks on this PC
@@ -3155,6 +3338,8 @@ class Editor {
   UnusedFile unused_;  // one list for every language
   bool review_only_ = false;
   bool no_character_only_ = false;  // only subtitles that don't say who speaks
+  bool too_long_only_ = false;      // only lines with a piece too long for two rows
+  std::unordered_map<std::string, RowsInGame> rows_in_game_;  // RowsOf, by text
   bool names_button_only_ = false;  // only subtitles naming a button in words
   bool show_filters_ = false;       // open the filter box (--filter=)
   ReviewFile review_;      // one list for every language
@@ -3249,209 +3434,44 @@ class Editor {
   std::string status_;
   bool status_bad_ = false;
   Clock::time_point status_time_;
-  bool ask_quit_ = false, quit_ = false;
   std::vector<std::string> actions_;
 };
 
-}  // namespace
+// -----------------------------------------------------------------------------
+// The page (subtitle_page.h)
+// -----------------------------------------------------------------------------
 
-int main(int argc, char** argv) {
-  fs::path root;
-  std::string screenshot, voices;
-  double screenshot_after = 0;
-  uint64_t select = 0;
-  bool mute = false, play = false, music = false;
-  bool filter_no_character = false, filter_names_button = false;
-  std::string select_movie;
-  std::vector<std::string> actions;
-  for (int i = 1; i < argc; ++i) {
-    const std::string arg = argv[i];
-    if (arg.starts_with("--game_folder=")) root = arg.substr(14);
-    else if (arg.starts_with("--screenshot_after=")) screenshot_after = std::atof(arg.c_str() + 19);
-    else if (arg.starts_with("--screenshot=")) screenshot = arg.substr(13);
-    else if (arg.starts_with("--select=")) {
-      // A sound ID (16 hex digits) or a cartoon's name (Crash_02_51).
-      const std::string what = arg.substr(9);
-      if (what.size() == 16 && what.find_first_not_of("0123456789abcdefABCDEF") == std::string::npos) {
-        select = std::strtoull(what.c_str(), nullptr, 16);
-      } else {
-        select_movie = what;
-      }
-    }
-    else if (arg == "--music") music = true;
-    else if (arg.starts_with("--voices=")) voices = arg.substr(9);
-    else if (arg == "--filter=no_character") filter_no_character = true;
-    else if (arg == "--filter=names_button") filter_names_button = true;
-    else if (arg == "--mute") mute = true;
-    else if (arg.starts_with("--do=")) {
-      // Comma-separated (a text may not hold a comma here: tests only).
-      std::string list = arg.substr(5);
-      for (size_t p = 0; p <= list.size();) {
-        const size_t comma = std::min(list.find(',', p), list.size());
-        if (comma > p) actions.push_back(list.substr(p, comma - p));
-        p = comma + 1;
-      }
-    }
-    else if (arg == "--play") play = true;
-    else if (arg == "-h" || arg == "--help") {
-      std::printf("subtitle_editor [--game_folder=<path>] [--voices=english] [--select=<sound ID>]\n"
-                  "Lists, plays and shows the subtitles of the game's voice lines.\n");
-      return 0;
-    }
-  }
-  if (root.empty()) {
-    if (const char* base = SDL_GetBasePath()) root = FindGameFolder(base);
-    if (root.empty()) root = FindGameFolder(fs::current_path());
-  }
+bool HasVoices(const fs::path& game_folder) { return !VoiceArchives(game_folder / "game").empty(); }
 
-  if (!SDL_Init(SDL_INIT_VIDEO | (mute ? 0 : SDL_INIT_AUDIO))) {
-    std::fprintf(stderr, "subtitle editor: SDL_Init failed: %s\n", SDL_GetError());
-    return 1;
-  }
-  if (root.empty() || !HasVoices(root)) {
-    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Subtitle editor",
-                             "No game folder found (a folder with game/english.rcf).\n"
-                             "Start the editor from inside the game folder, or pass "
-                             "--game_folder=<path>.",
-                             nullptr);
-    return 1;
-  }
-  const float scale = std::max(1.0f, SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay()));
-  SDL_Window* window = SDL_CreateWindow("Subtitle editor - Mind over Recomp", int(1400 * scale),
-                                        int(820 * scale), SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
-  SDL_Renderer* renderer = window ? SDL_CreateRenderer(window, nullptr) : nullptr;
-  if (!renderer) {
-    std::fprintf(stderr, "subtitle editor: no window: %s\n", SDL_GetError());
-    return 1;
-  }
-  SDL_SetRenderVSync(renderer, 1);
-  // Below this the toolbar's two halves would run out of room.
-  SDL_SetWindowMinimumSize(window, int(1080 * scale), int(620 * scale));
+SubtitlePage::SubtitlePage(fs::path root, bool mute, SDL_Renderer* renderer)
+    : editor_(std::make_unique<Editor>(std::move(root), mute, renderer)) {}
+SubtitlePage::~SubtitlePage() = default;
 
-  IMGUI_CHECKVERSION();
-  ImGui::CreateContext();
-  ImGuiIO& io = ImGui::GetIO();
-  io.IniFilename = nullptr;
-  ImGui::StyleColorsDark();
-  ImGuiStyle& style = ImGui::GetStyle();
-  style.FontSizeBase = 17.0f;
-  style.FontScaleDpi = scale;
-  style.FrameRounding = 6;
-  style.FramePadding = {9, 6};
-  style.ItemSpacing = {8, 8};
-  style.ItemInnerSpacing = {6, 5};
-  style.WindowPadding = {14, 12};
-  style.CellPadding = {7, 5};
-  style.WindowBorderSize = 0;
-  style.ChildRounding = 8;
-  style.PopupRounding = 8;
-  style.GrabRounding = 4;
-  style.TabRounding = 6;
-  style.ScrollbarSize = 11;
-  // THE COLOURS: three greys (window, panels, controls) instead of frames
-  // around everything. Crash's orange only marks what is ACTIVE (playing,
-  // unsaved changes, a toggle that is on, the selected row), green = checked.
-  const auto grey = [](int r, int g, int b) { return ImVec4(float(r) / 255, float(g) / 255, float(b) / 255, 1.0f); };
-  const auto orange = [](float alpha) { return ImVec4(0.96f, 0.55f, 0.13f, alpha); };
-  ImVec4* colours = style.Colors;
-  colours[ImGuiCol_Text] = grey(232, 233, 237);
-  colours[ImGuiCol_TextDisabled] = grey(142, 145, 157);
-  colours[ImGuiCol_WindowBg] = grey(19, 20, 24);
-  colours[ImGuiCol_ChildBg] = grey(29, 31, 37);
-  colours[ImGuiCol_PopupBg] = grey(38, 40, 48);
-  colours[ImGuiCol_Border] = grey(58, 61, 72);
-  colours[ImGuiCol_Separator] = grey(62, 65, 77);
-  colours[ImGuiCol_Button] = grey(49, 52, 62);
-  colours[ImGuiCol_ButtonHovered] = grey(68, 72, 85);
-  colours[ImGuiCol_ButtonActive] = orange(0.85f);
-  colours[ImGuiCol_FrameBg] = grey(42, 45, 54);
-  colours[ImGuiCol_FrameBgHovered] = grey(54, 57, 68);
-  colours[ImGuiCol_FrameBgActive] = grey(60, 64, 76);
-  colours[ImGuiCol_Header] = orange(0.38f);
-  colours[ImGuiCol_HeaderHovered] = orange(0.22f);
-  colours[ImGuiCol_HeaderActive] = orange(0.50f);
-  colours[ImGuiCol_SliderGrab] = orange(0.95f);
-  colours[ImGuiCol_SliderGrabActive] = ImVec4(1.00f, 0.72f, 0.35f, 1.0f);
-  colours[ImGuiCol_CheckMark] = orange(1.0f);
-  colours[ImGuiCol_Tab] = grey(29, 31, 37);
-  colours[ImGuiCol_TabHovered] = orange(0.35f);
-  colours[ImGuiCol_TabSelected] = grey(56, 59, 70);
-  colours[ImGuiCol_TabSelectedOverline] = orange(1.0f);
-  colours[ImGuiCol_TableHeaderBg] = grey(36, 38, 46);
-  colours[ImGuiCol_TableRowBg] = ImVec4(0, 0, 0, 0);
-  colours[ImGuiCol_TableRowBgAlt] = ImVec4(1, 1, 1, 0.025f);
-  colours[ImGuiCol_ScrollbarBg] = ImVec4(0, 0, 0, 0);
-  colours[ImGuiCol_ScrollbarGrab] = grey(66, 69, 82);
-  colours[ImGuiCol_TextSelectedBg] = orange(0.40f);
-  if (const fs::path font = SystemFont(); !font.empty()) {
-    io.Fonts->AddFontFromFileTTF(font.string().c_str(), 17.0f);
-  }
-  ImGui_ImplSDL3_InitForSDLRenderer(window, renderer);
-  ImGui_ImplSDLRenderer3_Init(renderer);
+void SubtitlePage::SetMod(const fs::path& mod_subtitles) { editor_->SetMod(mod_subtitles); }
+void SubtitlePage::Start(const StartWith& what) { start_ = what; }
 
-  Editor editor(root, mute, renderer);
-  int voice = 0;
-  {
-    const auto archives = VoiceArchives(root / "game");
-    for (int i = 0; i < int(archives.size()); ++i) {
-      if (!voices.empty() && Lower(archives[size_t(i)].stem().string()) == Lower(voices)) voice = i;
-    }
+void SubtitlePage::Draw() {
+  if (!started_) {
+    // The voices are read when the page is first looked at, not before.
+    started_ = true;
+    if (start_.sound) editor_->Select(start_.sound);
+    if (!start_.movie.empty()) editor_->SelectMovie(start_.movie);
+    if (start_.music) editor_->SetMusic(true);
+    if (start_.filter == "no_character") editor_->FilterNoCharacter();
+    if (start_.filter == "names_button") editor_->FilterNamesButton();
+    if (start_.filter == "too_long") editor_->FilterTooLong();
+    if (start_.play) editor_->PlayAtStart();
+    editor_->QueueActions(start_.actions);
+    editor_->LoadVoices(editor_->VoiceIndex(start_.voices), 0);
   }
-  if (select) editor.Select(select);
-  if (!select_movie.empty()) editor.SelectMovie(select_movie);
-  if (music) editor.SetMusic(true);
-  if (filter_no_character) editor.FilterNoCharacter();
-  if (filter_names_button) editor.FilterNamesButton();
-  if (play) editor.PlayAtStart();
-  editor.QueueActions(actions);
-  editor.LoadVoices(voice, 0);
-
-  const Clock::time_point launched = Clock::now();
-  bool running = true;
-  int frames = 0;
-  while (running) {
-    SDL_Event event;
-    // Idle: wait for input; while loading or playing, redraw at the screen's pace.
-    if (!editor.busy() && screenshot.empty() && SDL_WaitEventTimeout(&event, 500)) {
-      ImGui_ImplSDL3_ProcessEvent(&event);
-      if (event.type == SDL_EVENT_QUIT) editor.RequestQuit();
-    }
-    while (SDL_PollEvent(&event)) {
-      ImGui_ImplSDL3_ProcessEvent(&event);
-      if (event.type == SDL_EVENT_QUIT) editor.RequestQuit();
-    }
-    if (editor.ShouldQuit()) running = false;
-    if (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) {
-      SDL_Delay(50);
-      continue;
-    }
-    ImGui_ImplSDLRenderer3_NewFrame();
-    ImGui_ImplSDL3_NewFrame();
-    ImGui::NewFrame();
-    editor.Draw();
-    ImGui::Render();
-    SDL_SetRenderScale(renderer, io.DisplayFramebufferScale.x, io.DisplayFramebufferScale.y);
-    SDL_SetRenderDrawColor(renderer, 19, 20, 24, 255);
-    SDL_RenderClear(renderer);
-    ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
-    // (Counted from the voices being read, so the layout has settled.)
-    if (!screenshot.empty() && editor.ready() && ++frames >= 6 &&
-        Clock::now() - launched >= std::chrono::duration<double>(screenshot_after)) {
-      if (SDL_Surface* shot = SDL_RenderReadPixels(renderer, nullptr)) {
-        if (!SDL_SavePNG(shot, screenshot.c_str())) {
-          std::fprintf(stderr, "subtitle editor: screenshot failed: %s\n", SDL_GetError());
-        }
-        SDL_DestroySurface(shot);
-      }
-      running = false;
-    }
-    SDL_RenderPresent(renderer);
-  }
-  ImGui_ImplSDLRenderer3_Shutdown();
-  ImGui_ImplSDL3_Shutdown();
-  ImGui::DestroyContext();
-  SDL_DestroyRenderer(renderer);
-  SDL_DestroyWindow(window);
-  SDL_Quit();
-  return 0;
+  editor_->Draw();
 }
+
+void SubtitlePage::Hidden() { editor_->StopSound(); }
+int SubtitlePage::Unsaved() const { return editor_->Unsaved(); }
+bool SubtitlePage::Save() { return editor_->Save(); }
+bool SubtitlePage::busy() const { return started_ && editor_->busy(); }
+bool SubtitlePage::ready() const { return editor_->ready(); }
+std::string SubtitlePage::status(bool* bad) const { return editor_->FreshStatus(bad); }
+
+}  // namespace subtitle_editor

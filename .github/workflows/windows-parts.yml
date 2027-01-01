@@ -9,6 +9,7 @@
 #                      experimental build's number, baked in ("" = the one in
 #                      VERSION.txt): it also makes it the EXPERIMENTAL
 #                      installer (launcher/install.h)
+#   windows-mod-kit    the Mod Kit (tools/mod_kit), built with the kit's SDK
 #   windows-kit        THE BUILD KIT (launcher/setup.cpp): the ReXGlue SDK
 #                      built with our patches + pinned CMake, Ninja, glslc and
 #                      Python. Cached.
@@ -198,3 +199,39 @@ jobs:
         with:
           name: windows-kit
           path: kit/
+
+  # THE MOD KIT (tools/mod_kit/CMakeLists.txt). If it doesn't build, the
+  # download goes out without it (make_release.sh says so): the game comes first.
+  windows-mod-kit:
+    needs: windows-sdk
+    continue-on-error: true
+    runs-on: windows-2025
+    steps:
+      - name: Git settings for Windows
+        run: |
+          git config --global core.longpaths true
+          git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-kit
+          path: kit
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: LLVM
+        shell: pwsh
+        run: choco upgrade llvm -y --no-progress
+      - name: Build the Mod Kit
+        shell: cmd
+        run: |
+          set "R=%CD:\=/%"
+          set "PATH=%CD%\kit\buildtools\cmake\bin;%CD%\kit\buildtools\ninja;C:\Program Files\LLVM\bin;%PATH%"
+          cmake -S tools/mod_kit -B out/build/mod_kit -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ "-DREXGLUE_INSTALL=%R%/kit/rexglue-install" || exit /b 1
+          cmake --build out/build/mod_kit --target mod_kit || exit /b 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-mod-kit
+          path: out/build/mod_kit/mod_kit.exe

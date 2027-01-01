@@ -76,6 +76,13 @@ fs::path Folders::BuiltExe() const {
                         : source / "out" / "build" / kBuildPreset / platform::ExeName("crash_mom");
 }
 
+fs::path Folders::ModKit() const {
+  const fs::path kit = release ? source / "modkit" / platform::ExeName("Mod Kit")
+                               : root / "out" / "build" / "mod_kit" / platform::ExeName("mod_kit");
+  std::error_code ec;
+  return fs::is_regular_file(kit, ec) ? kit : fs::path();
+}
+
 bool Folders::ExeExists() const {
   std::error_code ec;
   return !exe.empty() && fs::is_regular_file(exe, ec);

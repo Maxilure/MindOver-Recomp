@@ -177,6 +177,18 @@ void OpenPath(const fs::path& path) {
 #endif
 }
 
+// Starts the Mod Kit as a program of its own: it stays open when the launcher closes.
+void StartModKit(const fs::path& kit, const fs::path& game_folder) {
+  const std::string program = kit.string(), folder = "--game_folder=" + game_folder.string();
+  const char* args[] = {program.c_str(), folder.c_str(), nullptr};
+  const SDL_PropertiesID props = SDL_CreateProperties();
+  SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, args);
+  SDL_SetBooleanProperty(props, SDL_PROP_PROCESS_CREATE_BACKGROUND_BOOLEAN, true);
+  if (SDL_Process* process = SDL_CreateProcessWithProperties(props)) SDL_DestroyProcess(process);  // (only the handle)
+  else SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Mod Kit", SDL_GetError(), nullptr);
+  SDL_DestroyProperties(props);
+}
+
 // -----------------------------------------------------------------------------
 // The page
 // -----------------------------------------------------------------------------
@@ -277,6 +289,14 @@ struct Launcher {
 };
 
 void Launcher::DrawHeader() {
+  // Making mods (tools/mod_kit), top right; its name is the same in every language.
+  if (const fs::path kit = folders.ModKit(); !kit.empty()) {
+    const ImVec2 at = ImGui::GetCursorPos();
+    const float width = ImGui::CalcTextSize("Mod Kit").x + ImGui::GetStyle().FramePadding.x * 2;
+    ImGui::SetCursorPosX(ImGui::GetWindowContentRegionMax().x - width);
+    if (ImGui::Button("Mod Kit")) StartModKit(kit, folders.root);
+    ImGui::SetCursorPos(at);
+  }
   ImGui::PushFont(fonts.bold, ImGui::GetStyle().FontSizeBase * 1.9f);
   ImGui::TextUnformatted(trs("Mind over Recomp"));
   ImGui::PopFont();

@@ -29,6 +29,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -67,11 +68,18 @@ class MovieArchive {
   std::vector<Clip> clips_;
 };
 
-// THE PICTURE (watching a cartoon with its subtitles, main.cpp's preview):
-// one movie's video frames, decoded by FFmpeg's Bink video decoder (built
-// with the editor, ffmpeg/), as RGBA. Frames are decoded in order; a jump
-// (a click elsewhere, playing from the cursor) starts again at the key frame
-// before it (index bit 0 = key frame) and decodes up to the frame asked for.
+// THE PICTURE (watching a cartoon with its subtitles: the preview of
+// subtitle_page.cpp): one movie's video frames, decoded by FFmpeg's Bink video
+// decoder (built with the editor, ffmpeg/), as RGBA.
+//
+// BESIDE THE WINDOW (2027-01-01: "playback is very laggy"). One frame takes 4-5
+// ms, but these movies have one key frame, the first: every jump decoded all
+// frames from the start, 2.5-5.7 s in the middle of a cartoon, with the window
+// standing still. Now:
+//   * a thread decodes the frame asked for; the window shows the newest there is;
+//   * a second one goes through the movie once and keeps the picture of every
+//     60th frame (1.4 MB each), from which the first can go on (ffmpeg/bink.c
+//     mor_bink_go_on_after): a jump is at most 60 frames of work.
 class MovieVideo {
  public:
   MovieVideo();
@@ -81,34 +89,29 @@ class MovieVideo {
 
   bool Open(const std::filesystem::path& archive, const Clip& clip, std::string* error);
   void Close();
-  bool open() const { return ctx_ != nullptr; }
+  bool open() const { return work_ != nullptr; }
   int width() const { return width_; }
   int height() const { return height_; }
-  uint32_t frames() const { return uint32_t(index_.size()); }
+  uint32_t frames() const { return frames_; }
   double fps() const { return fps_; }
 
-  // The picture of frame `n` (0-based) as RGBA rows (width x height x 4),
-  // or nullptr if it can't be decoded. Unchanged until the next call.
+  // Asks for the picture of frame `n` (0-based) and returns the newest one that
+  // is ready, as RGBA rows (width x height x 4): usually that one or the one
+  // before, after a jump the old one for a moment; nullptr = none yet.
+  // Unchanged until the next call. current() = which frame it is.
   const uint8_t* Frame(uint32_t n);
   uint32_t current() const { return current_; }
+  // The frame asked for isn't there yet: draw again soon.
+  bool waiting() const;
 
  private:
-  bool DecodeNext();  // the frame after current_ (or the first)
-
-  std::ifstream in_;
-  uint32_t base_ = 0;  // the .bik's first byte in the archive
-  uint32_t tracks_ = 0;
-  std::vector<uint32_t> index_;    // per frame: offset in the .bik
-  std::vector<uint8_t> keyframe_;  // per frame: 1 = a key frame
-  uint32_t file_size_ = 0;
+  struct Work;  // the threads and what they share (movie_archive.cpp)
+  std::unique_ptr<Work> work_;
   double fps_ = 30;
   int width_ = 0, height_ = 0;
-  AVCodecContext* ctx_ = nullptr;
-  AVPacket* packet_ = nullptr;
-  AVFrame* frame_ = nullptr;
-  uint32_t current_ = UINT32_MAX;  // the frame in rgba_, UINT32_MAX = none
-  uint32_t next_ = 0;              // the frame the decoder reads next
-  std::vector<uint8_t> rgba_;
+  uint32_t frames_ = 0;
+  uint32_t current_ = UINT32_MAX, asked_ = UINT32_MAX;
+  std::vector<uint8_t> rgba_;  // the one shown
 };
 
 }  // namespace subtitle_editor

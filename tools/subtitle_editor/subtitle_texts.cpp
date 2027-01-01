@@ -6,6 +6,7 @@
 #include "subtitles/button_tags.h"
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cstdio>
 #include <ctime>
@@ -141,6 +142,24 @@ std::string Stamp() {
 
 }  // namespace
 
+void OverlayTextFile(TextFile& file, const std::filesystem::path& mod_file) {
+  TextFile mod;
+  Read(mod_file, &mod);  // (none yet: an empty one)
+  for (auto& [id, pieces] : mod.sounds) file.sounds[id] = std::move(pieces);
+  for (auto& [key, pieces] : mod.movies) {
+    // Movies are named whatever the capitals (the game's MovieKey): one entry each.
+    const auto lower = [](std::string s) {
+      for (char& ch : s) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+      return s;
+    };
+    std::erase_if(file.movies, [&](const auto& m) { return lower(m.first) == lower(key); });
+    file.movies[key] = std::move(pieces);
+  }
+  file.raw = std::move(mod.raw);
+  file.path = mod_file;
+  file.players_own = false;
+}
+
 bool SaveTextFile(TextFile& file, const std::filesystem::path& target,
                   const std::filesystem::path& backup_dir, std::string* error) {
   namespace fs = std::filesystem;
@@ -268,6 +287,13 @@ VoiceTiming ReadVoiceTiming(const std::string& voice, const std::filesystem::pat
     list[size_t(number - 1)] = {start, end};
   }
   return t;
+}
+
+void OverlayVoiceTiming(VoiceTiming& t, const std::filesystem::path& mod_file) {
+  VoiceTiming mod = ReadVoiceTiming(t.voice, mod_file.parent_path(), mod_file.parent_path());
+  for (auto& [key, times] : mod.times) t.times[key] = std::move(times);
+  t.raw = std::move(mod.raw);
+  t.path = mod_file;
 }
 
 bool SaveVoiceTiming(VoiceTiming& t, const std::filesystem::path& target,

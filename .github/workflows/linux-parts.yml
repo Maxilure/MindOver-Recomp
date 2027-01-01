@@ -7,6 +7,7 @@
 # The work itself is tools/linux_kit.sh, so it can be tried on any PC with
 # podman or docker. Leaves two artifacts in the calling run:
 #   linux-launcher   the launcher, with the build's number baked in
+#   linux-mod-kit    the Mod Kit (tools/mod_kit), built with the kit's SDK
 #   linux-kit        kit.tar.zst = THE BUILD KIT (launcher/setup.cpp): the
 #                    ReXGlue SDK built with our patches, clang + lld with the
 #                    headers they build against, CMake, Ninja, glslc, Python.
@@ -95,3 +96,30 @@ jobs:
           name: linux-kit
           path: kit.tar.zst
           compression-level: 0
+
+  # THE MOD KIT (tools/build_mod_kit.sh). If it doesn't build, the download
+  # goes out without it (make_release.sh says so): the game comes first.
+  linux-mod-kit:
+    needs: linux-kit
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    container: ubuntu:22.04
+    steps:
+      - name: Git
+        run: apt-get update -q && apt-get install -y -q --no-install-recommends git ca-certificates zstd
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-kit
+      - name: Build the Mod Kit
+        shell: bash
+        run: |
+          mkdir kit && tar -C kit -xf kit.tar.zst
+          tools/linux_kit.sh packages > packages.log 2>&1 || { tail -50 packages.log; exit 1; }
+          tools/build_mod_kit.sh kit/rexglue-install modkit
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-mod-kit
+          path: modkit

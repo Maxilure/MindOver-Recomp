@@ -55,6 +55,10 @@ struct Folders {
   // Where a build puts the game: <source>/out/build/linux-amd64-relwithdebinfo/crash_mom.
   std::filesystem::path BuiltExe() const;
 
+  // The Mod Kit (tools/mod_kit): in a release source/modkit/ (make_release.sh),
+  // a developer's own build in the source tree. Empty = there is none.
+  std::filesystem::path ModKit() const;
+
   bool ExeExists() const;
   bool DiscExists() const;         // game/default.xex is there
 };

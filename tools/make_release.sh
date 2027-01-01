@@ -64,6 +64,7 @@ version_override=""  # --version: an experimental build's number, instead of VER
 game_build=0         # --game-build: the last experimental build that changed the game
 notes_file=""        # --notes: an experimental build's What's new, shown after the update
 python_dir=""   # --python: Python's embeddable package (with --program)
+modkit_file=""  # --modkit: the Mod Kit, built on that system (without it: a release that has none)
 kit_dir=""   # --kit: the build kit (windows-parts.yml / linux-parts.yml)
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -72,6 +73,7 @@ while [ $# -gt 0 ]; do
     --system) system_override=$2; shift ;;
     --launcher) launcher_file=$2; shift ;;
     --kit) kit_dir=$2; shift ;;
+    --modkit) modkit_file=$2; shift ;;
     --program) program_dir=$2; shift ;;
     --python) python_dir=$2; shift ;;
     --version) version_override=$2; shift ;;
@@ -179,6 +181,17 @@ sdk_commit = "$sdk_commit"
 EOF
 
 [ -n "$notes_file" ] && cp "$notes_file" "$stage/source/tools/release/RELEASE_NOTES.md"
+
+# 2a. THE MOD KIT (tools/mod_kit), ready to run. Inside source/, so every
+#     launcher's update carries it along (update.cpp swaps source/ whole); the
+#     launcher and the installer have a button for it.
+if [ -n "$modkit_file" ] && [ -f "$modkit_file" ]; then
+  mkdir -p "$stage/source/modkit"
+  cp "$modkit_file" "$stage/source/modkit/Mod Kit$exe"
+  chmod +x "$stage/source/modkit/Mod Kit$exe"
+else
+  echo "== NO Mod Kit in this release (--modkit)"
+fi
 
 # 2b. THE BUILD KIT (Windows: windows-parts.yml; Linux: tools/linux_kit.sh, which
 #     brings the compiler too; launcher/setup.cpp "THE BUILD KIT"): the SDK

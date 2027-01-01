@@ -7,7 +7,11 @@
 #include <cctype>
 #include <cstring>
 #include <fstream>
+#include <condition_variable>
+#include <map>
 #include <memory>
+#include <mutex>
+#include <thread>
 
 extern "C" {
 #include "libavcodec/avcodec.h"
@@ -20,6 +24,7 @@ extern AVCodec ff_binkaudio_dct_decoder;
 // FFmpeg 4.4's Bink video decoder (bink.c, also built with the editor).
 extern AVCodec ff_bink_decoder;
 #include "libavutil/frame.h"
+int mor_bink_go_on_after(AVCodecContext* avctx, const AVFrame* picture);  // ffmpeg/bink.c
 }
 
 namespace subtitle_editor {
@@ -290,95 +295,103 @@ bool MovieArchive::Decode(const Clip& clip, const std::string& voice, Stems* out
 // MovieVideo
 // -----------------------------------------------------------------------------
 
-MovieVideo::MovieVideo() = default;
-MovieVideo::~MovieVideo() { Close(); }
+namespace {
 
-void MovieVideo::Close() {
-  av_frame_free(&frame_);
-  av_packet_free(&packet_);
-  avcodec_free_context(&ctx_);
-  in_.close();
-  index_.clear();
-  keyframe_.clear();
-  current_ = UINT32_MAX;
-  next_ = 0;
-}
-
-bool MovieVideo::Open(const std::filesystem::path& archive, const Clip& clip, std::string* error) {
-  Close();
-  in_.open(archive, std::ios::binary);
+// One decoder going through one movie, frame after frame (one thread's).
+struct FrameDecoder {
+  std::ifstream in;
   BinkHeader h;
-  if (!ReadHeader(in_, clip.offset, &h, true)) {
-    *error = "can't read the movie's header";
-    return false;
-  }
-  base_ = clip.offset;
-  tracks_ = h.tracks;
-  index_ = h.index;
-  keyframe_ = h.keyframe;
-  if (!keyframe_.empty()) keyframe_[0] = 1;  // the first frame always starts a picture
-  file_size_ = h.file_size;
-  fps_ = double(h.fps_num) / double(h.fps_den);
-  width_ = int(h.width);
-  height_ = int(h.height);
-  ctx_ = avcodec_alloc_context3(&ff_bink_decoder);
-  if (!ctx_) return false;
-  // What the decoder reads from the container (FFmpeg's bink demuxer): the
-  // file's tag (its version letter in the top byte) and the 4 flag bytes.
-  ctx_->codec_tag = h.tag;
-  ctx_->width = width_;
-  ctx_->height = height_;
-  ctx_->extradata = static_cast<uint8_t*>(av_mallocz(4 + AV_INPUT_BUFFER_PADDING_SIZE));
-  ctx_->extradata_size = 4;
-  std::memcpy(ctx_->extradata, &h.video_flags, 4);  // little-endian like the file
-  if (avcodec_open2(ctx_, ctx_->codec, nullptr) < 0) {
-    *error = "the Bink video decoder didn't open";
-    Close();
-    return false;
-  }
-  packet_ = av_packet_alloc();
-  frame_ = av_frame_alloc();
-  rgba_.assign(size_t(width_) * height_ * 4, 0);
-  return packet_ && frame_;
-}
+  uint32_t base = 0;
+  AVCodecContext* ctx = nullptr;
+  AVPacket* packet = nullptr;
+  AVFrame* frame = nullptr;  // the last one decoded
+  uint32_t next = 0;         // the frame read next
 
-bool MovieVideo::DecodeNext() {
-  if (next_ >= index_.size()) return false;
-  const uint32_t f = next_++;
-  const uint32_t start = index_[f];
-  const uint32_t end = f + 1 < index_.size() ? index_[f + 1] : file_size_;
-  in_.clear();
-  in_.seekg(std::streamoff(base_) + start);
-  // The audio packets first (each with its size), then the picture.
-  uint32_t used = 0;
-  for (uint32_t t = 0; t < tracks_; ++t) {
-    uint8_t sz[4];
-    if (!in_.read(reinterpret_cast<char*>(sz), 4)) return false;
-    const uint32_t size = Le32(sz);
-    used += 4 + size;
-    in_.seekg(size, std::ios::cur);
+  ~FrameDecoder() {
+    av_frame_free(&frame);
+    av_packet_free(&packet);
+    avcodec_free_context(&ctx);
   }
-  if (end <= start + used) return false;
-  const uint32_t size = end - start - used;
-  if (av_new_packet(packet_, int(size)) < 0) return false;
-  in_.read(reinterpret_cast<char*>(packet_->data), size);
-  if (keyframe_[f]) packet_->flags |= AV_PKT_FLAG_KEY;
-  const int sent = avcodec_send_packet(ctx_, packet_);
-  av_packet_unref(packet_);
-  if (sent < 0) return false;
-  if (avcodec_receive_frame(ctx_, frame_) < 0) return false;
-  // YUV 4:2:0 -> RGBA (BT.601, video range: the port's native renderer gets
-  // its matrix from the game at run time; this is close enough to judge
-  // subtitles against).
-  const uint8_t* py = frame_->data[0];
-  const uint8_t* pu = frame_->data[1];
-  const uint8_t* pv = frame_->data[2];
-  for (int y = 0; y < height_; ++y) {
-    uint8_t* out = &rgba_[size_t(y) * width_ * 4];
-    const uint8_t* ry = py + size_t(y) * frame_->linesize[0];
-    const uint8_t* ru = pu + size_t(y / 2) * frame_->linesize[1];
-    const uint8_t* rv = pv + size_t(y / 2) * frame_->linesize[2];
-    for (int x = 0; x < width_; ++x) {
+
+  bool Open(const std::filesystem::path& archive, uint32_t offset, std::string* error) {
+    in.open(archive, std::ios::binary);
+    if (!ReadHeader(in, offset, &h, true)) {
+      *error = "can't read the movie's header";
+      return false;
+    }
+    base = offset;
+    ctx = avcodec_alloc_context3(&ff_bink_decoder);
+    if (!ctx) return false;
+    // What the decoder reads from the container (FFmpeg's bink demuxer): the
+    // file's tag (its version letter in the top byte) and the 4 flag bytes.
+    ctx->codec_tag = h.tag;
+    ctx->width = int(h.width);
+    ctx->height = int(h.height);
+    ctx->extradata = static_cast<uint8_t*>(av_mallocz(4 + AV_INPUT_BUFFER_PADDING_SIZE));
+    ctx->extradata_size = 4;
+    std::memcpy(ctx->extradata, &h.video_flags, 4);  // little-endian like the file
+    if (avcodec_open2(ctx, ctx->codec, nullptr) < 0) {
+      *error = "the Bink video decoder didn't open";
+      return false;
+    }
+    packet = av_packet_alloc();
+    frame = av_frame_alloc();
+    return packet && frame;
+  }
+
+  // The next frame -> `frame`.
+  bool Step() {
+    if (next >= h.index.size()) return false;
+    const uint32_t f = next++;
+    const uint32_t start = h.index[f];
+    const uint32_t end = f + 1 < h.index.size() ? h.index[f + 1] : h.file_size;
+    in.clear();
+    in.seekg(std::streamoff(base) + start);
+    // The audio packets first (each with its size), then the picture.
+    uint32_t used = 0;
+    for (uint32_t t = 0; t < h.tracks; ++t) {
+      uint8_t sz[4];
+      if (!in.read(reinterpret_cast<char*>(sz), 4)) return false;
+      const uint32_t size = Le32(sz);
+      used += 4 + size;
+      in.seekg(size, std::ios::cur);
+    }
+    if (end <= start + used) return false;
+    const uint32_t size = end - start - used;
+    if (av_new_packet(packet, int(size)) < 0) return false;
+    in.read(reinterpret_cast<char*>(packet->data), size);
+    if (f == 0 || h.keyframe[f]) packet->flags |= AV_PKT_FLAG_KEY;
+    const int sent = avcodec_send_packet(ctx, packet);
+    av_packet_unref(packet);
+    if (sent < 0) return false;
+    av_frame_unref(frame);
+    return avcodec_receive_frame(ctx, frame) >= 0;
+  }
+
+  // Goes on after frame `f`, whose picture is `kept` (null = from the start).
+  bool GoOnAfter(uint32_t f, const AVFrame* kept) {
+    avcodec_flush_buffers(ctx);
+    if (!kept) {
+      next = 0;
+      return true;
+    }
+    if (mor_bink_go_on_after(ctx, kept) < 0) return false;
+    next = f + 1;
+    return true;
+  }
+};
+
+// YUV 4:2:0 -> RGBA (BT.601, video range: the port's native renderer gets
+// its matrix from the game at run time; this is close enough to judge
+// subtitles against).
+void ToRgba(const AVFrame* f, int width, int height, std::vector<uint8_t>* rgba) {
+  rgba->resize(size_t(width) * size_t(height) * 4);
+  for (int y = 0; y < height; ++y) {
+    uint8_t* out = &(*rgba)[size_t(y) * size_t(width) * 4];
+    const uint8_t* ry = f->data[0] + y * f->linesize[0];
+    const uint8_t* ru = f->data[1] + (y / 2) * f->linesize[1];
+    const uint8_t* rv = f->data[2] + (y / 2) * f->linesize[2];
+    for (int x = 0; x < width; ++x) {
       const int c = (int(ry[x]) - 16) * 298;
       const int d = int(ru[x / 2]) - 128;
       const int e = int(rv[x / 2]) - 128;
@@ -388,28 +401,144 @@ bool MovieVideo::DecodeNext() {
       out[x * 4 + 3] = 255;
     }
   }
-  av_frame_unref(frame_);
-  current_ = f;
+}
+
+constexpr uint32_t kKeepEvery = 60;  // frames (2 s)
+
+}  // namespace
+
+struct MovieVideo::Work {
+  FrameDecoder player, walker;
+  std::thread play, walk;
+  std::mutex mutex;  // everything below
+  std::condition_variable wake;
+  bool stop = false;
+  uint32_t want = UINT32_MAX;            // the frame asked for
+  uint32_t failed = UINT32_MAX;          // a frame that can't be decoded
+  uint32_t ready = UINT32_MAX;           // the frame in `picture` (taken = UINT32_MAX)
+  std::vector<uint8_t> picture;
+  std::map<uint32_t, AVFrame*> kept;     // every kKeepEvery-th frame's picture
+
+  ~Work() {
+    {
+      std::lock_guard lock(mutex);
+      stop = true;
+    }
+    wake.notify_all();
+    if (play.joinable()) play.join();
+    if (walk.joinable()) walk.join();
+    for (auto& [f, picture] : kept) av_frame_free(&picture);
+  }
+
+  // The second thread: once through the movie.
+  void Walk() {
+    while (walker.Step()) {
+      const uint32_t f = walker.next - 1;
+      std::lock_guard lock(mutex);
+      if (stop) return;
+      if (f % kKeepEvery == 0) kept[f] = av_frame_clone(walker.frame);
+    }
+  }
+
+  // The first: always the newest frame asked for.
+  void Play(int width, int height) {
+    std::vector<uint8_t> made;
+    uint32_t last = UINT32_MAX;  // the frame given last
+    for (;;) {
+      uint32_t n;
+      AVFrame* from = nullptr;
+      uint32_t from_frame = 0;
+      {
+        std::unique_lock lock(mutex);
+        wake.wait(lock, [&] { return stop || (want != UINT32_MAX && want != last); });
+        if (stop) return;
+        n = want;
+        // Behind, or a kept picture is nearer than where we are: from there.
+        const uint32_t at = player.next;  // (the next frame it would decode)
+        auto it = kept.upper_bound(n);
+        // (n itself kept: one before it will do, the decoder has to make n.)
+        while (it != kept.begin() && std::prev(it)->first >= n) --it;
+        const bool have = it != kept.begin();
+        if (at > n || (have && std::prev(it)->first >= at)) {
+          if (have) from = av_frame_clone(std::prev(it)->second), from_frame = std::prev(it)->first;
+          else from_frame = UINT32_MAX;
+        } else {
+          from_frame = UINT32_MAX - 1;  // just go on
+        }
+      }
+      bool ok = true;
+      if (from_frame != UINT32_MAX - 1) ok = player.GoOnAfter(from_frame, from);
+      av_frame_free(&from);
+      while (ok && player.next <= n) {
+        ok = player.Step();
+        std::lock_guard lock(mutex);
+        if (stop) return;
+        // (A jump while this one is under way: start over with that.)
+        if (want < player.next || want > n + 2 * kKeepEvery) break;
+      }
+      if (!ok || player.next != n + 1) {
+        if (!ok) {  // (not tried again until another is asked for)
+          last = n;
+          std::lock_guard lock(mutex);
+          failed = n;
+        }
+        continue;
+      }
+      ToRgba(player.frame, width, height, &made);
+      last = n;
+      std::lock_guard lock(mutex);
+      picture.swap(made);
+      ready = n;
+    }
+  }
+};
+
+MovieVideo::MovieVideo() = default;
+MovieVideo::~MovieVideo() { Close(); }
+
+void MovieVideo::Close() {
+  work_.reset();
+  rgba_.clear();
+  current_ = asked_ = UINT32_MAX;
+  frames_ = 0;
+}
+
+bool MovieVideo::Open(const std::filesystem::path& archive, const Clip& clip, std::string* error) {
+  Close();
+  auto work = std::make_unique<Work>();
+  if (!work->player.Open(archive, clip.offset, error) || !work->walker.Open(archive, clip.offset, error)) return false;
+  const BinkHeader& h = work->player.h;
+  frames_ = uint32_t(h.index.size());
+  fps_ = double(h.fps_num) / double(h.fps_den);
+  width_ = int(h.width);
+  height_ = int(h.height);
+  if (!frames_) return false;
+  work_ = std::move(work);
+  work_->walk = std::thread([w = work_.get()] { w->Walk(); });
+  work_->play = std::thread([w = work_.get(), x = width_, y = height_] { w->Play(x, y); });
   return true;
 }
 
+bool MovieVideo::waiting() const {
+  if (!work_ || current_ == asked_) return false;
+  std::lock_guard lock(work_->mutex);
+  return work_->failed != asked_;
+}
+
 const uint8_t* MovieVideo::Frame(uint32_t n) {
-  if (!ctx_ || index_.empty()) return nullptr;
-  n = std::min<uint32_t>(n, uint32_t(index_.size() - 1));
-  if (n == current_) return rgba_.data();
-  // Behind, or far ahead: start again at the key frame before n.
-  if (current_ == UINT32_MAX || n < current_ || n > current_ + 90) {
-    uint32_t k = n;
-    while (k > 0 && !keyframe_[k]) --k;
-    if (current_ == UINT32_MAX || n < current_ || k > current_ + 1) {
-      avcodec_flush_buffers(ctx_);
-      next_ = k;
-    }
+  if (!work_) return nullptr;
+  n = std::min(n, frames_ - 1);
+  std::lock_guard lock(work_->mutex);
+  if (n != asked_) {
+    asked_ = work_->want = n;
+    work_->wake.notify_all();
   }
-  while (next_ <= n) {
-    if (!DecodeNext()) return current_ == UINT32_MAX ? nullptr : rgba_.data();
+  if (work_->ready != UINT32_MAX) {
+    rgba_.swap(work_->picture);
+    current_ = work_->ready;
+    work_->ready = UINT32_MAX;
   }
-  return rgba_.data();
+  return current_ == UINT32_MAX ? nullptr : rgba_.data();
 }
 
 }  // namespace subtitle_editor
