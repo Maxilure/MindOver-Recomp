@@ -309,6 +309,12 @@ std::u16string TextOf(std::string text) {
   return arabic::Shape(out);  // (Arabic letters joined; any other text as it is)
 }
 
+// A speaker's name from a file, ready to draw. An Arabic one needs its letters
+// joined like the words: the font only holds the joined shapes, so a name taken
+// as written was drawn as nothing but its brackets and the colon (found in the
+// first photos of ar.tsv, 2027-01-01). Any other name stays as it is.
+std::u16string NameText(const std::string& name) { return arabic::Shape(Utf16(name)); }
+
 // Reads `<user>/subtitles/<code>.tsv`, or, when the player has none, the
 // shipped one (ShippedFolder: next to the exe, or the repository's in a
 // source-tree build) into `out`; false if there is neither.
@@ -345,7 +351,7 @@ void ReadTextLines(std::istream& in, const std::string& where, Texts& out) {
       Cue cue;
       cue.start = ParseTime(f[1]);
       cue.end = ParseTime(f[2]);
-      cue.speaker = Utf16(f[3]);
+      cue.speaker = NameText(f[3]);
       cue.speaker_key = cue.speaker;  // the English name: LinkSpeakers fixes translated ones
       cue.text = TextOf(f[4]);
       if (cue.start < 0 || cue.end <= cue.start) { ++skipped; continue; }
@@ -612,7 +618,7 @@ void ReadColourLines(std::istream& in, const std::string& where, Texts& out) {
     if (!ok) { ++skipped; continue; }
     out.colours[Utf16(line.substr(0, tab))] =
         IM_COL32((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF, 0xFF);
-    if (!shown.empty()) out.shown_names[Utf16(line.substr(0, tab))] = Utf16(shown);
+    if (!shown.empty()) out.shown_names[Utf16(line.substr(0, tab))] = NameText(shown);
   }
   REXLOG_INFO("Subtitles: {} speaker colour(s) from {}{}", out.colours.size(), where,
               skipped ? fmt::format(" ({} line(s) not understood)", skipped) : "");
@@ -846,7 +852,7 @@ void DebugLine(double seconds, const std::string& text) {
   // "[Aku Aku] text" = with that speaker's name.
   std::string words = text;
   if (const size_t end = words.find("] "); words.starts_with('[') && end != std::string::npos) {
-    line.speaker = Utf16(words.substr(1, end - 1));
+    line.speaker = NameText(words.substr(1, end - 1));
     words.erase(0, end + 2);
   }
   line.text = TextOf(words);

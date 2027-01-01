@@ -131,7 +131,7 @@ to right when it is baked: shaped as Arabic it comes out turned round.
   keep their English names on purpose; their descriptions are Arabic.
 - Rewritten 2026-12-25 by meaning instead of word for word (section 10). Still marked
   as not checked by a speaker.
-- The voices and the subtitles are English. The launcher and installer stay
+- The voices are English, the subtitles Arabic since 2027-01-01 (section 13). The launcher and installer stay
   English: their text library can't join or order Arabic letters.
 - Needs the native renderer (the default). With the emulated picture the texts
   still read right, but nothing is flipped.
@@ -277,3 +277,33 @@ notice itself is not translated.
 **Button pictures** are centred on the Latin capitals; Arabic letters stand 5.5 (small font) and 9.5
 (large font) pixels higher in the same cell. In a line with Arabic the pictures go up by that much, in
 the game's texts (`ui/mirror.cpp`) and in the subtitles and descriptions.
+
+## 13. The subtitles
+
+`subtitles/ar.tsv` (2027-01-01): all 1,340 pieces of `en.tsv`, the story cartoons, the
+in-engine cutscenes, Aku Aku, the villagers and Cortex's loudspeaker. Each piece keeps
+the English one's key and times; a sentence that runs over two pieces is split where
+Arabic breathes, not word by word. Names and terms are those of the game's texts.
+
+**The wording** follows section 10. What it adds:
+
+- **Jokes that only work in English got an Arabic one.** N. Brio's name "sounds like a
+  fetus" (embryo): in Arabic it sounds like the word for "innocent". Crunch's made-up
+  praise is two Arabic words melted into one. The old Ratcicle's "bottom... battle" is a
+  slip between "broth" and "battle". Cortex's "laxatived" is a real point of Arabic
+  grammar: the active and passive participle differ by one vowel mark.
+- **Ways of talking**: the two-headed Sludge speaks broken Arabic as it does English, the
+  salesman talks like a street seller, the loudspeaker signs off like a radio.
+- **References few would know** became ones they do (a holiday, a cartoon villain).
+- **Misheard English lines** were translated by what the voice most likely says.
+
+**Speakers' names were blank.** Every language so far had Latin names, so names were
+taken from the file as written, while the words had their letters joined. The font only
+holds the joined shapes: an Arabic name was drawn as its colon alone. Names now go
+through the same step (`subtitles.cpp NameText`).
+
+Checked: same keys, times and button tags as `en.tsv`; every piece in two rows at each
+size in 16:9 and 4:3 (the biggest letters in 4:3 shrink 17 pieces, English 156); the vowel marks' pictures baked; a
+villager's conversation and 25 hard lines looked at in play. Not checked by ear line by
+line. **When the English times change**, the Arabic file must get them too: it replaces the
+English file key by key, times included.
