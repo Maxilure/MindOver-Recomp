@@ -27,6 +27,9 @@ English's button pictures (the font's U+00A5-00BE: ± = A, ² = B, ...), its
 "†" (a space that doesn't break a line) and its line count; `check` says
 where it doesn't. Strings without letters (the name screen's keyboard keys,
 digits, "*") and the language names stay as the disc has them.
+THE COPYRIGHT AND TRADEMARK NOTICES are never translated, in any language: they
+are their owners' own words (bootup 39156, frontend 22530-22533). Leave them
+empty; the game then shows the disc's text.
 
 The bank format: tools/text_banks.py. Which English: a key whose English
 differs between packages (the Wii / PS2 copy in 97597d1b: "Nunchuk", all

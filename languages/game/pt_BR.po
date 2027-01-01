@@ -74,13 +74,6 @@ msgstr "Continuar"
 
 #, fuzzy
 msgctxt "bootup"
-msgid "39156"
-msgstr ""
-"© 2008 Sierra Entertainment Inc.\n"
-"Todos os direitos reservados."
-
-#, fuzzy
-msgctxt "bootup"
 msgid "49397"
 msgstr "Verificando o memory card (8MB) (para†PlayStation®2) no slot de MEMORY CARD 1. Não remova o memory card (8MB) (para†PlayStation®2) do slot de MEMORY CARD 1 nem o controle, e não reinicie nem desligue o console."
 
@@ -917,26 +910,6 @@ msgstr "Este jogo foi feito para usar toda a gama de cores. Para melhores result
 msgctxt "frontend"
 msgid "22514"
 msgstr "Missões da História"
-
-#, fuzzy
-msgctxt "frontend"
-msgid "22530"
-msgstr "© 2008 Sierra Entertainment, Inc.  Todos os direitos reservados.  Crash, Crash Bandicoot, Sierra e o logotipo da Sierra são marcas registradas ou marcas comerciais da Sierra Entertainment, Inc. nos EUA e/ou em outros países."
-
-#, fuzzy
-msgctxt "frontend"
-msgid "22531"
-msgstr "Desenvolvido pela Radical Entertainment.  Radical Entertainment é marca registrada ou marca comercial da Radical Entertainment Inc. no Canadá, nos EUA e/ou em outras jurisdições."
-
-#, fuzzy
-msgctxt "frontend"
-msgid "22532"
-msgstr "Usa a tecnologia Bink Video. Copyright © 1997-2008 RAD Game Tools, Inc."
-
-#, fuzzy
-msgctxt "frontend"
-msgid "22533"
-msgstr "Todas as outras marcas pertencem aos seus respectivos donos."
 
 #, fuzzy
 msgctxt "frontend"

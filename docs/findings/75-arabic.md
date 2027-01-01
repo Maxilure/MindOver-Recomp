@@ -258,3 +258,22 @@ line.
 **The outfit chest's description** wrapped to the left edge: that page isn't flipped, so
 its text is now right-aligned there. The space a line is broken at counts as part of the
 line; at a right edge it pushed the line in by its own width, so it moves to the left end.
+
+## 12. Numerals, and button pictures level with the letters
+
+**Options -> Language -> Numerals** (`arabic_digits`, Arabic only) offers 123 and the Eastern Arabic
+digits. They are baked from the same two fonts in two sizes: beside Arabic letters, and as tall as the
+game's digits for a number on its own. `arabic::OnScreen` puts them in as a line is laid out. Digits
+that belong to something in Latin letters stay (X24Q5, Xbox 360, IP addresses), and so do names
+that a player typed. A text that is English has English digits throughout: one Latin letter
+anywhere in it decides (the copyright screen at the start read "© ٢٠٠٨ Sierra"). The font gets a long
+text line by line, each time only the rest of it, so the part before is looked at too: a last
+line may be nothing but a year.
+
+Every option is in Arabic now, V-sync, anti-aliasing, motion blur and depth of field included.
+The names printed on keys (Enter, Caps Lock) stay as the keyboard has them. The copyright
+notice itself is not translated.
+
+**Button pictures** are centred on the Latin capitals; Arabic letters stand 5.5 (small font) and 9.5
+(large font) pixels higher in the same cell. In a line with Arabic the pictures go up by that much, in
+the game's texts (`ui/mirror.cpp`) and in the subtitles and descriptions.

@@ -80,6 +80,13 @@ NUMBERS = "0123456789%/:.!()+-"
 # ... and the x of "10x" and "1920 x 1080": a code of its own (arabic.h
 # kNumberX), so the x of a Latin word stays the game's.
 NUMBER_X = 0xF7E0
+# THE EASTERN ARABIC DIGITS (2027-01-01, the Numerals setting), two sizes:
+# U+0660-0669 beside these letters (the font's own size), and TALL ones for a number
+# on its own (a counter, "60 FPS"), as high as the game's own digits and on their
+# row, under codes of ours (arabic.h kTallDigit). The game's digits: FONTS `digit`
+# = their height and the row under them, measured on the disc's font pages.
+EASTERN = "\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669"
+TALL = 0xF7F0
 UP = 8  # drawn this many times bigger, then shrunk = smooth edges
 
 # The game's fonts (measured on the disc's font pages): the cell's height in
@@ -88,8 +95,8 @@ UP = 8  # drawn this many times bigger, then shrunk = smooth edges
 # and the deepest tail allow together. Latin stands on row 48 / 73; Arabic goes
 # deeper below its line than Latin does, so it stands a little higher.
 FONTS = {
-    "small": dict(cell=59, outline=4),
-    "large": dict(cell=89, outline=6),
+    "small": dict(cell=59, outline=4, digit=(29, 48)),
+    "large": dict(cell=89, outline=6, digit=(43, 72)),
 }
 
 
@@ -172,7 +179,7 @@ def place_marks(plain, marked, top, bottom):
 def draw(font, spec, text, right, left, marks=""):
     """One glyph -> (picture as tall as a cell, right bearing, left bearing)."""
     # (A bracket drawn right to left would come out turned round.)
-    kw = dict(direction="ltr") if text in NUMBERS + "x" else dict(direction="rtl", language="ar")
+    kw = dict(direction="ltr") if text in NUMBERS + "x" + EASTERN else dict(direction="rtl", language="ar")
     big = UP * spec["size"]
     f = load(font, big, spec["weight"])
     tail = TATWEEL * 2  # the stroke running on: long enough for the outline
@@ -276,7 +283,7 @@ def roomy(rb, lb, right, left, text, outline):
     each side, so two neighbours' outlines lay over each other completely.
     A letter's side that doesn't join: its outline may reach a third of its
     width into the neighbour's, no more. A joined side must not move."""
-    least = 0 if text in NUMBERS + "x" else -(outline // 3)  # (a number alone is drawn digit by digit: outlines just meet)
+    least = 0 if text in NUMBERS + "x" + EASTERN else -(outline // 3)  # (a number alone is drawn digit by digit: outlines just meet)
     return rb if right else max(rb, least), lb if left else max(lb, least)
 
 
@@ -290,12 +297,17 @@ def bake(font, name, spec, weight=0):
     spec["stroke"] = (line[1], line[3])
     todo = [(c, t, r, l, "") for c, t, r, l in forms()]
     todo += [(ord(c), c, False, False, "") for c in NUMBERS] + [(NUMBER_X, "x", False, False, "")]
+    todo += [(ord(c), c, False, False, "") for c in EASTERN]
+    # The tall ones: U+0661 (the plain upright stroke) as high as the game's 1.
+    box = load(font, 400, weight).getbbox(EASTERN[1], anchor="ls", direction="ltr")
+    tall = dict(spec, size=round(spec["digit"][0] * 400 / (box[3] - box[1])), baseline=spec["digit"][1])
+    todo += [(TALL + i, c, False, False, "") for i, c in enumerate(EASTERN)]
     by_code = {c: (t, r, l) for c, t, r, l in forms()}
     for code in marked_pairs():
         marks, base = divmod(code - MARKED, 0x80)
         todo.append((code, *by_code[0xFE80 + base], MARK_SETS[marks]))
     with ProcessPoolExecutor(max_workers=4) as pool:
-        made = pool.map(draw, *zip(*[(font, spec, t, r, l, k) for _, t, r, l, k in todo]), chunksize=8)
+        made = pool.map(draw, *zip(*[(font, tall if TALL <= c < TALL + 10 else spec, t, r, l, k) for c, t, r, l, k in todo]), chunksize=8)
         for (code, text, right, left, _), (g, rb, lb, clip, px, flush) in zip(todo, made):
             # (px = the letter's space: what the bearings give, it gives.)
             wide_r, wide_l = roomy(rb, lb, right, left, text, spec["outline"])
