@@ -236,6 +236,15 @@ namespace {
 // our aspect, and a field of view widened so the VERTICAL one stays the
 // game's 16:9 one.
 constexpr uint32_t kCameraSetProjection = 0x82381BAC;
+// THE MAP SCREEN (Tab / Back, CMapScreenAction; findings/56 s.4d) has a camera
+// of its own: its draw (sub_820D1E18) sends near, far and field of view from
+// the action (+216 / +220 / +224) and, as the aspect, whatever is set at that
+// moment: the menus', which is the wide picture's already. With the game's
+// sideways field of view that is a narrower view from top to bottom: the map
+// came out zoomed in, twice as big at 32:9. Only the field of view is wrong.
+// (Its marks, Crash's face and the missions', are worked out by sub_820D22C8
+// with the game's 16:9 camera: right as soon as the picture is.)
+constexpr uint32_t kMapSetProjection = 0x820D1F04;
 
 void OnSetProjection(PPCContext& ctx, uint8_t* base, PPCFunc* original) {
   const float aspect = g_aspect.load(std::memory_order_relaxed);
@@ -253,6 +262,9 @@ void OnSetProjection(PPCContext& ctx, uint8_t* base, PPCFunc* original) {
                   "aspect {:.3f} -> {:.3f} (from {:08X})",
                   fov, float(ctx.f3.f64), asked, aspect, uint32_t(ctx.lr));
     }
+  }
+  if (uint32_t(ctx.lr) == kMapSetProjection && Wide() > 1.001f && fov > 0.05f && fov < 3.0f) {
+    ctx.f3.f64 = 2.0 * std::atan(double(std::tan(0.5f * fov)) * Wide());
   }
   original(ctx, base);
 }
@@ -367,6 +379,21 @@ extern "C" REX_FUNC(sub_82381A40) {
     code |= 16;
   }
   ctx.r3.u64 = code;
+}
+
+// A SPOT IN THE VIEW -> WHERE ON THE SCREEN: sub_823796F8 (r3 the view, r4 the
+// spot as its camera sees it, r5 <- x, y = -0.5..0.5 of the screen, z). x comes
+// from the camera's field of view, which is the game's 16:9 one; y takes that
+// times the display's shape (slot 0x50), which is the WIDE picture's: too far
+// from the middle by the wide factor. Seen on the map screen (2027-01-02: at
+// 32:9 Crash's face stood above the picture, 21:9 a little high). x and y are
+// both the game's 16:9 screen now, like the camera's own numbers above.
+extern "C" REX_FUNC(__imp__sub_823796F8);
+extern "C" REX_FUNC(sub_823796F8) {
+  const uint32_t out = ctx.r5.u32;
+  __imp__sub_823796F8(ctx, base);
+  const float wide = widescreen::Wide();
+  if (out && wide > 1.001f) widescreen::WriteFloat(out + 4, widescreen::ReadFloat(out + 4) / wide);
 }
 
 namespace widescreen {

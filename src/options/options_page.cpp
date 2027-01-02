@@ -41,6 +41,7 @@ constexpr uint32_t kChunkItem = 0x18011;
 constexpr uint32_t kChunkPicture = 0x18022;
 constexpr uint32_t kChunkText = 0x18023;
 constexpr uint32_t kChunkString = 0x1800B;
+constexpr uint32_t kChunkPolygon = 0x18009;
 
 // Colours as the data stores them: bytes B G R A (findings/30 s.4).
 constexpr uint32_t kGreen = 0xFF00FF00;   // menu items (#00FF00)
@@ -1173,6 +1174,33 @@ Bytes GlassFromGame(const Bytes& package, std::string_view name = kDrawnGlassSpr
   return menu_pictures::MakeSprite(name, kGlassTexW, kGlassTexH, out);
 }
 
+// THE MAP SCREEN'S FLAT COLOURS (InGame_Map.pag: the cyan strip behind the
+// mission list, the purple title bar and bottom): shapes drawn a little wider
+// than a 16:9 screen, so a wider picture showed where they stop. Their left and
+// right corners go far out instead: what lies past the picture's edge isn't
+// drawn, so 16:9 and 4:3 look as before. (The frame pictures along them:
+// ui/menu_frame_wide.h.)
+void WidenMapColours(Node& page) {
+  constexpr float kMiddle = 320.0f, kReach = 1800.0f;  // canvas units: a picture 7.5 times as wide as tall
+  for (Node& layer : page.children) {
+    for (Node& e : layer.children) {
+      if (e.id != kChunkPolygon) continue;
+      // After the name: version, a number, the corner count, x y z each.
+      const size_t count_at = pure3d::NameEnd(e) + 8;
+      if (e.data.size() < count_at + 4) continue;
+      const uint32_t count = e.data[count_at];
+      for (uint32_t k = 0; k < count && count_at + 4 + 12 * (k + 1) <= e.data.size(); ++k) {
+        float x;
+        std::memcpy(&x, &e.data[count_at + 4 + 12 * k], 4);
+        x = x < kMiddle ? kMiddle - kReach : kMiddle + kReach;
+        uint32_t bits;
+        std::memcpy(&bits, &x, 4);
+        pure3d::SetNodeLe32(e, count_at + 4 + 12 * k, bits);
+      }
+    }
+  }
+}
+
 bool PatchInGameMenus(const Bytes& original, Bytes* patched) {
   Node options, map;
   if (!FindInGamePages(original, &options, &map)) return false;  // another package
@@ -1249,7 +1277,7 @@ bool PatchInGameMenus(const Bytes& original, Bytes* patched) {
   }
   // The pause pages that this package has (RebuildProject wants every page
   // it's given; a package without one keeps its pause menu as it was).
-  std::vector<std::string_view> pages{kPageName};
+  std::vector<std::string_view> pages{kPageName, kMapPageName};
   {
     pure3d::Chunk root;
     std::vector<pure3d::Chunk> top;
@@ -1279,6 +1307,10 @@ bool PatchInGameMenus(const Bytes& original, Bytes* patched) {
   const bool ok = RebuildProject(
       original, kHostProject, pages,
       [&](std::string_view name, Node& page) {
+        if (name == kMapPageName) {
+          WidenMapColours(page);
+          return true;
+        }
         if (name == kMessageBarPage) {
           Node* layer = Child(page, kChunkLayer);
           if (!layer) return true;

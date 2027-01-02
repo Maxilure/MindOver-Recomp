@@ -206,8 +206,10 @@ struct Edited {
   int tiles = 0;
   float box_x = 0, box_w = 0;  // the picture's own box (canvas units), for the first frame
 };
-// [0] top bar, [1] bottom bar, [2..5] the door's pictures.
-std::array<Edited, 6> g_edited;
+// [0] top bar, [1] bottom bar, [2..5] the door's pictures, [6..7] the map
+// screen's two bars (THE MAP SCREEN, at the end of this file).
+std::array<Edited, 8> g_edited;
+constexpr size_t kMapBars = 6;
 constexpr std::array<std::string_view, 4> kDoorPictures = {"DoorTopQuadSprite", "DoorTop",
                                                            "DoorBottomQuadSprite", "DoorBottom"};
 uint32_t g_door_page = 0;  // GameStart_NV_Door.pag as last found
@@ -494,6 +496,35 @@ extern "C" REX_FUNC(sub_820D7B88) {
     ctx = saved;
   }
   __imp__sub_820D7B88(ctx, base);
+}
+
+// THE MAP SCREEN (Tab / Back: the missions; CMapScreenAction, findings/56
+// s.4d). Its list stands in a strip between two bars that are the main menu
+// frame's own pictures (InGame_Map.pag: NVtop, NVbottom), drawn as the same
+// three tiles: they go out to a wide picture's edges the same way, ends whole,
+// only the plain middle stretched. Its Update, slot 5 (r3 the action, +52 the
+// page; the page comes and goes with the level's menus): looks them up again
+// when the page is another one.
+extern "C" REX_FUNC(__imp__sub_820CFCA8);
+extern "C" REX_FUNC(sub_820CFCA8) {
+  static uint32_t known = 0;
+  const uint32_t action = ctx.r3.u32;
+  const uint32_t page = action ? Read32(base, action + 52) : 0;
+  if (page && SideMove() > 0.0f) {
+    const PPCContext saved = ctx;
+    const uint32_t top = scrooby::FindPicture(ctx, base, page, "NVtop");
+    const uint32_t bottom = scrooby::FindPicture(ctx, base, page, "NVbottom");
+    const uint32_t found[2] = {top, bottom};
+    for (size_t i = 0; i < 2; ++i) {
+      if (g_edited[kMapBars + i].element == found[i]) continue;
+      g_edited[kMapBars + i] = Edited{};
+      g_edited[kMapBars + i].element = found[i];
+    }
+    if (page != known) REXLOG_INFO("Menu frame wide: map screen page {:08X}, {} of 2 bars found", page, !!top + !!bottom);
+    known = page;
+    ctx = saved;
+  }
+  __imp__sub_820CFCA8(ctx, base);
 }
 
 // "How wide is the visible canvas?" (853 / 640). Wider only for the

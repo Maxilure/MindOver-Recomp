@@ -30,6 +30,9 @@
 //   edge strips with the teeth and the "N" NOT stretched: cut, and extended
 //   with copies of their own slices, alternately mirrored (seamless joins),
 //   drawn by drawing the strip again (several passes).
+// - the MAP SCREEN's strip (Tab / Back) has the same two bars: moved the same
+//   way (its flat colours: options/options_page.cpp WidenMapColours; its 3D
+//   map: native/widescreen.cpp).
 // At 16:9 (or with the flag menu_frame_wide off) everything is the original.
 //
 // Overrides (no Install needed): sub_820D7B88, sub_820C4D60, sub_820D8408,

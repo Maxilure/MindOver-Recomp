@@ -341,6 +341,40 @@ the set-up does it. Checked by console: a level started in 4:3, switched to
 16:9 and back = the count under the portrait like a level started in either
 shape.
 
+## 4d. The map screen (Back / Tab)
+
+![The map screen at 32:9](../images/map-screen-32-9.jpg)
+
+`CMapScreenAction` (vtable `0x8202395C`, page `InGame_Map.pag`): a strip with
+the mission list under a small 3D map of the islands. Wider than 16:9 three
+things were wrong:
+
+* **The map was zoomed in** (twice as big at 32:9). Its draw (`sub_820D1E18`)
+  sets a projection of its own: near, far and field of view from the action
+  (+216 / +220 / +224), and the aspect that is set at that moment, the menus',
+  already the wide picture's. The same sideways field of view over a wider
+  aspect = a flatter view. Only the field of view is widened there (the call
+  that returns to `0x820D1F04`).
+* **The strip stopped at the 16:9 edges.** Its two bars (`NVtop`, `NVbottom`) are
+  the main menu frame's pictures, drawn as the same three tiles: handled like
+  those (section 4b: ends moved whole, the plain middle stretched). Its flat
+  colours are polygons a little wider than a 16:9 screen: the data patch of
+  the in-game menus moves their corners far out. What lies past the edge isn't
+  drawn, so 16:9 and 4:3 look as before.
+* **The marks stood too high** (Crash's face, the missions' stars).
+  `sub_823796F8` turns a spot in the view into a place on the screen: x from
+  the camera's field of view (the game's 16:9 one), y from the same times
+  the display's shape (slot 0x50, the wide one), so y was too far from the
+  middle by the wide factor. Divided out again. The same helper serves the volume
+  camera's jump hold (`sub_82105830`) and the masks' reticle (`sub_82265F40`):
+  both now get the 16:9 answer as well.
+
+Checked with photos at 4:3, 16:9, 21:9 and 32:9, in English and Arabic: the
+list, the optional missions, the details box. 16:9 is unchanged, the marks stand on
+the same spots of the map in every shape. The same jumps, standing and
+running, on an exact clock at 16:9 and 32:9: 256 frames, no difference in the
+camera or the body.
+
 ## 5. Not done
 
 * The emulated picture stays 16:9 (the rows are greyed out without Native
