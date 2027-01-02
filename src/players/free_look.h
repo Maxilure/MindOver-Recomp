@@ -17,8 +17,9 @@
 //   * NOT two or more players sharing one picture: the co-op camera frames
 //     everybody, whatever anybody's setting says. The setting is kept and
 //     works again the moment the picture is theirs (Why() tells the Options).
-//   * not in a room whose camera never moves (Crash's house is a stage set: one
-//     side has no wall, turning round shows the sky behind it);
+//   * in a room whose original camera never moves (Crash's house is a stage set: one
+//     side has no wall, turning round shows the nothing behind it) it turns only so
+//     far to the sides (free_look.cpp A STAGE ROOM);
 //   * a MASK in split screen sees its carrier's view, free or not; digging
 //     uses the original camera (the free one would sit inside the ground).
 //
@@ -55,7 +56,7 @@ struct Subject {
   bool titan = false;    // riding one (taller)
   bool underground = false;  // digging: the original camera (the free one would sit in the ground)
   bool pinned = false;   // a room whose original camera never moves (Crash's house): built like a
-                         // stage, with a side missing: the original camera stays there
+                         // stage, with a side missing (free_look.cpp A STAGE ROOM)
   bool cut = false;      // the picture starts anew: a level, a cutscene's end, a respawn
   bool own_picture = true;  // false = a picture shared with others (glide back to it)
 };
@@ -83,17 +84,23 @@ bool EndsWalkingOn(int p);
 // stick and its click for the player it belongs to, and takes the stick out
 // while it turns the camera (a circle on it is a spin to the game).
 void FilterPad(uint32_t user, uint8_t* gamepad, bool connected);
-// Player p's aiming reticle is on (input/mouse_reticle.cpp, every frame): the
-// mouse aims then and doesn't turn the camera.
+// Player p's aiming reticle is on (input/mouse_reticle.cpp, every frame).
 void NoteReticle(int p, bool on);
 // The mouse turns a player's camera right now: the pointer is locked and the
 // Wii cursor stays away (ui/wii_cursor.cpp asks every frame). Game thread.
 bool MouseTurns();
 
+// Player p aims with the mouse by turning the camera: the reticle stands still
+// at kAimX / kAimY of their picture (0..1, y down; input/mouse_reticle.cpp).
+bool AimsByLooking(int p);
+constexpr float kAimX = 0.5f, kAimY = 0.35f;
+// Player p turned their camera within the last moment (= they are aiming).
+bool TurnedJustNow(int p);
+
 // The settings, per player (0-3).
 bool Chosen(int p);
 // Why player p can't have the free camera at this moment.
-enum class Blocked { kNo, kSharedPicture, kPinnedRoom };
+enum class Blocked { kNo, kSharedPicture };
 Blocked Why(int p);
 // Names of the per-player flags, for the Options rows.
 enum class Setting { kOn, kMouseSpeed, kStickSpeed, kSmoothing, kInvert, kDistance, kFollow, kFov };

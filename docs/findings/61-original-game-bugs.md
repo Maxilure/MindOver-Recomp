@@ -452,8 +452,26 @@ A pickup is taken by whoever's collector touches it (`CCollectableBehaviour` slo
 `sub_82131088`, message 9 kind 4). Nothing asks whether the ground is in between, so an orb just
 under the grass is taken by a titan standing on it.
 
-**Fix** (`src/game_bugs/buried_pickups.cpp`, `fix_buried_pickups`): a pickup below the player's feet
+**First fix, too eager** (`src/game_bugs/buried_pickups.cpp`, `fix_buried_pickups`; replaced, see below): a pickup below the player's feet
 with scenery straight above it, up to his chest, is not for him unless he is digging. Tested: an orb
 0.44 units under the grass is refused, orbs on the grass and orbs found while digging are collected as
 before. The area's list of things drawn for diggers (zone `+0x7C`) is no test for "buried": mojo on the
 grass is in it too.
+
+### 7.1 The shoes nobody could pick up
+
+That rule ("a floor at least 0.2 above it") refused things in plain view. A playtest: the
+shoes (`c_freeJack`) couldn't be taken by walking into them while the free camera was on, but could after
+switching it off. The log had the refusal 6 seconds before the switch. The camera has no part
+in it: with the original camera the mouse cursor's pull is on, which the rule doesn't ask. Walked into from
+all sides: refused with either camera, taken at once with the rule off.
+
+| Pickup | Under the floor | |
+|---|---|---|
+| the shoes on a slope | 0.24 | their point is at their soles |
+| a row of mojo along a slide | 1.5 to 1.7 | it hangs on the outside of the slide's wall |
+| an orb put under the grass | 0.54 | really buried |
+
+**Now** a pickup is buried when the floor above it is deeper than it is tall (0.4 for an orb, 1.5 for a
+thing that stands) and there is no open way to it from any of 8 sides. The first two are
+collected, the third is refused. `--debug_pickup_trace` logs every pickup's states.

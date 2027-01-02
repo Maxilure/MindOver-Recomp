@@ -163,6 +163,18 @@ constexpr float kSudden = 1.5f, kSuddenWait = 0.14f, kSuddenWaitSteered = 0.03f;
 // everywhere; a close camera is the better picture there.)
 constexpr float kTight = 3.0f, kRoomEnough = 3.8f, kLiftStep = 14.0f * kDegree;
 constexpr float kLiftTime = 0.5f, kOverHead = 1.3f, kSteepest = 84.0f * kDegree;
+// A STAGE ROOM (Subject::pinned: Crash's house; 2027-01-02, asked for). It has no
+// wall on the side its original camera looks in from: turned round, the picture shows
+// the nothing behind the room, and up at the ceiling the room's edges. So there the
+// free camera turns this far to either side of the original's direction (slowing
+// down over the last part: no hard stop), tilts between these, never rises by itself,
+// and has the original's lens and about its distance (x the setting's share of Normal).
+// Furniture farther than kStageReach stops it there (the stove fills half the room);
+// what stands right beside the player (the chest) is looked through as elsewhere. And a
+// turn that leaves less than kStageRoom isn't taken.
+constexpr float kStageTurn = 50.0f * kDegree, kStageSoft = 22.0f * kDegree;
+constexpr float kStageLowest = -6.0f * kDegree, kStageHighest = 42.0f * kDegree, kStageDistance = 6.0f;
+constexpr float kStageReach = 2.6f, kStageRoom = 2.4f;
 // TURNING ALONG: after this long without steering, at most this fast.
 constexpr float kFollowAfter = 1.2f, kFollowTurn = 65.0f * kDegree, kRunning = 8.0f;
 // The player moved farther than this in one frame: carried off (a respawn, a
@@ -255,10 +267,11 @@ struct Look {
   float follow = 0;       // 0..1: turning along
   Vec last_feet;
   bool was_under = false;  // digging, the frame before
+  bool stage = false;      // A STAGE ROOM, and which way its original camera looks
+  float stage_yaw = 0;
   bool known = false;     // last_feet is from the frame before
 };
 Look g_look[4];
-bool g_pinned[4] = {};    // in a room with a fixed camera (Subject::pinned), last frame
 
 // --- Input (written by the controller poll, read by Drive: same thread) -----------
 struct Input {
@@ -298,7 +311,7 @@ float LensOf(int p) {
 // drawn about there; if not, it goes on behind it, as long as that place has
 // been drawn at all (there is ground below it): what the camera has never
 // looked at yet is believed, or it would back through an unseen wall.
-float LevelHit(PPCContext& ctx, uint8_t* base, const float from[3], const float to[3], float drawn) {
+float LevelHit(PPCContext& ctx, uint8_t* base, const float from[3], const float to[3], float drawn, bool props_stop) {
   float start[3] = {from[0], from[1], from[2]}, gone = 0;
   for (int tries = 0; tries < 4; ++tries) {
     const float hit = coop_camera::SceneryHit(ctx, base, start, to);
@@ -308,7 +321,9 @@ float LevelHit(PPCContext& ctx, uint8_t* base, const float from[3], const float 
     for (int k = 0; k < 3; ++k) d[k] = to[k] - start[k], length += d[k] * d[k];
     length = std::sqrt(length);
     for (int k = 0; k < 3; ++k) at[k] = start[k] + d[k] / length * hit;
-    if (!seen_scenery::OnProp(at)) {
+    const bool prop = seen_scenery::OnProp(at);
+    if (prop && props_stop && gone + hit > kStageReach) return gone + hit;
+    if (!prop) {
       const float above[3] = {at[0], at[1] + 0.5f, at[2]}, below[3] = {at[0], at[1] - 12.0f, at[2]};
       if (seen_scenery::Hit(above, below) > 1e29f) return gone + hit;
     }
@@ -322,7 +337,7 @@ float LevelHit(PPCContext& ctx, uint8_t* base, const float from[3], const float 
 
 // How far back the camera may sit: `want`, or less where scenery is in the
 // way. Five rays from the point to a small frame around the eye.
-float Clear(PPCContext& ctx, uint8_t* base, Vec point, const Axes& a, float want, float lens) {
+float Clear(PPCContext& ctx, uint8_t* base, Vec point, const Axes& a, float want, float lens, bool stage) {
   // The frame: a little more than what the lens sees at its near edge.
   const float half = std::max(0.45f, kNear * std::tan(0.5f * lens) + 0.05f);
   float clear = want;
@@ -339,7 +354,7 @@ float Clear(PPCContext& ctx, uint8_t* base, Vec point, const Axes& a, float want
     float from3[3], to3[3];
     Store(from3, point), Store(to3, to);
     const float drawn = seen_scenery::Hit(from3, to3);
-    const float hit = LevelHit(ctx, base, from3, to3, drawn);
+    const float hit = LevelHit(ctx, base, from3, to3, drawn, stage);
     const float length = Length(to - point);
     if (hit < length) clear = std::min(clear, hit / length * reach - kSkin);
     if (drawn < length) {
@@ -353,7 +368,8 @@ float Clear(PPCContext& ctx, uint8_t* base, Vec point, const Axes& a, float want
 
 // Distance asked for: the setting, longer for a titan, shorter from below
 // (the ground is right there), a little longer from high above.
-float WantedDistance(int p, bool titan, float pitch) {
+float WantedDistance(int p, bool titan, float pitch, bool stage) {
+  if (stage) return kStageDistance * kDistance[std::clamp(Value<int32_t>(Setting::kDistance, p), 0, 2)] / kDistance[1];
   float d = kDistance[std::clamp(Value<int32_t>(Setting::kDistance, p), 0, 2)] * (titan ? kTitanFarther : 1.0f);
   d *= Mix(0.55f, 1.0f, Smooth((pitch - kLowest) / (18.0f * kDegree - kLowest)));
   return d * Mix(1.0f, 1.12f, Smooth((pitch - 30.0f * kDegree) / (kHighest - 30.0f * kDegree)));
@@ -445,13 +461,23 @@ void Steer(PPCContext& ctx, uint8_t* base, Look& l, int p, Vec point, float tigh
   l.mouse[0] -= mouse_yaw, l.mouse[1] -= mouse_pitch;
   yaw += mouse_yaw, pitch += mouse_pitch;
   l.turned += std::fabs(yaw);
+  if (l.stage) {  // towards an end: slower and slower
+    const float off = Wrapped(l.yaw - l.stage_yaw), left = kStageTurn - (yaw > 0 ? off : -off);
+    yaw *= std::clamp(left / kStageSoft, 0.0f, 1.0f);
+  }
+  if (l.stage && yaw != 0) {
+    const float before = Clear(ctx, base, point, AxesOf(l.yaw, pitch_before), l.want.at, l.fov.at, true);
+    const float after = Clear(ctx, base, point, AxesOf(l.yaw + yaw, pitch_before), l.want.at, l.fov.at, true);
+    if (after < kStageRoom && after < before) yaw = 0, l.turn[0] = l.turn[1] = 0;
+  }
   l.yaw = Wrapped(l.yaw + yaw);
   // (It may have risen above kHighest by itself: no jump back down.)
-  l.pitch = std::clamp(l.pitch + pitch, kLowest, std::max(kHighest, pitch_before));
+  l.pitch = l.stage ? std::clamp(l.pitch + pitch, std::min(kStageLowest, pitch_before), std::max(kStageHighest, pitch_before))
+                    : std::clamp(l.pitch + pitch, kLowest, std::max(kHighest, pitch_before));
   // INTO A BLOCK: a tilt to where there is no room isn't taken at all.
-  if (l.pitch != pitch_before && l.reach.at < tight + 2.0f) {
-    const float before = Clear(ctx, base, point, AxesOf(l.yaw, pitch_before), l.want.at, l.fov.at);
-    const float after = Clear(ctx, base, point, AxesOf(l.yaw, l.pitch), l.want.at, l.fov.at);
+  if (l.pitch != pitch_before && !l.stage && l.reach.at < tight + 2.0f) {
+    const float before = Clear(ctx, base, point, AxesOf(l.yaw, pitch_before), l.want.at, l.fov.at, l.stage);
+    const float after = Clear(ctx, base, point, AxesOf(l.yaw, l.pitch), l.want.at, l.fov.at, l.stage);
     if (after < tight + 0.1f && after < before) l.pitch = pitch_before, l.tilt[0] = l.tilt[1] = 0;
   }
   if (l.pitch < pitch_before) l.rising = false;
@@ -495,9 +521,9 @@ namespace {
 bool Using(int p) { return Chosen(p) && !g_look[p].original; }
 }  // namespace
 
-Blocked Why(int p) {
+Blocked Why(int) {
   if (!net::Active() && !split_screen::Wanted() && PlayersIn() > 1) return Blocked::kSharedPicture;
-  return p >= 0 && p < 4 && g_pinned[p] && more_players::InPlay() ? Blocked::kPinnedRoom : Blocked::kNo;
+  return Blocked::kNo;
 }
 
 bool Steering(int p) { return p >= 0 && p < 4 && g_look[p].mode == Mode::kOn; }
@@ -507,14 +533,31 @@ void NoteReticle(int p, bool on) {
   if (p >= 0 && p < 4) g_reticle[p] = on;
 }
 
+namespace {
+// Player p has a reticle: a mask's, or a titan's that has one (TK, holding
+// guard). (The reticle's "on" alone isn't enough: with Mouse Aiming on
+// Crosshair it stays on while the player is on foot.)
+bool Aiming(int p) { return g_reticle[p] && (more_players::HostPlayerOf(p) >= 0 || more_players::TitanOfPlayer(p)); }
+// The view they see is turned by themselves (not their carrier's).
+bool OwnView(int p) { return net::Active() || more_players::HostPlayerOf(p) < 0; }
+}  // namespace
+
 bool MouseTurns() {
   const int p = MousePlayer();
   if (p < 0 || p > 3 || !Steering(p) || free_camera::Enabled() || !CanSteer()) return false;
-  // Aiming with the mouse: a mask, or a titan with a reticle of its own. (The
-  // reticle's "on" alone isn't enough: with Mouse Aiming on Crosshair it stays
-  // on while the player is on foot.)
-  return !(g_reticle[p] && (more_players::HostPlayerOf(p) >= 0 || more_players::TitanOfPlayer(p)));
+  // A mask in split screen is shown its carrier's view and can't turn it: the
+  // mouse moves their reticle, as with the original camera.
+  return !(Aiming(p) && !OwnView(p));
 }
+
+// AIMING WITH THE FREE CAMERA AND THE MOUSE (2027-01-02). The mouse used to move
+// the reticle then and the camera stood still: TK holding guard could only aim at what
+// was in the picture already, never behind him. Now the mouse goes on turning the
+// camera and the reticle stands in the picture's middle, over the player's head: he
+// aims where he looks. (A controller needs none of this: the game aims with the
+// LEFT stick, the camera has the right one.)
+bool AimsByLooking(int p) { return p >= 0 && p < 4 && p == MousePlayer() && MouseTurns() && Aiming(p); }
+bool TurnedJustNow(int p) { return Steering(p) && g_look[p].idle < 0.15f; }
 
 void FollowHost(int p, int host) {
   if (p < 0 || p > 3 || host < 0 || host > 3 || p == host) return;
@@ -569,9 +612,10 @@ bool Drive(PPCContext& ctx, uint8_t* base, int p, const Subject& s, float dt, Vi
   const bool dug = s.underground || l.was_under;
   const bool anew = s.cut || (l.known && !dug && Length(moved) > kTeleport);
   l.last_feet = feet, l.known = true, l.was_under = s.underground;
-  g_pinned[p] = s.pinned;
+  l.stage = s.pinned;
+  l.stage_yaw = std::atan2(view.forward[0], view.forward[2]);
 
-  const bool wanted = Using(p) && s.own_picture && !s.underground && !s.pinned;
+  const bool wanted = Using(p) && s.own_picture && !s.underground;
   if (wanted && l.mode != Mode::kOff && (anew || more_players::Loading()) && !l.arriving) {
     l.arriving = true, l.walked = l.turned = 0;
   }
@@ -649,23 +693,27 @@ bool Drive(PPCContext& ctx, uint8_t* base, int p, const Subject& s, float dt, Vi
   if (l.mode == Mode::kOn) {
     Steer(ctx, base, l, p, point, kTight * size, dt);
     if (dt > 0) TurnAlong(l, p, moved, dt);
+    if (l.stage) {  // (the original may turn a little as the player walks: kept within reach of it, softly)
+      const float off = Wrapped(l.yaw - l.stage_yaw), over = std::fabs(off) - kStageTurn;
+      if (over > 0) l.yaw = Wrapped(l.yaw - std::copysign(over * (1.0f - std::exp(-dt / 0.15f)), off));
+    }
   }
   const float way = l.mode == Mode::kLeaving ? 1.0f : 0.0f;
   l.leaving_goal += (way - l.leaving_goal) * (1.0f - std::exp(-dt / (0.15f * kLeaveTime)));
   l.leaving.Go(l.leaving_goal, 0.8f * kLeaveTime, dt);
   l.since_on += dt;
   const float settle = l.since_on < 2.0f ? kSettleTime : 0.45f;
-  l.want.Go(WantedDistance(p, s.titan, l.pitch), settle, dt);
-  l.right.Go(0, kSettleTime, dt), l.up.Go(0, kSettleTime, dt), l.fov.Go(LensOf(p), kSettleTime, dt);
+  l.want.Go(WantedDistance(p, s.titan, l.pitch, l.stage), settle, dt);
+  l.right.Go(0, kSettleTime, dt), l.up.Go(0, kSettleTime, dt), l.fov.Go(l.stage ? kOriginalLens : LensOf(p), kSettleTime, dt);
 
   // --- Scenery ---------------------------------------------------------------------
   seen_scenery::Want(s.feet);
-  float clear = Clear(ctx, base, point, AxesOf(l.yaw, l.pitch), l.want.at, l.fov.at);
-  if (clear < std::min(l.want.at, kTight * size) && !s.underground && l.mode == Mode::kOn) {
+  float clear = Clear(ctx, base, point, AxesOf(l.yaw, l.pitch), l.want.at, l.fov.at, l.stage);
+  if (clear < std::min(l.want.at, kTight * size) && !s.underground && !l.stage && l.mode == Mode::kOn) {
     float best = l.pitch, most = clear;
     for (float pitch = l.pitch + kLiftStep; pitch < kSteepest + kLiftStep; pitch += kLiftStep) {
       const float high = std::min(pitch, kSteepest);
-      const float room = Clear(ctx, base, point, AxesOf(l.yaw, high), l.want.at, l.fov.at);
+      const float room = Clear(ctx, base, point, AxesOf(l.yaw, high), l.want.at, l.fov.at, l.stage);
       if (room > most + 0.3f) most = room, best = high;
       if (room >= std::min(l.want.at, kRoomEnough * size)) break;
     }
@@ -678,7 +726,7 @@ bool Drive(PPCContext& ctx, uint8_t* base, int p, const Subject& s, float dt, Vi
     l.rise.at = l.pitch;
     l.pitch = l.rise.Go(l.rise_to, kLiftTime, dt);
     if (l.pitch > l.rise_to - 0.3f * kDegree) l.rising = false;
-    clear = Clear(ctx, base, point, AxesOf(l.yaw, l.pitch), l.want.at, l.fov.at);
+    clear = Clear(ctx, base, point, AxesOf(l.yaw, l.pitch), l.want.at, l.fov.at, l.stage);
   }
   if (s.underground) {
     // (the rays would hit the ground the player is in)

@@ -185,9 +185,19 @@ void Reset() {
 
 }  // namespace net::aim_sync
 
+bool g_trace_aim_segment = false;  // set by split_screen.cpp around an aim
+
 // The segment cast (r3 world, r4 start, r5 end, r6 query, r7 result): while
 // our player's aim cast runs (HandleAimRay above), its start and end are kept.
 extern "C" REX_FUNC(sub_8224C7F8) {
+  if (g_trace_aim_segment) {  // (test, debug_free_look_trace: where does this aim go?)
+    g_trace_aim_segment = false;
+    float seg[6];
+    for (uint32_t k = 0; k < 3; ++k) {
+      seg[k] = net::aim_sync::ReadF(ctx.r4.u32 + 4 * k), seg[3 + k] = net::aim_sync::ReadF(ctx.r5.u32 + 4 * k);
+    }
+    REXLOG_INFO("Aim line: {:.2f} {:.2f} {:.2f} -> {:.2f} {:.2f} {:.2f}", seg[0], seg[1], seg[2], seg[3], seg[4], seg[5]);
+  }
   using namespace net::aim_sync;
   if (g_capturing) {
     for (int i = 0; i < 3; ++i) {

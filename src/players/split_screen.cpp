@@ -4024,6 +4024,8 @@ float HoldJumpHeight(int p, float y) {
 extern "C" REX_FUNC(__imp__sub_8221D478);
 extern "C" REX_FUNC(sub_822661B8);
 extern "C" REX_FUNC(__imp__sub_822AC668);
+extern bool g_trace_aim_segment;  // net/aim_sync.cpp (test)
+REXCVAR_DECLARE(bool, debug_free_look_trace);  // free_look.cpp
 #include "../ui/hud_scale.h"
 namespace split_screen {
 namespace {
@@ -4226,6 +4228,7 @@ extern "C" REX_FUNC(sub_822AC668) {
   using namespace split_screen;
   const int p = Active() ? AimPlayerOf(ctx, base, ctx.r3.u32) : -1;
   AimCamera aim(base, p);  // their view camera + lens, or nothing changed
+  g_trace_aim_segment = REXCVAR_GET(debug_free_look_trace);
   __imp__sub_822AC668(ctx, base);
 }
 

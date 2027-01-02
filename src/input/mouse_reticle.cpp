@@ -136,6 +136,17 @@ void FollowPointer(PPCContext& ctx, uint8_t* base, uint32_t reticle) {
     const kbm::PlayerAssignment* players = kbm::PlayerAssignment::Get();
     if (!players || !players->KeyboardAnswersFor(player)) return;
   }
+  // THE FREE CAMERA (players/free_look.h AimsByLooking): the mouse turns the view,
+  // the reticle stands still in it.
+  if (free_look::AimsByLooking(int(player))) {
+    static uint32_t middle = 0;
+    if (!middle) middle = rex::system::kernel_memory()->SystemHeapAlloc(8);
+    if (!middle) return;
+    WriteFloat(base, middle, widescreen::PictureCanvasX(free_look::kAimX));
+    WriteFloat(base, middle + 4, widescreen::CanvasY(free_look::kAimY));
+    CallGame(__imp__sub_822EAA18, ctx, base, reticle + kSmoother, middle);
+    return;
+  }
   kbm::KeyboardMouseDriver* driver = kbm::KeyboardMouseDriver::Get();
   float px = 0, py = 0;
   uint32_t moves = 0;
@@ -254,8 +265,8 @@ extern "C" REX_FUNC(sub_82255160) {
   const float dx = x1 - x0;
   const float dy = y1 - y0;
   const bool on = (*GuestPtr(base, reticle + 48) & 0x80) != 0;
-  free_look::NoteReticle(reticle_player, on && mouse_reticle::Mode() != 0);  // the mouse aims: it can't turn the camera too
-  bool moved = dx * dx + dy * dy > 0.25f * 0.25f;
+  free_look::NoteReticle(reticle_player, on && mouse_reticle::Mode() != 0);
+  bool moved = dx * dx + dy * dy > 0.25f * 0.25f || (free_look::AimsByLooking(reticle_player) && free_look::TurnedJustNow(reticle_player));
   // Online: another PC's player "aims" while their own PC runs their aim (it
   // sends its aim line then, net/aim_sync.h): their crosshair here showed only
   // while it MOVED and hid 2 s after they held still on a target, and a hidden

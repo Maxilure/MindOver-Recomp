@@ -42,6 +42,9 @@ void BroadcastFromHost(const uint8_t* data, size_t size, bool reliable);
 void SendToHost(const uint8_t* data, size_t size, bool reliable);
 }
 
+REXCVAR_DEFINE_BOOL(debug_pickup_trace, false, "CrashMoM",
+                    "Test: log every pickup's states (1-2 falling, 3 lies there, 4 flies to a player, 5 to the HUD, 0 gone)");
+
 namespace net::orb_sync {
 namespace {
 
@@ -632,6 +635,14 @@ extern "C" REX_FUNC(sub_821991B0) {
   using namespace net::orb_sync;
   const uint32_t collectable = ctx.r3.u32, actor = ctx.r4.u32;
   uint32_t state = ctx.r5.u32;
+  if (REXCVAR_GET(debug_pickup_trace) && collectable && Read32(collectable + kOrbState) != state) {
+    const uint32_t b = Read32(collectable + kOrbBehaviour);
+    Place at;
+    PlaceOf(actor, at);
+    REXLOG_INFO("Pickup: actor {:08X} kind {:02X} at {:.1f} {:.1f} {:.1f} state {} -> {} collector {:08X}", actor,
+                Read32(b + kBehaviourKind) >> 24, at[0], at[1], at[2],
+                Read32(collectable + kOrbState), state, Read32(b + kBehaviourCollector) ? Read32(Read32(b + kBehaviourCollector)) : 0);
+  }
   if (!net::Active() || !actor || !collectable) {
     __imp__sub_821991B0(ctx, base);
     return;

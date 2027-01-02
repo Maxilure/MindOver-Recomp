@@ -75,6 +75,7 @@ uint32_t InputFromName(std::string_view name) {
   static constexpr Entry kInputs[] = {
       {"up", 0x0001},         {"down", 0x0002},        {"left", 0x0004},
       {"right", 0x0008},      {"start", 0x0010},       {"back", 0x0020},
+      {"l3", 0x0040},         {"r3", 0x0080},  // the sticks' clicks
       {"lb", 0x0100},         {"rb", 0x0200},          {"a", 0x1000},
       {"b", 0x2000},          {"x", 0x4000},           {"y", 0x8000},
       {"lsup", kStickLUp},    {"lsdown", kStickLDown}, {"lsleft", kStickLLeft},

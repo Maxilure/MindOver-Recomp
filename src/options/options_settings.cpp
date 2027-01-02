@@ -1440,7 +1440,6 @@ std::vector<Row> HostRows() {
 std::u16string SharedPicture(Env& e) {
   const free_look::Blocked why = free_look::Why(e.player);
   // TR: Options, the Camera rows greyed in Crash's house (its camera never moves in the original).
-  if (why == free_look::Blocked::kPinnedRoom) return std::u16string(tr(u"This room has a fixed camera. Outside, the camera is yours again."));
   if (why != free_look::Blocked::kSharedPicture) return std::u16string();
   // TR: Options, the Camera rows greyed: two or more players share one picture.
   return std::u16string(tr(u"Everyone shares one picture, so the Co-op Camera is used. With Split Screen, each player can pick."));

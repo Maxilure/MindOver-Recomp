@@ -20,7 +20,7 @@ Code: `src/players/free_look.*` (the camera), `src/native/seen_scenery.*`
 | A mask in split screen | sees its carrier's view, free or not, and goes on from it when stepping out |
 | A mask online | their own: they turn it round their carrier |
 | Digging | the original (the free one would be in the ground) |
-| Crash's house | the original (section 4) |
+| Crash's house | theirs, turning only so far to the sides (section 4) |
 | Cutscenes, scripted shots | theirs; the free camera starts anew after the cut |
 
 The Options rows grey out in these cases, say why, and follow the situation
@@ -147,7 +147,36 @@ room. Its only camera volume has the same nearest and farthest distance, 6
 units. "The same" alone is not the test: 9 to 17 % of the volumes in four
 outdoor levels have that too, at 12 units and more. The rule is "the same and under 9".
 
+At first the original camera stayed in such a room. Now the free camera works there, with
+rules of its own (`free_look.cpp` A STAGE ROOM): it turns 50 degrees to either side of the
+original's direction, slowing down over the last 22; tilts from -6 to 42 degrees; never rises
+by itself (let loose, it climbed to the ceiling and showed the room's edges); has the
+original's lens and distance. Furniture more than 2.6 units away stops it (the stove), what
+stands right beside the player is looked through (the chest), and a turn that leaves less
+than 2.4 units of room isn't taken. At the ends of the turn a strip of sky shows where the
+room has no wall.
+
+## 4b. Aiming
+
+The game aims with the LEFT stick, so on a controller aiming and turning the camera never
+meet. The mouse did both: while a reticle was on it moved that and the camera stood still, so
+TK holding guard could only aim at what was in the picture already. Now the mouse goes on
+turning the camera and the reticle stands still in the picture, in the middle and a little over
+the player (0.5 / 0.35): he aims where he looks (`AimsByLooking`). Measured: the game's own aim line
+keeps the camera's direction to a tenth of a degree, 8 degrees over its middle, all the way round.
+
+A mask in split screen is shown its carrier's view and can't turn it: their mouse or stick
+moves the reticle over that view, and the aim line starts at the carrier's camera. Online a mask
+has a camera of its own and aims like TK (not run again since this change).
+
 ## 5. Tested
+
+Split screen with four players (free, free, original, free): each turns their own view only;
+switched off in play, the picture glides into the shared co-op camera and the sticks turn nothing;
+switched on again, each starts from the original's view and has their own again; one stick click
+changes one player; a partner unplugged and dropped out; a mask through both switches.
+
+Before that:
 
 Solo on foot and on a titan, a climbing wall, falls, a death, a cutscene, a level
 change, digging; a partner joining, unplugged and dropping out; split screen
