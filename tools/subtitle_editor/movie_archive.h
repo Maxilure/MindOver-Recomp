@@ -78,8 +78,9 @@ class MovieArchive {
 // standing still. Now:
 //   * a thread decodes the frame asked for; the window shows the newest there is;
 //   * a second one goes through the movie once and keeps the picture of every
-//     60th frame (1.4 MB each), from which the first can go on (ffmpeg/bink.c
-//     mor_bink_go_on_after): a jump is at most 60 frames of work.
+//     10th to 60th frame (1.4 MB each, 300 MB at most), from which the first can
+//     go on (ffmpeg/bink.c mor_bink_go_on_after): a jump is a few frames of work,
+//     and the kept picture beside it is shown until the exact one is there.
 class MovieVideo {
  public:
   MovieVideo();
@@ -103,6 +104,9 @@ class MovieVideo {
   uint32_t current() const { return current_; }
   // The frame asked for isn't there yet: draw again soon.
   bool waiting() const;
+  // How far the second thread is (frames): a jump past it takes as long as the
+  // decoding up to there (the first ~20 s after opening a 3-minute cartoon).
+  uint32_t walked() const;
 
  private:
   struct Work;  // the threads and what they share (movie_archive.cpp)

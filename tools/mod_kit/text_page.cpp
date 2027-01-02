@@ -9,6 +9,7 @@
 #include <algorithm>
 
 #include "icons.h"
+#include "arabic_text.h"
 #include "subtitle_texts.h"  // MissingFontCharacters
 #include "subtitles/button_tags.h"
 
@@ -142,15 +143,17 @@ void TextPage::LoadLanguage() {
 void TextPage::Refilter() {
   filter_dirty_ = false;
   shown_.clear();
-  const std::string needle = Lower(search_);
+  // (Arabic is compared without its vowel marks: few people type them.)
+  const auto searched = [](const std::string& t) { return Lower(arabic_text::WithoutMarks(t)); };
+  const std::string needle = searched(search_);
   for (size_t i = 0; i < rows_.size(); ++i) {
     const Row& r = rows_[i];
     const std::string* text = mine_.Find(r.key);
     if (kind_ && (r.where == "Port") != (kind_ == 2)) continue;
     if (only_mine_ && !text) continue;
     if (!needle.empty() && Lower(r.english).find(needle) == std::string::npos &&
-        Lower(r.original).find(needle) == std::string::npos && Lower(r.where).find(needle) == std::string::npos &&
-        !(text && Lower(Tagged(*text)).find(needle) != std::string::npos)) {
+        searched(r.original).find(needle) == std::string::npos && Lower(r.where).find(needle) == std::string::npos &&
+        !(text && searched(Tagged(*text)).find(needle) != std::string::npos)) {
       continue;
     }
     shown_.push_back(int(i));
@@ -225,7 +228,7 @@ void TextPage::Draw() {
   ImGui::SameLine();
   IconLabel(Icon::kSearch);
   ImGui::SetNextItemWidth(font * 16);
-  if (ImGui::InputTextWithHint("##search", "words, or a number", &search_)) filter_dirty_ = true;
+  if (arabic_text::InputText("##search", "words, or a number", &search_)) filter_dirty_ = true;
   ImGui::SameLine();
   ImGui::SetNextItemWidth(font * 9);
   if (ImGui::Combo("##kind", &kind_, "Everything\0The game's\0The port's\0")) filter_dirty_ = true;
@@ -268,11 +271,11 @@ void TextPage::Draw() {
         ImGui::SameLine(0, 0);
         ImGui::TextDisabled("%s", r.where.c_str());
         ImGui::TableNextColumn();
-        ImGui::TextUnformatted(OneLine(r.original.empty() ? r.english : r.original).c_str());
+        arabic_text::TextAnyLanguage(OneLine(r.original.empty() ? r.english : r.original), ImGui::GetContentRegionAvail().x);
         ImGui::TableNextColumn();
         if (const std::string* text = mine_.Find(r.key)) {
           ImGui::PushStyleColor(ImGuiCol_Text, kOrange);
-          ImGui::TextUnformatted(OneLine(Tagged(*text)).c_str());
+          arabic_text::TextAnyLanguage(OneLine(Tagged(*text)), ImGui::GetContentRegionAvail().x);
           ImGui::PopStyleColor();
         }
       }
@@ -299,7 +302,7 @@ void TextPage::DrawEditor() {
   ImGui::AlignTextToFramePadding();
   ImGui::TextDisabled("Original (%s)", r.where.c_str());
   std::string shown = was;  // (read only, but its words can be copied)
-  ImGui::InputTextMultiline("##original", &shown, ImVec2(half, height), ImGuiInputTextFlags_ReadOnly | ImGuiInputTextFlags_WordWrap);
+  arabic_text::InputTextMultiline("##original", &shown, ImVec2(half, height), ImGuiInputTextFlags_ReadOnly | ImGuiInputTextFlags_WordWrap);
   ImGui::EndGroup();
   ImGui::SameLine(0, font);
   ImGui::BeginGroup();
@@ -318,7 +321,7 @@ void TextPage::DrawEditor() {
     if (only_mine_) filter_dirty_ = true;
   }
   ImGui::EndDisabled();
-  if (ImGui::InputTextMultiline("##yours", &edit_, ImVec2(half, height), ImGuiInputTextFlags_WordWrap)) {
+  if (arabic_text::InputTextMultiline("##yours", &edit_, ImVec2(half, height), ImGuiInputTextFlags_WordWrap)) {
     dirty_ = true;
     typed_at_ = SDL_GetTicks();
   }

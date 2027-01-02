@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstring>
 #include <fstream>
 #include <condition_variable>
@@ -403,7 +404,12 @@ void ToRgba(const AVFrame* f, int width, int height, std::vector<uint8_t>* rgba)
   }
 }
 
-constexpr uint32_t kKeepEvery = 60;  // frames (2 s)
+// How often a picture is kept (frames): as often as ~300 MB allow, every 10th at
+// best. A jump decodes half of that on average, 4-5 ms each.
+uint32_t KeepEvery(uint32_t frames, int width, int height) {
+  const double each = double(width) * height * 1.5;
+  return std::clamp(uint32_t(std::ceil(frames * each / 300e6)), 10u, 60u);
+}
 
 }  // namespace
 
@@ -417,7 +423,9 @@ struct MovieVideo::Work {
   uint32_t failed = UINT32_MAX;          // a frame that can't be decoded
   uint32_t ready = UINT32_MAX;           // the frame in `picture` (taken = UINT32_MAX)
   std::vector<uint8_t> picture;
-  std::map<uint32_t, AVFrame*> kept;     // every kKeepEvery-th frame's picture
+  std::map<uint32_t, AVFrame*> kept;     // every keep_every-th frame's picture
+  uint32_t keep_every = 60;
+  uint32_t walked = 0;                   // the second thread's frame
 
   ~Work() {
     {
@@ -436,7 +444,8 @@ struct MovieVideo::Work {
       const uint32_t f = walker.next - 1;
       std::lock_guard lock(mutex);
       if (stop) return;
-      if (f % kKeepEvery == 0) kept[f] = av_frame_clone(walker.frame);
+      walked = f;
+      if (f % keep_every == 0) kept[f] = av_frame_clone(walker.frame);
     }
   }
 
@@ -467,14 +476,24 @@ struct MovieVideo::Work {
         }
       }
       bool ok = true;
-      if (from_frame != UINT32_MAX - 1) ok = player.GoOnAfter(from_frame, from);
+      if (from_frame != UINT32_MAX - 1) {
+        // A JUMP: the kept picture next to it is shown at once (at most a second
+        // off), the exact one follows.
+        if (from && n - from_frame > 2) {
+          ToRgba(from, width, height, &made);
+          std::lock_guard lock(mutex);
+          picture.swap(made);
+          ready = from_frame;
+        }
+        ok = player.GoOnAfter(from_frame, from);
+      }
       av_frame_free(&from);
       while (ok && player.next <= n) {
         ok = player.Step();
         std::lock_guard lock(mutex);
         if (stop) return;
         // (A jump while this one is under way: start over with that.)
-        if (want < player.next || want > n + 2 * kKeepEvery) break;
+        if (want < player.next || want > n + 120) break;
       }
       if (!ok || player.next != n + 1) {
         if (!ok) {  // (not tried again until another is asked for)
@@ -513,6 +532,7 @@ bool MovieVideo::Open(const std::filesystem::path& archive, const Clip& clip, st
   width_ = int(h.width);
   height_ = int(h.height);
   if (!frames_) return false;
+  work->keep_every = KeepEvery(frames_, width_, height_);
   work_ = std::move(work);
   work_->walk = std::thread([w = work_.get()] { w->Walk(); });
   work_->play = std::thread([w = work_.get(), x = width_, y = height_] { w->Play(x, y); });
@@ -523,6 +543,12 @@ bool MovieVideo::waiting() const {
   if (!work_ || current_ == asked_) return false;
   std::lock_guard lock(work_->mutex);
   return work_->failed != asked_;
+}
+
+uint32_t MovieVideo::walked() const {
+  if (!work_) return 0;
+  std::lock_guard lock(work_->mutex);
+  return work_->walked;
 }
 
 const uint8_t* MovieVideo::Frame(uint32_t n) {

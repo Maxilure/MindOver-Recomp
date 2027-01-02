@@ -17,6 +17,7 @@ enum class Icon {
   kPlay,        // a triangle
   kPlayFromStart,  // |> : a bar, then a triangle
   kStop,        // a square
+  kPause,       // two bars
   kSplit,       // <|> : a cut with the halves moving apart
   kAdd,         // +
   kDelete,      // x

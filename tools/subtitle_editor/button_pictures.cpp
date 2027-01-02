@@ -4,6 +4,8 @@
 
 #include "button_pictures.h"
 
+#include "arabic_text.h"
+
 #include <algorithm>
 #include <cfloat>
 #include <fstream>
@@ -319,7 +321,47 @@ namespace {
 constexpr float kPictureHeight = 1.15f;
 }  // namespace
 
+namespace {
+// ARABIC (arabic_text.h): joined letters, right to left, the tags at their
+// place in the reading order. `text` = one finished row.
+struct TagSizes {
+  ButtonPictures* pics;
+  float height;
+};
+std::string_view ButtonsOf(std::string_view tag) {
+  const button_tags::Tag* t = button_tags::Find(tag.substr(1, tag.size() - 2));
+  return t ? t->buttons : std::string_view();
+}
+float TagWidthOf(void* user, std::string_view tag) {
+  const TagSizes& s = *static_cast<TagSizes*>(user);
+  return s.pics ? s.pics->Width(ButtonsOf(tag), s.height) : 0;
+}
+std::vector<arabic_text::Row> ArabicRows(ImFont* font, float size, ButtonPictures* pics, std::string_view text,
+                                         float max_width) {
+  TagSizes sizes{pics, size * kPictureHeight};
+  return arabic_text::Rows(font, size, text, max_width, TagWidthOf, &sizes);
+}
+void DrawArabicRow(ImDrawList* dl, ImFont* font, float size, ButtonPictures* pics, float x, float y, ImU32 colour,
+                   const arabic_text::Row& row, bool outline) {
+  const int alpha = int((colour >> IM_COL32_A_SHIFT) & 0xFF);
+  if (outline) {
+    const float o = std::max(1.0f, size * 0.06f);
+    for (int dx = -1; dx <= 1; ++dx)
+      for (int dy = -1; dy <= 1; ++dy)
+        if (dx || dy) {
+          arabic_text::DrawRow(dl, font, size, x + dx * o, y + dy * o, IM_COL32(0, 0, 0, std::min(alpha, 220)), row);
+        }
+  }
+  arabic_text::DrawRow(dl, font, size, x, y, colour, row);
+  for (const arabic_text::Glyph& g : row.glyphs) {
+    const float h = size * kPictureHeight;
+    if (!g.tag.empty() && pics) pics->Draw(dl, ButtonsOf(g.tag), x + g.x, y + size * 0.5f - h * 0.5f, h, alpha);
+  }
+}
+}  // namespace
+
 float RichWidth(ImFont* font, float size, ButtonPictures* pics, std::string_view text) {
+  if (arabic_text::HasArabic(text)) return ArabicRows(font, size, pics, text, 0)[0].width;
   float w = 0;
   for (const RichRun& r : SplitTags(text)) {
     if (r.is_tag) w += pics ? pics->Width(r.buttons, size * kPictureHeight) : 0;
@@ -330,6 +372,11 @@ float RichWidth(ImFont* font, float size, ButtonPictures* pics, std::string_view
 
 float DrawRich(ImDrawList* dl, ImFont* font, float size, ButtonPictures* pics, float x, float y,
                ImU32 colour, std::string_view text, bool outline) {
+  if (arabic_text::HasArabic(text)) {
+    const arabic_text::Row row = ArabicRows(font, size, pics, text, 0)[0];
+    DrawArabicRow(dl, font, size, pics, x, y, colour, row, outline);
+    return row.width;
+  }
   const float start = x;
   const int alpha = int((colour >> IM_COL32_A_SHIFT) & 0xFF);
   for (const RichRun& r : SplitTags(text)) {
@@ -361,6 +408,14 @@ float DrawRich(ImDrawList* dl, ImFont* font, float size, ButtonPictures* pics, f
 float DrawRichWrapped(ImDrawList* dl, ImFont* font, float size, ButtonPictures* pics, float x, float y,
                       float max_width, ImU32 colour, std::string_view text) {
   // Words (a tag is part of its word: "{Y}," stays whole) laid out in rows.
+  if (arabic_text::HasArabic(text)) {  // (its rows begin at the right)
+    float top = 0;
+    for (const arabic_text::Row& row : ArabicRows(font, size, pics, text, max_width)) {
+      DrawArabicRow(dl, font, size, pics, x + max_width - row.width, y + top + size * 0.125f, colour, row, false);
+      top += size * 1.25f;
+    }
+    return top;
+  }
   const float row_h = size * 1.25f, space = font->CalcTextSizeA(size, FLT_MAX, 0, " ").x;
   float pen = 0, top = 0;
   for (size_t i = 0; i < text.size();) {

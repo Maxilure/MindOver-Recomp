@@ -119,7 +119,9 @@ add_executable(mod_kit WIN32
     ${SUBTITLES}/exchange.cpp         # .srt / .wav to and from other subtitle programs
     ${SUBTITLES}/icons.cpp            # the button symbols, drawn (no symbol font needed)
     ${SUBTITLES}/button_pictures.cpp  # the button tags' pictures (Xelu's prompts: assets/prompts)
+    ${SUBTITLES}/arabic_text.cpp      # Arabic shown joined and right to left, and typed that way
     # The game's own code, so the kit and the game agree
+    ${REPO}/src/language/arabic_rules.cpp  # Arabic's reading order
     ${REPO}/src/mods/game_pictures.cpp   # a texture out of a package, another one in
     ${REPO}/src/mods/zip_reader.cpp      # .zip files, as the game reads them
     ${REPO}/src/data/rcf_archive.cpp     # the disc's archives

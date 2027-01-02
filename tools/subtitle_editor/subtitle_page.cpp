@@ -27,7 +27,7 @@
 //   the right (its name and state, one toolbar, the subtitle preview, the
 //   waveform, the pieces), a message line at the bottom.
 //
-// KEYS: Up / Down = previous / next line, Space = play / stop, S split,
+// KEYS: Up / Down = previous / next line, Space = play / pause, S split,
 //   N new piece, Delete, Enter play the piece, Ctrl+Enter checked + next,
 //   Ctrl+Shift+C / V copy / paste a whole line's subtitles, Ctrl+Z undo,
 //   Ctrl+Y or Ctrl+Shift+Z redo (both anywhere, text boxes too), Ctrl+S save.
@@ -72,6 +72,7 @@
 
 #include "subtitles/button_tags.h"
 #include "subtitles/layout.h"  // the game's rows (src/)
+#include "arabic_text.h"
 #include "button_pictures.h"
 #include "exchange.h"
 #include "icons.h"
@@ -97,9 +98,18 @@ std::string Lower(std::string s) {
   return s;
 }
 
+// A text as the search compares it: small letters, no Arabic vowel marks (few
+// people type them, the subtitles are full of them).
+std::string Searched(const std::string& s) { return Lower(arabic_text::WithoutMarks(s)); }
+
 // -----------------------------------------------------------------------------
-// Sound out: one SDL audio stream per played line, at the line's own rate
+// Sound out: one SDL audio stream, kept open from the first play on
 // -----------------------------------------------------------------------------
+// (2027-01-02, "clicking, stopping and playing lags": every play used to open
+// the sound device again and hand it the whole rest of the sound, over 100 MB
+// for a cartoon. Now the device stays open and FETCHES the sound in small
+// bits, on its own thread, straight from where the editor keeps it: a play or
+// a jump only changes the place it reads from.)
 
 // Volume (%) until one is picked (then kept: ReadSettings). Speech at full
 // scale is loud on headphones.
@@ -108,28 +118,44 @@ constexpr float kDefaultVolume = 40;
 class Player {
  public:
   explicit Player(bool mute) : mute_(mute) {}
-  ~Player() { Stop(); }
+  ~Player() {
+    Stop();
+    if (stream_) SDL_DestroyAudioStream(stream_);
+  }
 
-  // Plays `pcm` from `from` seconds, up to `to` (< 0 = to the end).
+  // Plays `pcm` from `from` seconds, up to `to` (< 0 = to the end). `pcm` must
+  // stay as it is until Stop() (or the next Play).
   void Play(const Pcm& pcm, double from, double to = -1) {
     Stop();
-    rate_ = pcm.rate;
+    if (!pcm.rate) return;
     const size_t first = std::min(pcm.frames(), size_t(std::max(0.0, from) * pcm.rate));
     const size_t last = to < 0 ? pcm.frames() : std::clamp(size_t(to * pcm.rate), first, pcm.frames());
     start_ = double(first) / pcm.rate;
+    until_ = to;
     total_frames_ = last - first;
     started_ = Clock::now();
     playing_ = true;
-    if (mute_ || total_frames_ == 0) return;
-    const SDL_AudioSpec spec{SDL_AUDIO_F32, 2, int(pcm.rate)};
-    stream_ = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
-    if (!stream_) {
-      std::fprintf(stderr, "subtitle editor: no sound device: %s\n", SDL_GetError());
-      return;  // the play head still runs on the clock
+    if (mute_ || total_frames_ == 0) {
+      rate_ = pcm.rate;
+      return;
     }
-    SDL_PutAudioStreamData(stream_, pcm.stereo.data() + first * 2, int(total_frames_ * 2 * sizeof(float)));
-    SDL_FlushAudioStream(stream_);
+    if (!stream_) {
+      const SDL_AudioSpec spec{SDL_AUDIO_F32, 2, int(pcm.rate)};
+      stream_ = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, &Player::Fetch, this);
+      if (!stream_) std::fprintf(stderr, "subtitle editor: no sound device: %s\n", SDL_GetError());
+    } else if (rate_ != pcm.rate) {
+      const SDL_AudioSpec spec{SDL_AUDIO_F32, 2, int(pcm.rate)};
+      SDL_SetAudioStreamFormat(stream_, &spec, nullptr);
+    }
+    rate_ = pcm.rate;
+    if (!stream_) return;  // the play head still runs on the clock
     SDL_SetAudioStreamGain(stream_, volume_);
+    SDL_LockAudioStream(stream_);
+    SDL_ClearAudioStream(stream_);
+    samples_ = pcm.stereo.data() + first * 2;
+    given_ = heard_ = 0;
+    heard_at_ = Clock::now();
+    SDL_UnlockAudioStream(stream_);
     SDL_ResumeAudioStreamDevice(stream_);
   }
 
@@ -140,16 +166,20 @@ class Player {
     if (stream_) SDL_SetAudioStreamGain(stream_, volume_);
   }
 
+  // Silent at once; the device stays open, asleep.
   void Stop() {
     if (stream_) {
-      SDL_DestroyAudioStream(stream_);
-      stream_ = nullptr;
+      SDL_LockAudioStream(stream_);
+      samples_ = nullptr;
+      SDL_ClearAudioStream(stream_);
+      SDL_UnlockAudioStream(stream_);
+      SDL_PauseAudioStreamDevice(stream_);
     }
     playing_ = false;
   }
 
   bool playing() {
-    if (playing_ && Elapsed() >= double(total_frames_) / std::max(1u, rate_)) playing_ = false;
+    if (playing_ && Elapsed() >= double(total_frames_) / std::max(1u, rate_)) Stop();
     return playing_;
   }
 
@@ -157,15 +187,36 @@ class Player {
   double Position() {
     return start_ + std::min(Elapsed(), double(total_frames_) / std::max(1u, rate_));
   }
+  // Where the last Play began, and where it was to end (< 0 = the line's end).
+  double start() const { return start_; }
+  double until() const { return until_; }
 
  private:
-  // Seconds played since Play: from what is still queued (the device's
-  // own pace) when there is a device, else the clock.
+  // The device wants `need` more bytes (its own thread; SDL holds the lock).
+  static void SDLCALL Fetch(void* user, SDL_AudioStream* stream, int need, int) {
+    Player* p = static_cast<Player*>(user);
+    // What it has taken by now is being heard.
+    p->heard_ = p->given_;
+    p->heard_at_ = Clock::now();
+    if (!p->samples_ || need <= 0) return;
+    constexpr size_t kFrame = 2 * sizeof(float);
+    const size_t frames = std::min((size_t(need) + kFrame - 1) / kFrame, p->total_frames_ - p->given_);
+    if (!frames) return;
+    SDL_PutAudioStreamData(stream, p->samples_ + p->given_ * 2, int(frames * kFrame));
+    p->given_ += frames;
+    if (p->given_ == p->total_frames_) SDL_FlushAudioStream(stream);
+  }
+
+  // Seconds played since Play: the device's own pace (what it had taken at its
+  // last visit, and the time since, at most one such bit), else the clock.
   double Elapsed() const {
-    if (stream_) {
-      const int queued = SDL_GetAudioStreamQueued(stream_);
-      const size_t left = queued > 0 ? size_t(queued) / (2 * sizeof(float)) : 0;
-      return double(total_frames_ - std::min(left, total_frames_)) / std::max(1u, rate_);
+    if (stream_ && !mute_) {
+      SDL_LockAudioStream(stream_);
+      const double rate = std::max(1u, rate_);
+      const double since = std::chrono::duration<double>(Clock::now() - heard_at_).count();
+      const double at = std::min(double(heard_) / rate + since, double(given_) / rate);
+      SDL_UnlockAudioStream(stream_);
+      return at;
     }
     return std::chrono::duration<double>(Clock::now() - started_).count();
   }
@@ -174,8 +225,12 @@ class Player {
   float volume_ = kDefaultVolume / 100.0f;
   SDL_AudioStream* stream_ = nullptr;
   uint32_t rate_ = 0;
-  double start_ = 0;
+  double start_ = 0, until_ = -1;
   size_t total_frames_ = 0;
+  // Shared with the device's thread (under the stream's lock).
+  const float* samples_ = nullptr;
+  size_t given_ = 0, heard_ = 0;  // frames
+  Clock::time_point heard_at_{};
   Clock::time_point started_;
   bool playing_ = false;
 };
@@ -194,7 +249,7 @@ class Player {
 //   * right-click      = Split here / New piece here;
 // keys (outside the text boxes): S split at the play head (or the cursor),
 // N new piece at the cursor, Delete the selected piece, Enter play the
-// selected piece, Space play / stop, Ctrl+Z undo, Ctrl+Y redo, Ctrl+S save, Up / Down the
+// selected piece, Space play / pause / go on, R play again, Ctrl+Z undo, Ctrl+Y redo, Ctrl+S save, Up / Down the
 // list. Below the waveform each piece's start, end, speaker and text can be
 // typed. A "whole line" (no times) becomes a timed piece over the whole
 // sound the first time it is edited.
@@ -217,7 +272,8 @@ class Player {
 // Colours of the pieces on the waveform, one after the other.
 const ImU32 kPieceColours[] = {IM_COL32(245, 140, 33, 90), IM_COL32(80, 170, 255, 90),
                                IM_COL32(120, 210, 120, 90), IM_COL32(220, 110, 220, 90)};
-const ImVec4 kGoodColour(0.47f, 0.83f, 0.52f, 1.0f);  // checked, done
+const ImVec4 kGoodColour(0.47f, 0.83f, 0.52f, 1.0f);  // checked (by you), done
+const ImVec4 kOthersColour(0.42f, 0.72f, 1.0f, 1.0f);   // checked by somebody else
 const ImVec4 kWarnColour(1.0f, 0.80f, 0.35f, 1.0f);
 const ImVec4 kUnusedColour(0.62f, 0.62f, 0.78f, 1.0f);  // lines marked unused
 const ImVec4 kBadColour(1.0f, 0.42f, 0.38f, 1.0f);
@@ -298,6 +354,10 @@ float BoxHeight(const std::string& text, float width, int most) {
   const ImGuiStyle& style = ImGui::GetStyle();
   const float line = ImGui::GetTextLineHeight();
   const float wrap = std::max(line, width - style.FramePadding.x * 2 - 2);
+  if (arabic_text::HasArabic(text)) {  // (its box: rows of joined letters, all of them if it can)
+    const size_t rows = arabic_text::Rows(ImGui::GetFont(), ImGui::GetFontSize(), text, wrap + 2).size();
+    return line * float(std::clamp(int(rows), 1, most)) + style.FramePadding.y * 2;
+  }
   // (A space after the text: a line break at its end counts as a row.)
   const float needed = ImGui::CalcTextSize((text + " ").c_str(), nullptr, false, wrap).y;
   return line * std::clamp(std::round(needed / line), 1.0f, float(most)) + style.FramePadding.y * 2;
@@ -559,7 +619,7 @@ class Editor {
         in_scope_only_ = false;
         without_text_only_ = false;
         no_character_only_ = names_button_only_ = too_long_only_ = false;
-        search_[0] = 0;
+        search_.clear();
         Refilter();
         for (size_t i = 0; i < shown_.size(); ++i) {
           if (archive_->clips()[size_t(shown_[i])].id == want) SelectRow(int(i), true);
@@ -575,6 +635,7 @@ class Editor {
   void DrawWindow() {
     TakePendingImport();
 
+    TestInput();
     HandleUndoKeys();  // before the widgets: a text box mustn't take Ctrl+Z first
     DrawTopBar();
     if (!archive_) {
@@ -618,8 +679,9 @@ class Editor {
     return Clock::now() - status_time_ < std::chrono::seconds(8) ? status_ : std::string();
   }
 
-  bool busy() { return !loaded_ || player_.playing() || drag_piece_ >= 0 || settle_ > 0 || video_.waiting(); }
-  bool ready() const { return archive_ != nullptr; }
+  bool testing() const { return !test_input_.empty() || test_held_; }
+  bool busy() { return !loaded_ || testing() || player_.playing() || drag_piece_ >= 0 || settle_ > 0 || video_.waiting(); }
+  bool ready() const { return archive_ != nullptr && !testing(); }
 
  private:
   const Clip* clip() const {
@@ -1377,13 +1439,13 @@ class Editor {
         ImGui::GetFrameHeight() + ImGui::CalcTextSize(filter_label.c_str()).x + ImGui::GetStyle().FramePadding.x;
     IconLabel(Icon::kSearch);
     float left = filter_w + ImGui::GetStyle().ItemSpacing.x;
-    if (search_[0]) left += ImGui::GetFrameHeight() + 2;
+    if (!search_.empty()) left += ImGui::GetFrameHeight() + 2;
     ImGui::SetNextItemWidth(-left);
-    if (ImGui::InputTextWithHint("##search", "file, speaker, words, ID", search_, sizeof(search_))) Refilter();
-    if (search_[0]) {
+    if (arabic_text::InputText("##search", "file, speaker, words, ID", &search_)) Refilter();
+    if (!search_.empty()) {
       ImGui::SameLine(0, 2);
       if (IconButton("clear_search", Icon::kDelete, "Clear the search")) {
-        search_[0] = 0;
+        search_.clear();
         Refilter();
         scroll_to_ = true;
       }
@@ -1456,7 +1518,8 @@ class Editor {
       ImGui::TextDisabled("%s", how);
     };
     if (ImGui::BeginTable("help_table", 2, ImGuiTableFlags_SizingFixedFit)) {
-      row("Play from the cursor / stop", "Space");
+      row("Play from the cursor / pause / go on", "Space");
+      row("Once more from where it last began", "R");
       row("Play the whole line from the start", "Shift+Space");
       row("Play the selected piece", "Enter");
       row("Put the cursor there", "click the waveform (Space plays)");
@@ -1469,6 +1532,8 @@ class Editor {
       row("Volume", "drag or wheel over it, double-click = 40 %");
       row("Previous / next line", "Up / Down");
       row("Mark as checked, go to the next unchecked", "Ctrl+Enter");
+      row("Whose check it is", "green tick = yours, blue tick = somebody else's (the name: point at the line)");
+      row("Sort the list", "click a column's title; again = the other way round, then the original order");
       row("Choose where the second row begins", "Enter while typing (else the game picks the best place)");
       row("Copy the file name", "Click the name over the waveform, or right-click the line in the list");
       row("Copy / paste a whole line's subtitles", "Ctrl+Shift+C / Ctrl+Shift+V, or right-click it in the list");
@@ -1499,8 +1564,9 @@ class Editor {
         text += u"##";
         continue;
       }
-      const char* at = run.text.c_str();
-      const char* const end = at + run.text.size();
+      const std::string plain = arabic_text::WithoutMarks(run.text);  // (a mark sits on its letter in the game)
+      const char* at = plain.c_str();
+      const char* const end = at + plain.size();
       while (at < end) {
         unsigned c = 0;
         at += std::max(1, ImTextCharFromUtf8(&c, at, end));
@@ -1534,12 +1600,85 @@ class Editor {
            });
   }
 
+  // SORTING THE LIST (2027-01-02): a click on a column's title sorts by it, a
+  // second click turns it round, a third goes back to the disc's own order. The
+  // small arrow in the title shows which way. Up / Down and "next unchecked"
+  // follow the order shown. A line doesn't move while it is being worked on:
+  // the list is sorted again at the next click on a title, or a new filter.
+  enum SortColumn { kSortState, kSortFile, kSortSpeaker, kSortLength, kSortSubs };
+  void DrawSortHeaders() {
+    static constexpr const char* kTips[] = {
+        "Sort by state: to do, changed since checked, checked, unused",
+        "Sort by name", "Sort by speaker", "Sort by length", "Sort by number of subtitles"};
+    ImGui::TableNextRow(ImGuiTableRowFlags_Headers);
+    for (int i = 0; i < ImGui::TableGetColumnCount(); ++i) {
+      if (!ImGui::TableSetColumnIndex(i)) continue;
+      ImGui::PushID(i);
+      ImGui::TableHeader(ImGui::TableGetColumnName(i));
+      ImGui::PopID();
+      if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) {
+        ImGui::SetTooltip("%s\nClick again: the other way round, then the original order", kTips[i]);
+      }
+    }
+    if (ImGuiTableSortSpecs* specs = ImGui::TableGetSortSpecs(); specs && specs->SpecsDirty) {
+      const bool any = specs->SpecsCount > 0;
+      SortBy(any ? specs->Specs[0].ColumnIndex : -1,
+             any && specs->Specs[0].SortDirection == ImGuiSortDirection_Descending);
+      specs->SpecsDirty = false;
+    }
+  }
+  void SortBy(int column, bool down) {
+    if (column == sort_column_ && down == sort_down_) return;
+    sort_column_ = column;
+    sort_down_ = down;
+    Refilter();
+    scroll_to_ = true;  // the selected line stays in view
+  }
+  // shown_ (in the disc's order) -> the order picked. Equal ones keep the disc's.
+  void SortShown() {
+    if (sort_column_ < 0) return;
+    const auto& clips = *List();
+    struct Key {
+      double number = 0;
+      std::string words;
+      int index = 0;
+    };
+    std::vector<Key> keys;
+    keys.reserve(shown_.size());
+    for (const int i : shown_) {
+      const Clip& c = clips[size_t(i)];
+      Key k;
+      k.index = i;
+      const auto* pieces = PiecesOf(c);
+      switch (sort_column_) {
+        case kSortState: {
+          const CheckState state = pieces && !pieces->empty() ? StateOf(c) : CheckState::kNone;
+          if (InMod()) k.number = ChangedInMod(c) ? 0 : 1;
+          else k.number = UnusedMark(c) ? 4 : state == CheckState::kOk ? 2 : state == CheckState::kChanged ? 1
+                          : InScope(c.family) ? 0 : 3;
+          break;
+        }
+        case kSortFile: k.words = Lower(c.file.empty() ? c.movie : c.file); break;
+        case kSortSpeaker: k.words = Lower(c.speaker); break;
+        case kSortLength: k.number = c.seconds(); break;
+        // ("none" where there should be some counts less than an empty cell.)
+        case kSortSubs: k.number = pieces && !pieces->empty() ? double(pieces->size()) : InScope(c.family) ? -1 : 0; break;
+      }
+      keys.push_back(std::move(k));
+    }
+    std::stable_sort(keys.begin(), keys.end(), [&](const Key& a, const Key& b) {
+      const Key &x = sort_down_ ? b : a, &y = sort_down_ ? a : b;
+      return x.number != y.number ? x.number < y.number : x.words < y.words;
+    });
+    for (size_t i = 0; i < keys.size(); ++i) shown_[i] = keys[i].index;
+  }
+
   void Refilter() {
     if (!List()) return;
     const Clip* was = clip();
     const std::string keep = was ? KeyFor(*was) : std::string();
     shown_.clear();
-    const std::string needle = Lower(search_);
+    const std::string needle = Searched(search_);
     const auto& clips = *List();
     for (size_t i = 0; i < clips.size(); ++i) {
       const Clip& c = clips[i];
@@ -1558,14 +1697,15 @@ class Editor {
         bool hit = Lower(c.name).find(needle) != std::string::npos || Hex(c.id).find(needle) == 0;
         if (pieces) {
           for (const Piece& p : *pieces) {
-            hit |= Lower(p.text).find(needle) != std::string::npos || Lower(p.speaker).find(needle) != std::string::npos;
+            hit |= Searched(p.text).find(needle) != std::string::npos || Searched(p.speaker).find(needle) != std::string::npos;
           }
         }
-        if (review) hit |= Lower(review->note).find(needle) != std::string::npos;  // notes are searched too
+        if (review) hit |= Searched(review->note).find(needle) != std::string::npos;  // notes are searched too
         if (!hit) continue;
       }
       shown_.push_back(int(i));
     }
+    SortShown();
     selected_ = -1;
     for (size_t i = 0; i < shown_.size(); ++i) {
       if (!keep.empty() && KeyFor(clips[size_t(shown_[i])]) == keep) selected_ = int(i);
@@ -1578,7 +1718,8 @@ class Editor {
     scroll_to_ = scroll;
     sel_piece_ = -1;
     caret_piece_ = -1;
-    cursor_ = -1;
+    cursor_ = paused_at_ = -1;
+    again_from_ = 0;
     player_.Stop();
     pcm_ = {};
     decode_error_.clear();
@@ -1653,19 +1794,21 @@ class Editor {
     // rest, and a name too long loses its MIDDLE (its end tells takes apart:
     // "..._ch*" / "..._pl2"). Everything else about a line is in its tooltip.
     const float font = ImGui::GetFontSize();
-    const ImGuiTableFlags flags = ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg | ImGuiTableFlags_NoSavedSettings;
+    const ImGuiTableFlags flags = ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg | ImGuiTableFlags_NoSavedSettings |
+                                  ImGuiTableFlags_Sortable | ImGuiTableFlags_SortTristate;
     const bool narrow = ImGui::GetContentRegionAvail().x < font * 25;  // no room for who: in the tooltip
     const bool tiny = ImGui::GetContentRegionAvail().x < font * 20;    // nor for the length
     if (!ImGui::BeginTable("lines", 5, flags)) return;
     ImGui::TableSetupScrollFreeze(0, 1);
-    ImGui::TableSetupColumn("##state", ImGuiTableColumnFlags_WidthFixed, font * 2.5f);
+    ImGui::TableSetupColumn("##state", ImGuiTableColumnFlags_WidthFixed, font * 2.5f);  // (kSort... = these, in order)
     ImGui::TableSetupColumn("Line", ImGuiTableColumnFlags_WidthStretch);
     ImGui::TableSetupColumn("Speaker", ImGuiTableColumnFlags_WidthFixed |
                                            (narrow ? ImGuiTableColumnFlags_Disabled : 0), font * 5.0f);
-    ImGui::TableSetupColumn("Length", ImGuiTableColumnFlags_WidthFixed |
+    ImGui::TableSetupColumn("Length", ImGuiTableColumnFlags_WidthFixed | ImGuiTableColumnFlags_PreferSortDescending |
                                           (tiny ? ImGuiTableColumnFlags_Disabled : 0), font * 3.8f);
-    ImGui::TableSetupColumn("Subs", ImGuiTableColumnFlags_WidthFixed, font * 3.0f);
-    ImGui::TableHeadersRow();
+    ImGui::TableSetupColumn("Subs", ImGuiTableColumnFlags_WidthFixed | ImGuiTableColumnFlags_PreferSortDescending,
+                            font * 3.6f);
+    DrawSortHeaders();
     TextFile* t = text();
     bool open_menu = false;
     ImGuiListClipper clipper;
@@ -1705,8 +1848,8 @@ class Editor {
             dl->AddCircleFilled(ImVec2(at.x + font * 0.5f, at.y + font * 0.5f), font * 0.3f,
                                 ImGui::GetColorU32(ImGuiCol_CheckMark));
           }
-        } else if (unused) symbol(Icon::kHide, check == CheckState::kOk ? kGoodColour : kUnusedColour, 0);
-        else if (check == CheckState::kOk) symbol(Icon::kCheck, kGoodColour, 0);
+        } else if (unused) symbol(Icon::kHide, check == CheckState::kOk ? CheckColour(*found) : kUnusedColour, 0);
+        else if (check == CheckState::kOk) symbol(Icon::kCheck, CheckColour(*found), 0);
         else if (check == CheckState::kChanged) symbol(Icon::kReload, kWarnColour, 0);
         else if (InScope(c.family)) {
           dl->AddCircle(ImVec2(at.x + font * 0.5f, at.y + font * 0.5f), font * 0.26f,
@@ -1744,7 +1887,7 @@ class Editor {
     std::string tip = (c.movie.empty() ? c.file : c.movie) + "\n" + FamilyName(c.family) + ", " + c.speaker + ", " +
                       std::to_string(int(std::lround(c.seconds()))) + " s";
     if (unused) tip += "\nUnused: the game never plays it (" + unused->name + ", " + unused->date + ")";
-    if (check == CheckState::kOk && found) tip += "\nChecked by " + found->name + " on " + found->date;
+    if (check == CheckState::kOk && found) tip += "\nChecked by " + found->name + " on " + found->date + (Mine(*found) ? "" : " (blue: not you)");
     else if (check == CheckState::kChanged && found) {
       tip += "\nChanged since " + found->name + " checked it on " + found->date;
     } else if (InScope(c.family)) {
@@ -1756,7 +1899,7 @@ class Editor {
       if (!review->note.empty()) tip += "\nNote: " + review->note;
       tip += "\n(" + review->name + ", " + review->date + ")";
     }
-    ImGui::SetTooltip("%s", tip.c_str());
+    arabic_text::SetTooltip(tip);
   }
 
   // The visible part of the waveform as min / max per pixel column, made
@@ -1915,7 +2058,7 @@ class Editor {
       ImGui::SameLine(0, ImGui::GetFontSize());
       ImGui::TextColored(colour, "%s", words.c_str());
     };
-    if (state == CheckState::kOk) fact(kGoodColour, "Checked by " + check->name + " on " + check->date);
+    if (state == CheckState::kOk) fact(CheckColour(*check), "Checked by " + check->name + " on " + check->date);
     else if (state == CheckState::kChanged) {
       fact(kWarnColour, "Changed since " + check->name + " checked it on " + check->date);
     }
@@ -1928,8 +2071,10 @@ class Editor {
   void DrawCheckButton(CheckState state, const Check* check) {
     const std::string voice = VoiceKey();
     if (state == CheckState::kOk) {
-      ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.42f, 0.24f, 1.0f));
-      ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.22f, 0.50f, 0.29f, 1.0f));
+      const bool mine = Mine(*check);  // green; blue = somebody else's
+      ImGui::PushStyleColor(ImGuiCol_Button, mine ? ImVec4(0.18f, 0.42f, 0.24f, 1.0f) : ImVec4(0.16f, 0.34f, 0.56f, 1.0f));
+      ImGui::PushStyleColor(ImGuiCol_ButtonHovered,
+                            mine ? ImVec4(0.22f, 0.50f, 0.29f, 1.0f) : ImVec4(0.20f, 0.42f, 0.68f, 1.0f));
       if (IconButton("checked", Icon::kCheck, nullptr, "Checked")) ImGui::OpenPopup("check_menu");
       ImGui::PopStyleColor(2);
       if (ImGui::BeginPopup("check_menu")) {
@@ -1956,11 +2101,11 @@ class Editor {
       player_.Play(pcm_, 0);
     }
     ImGui::SameLine();
-    // One button for play and stop, like Space.
-    if (IconButton("play", playing ? Icon::kStop : Icon::kPlay,
-                   playing ? "Stop (Space)" : "Play from the cursor (Space)", nullptr, playing)) {
-      if (playing) player_.Stop();
-      else player_.Play(pcm_, cursor_ > 0 ? cursor_ : 0);
+    // One button for play and pause, like Space.
+    if (IconButton("play", playing ? Icon::kPause : Icon::kPlay,
+                   playing ? "Pause (Space)" : "Play from the cursor, or go on after a pause (Space)", nullptr,
+                   playing)) {
+      PlayOrPause();
     }
     ImGui::SameLine();
     ImGui::AlignTextToFramePadding();
@@ -2015,6 +2160,7 @@ class Editor {
   void Remix() {
     const bool playing = player_.playing();
     const double at = playing ? player_.Position() : 0;
+    player_.Stop();  // (the sound device reads pcm_ while it plays)
     pcm_.rate = stems_.rate;
     size_t samples = 0;
     for (const Stem& part : stems_.parts) samples = std::max(samples, part.stereo.size());
@@ -2199,6 +2345,15 @@ class Editor {
         }
         if (video_texture_) dl->AddImage(ImTextureID(reinterpret_cast<intptr_t>(video_texture_)), p0, p1);
       }
+      // A jump further than the movie is read yet: say so, it isn't stuck.
+      if (const uint32_t walked = video_.walked(); video_.waiting() && n > walked + 90) {
+        const std::string wait = "Reading the cartoon: " + std::to_string(walked * 100 / std::max(1u, n)) + " %";
+        const float font = ImGui::GetFontSize();
+        const ImVec2 size = ImGui::CalcTextSize(wait.c_str()), at(p0.x + font, p0.y + font * 0.7f);
+        dl->AddRectFilled(ImVec2(at.x - font * 0.5f, at.y - font * 0.3f),
+                          ImVec2(at.x + size.x + font * 0.5f, at.y + size.y + font * 0.3f), IM_COL32(0, 0, 0, 190), 5);
+        dl->AddText(at, IM_COL32(255, 255, 255, 230), wait.c_str());
+      }
     }
     ImGui::Dummy(avail);
 
@@ -2286,8 +2441,15 @@ class Editor {
       const auto outlined = [&](const std::string& s, ImU32 colour) {
         if (!s.empty()) x += DrawRich(dl, font, size, pics, x, top, colour, s, true);
       };
-      outlined(r.speaker, yellow);
-      outlined(r.text, white);
+      if (!r.speaker.empty() && arabic_text::HasArabic(r.text)) {
+        // Right to left: the name first = rightmost, its colon on its left.
+        outlined(r.text, white);
+        if (arabic_text::HasArabic(r.speaker)) outlined(r.speaker, yellow);
+        else outlined(" :" + r.speaker.substr(0, r.speaker.find_last_of(':')), yellow);
+      } else {
+        outlined(r.speaker, yellow);
+        outlined(r.text, white);
+      }
       top += line_h;
     }
   }
@@ -2308,6 +2470,40 @@ class Editor {
     if (found) *found = &it->second;
     return it->second.fingerprint == Fingerprint(View(c)) ? CheckState::kOk : CheckState::kChanged;
   }
+  // WHOSE CHECK (2027-01-02): yours is green, somebody else's blue, so a list
+  // several people work on shows at a glance who listened to what. A name can
+  // hold several people ("A - B", "A, B") and one person two names ("A/B"):
+  // the FIRST one typed top right is you, and a check is yours when you are
+  // among its names. No name typed yet: nobody is "you", all stay green.
+  static std::vector<std::vector<std::string>> People(const std::string& names) {
+    std::vector<std::vector<std::string>> people(1, std::vector<std::string>(1));
+    const std::string low = Lower(names);
+    for (size_t i = 0; i < low.size(); ++i) {
+      const bool dash = low.compare(i, 3, " - ") == 0;
+      if (dash || std::strchr(",;&+|", low[i])) people.push_back({""});
+      else if (low[i] == '/') people.back().push_back("");
+      else if (low[i] != ' ' || !people.back().back().empty()) people.back().back() += low[i];
+      if (dash) i += 2;
+    }
+    for (auto& person : people) {
+      for (std::string& name : person) name.erase(name.find_last_not_of(' ') + 1);
+      std::erase(person, std::string());
+    }
+    std::erase_if(people, [](const auto& person) { return person.empty(); });
+    return people;
+  }
+  bool Mine(const Check& check) const {
+    const auto mine = People(checker_);
+    if (mine.empty()) return true;
+    for (const auto& person : People(check.name)) {
+      for (const std::string& name : person) {
+        if (std::find(mine[0].begin(), mine[0].end(), name) != mine[0].end()) return true;
+      }
+    }
+    return false;
+  }
+  ImVec4 CheckColour(const Check& check) const { return Mine(check) ? kGoodColour : kOthersColour; }
+
   // THE CHECK COUNTER (above the list), for the picked voice in this tab:
   // the lines the game shows (in scope: not combat / credits; not marked
   // unused): how many are checked and still as checked, how many are left
@@ -2316,18 +2512,24 @@ class Editor {
   void DrawCheckCounter() {
     if (!List()) return;
     // [0] = lines the game uses, [1] = lines marked unused: checked / changed / all.
-    size_t total[2] = {}, done[2] = {}, changed[2] = {};
+    size_t total[2] = {}, done[2] = {}, changed[2] = {}, others = 0;
     for (const Clip& c : *List()) {
       const int u = UnusedMark(c) ? 1 : 0;
       if (!u && !InScope(c.family)) continue;  // unused marks count whatever their group
       ++total[u];
-      const CheckState state = StateOf(c);
+      const Check* by = nullptr;
+      const CheckState state = StateOf(c, &by);
+      if (state == CheckState::kOk && !u && !Mine(*by)) ++others;
       if (state == CheckState::kOk) ++done[u];
       else if (state == CheckState::kChanged) ++changed[u];
     }
     const char* what = cartoons_ ? "cartoons" : "lines";
     ImGui::BeginGroup();
     ImGui::Text("%zu of %zu checked", done[0], total[0]);
+    if (others) {
+      ImGui::SameLine();
+      ImGui::TextColored(kOthersColour, "%zu by others", others);
+    }
     const std::string left = std::to_string(total[0] - done[0]) + " left";
     ImGui::SameLine();
     const float right = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
@@ -2550,7 +2752,7 @@ class Editor {
       focus_note_ = false;
     }
     const float width = ImGui::GetContentRegionAvail().x;
-    if (ImGui::InputTextMultiline("##note", &note_buf_, ImVec2(width, BoxHeight(note_buf_, width, 4)),
+    if (arabic_text::InputTextMultiline("##note", &note_buf_, ImVec2(width, BoxHeight(note_buf_, width, 4)),
                                   ImGuiInputTextFlags_WordWrap)) {
       SetNote(note_buf_);
     }
@@ -2786,8 +2988,7 @@ class Editor {
         if (moving_) MovePiece(drag_piece_, move_start_ + (t_of(mouse_x) - move_grab_));
       } else {
         if (!moving_) {  // just a click inside the selected piece
-          cursor_ = move_grab_;
-          if (player_.playing()) player_.Play(pcm_, cursor_);  // a click only seeks while playing
+          SeekTo(move_grab_);
         } else {
           Status("Piece " + std::to_string(drag_piece_ + 1) + " moved.");
         }
@@ -2816,10 +3017,9 @@ class Editor {
         drag_piece_ = -1;
       }
     } else if (ImGui::IsItemClicked(ImGuiMouseButton_Left) && edge_piece < 0 && !on_selected && length > 0) {
-      cursor_ = t_of(mouse_x);
+      SeekTo(t_of(mouse_x));
       const int under = PieceAt(cursor_);
       if (under >= 0) sel_piece_ = under;
-      if (player_.playing()) player_.Play(pcm_, cursor_);  // a click only seeks while playing
     }
     if (ImGui::IsItemClicked(ImGuiMouseButton_Right) && length > 0) {
       cursor_ = t_of(mouse_x);
@@ -2981,7 +3181,7 @@ class Editor {
       ImGui::TableNextColumn();
       ImGui::SetNextItemWidth(-ImGui::GetFrameHeight());
       std::string speaker = p.speaker;
-      changed |= ImGui::InputTextWithHint("##speaker", "who?", &speaker);
+      changed |= arabic_text::InputText("##speaker", "who?", &speaker);
       RememberWhenActivated(i);
       ImGui::SameLine(0, 0);
       if (ImGui::BeginCombo("##speakers", nullptr, ImGuiComboFlags_NoPreview | ImGuiComboFlags_PopupAlignLeft)) {
@@ -2991,7 +3191,7 @@ class Editor {
           Remember();
         }
         for (const std::string& name : speakers_) {
-          if (ImGui::Selectable(name.c_str(), name == speaker)) {
+          if (arabic_text::Selectable(name, name == speaker)) {
             speaker = name;
             changed = true;
             Remember();
@@ -3007,7 +3207,7 @@ class Editor {
         focus_text_ = -1;
       }
       const float box_w = ImGui::GetContentRegionAvail().x;
-      changed |= ImGui::InputTextMultiline("##text", &words, ImVec2(box_w, BoxHeight(words, box_w, 5)),
+      changed |= arabic_text::InputTextMultiline("##text", &words, ImVec2(box_w, BoxHeight(words, box_w, 5)),
                                            ImGuiInputTextFlags_WordWrap | ImGuiInputTextFlags_CallbackAlways,
                                            &Editor::FollowCaret, this);
       if (ImGui::IsItemActive()) {
@@ -3252,6 +3452,15 @@ class Editor {
         else Status("Piece " + std::to_string(n + 1) + " moved.");
       }
       else if (verb == "save") Save();
+      else if (verb == "sort") SortBy(std::atoi(arg.c_str()), arg.ends_with("down"));  // sort:<column 0-4>[down]
+      else if (verb == "focus") focus_text_ = n;      // focus:<n> = into piece n's text box
+      else if (verb == "space") PlayOrPause();
+      else if (verb == "lang") {  // lang:<code> = the subtitles' language
+        for (int i = 0; i < int(texts_.size()); ++i)
+          if (texts_[size_t(i)].code == arg) text_index_ = i, Refilter();
+      }
+      else if (verb == "search") search_ = arg, Refilter();
+      else if (verb == "input") test_input_ = arg;  // input:<step>|<step>...: TestInput, a step a frame
       std::printf("do %s -> %s\n", a.c_str(), status_.c_str());
     }
     std::fflush(stdout);
@@ -3272,6 +3481,33 @@ class Editor {
     }
   }
 
+  // PAUSE AND GO ON (Space, the play button): a pause leaves the cursor where the
+  // sound stopped, and the next play goes on from there, a piece that was being
+  // played to its end. Click anywhere in between = play from there instead.
+  void PlayOrPause() {
+    if (player_.playing()) {
+      cursor_ = paused_at_ = player_.Position();
+      paused_until_ = player_.until();
+      player_.Stop();
+      return;
+    }
+    const double from = std::max(0.0, cursor_);
+    const bool going_on = paused_at_ >= 0 && cursor_ == paused_at_;
+    if (!going_on) again_from_ = from;
+    player_.Play(pcm_, from, going_on ? paused_until_ : -1);
+  }
+  // R: once more from where the last play began (before any pause), to hear a
+  // spot again without looking for it.
+  void PlayAgain() { player_.Play(pcm_, std::max(0.0, again_from_)); }
+  // A click on the sound or the picture: the cursor there; a playing line goes
+  // on from there.
+  void SeekTo(double at) {
+    cursor_ = at;
+    paused_at_ = -1;
+    if (player_.playing()) player_.Play(pcm_, cursor_);
+    again_from_ = cursor_;
+  }
+
   void PlayPiece(int i) {
     if (!clip()) return;
     const std::vector<Piece> view = View(*clip());
@@ -3280,6 +3516,7 @@ class Editor {
     const Piece& p = (*pieces)[size_t(i)];
     sel_piece_ = i;
     player_.Play(pcm_, p.whole() ? 0 : p.start, p.whole() ? -1 : p.end);
+    again_from_ = p.whole() ? 0 : p.start;
   }
 
   // Ctrl+Z undo, Ctrl+Y / Ctrl+Shift+Z redo: anywhere, text boxes too.
@@ -3293,6 +3530,73 @@ class Editor {
       RedoLast();
     }
   }
+
+  // TESTS: keys, letters and clicks as if from the player, one step each few
+  // frames: "key Left", "shift+key Left", "type abc", "click <x> <y>", "move <x> <y>", "wait <frames>", "say".
+  void TestInput() {
+    ImGuiIO& io = ImGui::GetIO();
+    // How long the window stood still since the last step, and how long a jump's
+    // exact picture took.
+    test_worst_ = std::max(test_worst_, io.DeltaTime * 1000);
+    if (test_exact_ < 0 && video_.open() && !video_.waiting() && ImGui::GetFrameCount() > test_frame_ + 3) {
+      test_exact_ = std::chrono::duration<double>(Clock::now() - test_since_).count() * 1000;
+    }
+    if (test_mouse_.x >= 0) io.AddMousePosEvent(test_mouse_.x, test_mouse_.y);  // (the real pointer is elsewhere)
+    if ((test_input_.empty() && !test_held_) || --test_wait_ > 0) return;
+    test_wait_ = 4;
+    if (test_held_) {  // let go of what the last step pressed
+      if (test_up_) io.AddKeyEvent(test_up_, false);
+      io.AddKeyEvent(ImGuiMod_Shift, false);
+      io.AddMouseButtonEvent(0, false);
+      test_up_ = ImGuiKey_None;
+      test_held_ = false;
+      return;
+    }
+    std::string step = test_input_.substr(0, test_input_.find('|'));
+    test_input_.erase(0, std::min(step.size() + 1, test_input_.size()));
+    std::printf("input: %s\n", step.c_str());
+    test_held_ = true;
+    if (step != "say" && !step.starts_with("wait ")) {
+      test_worst_ = 0;
+      test_exact_ = -1;
+      test_since_ = Clock::now();
+      test_frame_ = ImGui::GetFrameCount();  // (a click takes a frame or two to arrive)
+    }
+    if (step.starts_with("shift+")) io.AddKeyEvent(ImGuiMod_Shift, true), step.erase(0, 6);
+    float x = 0, y = 0;
+    if (step.starts_with("key ")) {
+      for (int k = ImGuiKey_NamedKey_BEGIN; k < ImGuiKey_NamedKey_END; ++k) {
+        if (step.substr(4) == ImGui::GetKeyName(ImGuiKey(k))) test_up_ = ImGuiKey(k);
+      }
+      if (test_up_) io.AddKeyEvent(test_up_, true);
+    } else if (step.starts_with("type ")) {
+      io.AddInputCharactersUTF8(step.c_str() + 5);
+    } else if (std::sscanf(step.c_str(), "click %f %f", &x, &y) == 2) {
+      test_mouse_ = ImVec2(x, y);
+      io.AddMousePosEvent(x, y);
+      io.AddMouseButtonEvent(0, true);
+    } else if (std::sscanf(step.c_str(), "move %f %f", &x, &y) == 2) {
+      test_mouse_ = ImVec2(x, y);
+      io.AddMousePosEvent(x, y);
+    } else if (step.starts_with("wait ")) {
+      test_wait_ = std::atoi(step.c_str() + 5);
+    } else if (step == "say") {  // what the keys did
+      std::printf("  caret %d..%d of piece %d, cursor %.3f, playing %d at %.3f, selected %s, longest frame %.0f ms, "
+                  "exact picture after %.0f ms, pointer %.0f %.0f\n", caret_, caret_other_,
+                  caret_piece_ + 1, cursor_, int(player_.playing()), player_.Position(),
+                  clip() ? KeyFor(*clip()).c_str() : "-", test_worst_, test_exact_, io.MousePos.x, io.MousePos.y);
+    }
+    std::fflush(stdout);
+  }
+  std::string test_input_;
+  int test_wait_ = 0;
+  bool test_held_ = false;
+  float test_worst_ = 0;
+  double test_exact_ = 0;
+  int test_frame_ = 0;
+  Clock::time_point test_since_{};
+  ImVec2 test_mouse_{-1, -1};
+  ImGuiKey test_up_ = ImGuiKey_None;
 
   void HandleKeys() {
     const ImGuiIO& io = ImGui::GetIO();
@@ -3313,10 +3617,10 @@ class Editor {
     if (ImGui::IsKeyPressed(ImGuiKey_UpArrow)) SelectRow(std::max(selected_ - 1, 0), true);
     if (!clip()) return;
     if (ImGui::IsKeyPressed(ImGuiKey_Space, false)) {
-      if (io.KeyShift) player_.Play(pcm_, 0);  // the whole line from the start
-      else if (player_.playing()) player_.Stop();
-      else player_.Play(pcm_, cursor_ > 0 ? cursor_ : 0);
+      if (io.KeyShift) player_.Play(pcm_, again_from_ = 0);  // the whole line from the start
+      else PlayOrPause();
     }
+    if (ImGui::IsKeyPressed(ImGuiKey_R, false)) PlayAgain();
     if (ImGui::IsKeyPressed(ImGuiKey_S, false)) SplitAt(SplitPoint());
     if (ImGui::IsKeyPressed(ImGuiKey_N, false)) AddAt(std::max(0.0, cursor_));
     if (ImGui::IsKeyPressed(ImGuiKey_Delete, false) && sel_piece_ >= 0) DeletePiece(sel_piece_);
@@ -3334,6 +3638,8 @@ class Editor {
   std::string checker_;                         // who checks on this PC
   char name_buf_[64] = {};
   bool unchecked_only_ = false;
+  int sort_column_ = -1;  // SortColumn, -1 = the disc's order
+  bool sort_down_ = false;
   bool hide_unused_ = false;
   UnusedFile unused_;  // one list for every language
   bool review_only_ = false;
@@ -3367,7 +3673,7 @@ class Editor {
   uint64_t keep_id_ = 0, select_id_ = 0;
   bool play_at_start_ = false;
 
-  char search_[128] = {};
+  std::string search_;
   bool in_scope_only_ = true;
   bool without_text_only_ = false;
   std::vector<int> shown_;  // indexes into archive_->clips()
@@ -3428,6 +3734,8 @@ class Editor {
 
   int sel_piece_ = -1;
   double cursor_ = -1;  // seconds; -1 = none
+  double paused_at_ = -1, paused_until_ = -1;  // PlayOrPause
+  double again_from_ = 0;                      // PlayAgain
   int drag_piece_ = -1, drag_side_ = 0;  // side 0 start, 1 end, 2 = the whole piece
   double move_grab_ = 0, move_start_ = 0;  // a whole-piece drag: where it was grabbed, its start then
   bool moving_ = false;                    // that drag has really moved (past 4 px)

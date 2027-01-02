@@ -87,6 +87,40 @@ fs::path SystemFont() {
 #endif
 }
 
+// FONTS FOR THE LETTERS THE WINDOW'S OWN FONT LACKS: Arabic above all (with its
+// joined shapes and vowel marks: U+FE8E, FEF7, 064E...), Cyrillic, Polish. Each
+// one is asked only for letters no font before it has.
+std::vector<fs::path> ExtraFonts() {
+  std::vector<fs::path> out;
+#ifdef _WIN32
+  // (Segoe UI, the window's font, has all of them; these are for a Windows without it.)
+  for (const char* file : {"arial.ttf", "tahoma.ttf"}) out.push_back(fs::path("C:\\Windows\\Fonts") / file);
+#else
+  // fontconfig's pick for those letters, the plain sans families first.
+  const char* const asks[] = {
+      "fc-match -f '%{file}\\n' 'Noto Sans Arabic:style=Regular:charset=fe8e fef7 64e 651' 2>/dev/null",
+      "fc-match -f '%{file}\\n' 'DejaVu Sans:style=Book:charset=fe8e fef7 64e 651' 2>/dev/null",
+      "fc-match -f '%{file}\\n' 'Noto Sans:style=Regular:charset=416 142 17e' 2>/dev/null",
+      // Whatever the system has with Arabic's joined shapes.
+      "fc-list -f '%{file}\\n' ':charset=fe8e fef7 64e 651' 2>/dev/null | head -n 1",
+  };
+  for (const char* ask : asks) {
+    if (FILE* pipe = popen(ask, "r")) {
+      char line[1024];
+      if (fgets(line, sizeof(line), pipe)) {
+        std::string path = line;
+        while (!path.empty() && path.back() == '\n') path.pop_back();
+        if (!path.empty() && std::find(out.begin(), out.end(), fs::path(path)) == out.end()) out.push_back(path);
+      }
+      pclose(pipe);
+    }
+  }
+#endif
+  std::error_code ec;
+  std::erase_if(out, [&](const fs::path& p) { return !fs::is_regular_file(p, ec); });
+  return out;
+}
+
 void Style(float scale) {
   ImGui::StyleColorsDark();
   ImGuiStyle& style = ImGui::GetStyle();
@@ -754,6 +788,18 @@ int main(int argc, char** argv) {
   Style(scale);
   if (const fs::path font = SystemFont(); !font.empty()) {
     io.Fonts->AddFontFromFileTTF(font.string().c_str(), 17.0f);
+  } else {
+    io.Fonts->AddFontDefault();
+  }
+  for (const fs::path& font : ExtraFonts()) {
+    ImFontConfig more;
+    more.MergeMode = true;
+    // (Noto's Arabic leaves much room above and below its letters: at the same
+    // size they come out tiny beside Latin ones.)
+    const std::string name = font.filename().string();
+    const bool small = name.starts_with("Noto") && name.find("Arabic") != std::string::npos;
+    if (small) more.GlyphOffset.y = -1.0f;
+    io.Fonts->AddFontFromFileTTF(font.string().c_str(), small ? 25.0f : 17.0f, &more);
   }
   ImGui_ImplSDL3_InitForSDLRenderer(window, renderer);
   ImGui_ImplSDLRenderer3_Init(renderer);
@@ -769,6 +815,7 @@ int main(int argc, char** argv) {
 
     const uint64_t launched = SDL_GetTicks();
     int frames = 0;
+    uint64_t last_event = launched;
     bool running = true;
     const auto take = [&](const SDL_Event& event) {
       ImGui_ImplSDL3_ProcessEvent(&event);
@@ -778,8 +825,17 @@ int main(int argc, char** argv) {
     while (running) {
       SDL_Event event;
       // Idle: wait for input; while something loads or plays, draw at the screen's pace.
-      if (!app.busy() && screenshot.empty() && SDL_WaitEventTimeout(&event, 500)) take(event);
-      while (SDL_PollEvent(&event)) take(event);
+      // (Not right after an event: a click the pointer has just arrived for is
+      // taken a frame after the move, so the next frame must come at once. It
+      // used to wait for another event, up to half a second: "clicking lags".)
+      if (!app.busy() && screenshot.empty() && SDL_GetTicks() - last_event > 250 && SDL_WaitEventTimeout(&event, 500)) {
+        take(event);
+        last_event = SDL_GetTicks();
+      }
+      while (SDL_PollEvent(&event)) {
+        take(event);
+        last_event = SDL_GetTicks();
+      }
       if (app.ShouldQuit()) running = false;
       if (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) {
         SDL_Delay(50);

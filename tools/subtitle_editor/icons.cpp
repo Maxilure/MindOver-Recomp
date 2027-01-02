@@ -22,6 +22,10 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 min, float s, ImU32 c) {
     case Icon::kStop:
       dl->AddRectFilled(P(0.27f, 0.27f), P(0.73f, 0.73f), c, s * 0.05f);
       break;
+    case Icon::kPause:
+      dl->AddRectFilled(P(0.27f, 0.22f), P(0.43f, 0.78f), c, s * 0.04f);
+      dl->AddRectFilled(P(0.57f, 0.22f), P(0.73f, 0.78f), c, s * 0.04f);
+      break;
     case Icon::kSplit:
       dl->AddLine(P(0.5f, 0.15f), P(0.5f, 0.85f), c, t);
       dl->AddTriangleFilled(P(0.38f, 0.35f), P(0.38f, 0.65f), P(0.12f, 0.5f), c);
